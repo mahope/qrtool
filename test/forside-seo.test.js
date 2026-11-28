@@ -155,8 +155,8 @@ test('front page: three trust points sit under the generator', () => {
     const da = read(DA);
     const en = read(EN);
     for (const [rel, html, patterns] of [
-        [DA, da, [/Ingen konto/i, /også virker, hvis QRTool\.dk forsvinder/, /forlader aldrig din browser/]],
-        [EN, en, [/No account/i, /still work if QRTool\.dk disappears/, /never leaves your browser/]]
+        [DA, da, [/Ingen konto/i, /også virker, hvis QRTool\.dk forsvinder/, /genereres i din browser/]],
+        [EN, en, [/No account/i, /still work if QRTool\.dk disappears/, /generated in your browser/]]
     ]) {
         const block = /<section class="trust-line"[\s\S]*?<\/section>/.exec(html);
         assert.ok(block, `${rel} has no trust line`);
