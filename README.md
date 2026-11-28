@@ -112,7 +112,7 @@ QR Tool husker dine seneste 20 genererede QR-koder:
 - Genindlæs tidligere QR-koder med ét klik
 - Slet individuelle eller hele historikken
 
-> **Advarsel om tredjepartsscripts:** Historikken ligger i localStorage, og siden viser det, brugeren skriver, i DOM'en. Et script som `adsbygoogle.js` kører på sidens oprindelse og kan læse begge dele. I dag indlæser ingen side et annoncescript, men sidernes analytics-scripts (Plausible fra `analytics.holstjensen.eu` og Umami fra `stats.mahoje.dk/s.js`) kører også på sidens oprindelse og kan teknisk læse det samme. Derfor skal de forblive selvhostede og betroede af Mahope. Tilføjes et annoncescript (fx AdSense), skal det ikke køre på sider med QR-indhold, før privatlivspolitikken og påstanden på forsiden om, at det indtastede aldrig forlader browseren (`test/privacy-claim.test.js`), er vurderet igen.
+> **Advarsel om tredjepartsscripts:** Historikken ligger i localStorage, og siden viser det, brugeren skriver, i DOM'en. Et script som `adsbygoogle.js` kører på sidens oprindelse og kan læse begge dele. Siderne indlæser AdSense-scriptet (se "Annoncer og samtykke" nedenfor), og sidernes analytics-scripts (Plausible fra `analytics.holstjensen.eu` og Umami fra `stats.mahoje.dk/s.js`) kører også på sidens oprindelse og kan teknisk læse det samme. Derfor skal analytics forblive selvhostet og betroet af Mahope, og privatlivspolitikken skal vurderes igen, før der tilføjes annonceenheder på sider med QR-indhold.
 
 ## 📁 Projektstruktur
 
@@ -193,6 +193,17 @@ Open source - brug frit!
 
 Plausible og Umami kører side om side på de samme 26 sider. Begge drives af Mahope på egne servere i EU uden cookies eller lagring af persondata. Der sendes ingen brugerdefinerede events eller indtastet/scannet QR-indhold. Scannerens handlinger testes mod begge trackere. `npm test` bygger sitet og kontrollerer også analytics-tags i kilde- og buildfiler samt CSP i nginx og Apache.
 
+## Annoncer og samtykke (Google AdSense)
+
+Alle offentlige sider (undtagen `offline.html`) har AdSense-scriptet (`adsbygoogle.js?client=ca-pub-1902871361369866`) i `<head>`. Der er endnu ingen annonceenheder (`ins.adsbygoogle`). `ads.txt` ligger i roden og serveres som `text/plain`.
+
+Samtykke i EØS, Storbritannien og Schweiz leveres af Googles egen certificerede CMP, "Privatliv og meddelelser", som slås til i AdSense (Privatliv og meddelelser) og indlæses gennem det samme script. Sitet har ingen egen samtykkeløsning: det gamle, ubrugte cookiebanner på forsiderne er fjernet. Et ikke-certificeret banner (fx vanilla-cookieconsent) er ikke nok til annoncer.
+
+`nginx.conf` tillader Googles værter i `script-src`, `connect-src`, `img-src` og `frame-src` (både den håndhævede CSP og report-only-politikken). Efter ændringer i AdSense: åbn en side med DevTools og tjek, at ingen Google-anmodninger blokeres, og at `/csp-report` ikke logger nye Google-værter. Allowlisten følger Googles CSP-vejledning (inkl. `*.adtrafficquality.google`, `fonts.googleapis.com` og `fonts.gstatic.com`) og står også i `.htaccess`, men den er ikke testet mod den rigtige Google-kæde: `scripts/csp-audit.mjs` stubber `pagead2.googlesyndication.com` med et tomt script. Tjek derfor en side med CMP slået til, før der merges.
+
+Tilbagetrækning af samtykke: politiksiderne har en "Privatlivsindstillinger"-knap, der kalder `googlefc.showRevocationMessage()`. Knappen bruger Googles samtykke-API, når den er tilgængelig. Politiksiderne forklarer også, hvordan man sletter cookies, hvis dialogen ikke åbner. Google tilføjer selv et link til at trække samtykke tilbage på godkendte sites, hvor den europæiske samtykkedialog vises. Bemærk, at `adsbygoogle.js` kører i førsteparts-kontekst og teknisk kan læse DOM og localStorage (inkl. QR-historikken). Overvej det, før der tilføjes annonceenheder eller Auto ads på generatorsiderne.
+
+Privatliv: indtastet QR-indhold står aldrig i URL, hash eller query, og `test/privacy-claim.test.js` kontrollerer netværkskald og statistik i QR Tools egen kode. Testen dækker ikke scripts, der leveres af tredjepart. Privatlivs- og cookiepolitikken (DA og EN) nævner AdSense og Googles samtykkedialog og er dateret 20. november 2026.
 
 ## Canvas regression tests
 

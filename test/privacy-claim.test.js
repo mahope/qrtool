@@ -7,9 +7,8 @@ const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
 
-// The front page says that what you type never leaves your browser. That is only
-// true as long as no script sends it anywhere, so the claim is guarded here: if
-// one of these tests fails, either remove the sentence or remove the network call.
+// QR Tool generates codes locally. These tests guard its own code against
+// sending QR data and do not inspect the scripts served by third parties.
 
 const NETWORK = /\bfetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource/;
 

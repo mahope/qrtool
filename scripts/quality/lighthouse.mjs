@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { sumScriptBytes } from './budgets.mjs';
 import { chromeExecutable, chromeFlags } from './browser.mjs';
 
 // The CLI runs as a child process; it must not block this process, because
@@ -37,13 +38,16 @@ export async function runLighthouse(origin, pages) {
         throw new Error(`Lighthouse failed for ${p}: ${r.stderr}`);
       }
       const j = JSON.parse(fs.readFileSync(out, 'utf8'));
-      const script = (j.audits['resource-summary'].details.items || []).find((i) => i.resourceType === 'script');
+      // Own and third-party scripts (AdSense, Google consent chain) get separate budgets.
+      const { own: jsBytes, thirdParty: thirdPartyJsBytes } = sumScriptBytes(
+        j.audits['network-requests'].details.items || [], origin);
       runs.push({
         path: p,
         cls: j.audits['cumulative-layout-shift'].numericValue,
         accessibility: Math.round(j.categories.accessibility.score * 100),
         performance: Math.round(j.categories.performance.score * 100),
-        jsBytes: script ? script.transferSize : 0,
+        jsBytes,
+        thirdPartyJsBytes,
       });
     }
   } finally {
