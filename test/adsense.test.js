@@ -50,26 +50,55 @@ test('AdSense: the policies mention AdSense and Google\'s consent dialog', () =>
     for (const rel of ['privatlivspolitik.html', 'cookiepolitik.html', 'en/privacy-policy.html', 'en/cookie-policy.html']) {
         const html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
         assert.match(html, /AdSense/, rel);
+        assert.match(html, /(?:EØS, Storbritannien eller Schweiz|EEA, the United Kingdom or Switzerland)[^<]+(?:en samtykkedialog|a consent dialog)/, rel);
         assert.match(html, /20\. november 2026|20 November 2026/, rel);
     }
 });
 
-test('AdSense: policy pages offer a fallback and queue revocation when Google is available', () => {
+test('AdSense: privacy copy discloses browser access without promising data isolation', () => {
+    for (const rel of ['privatlivspolitik.html', 'en/privacy-policy.html', 'om-qr-tool.html', 'en/about.html']) {
+        const html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+        assert.doesNotMatch(html, /data does not leave your device|never send your data|sender aldrig dine data/i, rel);
+        assert.match(html, /AdSense[^<]+(?:kan teknisk læse|can technically read)[^<]+(?:QR-historik|QR history)/, rel);
+    }
+});
+
+test('AdSense: policy pages keep the fallback visible and reveal revocation when Google is ready', () => {
     for (const rel of ['privatlivspolitik.html', 'cookiepolitik.html', 'en/privacy-policy.html', 'en/cookie-policy.html']) {
         const html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-        assert.match(html, /<button[^>]*aria-describedby="revoke-help"[^>]*>/, rel);
+        assert.match(html, /<button[^>]*id="revoke-consent"[^>]* hidden[^>]*aria-describedby="revoke-help"[^>]*>/, rel);
         assert.match(html, /<p id="revoke-help">[^<]+qrtool\.dk[^<]+<\/p>/, rel);
-        const script = html.match(/<script>(function qtRevoke\(\)[\s\S]*?)<\/script>/)[1];
-        const callbackQueue = [];
-        const showRevocationMessage = () => {};
-        assert.doesNotThrow(() => vm.runInNewContext(script + ';qtRevoke();', { window: {} }), rel);
-        assert.doesNotThrow(() => vm.runInNewContext(script + ';qtRevoke();', {
-            window: { googlefc: { callbackQueue } },
-        }), rel);
-        assert.deepEqual(callbackQueue, [], rel);
-        vm.runInNewContext(script + ';qtRevoke();', {
-            window: { googlefc: { callbackQueue, showRevocationMessage } },
-        });
-        assert.deepEqual(callbackQueue, [showRevocationMessage], rel);
+        const script = html.match(/<script>([^<]*getElementById\('revoke-consent'\)[^<]*)<\/script>/)[1];
+        for (const state of ['absent', 'pending', 'ready', 'unavailable']) {
+            let calls = 0;
+            const button = { hidden: true, addEventListener: (type, callback) => {
+                assert.equal(type, 'click');
+                button.click = callback;
+            } };
+            const revoke = () => calls++;
+            const liveQueue = { push: entry => entry.CONSENT_API_READY() };
+            const window = {};
+            if (state === 'pending') window.googlefc = { callbackQueue: [] };
+            if (state === 'ready' || state === 'unavailable') {
+                window.googlefc = { callbackQueue: liveQueue };
+                if (state === 'ready') window.googlefc.showRevocationMessage = revoke;
+            }
+            vm.runInNewContext(script, { window, document: { getElementById: () => button } });
+            assert.equal(calls, 0, rel);
+            if (state === 'unavailable') {
+                assert.equal(button.hidden, true, rel);
+                continue;
+            }
+            if (state !== 'ready') {
+                assert.equal(button.hidden, true, rel);
+                window.googlefc.showRevocationMessage = revoke;
+                const [entry] = window.googlefc.callbackQueue;
+                window.googlefc.callbackQueue = liveQueue;
+                entry.CONSENT_API_READY();
+            }
+            assert.equal(button.hidden, false, rel);
+            button.click();
+            assert.equal(calls, 1, rel);
+        }
     }
 });

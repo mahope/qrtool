@@ -8,12 +8,13 @@ const { pathToFileURL } = require('node:url');
 
 const conf = fs.readFileSync(path.join(__dirname, '..', 'nginx.conf'), 'utf8');
 const header = name => (conf.match(new RegExp(`add_header\\s+${name}\\s+(["'])([^]*?)\\1`)) || [])[2] || '';
+const enforced = header('Content-Security-Policy');
 const reportOnly = header('Content-Security-Policy-Report-Only');
-const directive = name => (reportOnly.split(';').map(d => d.trim()).find(d => d.startsWith(name + ' ')) || '').split(/\s+/).slice(1);
+const directive = (name, policy = reportOnly) => (policy.split(';').map(d => d.trim()).find(d => d.startsWith(name + ' ')) || '').split(/\s+/).slice(1);
 
 test('report-only CSP is set next to the enforced policy and the other headers', () => {
     assert.ok(reportOnly, 'Content-Security-Policy-Report-Only is missing');
-    assert.match(header('Content-Security-Policy'), /default-src 'self'/, 'the enforced policy must stay');
+    assert.match(enforced, /default-src 'self'/, 'the enforced policy must stay');
     assert.match(header('Permissions-Policy'), /geolocation=\(self\)/);
     assert.match(header('Strict-Transport-Security'), /max-age=/);
     assert.equal(header('Reporting-Endpoints'), 'csp="/csp-report"');
@@ -36,6 +37,20 @@ test('report-only CSP is strict: nothing by default, no eval, no plugins, no for
     assert.ok(directive('frame-src').every(s => /^https:\/\/(fundingchoicesmessages\.google\.com|googleads\.g\.doubleclick\.net|tpc\.googlesyndication\.com|\*\.adtrafficquality\.google|www\.google\.com)$/.test(s)));
     assert.ok(directive('report-uri').includes('/csp-report'));
     assert.ok(directive('report-to').includes('csp'));
+});
+
+test('the enforced CSP allows AdSense and consent resources covered by the report-only policy', () => {
+    const adsense = 'https://pagead2.googlesyndication.com';
+    const consent = 'https://fundingchoicesmessages.google.com';
+    assert.ok(directive('script-src').includes(adsense));
+    assert.ok(directive('script-src').includes(consent));
+    assert.ok(directive('frame-src').includes(consent));
+    for (const name of ['script-src', 'connect-src', 'img-src', 'style-src', 'font-src', 'frame-src']) {
+        const enforcedSources = directive(name, enforced);
+        for (const origin of directive(name).filter(source => source.startsWith('https://'))) {
+            assert.ok(enforcedSources.includes(origin), `enforced ${name} blocks ${origin}`);
+        }
+    }
 });
 
 test('/csp-report logs the POST body to its own log and answers 204 without a third party', () => {
