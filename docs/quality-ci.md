@@ -35,13 +35,13 @@ Uden bruddet gav samme kørsel exit 0 ("All quality budgets met"). De rene budge
 
 ## Kørselstid
 
-Lokalt på agent-worker (belastet af andre job): 108 til 177 sekunder for hele sekvensen (axe og overløb sammen ca. 55 til 70 s, Lighthouse ca. 50 til 80 s). Workflowen har `timeout-minutes: 6`. De 108 til 177 sekunder er kun `npm run quality`; på runneren kommer `npm ci`, `npx playwright install --with-deps chromium` (apt-get og download) og `npm run build` oveni, og 2 gange 177 s er allerede ca. 5,9 minutter. Grænsen har derfor ingen dokumenteret margin til installationen, og den første kørsel på runneren kan time ud. Forgejo-runneren er ikke afprøvet endnu, så 6 minutter er et skøn, ikke et målt tal.
+Lokalt på agent-worker (belastet af andre job): 108 til 177 sekunder for `npm run quality` alene (axe og overløb sammen ca. 55 til 70 s, Lighthouse ca. 50 til 80 s). På runneren kommer `npm ci`, `npx playwright install --with-deps chromium` (apt-get og download) og `npm run build` oveni. Workflowen har derfor `timeout-minutes: 15`, et bevidst løst loft, som ikke er målt på runneren. Den bruger heller ikke `cache: npm` i setup-node, med vilje: runneren kan ikke nå sin cache-server, og gendannelsen brugte ca. 4,5 minutter på at time ud, før jobbet fejlede (issue #130). Den lange `npm ci` er altså forventet.
 
-Opfølgning (spores i issue #151, som skal blive åbent, til den er udført): aflæs den samlede tid i Forgejos kørselslog for de første kørsler på runneren, ret `timeout-minutes` til et rimeligt loft over den målte tid, og ret denne sektion fra skøn til målte tal. Indtil da kan et hængende job binde runneren i op til 6 minutter.
+Opfølgning (spores i issue #151, som skal blive åbent, til den er udført): aflæs den samlede tid i Forgejos kørselslog for de første kørsler på runneren, ret `timeout-minutes` til et loft over den målte tid, og ret denne sektion til målte tal. Kørselstiden på Forgejo-runneren er endnu ikke målt.
 
 ## Chrome
 
-Workflowens trin "Locate Chrome" leder efter `google-chrome`, `google-chrome-stable`, `chromium` og `chromium-browser`, skriver sti og version i loggen og sætter `QUALITY_CHROME`. Findes ingen, fejler jobbet med en tydelig besked. Hvilken sti runneren bruger, står i første kørsels log. Stien er ikke verificeret på Forgejo-runneren: første kørsel skal tjekkes, før jobbet gøres til et krav i branch protection. Som root starter Lighthouse Chrome med `--no-sandbox`; på agent-worker, hvor scriptet ikke kører som root, bruges sandbox.
+Runner-imaget har ingen Chrome. Workflowen installerer derfor Chromium med `npx playwright install --with-deps chromium` (trinnet "Install Chromium"), og trinnet "Locate Chrome" henter stien fra `chromium.executablePath()` i Playwright, tjekker at filen er kørbar, skriver sti og version i loggen og sætter `QUALITY_CHROME`. Findes filen ikke, fejler jobbet. Installationen er en del af kørselstiden ovenfor. Som root starter Lighthouse Chrome med `--no-sandbox`; på agent-worker, hvor scriptet ikke kører som root, bruges sandbox.
 
 ## Kendte bivirkninger
 
@@ -50,4 +50,4 @@ Workflowens trin "Locate Chrome" leder efter `google-chrome`, `google-chrome-sta
 
 ## Afhængigheder
 
-Tre nye devDependencies, alle fastlåste: `playwright` 1.64.1 (udgivet 14/10-2026), `@axe-core/playwright` 4.14.0 (15/10-2026) og `lighthouse` 13.6.0 (27/10-2026). De er installeret med `--ignore-scripts`; Playwrights browsere hentes ikke, fordi jobbet bruger den Chrome, der allerede er på runneren.
+Tre nye devDependencies, alle fastlåste: `playwright` 1.64.1 (udgivet 14/10-2026), `@axe-core/playwright` 4.14.0 (15/10-2026) og `lighthouse` 13.6.0 (27/10-2026). De er installeret med `--ignore-scripts`, og Chromium hentes først i workflowen med `npx playwright install --with-deps chromium`, fordi runneren ikke har en Chrome.

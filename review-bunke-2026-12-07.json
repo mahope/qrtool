@@ -1,0 +1,451 @@
+{
+  "issues": [
+    {
+      "nr": 88,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "Gælder AdSense-/politikkoden i PR #177, som ikke er på master og ikke er verificeret fund for fund (CMP mangler manuel DevTools-test): hold issuet åbent indtil #177 er vurderet."
+    },
+    {
+      "nr": 89,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "Gælder AdSense-/politikkoden i PR #177, som ikke er på master og ikke er verificeret fund for fund (CMP mangler manuel DevTools-test): hold issuet åbent indtil #177 er vurderet."
+    },
+    {
+      "nr": 90,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "Gælder AdSense-/politikkoden i PR #177, som ikke er på master og ikke er verificeret fund for fund (CMP mangler manuel DevTools-test): hold issuet åbent indtil #177 er vurderet."
+    },
+    {
+      "nr": 94,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "Gælder AdSense-/politikkoden i PR #177, som ikke er på master og ikke er verificeret fund for fund (CMP mangler manuel DevTools-test): hold issuet åbent indtil #177 er vurderet."
+    },
+    {
+      "nr": 98,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "Gælder AdSense-/politikkoden i PR #177, som ikke er på master og ikke er verificeret fund for fund (CMP mangler manuel DevTools-test): hold issuet åbent indtil #177 er vurderet."
+    },
+    {
+      "nr": 99,
+      "udfald": "FORÆLDET",
+      "begrundelse": "Branch-base-fund om PR'er mod master med AdSense-commits; PR'erne (#97, #104, #115) lukkes, og AdSense lander kun via #177."
+    },
+    {
+      "nr": 100,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "Gælder AdSense-/politikkoden i PR #177, som ikke er på master og ikke er verificeret fund for fund (CMP mangler manuel DevTools-test): hold issuet åbent indtil #177 er vurderet."
+    },
+    {
+      "nr": 101,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "Gælder AdSense-/politikkoden i PR #177, som ikke er på master og ikke er verificeret fund for fund (CMP mangler manuel DevTools-test): hold issuet åbent indtil #177 er vurderet."
+    },
+    {
+      "nr": 102,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "Gælder AdSense-/politikkoden i PR #177, som ikke er på master og ikke er verificeret fund for fund (CMP mangler manuel DevTools-test): hold issuet åbent indtil #177 er vurderet."
+    },
+    {
+      "nr": 103,
+      "udfald": "FORÆLDET",
+      "begrundelse": "Branch-base-fund om PR'er mod master med AdSense-commits; PR'erne (#97, #104, #115) lukkes, og AdSense lander kun via #177."
+    },
+    {
+      "nr": 105,
+      "udfald": "FORÆLDET",
+      "begrundelse": "Branch-base-fund om PR'er mod master med AdSense-commits; PR'erne (#97, #104, #115) lukkes, og AdSense lander kun via #177."
+    },
+    {
+      "nr": 106,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "Gælder AdSense-/politikkoden i PR #177, som ikke er på master og ikke er verificeret fund for fund (CMP mangler manuel DevTools-test): hold issuet åbent indtil #177 er vurderet."
+    },
+    {
+      "nr": 107,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "Gælder AdSense-/politikkoden i PR #177, som ikke er på master og ikke er verificeret fund for fund (CMP mangler manuel DevTools-test): hold issuet åbent indtil #177 er vurderet."
+    },
+    {
+      "nr": 108,
+      "udfald": "FORÆLDET",
+      "begrundelse": "Branch-base-fund om PR'er mod master med AdSense-commits; PR'erne (#97, #104, #115) lukkes, og AdSense lander kun via #177."
+    },
+    {
+      "nr": 109,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "Gælder AdSense-/politikkoden i PR #177, som ikke er på master og ikke er verificeret fund for fund (CMP mangler manuel DevTools-test): hold issuet åbent indtil #177 er vurderet."
+    },
+    {
+      "nr": 113,
+      "udfald": "RET",
+      "commit": "a733a2e"
+    },
+    {
+      "nr": 114,
+      "udfald": "AFVIS",
+      "begrundelse": "Procesnote om commit-besked, PR-base eller noteret afvigelse; intet at rette i koden."
+    },
+    {
+      "nr": 116,
+      "udfald": "FORÆLDET",
+      "begrundelse": "Branch-base-fund om PR'er mod master med AdSense-commits; PR'erne (#97, #104, #115) lukkes, og AdSense lander kun via #177."
+    },
+    {
+      "nr": 117,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "Gælder AdSense-/politikkoden i PR #177, som ikke er på master og ikke er verificeret fund for fund (CMP mangler manuel DevTools-test): hold issuet åbent indtil #177 er vurderet."
+    },
+    {
+      "nr": 120,
+      "udfald": "RET",
+      "commit": "a733a2e"
+    },
+    {
+      "nr": 124,
+      "udfald": "RET",
+      "commit": "a733a2e"
+    },
+    {
+      "nr": 125,
+      "udfald": "RET",
+      "commit": "a733a2e"
+    },
+    {
+      "nr": 132,
+      "udfald": "RET",
+      "commit": "a733a2e"
+    },
+    {
+      "nr": 134,
+      "udfald": "AFVIS",
+      "begrundelse": "Procesnote om commit-besked, PR-base eller noteret afvigelse; intet at rette i koden."
+    },
+    {
+      "nr": 135,
+      "udfald": "RET",
+      "commit": "097d8ed"
+    },
+    {
+      "nr": 136,
+      "udfald": "RET",
+      "commit": "097d8ed"
+    },
+    {
+      "nr": 137,
+      "udfald": "RET",
+      "commit": "097d8ed"
+    },
+    {
+      "nr": 138,
+      "udfald": "AFVIS",
+      "begrundelse": "Procesnote om commit-besked, PR-base eller noteret afvigelse; intet at rette i koden."
+    },
+    {
+      "nr": 139,
+      "udfald": "RET",
+      "commit": "097d8ed"
+    },
+    {
+      "nr": 143,
+      "udfald": "AFVIS",
+      "begrundelse": "Procesnote om commit-besked, PR-base eller noteret afvigelse; intet at rette i koden."
+    },
+    {
+      "nr": 144,
+      "udfald": "RET",
+      "commit": "097d8ed"
+    },
+    {
+      "nr": 146,
+      "udfald": "RET",
+      "commit": "097d8ed"
+    },
+    {
+      "nr": 147,
+      "udfald": "DUBLET",
+      "dublet_af": 136
+    },
+    {
+      "nr": 148,
+      "udfald": "RET",
+      "commit": "097d8ed"
+    },
+    {
+      "nr": 150,
+      "udfald": "RET",
+      "commit": "097d8ed"
+    },
+    {
+      "nr": 154,
+      "udfald": "RET",
+      "commit": "097d8ed"
+    },
+    {
+      "nr": 155,
+      "udfald": "DUBLET",
+      "dublet_af": 136
+    },
+    {
+      "nr": 156,
+      "udfald": "RET",
+      "commit": "097d8ed"
+    },
+    {
+      "nr": 158,
+      "udfald": "RET",
+      "commit": "097d8ed"
+    },
+    {
+      "nr": 159,
+      "udfald": "RET",
+      "commit": "097d8ed"
+    },
+    {
+      "nr": 160,
+      "udfald": "AFVIS",
+      "begrundelse": "Procesnote om commit-besked, PR-base eller noteret afvigelse; intet at rette i koden."
+    },
+    {
+      "nr": 162,
+      "udfald": "AFVIS",
+      "begrundelse": "Procesnote om commit-besked, PR-base eller noteret afvigelse; intet at rette i koden."
+    },
+    {
+      "nr": 163,
+      "udfald": "AFVIS",
+      "begrundelse": "Procesnote om commit-besked, PR-base eller noteret afvigelse; intet at rette i koden."
+    },
+    {
+      "nr": 164,
+      "udfald": "AFVIS",
+      "begrundelse": "Procesnote om commit-besked, PR-base eller noteret afvigelse; intet at rette i koden."
+    },
+    {
+      "nr": 170,
+      "udfald": "AFVIS",
+      "begrundelse": "Procesnote om commit-besked, PR-base eller noteret afvigelse; intet at rette i koden."
+    },
+    {
+      "nr": 171,
+      "udfald": "AFVIS",
+      "begrundelse": "Commit-beskeden 'Fixes #151' ligger allerede på master; #151 SKAL holdes åbent (genåbn hvis Forgejo har lukket det), til kørselstiden er målt på runneren."
+    },
+    {
+      "nr": 172,
+      "udfald": "RET",
+      "commit": "097d8ed"
+    },
+    {
+      "nr": 173,
+      "udfald": "RET",
+      "commit": "097d8ed"
+    },
+    {
+      "nr": 178,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "Gælder AdSense-/politikkoden i PR #177, som ikke er på master og ikke er verificeret fund for fund (CMP mangler manuel DevTools-test): hold issuet åbent indtil #177 er vurderet."
+    },
+    {
+      "nr": 179,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "Gælder AdSense-/politikkoden i PR #177, som ikke er på master og ikke er verificeret fund for fund (CMP mangler manuel DevTools-test): hold issuet åbent indtil #177 er vurderet."
+    },
+    {
+      "nr": 180,
+      "udfald": "FORÆLDET",
+      "begrundelse": "Rettet på konsolider/adsense-politikker (PR #177): verificeret mod grenen; lukkes når #177 er landet."
+    },
+    {
+      "nr": 181,
+      "udfald": "FORÆLDET",
+      "begrundelse": "Rettet på konsolider/adsense-politikker (PR #177): verificeret mod grenen; lukkes når #177 er landet."
+    },
+    {
+      "nr": 182,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "Gælder AdSense-/politikkoden i PR #177, som ikke er på master og ikke er verificeret fund for fund (CMP mangler manuel DevTools-test): hold issuet åbent indtil #177 er vurderet."
+    },
+    {
+      "nr": 183,
+      "udfald": "FORÆLDET",
+      "begrundelse": "Rettet på konsolider/adsense-politikker (PR #177): verificeret mod grenen; lukkes når #177 er landet."
+    },
+    {
+      "nr": 184,
+      "udfald": "FORÆLDET",
+      "begrundelse": "Rettet på konsolider/adsense-politikker (PR #177): verificeret mod grenen; lukkes når #177 er landet."
+    },
+    {
+      "nr": 185,
+      "udfald": "FORÆLDET",
+      "begrundelse": "Rettet på konsolider/adsense-politikker (PR #177): verificeret mod grenen; lukkes når #177 er landet."
+    }
+  ],
+  "prs": [
+    {
+      "nr": 61,
+      "udfald": "LUK",
+      "begrundelse": "Alle commits er allerede på master (git cherry viser ingen unikke); base-grenene er integrationsgrene."
+    },
+    {
+      "nr": 77,
+      "udfald": "LUK",
+      "begrundelse": "Alle commits er allerede på master (git cherry viser ingen unikke); base-grenene er integrationsgrene."
+    },
+    {
+      "nr": 78,
+      "udfald": "LUK",
+      "begrundelse": "Alle commits er allerede på master (git cherry viser ingen unikke); base-grenene er integrationsgrene."
+    },
+    {
+      "nr": 83,
+      "udfald": "LAD_VAERE",
+      "begrundelse": "Renovate-PR opdateret 6/12 kl. 00:18, under 24 timer siden."
+    },
+    {
+      "nr": 84,
+      "udfald": "MERGE_MED_MIGRATION",
+      "begrundelse": "Major-opdatering af Forgejo-workflowens actions/Node (checkout v7, setup-node v7, node 26); CI-opsætning, kan ikke afprøves på runneren herfra, så den er ikke foldet ind. Dockerfile bruger allerede node:26-alpine, og CLAUDE.md siger CI på Node 24."
+    },
+    {
+      "nr": 85,
+      "udfald": "MERGE_MED_MIGRATION",
+      "begrundelse": "Major-opdatering af Forgejo-workflowens actions/Node (checkout v7, setup-node v7, node 26); CI-opsætning, kan ikke afprøves på runneren herfra, så den er ikke foldet ind. Dockerfile bruger allerede node:26-alpine, og CLAUDE.md siger CI på Node 24."
+    },
+    {
+      "nr": 86,
+      "udfald": "MERGE_MED_MIGRATION",
+      "begrundelse": "Major-opdatering af Forgejo-workflowens actions/Node (checkout v7, setup-node v7, node 26); CI-opsætning, kan ikke afprøves på runneren herfra, så den er ikke foldet ind. Dockerfile bruger allerede node:26-alpine, og CLAUDE.md siger CI på Node 24."
+    },
+    {
+      "nr": 87,
+      "udfald": "LUK",
+      "begrundelse": "Afløst af den konsoliderede PR #177 (nyere politiktekster, ikke-mergeable)."
+    },
+    {
+      "nr": 97,
+      "udfald": "LUK",
+      "begrundelse": "Delfund oven på AdSense-grenen #87; afløst af den konsoliderede #177, og baserne er ikke master."
+    },
+    {
+      "nr": 104,
+      "udfald": "LUK",
+      "begrundelse": "Delfund oven på AdSense-grenen #87; afløst af den konsoliderede #177, og baserne er ikke master."
+    },
+    {
+      "nr": 115,
+      "udfald": "LUK",
+      "begrundelse": "Delfund oven på AdSense-grenen #87; afløst af den konsoliderede #177, og baserne er ikke master."
+    },
+    {
+      "nr": 118,
+      "udfald": "LUK",
+      "begrundelse": "Delfund oven på AdSense-grenen #87; afløst af den konsoliderede #177, og baserne er ikke master."
+    },
+    {
+      "nr": 123,
+      "udfald": "FOLD_IND",
+      "begrundelse": "Indholdet er genskabt på review-grenen (commit a733a2e)."
+    },
+    {
+      "nr": 127,
+      "udfald": "FOLD_IND",
+      "begrundelse": "Indholdet er genskabt på review-grenen (commit a733a2e)."
+    },
+    {
+      "nr": 128,
+      "udfald": "FOLD_IND",
+      "begrundelse": "Indholdet er genskabt på review-grenen (commit a733a2e)."
+    },
+    {
+      "nr": 129,
+      "udfald": "FOLD_IND",
+      "begrundelse": "Indholdet er genskabt på review-grenen (commit a733a2e)."
+    },
+    {
+      "nr": 133,
+      "udfald": "FOLD_IND",
+      "begrundelse": "CI-cache, timeout og quality-ci.md samlet i én rettelse (commit 097d8ed); konflikter mellem de overlappende PR'er løst."
+    },
+    {
+      "nr": 141,
+      "udfald": "FOLD_IND",
+      "begrundelse": "Indholdet er genskabt på review-grenen (commit a733a2e)."
+    },
+    {
+      "nr": 142,
+      "udfald": "FOLD_IND",
+      "begrundelse": "CI-cache, timeout og quality-ci.md samlet i én rettelse (commit 097d8ed); konflikter mellem de overlappende PR'er løst."
+    },
+    {
+      "nr": 145,
+      "udfald": "FOLD_IND",
+      "begrundelse": "CI-cache, timeout og quality-ci.md samlet i én rettelse (commit 097d8ed); konflikter mellem de overlappende PR'er løst."
+    },
+    {
+      "nr": 149,
+      "udfald": "FOLD_IND",
+      "begrundelse": "CI-cache, timeout og quality-ci.md samlet i én rettelse (commit 097d8ed); konflikter mellem de overlappende PR'er løst."
+    },
+    {
+      "nr": 152,
+      "udfald": "FOLD_IND",
+      "begrundelse": "CI-cache, timeout og quality-ci.md samlet i én rettelse (commit 097d8ed); konflikter mellem de overlappende PR'er løst."
+    },
+    {
+      "nr": 153,
+      "udfald": "FOLD_IND",
+      "begrundelse": "CI-cache, timeout og quality-ci.md samlet i én rettelse (commit 097d8ed); konflikter mellem de overlappende PR'er løst."
+    },
+    {
+      "nr": 157,
+      "udfald": "FOLD_IND",
+      "begrundelse": "CI-cache, timeout og quality-ci.md samlet i én rettelse (commit 097d8ed); konflikter mellem de overlappende PR'er løst."
+    },
+    {
+      "nr": 161,
+      "udfald": "FOLD_IND",
+      "begrundelse": "CI-cache, timeout og quality-ci.md samlet i én rettelse (commit 097d8ed); konflikter mellem de overlappende PR'er løst."
+    },
+    {
+      "nr": 165,
+      "udfald": "FOLD_IND",
+      "begrundelse": "CI-cache, timeout og quality-ci.md samlet i én rettelse (commit 097d8ed); konflikter mellem de overlappende PR'er løst."
+    },
+    {
+      "nr": 167,
+      "udfald": "FOLD_IND",
+      "begrundelse": "CI-cache, timeout og quality-ci.md samlet i én rettelse (commit 097d8ed); konflikter mellem de overlappende PR'er løst."
+    },
+    {
+      "nr": 168,
+      "udfald": "FOLD_IND",
+      "begrundelse": "CI-cache, timeout og quality-ci.md samlet i én rettelse (commit 097d8ed); konflikter mellem de overlappende PR'er løst."
+    },
+    {
+      "nr": 169,
+      "udfald": "FOLD_IND",
+      "begrundelse": "CI-cache, timeout og quality-ci.md samlet i én rettelse (commit 097d8ed); konflikter mellem de overlappende PR'er løst."
+    },
+    {
+      "nr": 174,
+      "udfald": "FOLD_IND",
+      "begrundelse": "CI-cache, timeout og quality-ci.md samlet i én rettelse (commit 097d8ed); konflikter mellem de overlappende PR'er løst."
+    },
+    {
+      "nr": 175,
+      "udfald": "FOLD_IND",
+      "begrundelse": "CI-cache, timeout og quality-ci.md samlet i én rettelse (commit 097d8ed); konflikter mellem de overlappende PR'er løst."
+    },
+    {
+      "nr": 176,
+      "udfald": "FOLD_IND",
+      "begrundelse": "CI-cache, timeout og quality-ci.md samlet i én rettelse (commit 097d8ed); konflikter mellem de overlappende PR'er løst."
+    },
+    {
+      "nr": 177,
+      "udfald": "MERGE_MED_MIGRATION",
+      "begrundelse": "AdSense-script, CSP i nginx.conf/.htaccess (Danger Zone), nye cookie-/privatlivstekster og fjernet privatlivspåstand; udadvendt og kræver Mads' go. #177 er den konsoliderede version og afløser #87; manuel DevTools-verifikation af Googles CMP mangler (#178, #182)."
+    }
+  ]
+}
