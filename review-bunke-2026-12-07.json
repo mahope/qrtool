@@ -1,0 +1,354 @@
+{
+  "issues": [
+    {
+      "nr": 89,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "P3: privatlivspolitik-html-en-privacy-pol. Kandidat fra Git-gren; issue-tekst, label og åben status kan ikke verificeres, da bunke-filen mangler og API giver HTTP 403."
+    },
+    {
+      "nr": 90,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "P3: cookiepolitik-html-en-cookie-policy-h. Kandidat fra Git-gren; issue-tekst, label og åben status kan ikke verificeres, da bunke-filen mangler og API giver HTTP 403."
+    },
+    {
+      "nr": 91,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "P3: htaccess-57-rettet-apache-csp-en-har. Kandidat fra Git-gren; issue-tekst, label og åben status kan ikke verificeres, da bunke-filen mangler og API giver HTTP 403."
+    },
+    {
+      "nr": 92,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "P3: scripts-csp-audit-mjs-16-rettet-konst. Kandidat fra Git-gren; issue-tekst, label og åben status kan ikke verificeres, da bunke-filen mangler og API giver HTTP 403."
+    },
+    {
+      "nr": 93,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "P3: readme-md-p3-6-adsbygoogle-js-kan-lae. Kandidat fra Git-gren; issue-tekst, label og åben status kan ikke verificeres, da bunke-filen mangler og API giver HTTP 403."
+    },
+    {
+      "nr": 100,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "P3: privatlivspolitik-html-1-da-og-en-pri. Kandidat fra Git-gren; issue-tekst, label og åben status kan ikke verificeres, da bunke-filen mangler og API giver HTTP 403."
+    },
+    {
+      "nr": 102,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "P3: privatlivspolitik-html-1-alle-fire-sc. Kandidat fra Git-gren; issue-tekst, label og åben status kan ikke verificeres, da bunke-filen mangler og API giver HTTP 403."
+    },
+    {
+      "nr": 110,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "P3: test-umami-test-js-29-pariteten-melle. Kandidat fra Git-gren; issue-tekst, label og åben status kan ikke verificeres, da bunke-filen mangler og API giver HTTP 403."
+    },
+    {
+      "nr": 112,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "P3: scripts-csp-audit-mjs-57-kommentaren. Kandidat fra Git-gren; issue-tekst, label og åben status kan ikke verificeres, da bunke-filen mangler og API giver HTTP 403."
+    },
+    {
+      "nr": 113,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "P3: docs-csp-md-7-dokumentationen-af-hvad. Kandidat fra Git-gren; issue-tekst, label og åben status kan ikke verificeres, da bunke-filen mangler og API giver HTTP 403."
+    },
+    {
+      "nr": 119,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "P3: readme-md-115-advarslen-gor-risikoen. Kandidat fra Git-gren; issue-tekst, label og åben status kan ikke verificeres, da bunke-filen mangler og API giver HTTP 403."
+    },
+    {
+      "nr": 120,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "P3: readme-md-115-henvisningen-til-test-p. Kandidat fra Git-gren; issue-tekst, label og åben status kan ikke verificeres, da bunke-filen mangler og API giver HTTP 403."
+    },
+    {
+      "nr": 124,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "P3: test-umami-test-js-42-parsecsp-tager. Kandidat fra Git-gren; issue-tekst, label og åben status kan ikke verificeres, da bunke-filen mangler og API giver HTTP 403."
+    },
+    {
+      "nr": 125,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "P3: test-umami-test-js-40-parsecsp-tager. Kandidat fra Git-gren; issue-tekst, label og åben status kan ikke verificeres, da bunke-filen mangler og API giver HTTP 403."
+    },
+    {
+      "nr": 131,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "P3: readme-md-115-den-indskudte-analytics. Kandidat fra Git-gren; issue-tekst, label og åben status kan ikke verificeres, da bunke-filen mangler og API giver HTTP 403."
+    },
+    {
+      "nr": 132,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "P3: readme-md-115-selvhostede-og-betroede. Kandidat fra Git-gren; issue-tekst, label og åben status kan ikke verificeres, da bunke-filen mangler og API giver HTTP 403."
+    },
+    {
+      "nr": 135,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "P3: forgejo-workflows-ci-yml-15-ci-har-st. Kandidat fra Git-gren; issue-tekst, label og åben status kan ikke verificeres, da bunke-filen mangler og API giver HTTP 403."
+    },
+    {
+      "nr": 136,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "P2: forgejo-workflows-ci-yml-28-samme-fej. Kandidat fra Git-gren; issue-tekst, label og åben status kan ikke verificeres, da bunke-filen mangler og API giver HTTP 403. Standardgrenens ci.yml har stadig cache: npm. PR #145 fjerner denne linje; historisk runnerfejl kræver verifikation."
+    },
+    {
+      "nr": 137,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "P2: forgejo-workflows-quality-yml-18-issu. Kandidat fra Git-gren; issue-tekst, label og åben status kan ikke verificeres, da bunke-filen mangler og API giver HTTP 403. Standardgrenens quality.yml har stadig 6 minutters timeout. PR #149 foreslår 15 minutter; docs/quality-ci.md siger, at runnerens faktiske tid endnu ikke er målt."
+    },
+    {
+      "nr": 139,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "P3: docs-quality-ci-md-38-saetningen-selv. Kandidat fra Git-gren; issue-tekst, label og åben status kan ikke verificeres, da bunke-filen mangler og API giver HTTP 403."
+    },
+    {
+      "nr": 144,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "P2: forgejo-workflows-ci-yml-28-commit-69. Kandidat fra Git-gren; issue-tekst, label og åben status kan ikke verificeres, da bunke-filen mangler og API giver HTTP 403. Begge workflows har cache: npm; PR #153 fjerner begge cache-deklarationer. Overlapper #136 og konsolideringsgren ci-cache."
+    },
+    {
+      "nr": 146,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "P3: forgejo-workflows-quality-yml-24-hvis. Kandidat fra Git-gren; issue-tekst, label og åben status kan ikke verificeres, da bunke-filen mangler og API giver HTTP 403."
+    },
+    {
+      "nr": 148,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "P3: forgejo-workflows-ci-yml-27-ingen-kom. Kandidat fra Git-gren; issue-tekst, label og åben status kan ikke verificeres, da bunke-filen mangler og API giver HTTP 403."
+    },
+    {
+      "nr": 150,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "P3: docs-quality-ci-md-42-afsnittet-chrom. Kandidat fra Git-gren; issue-tekst, label og åben status kan ikke verificeres, da bunke-filen mangler og API giver HTTP 403."
+    },
+    {
+      "nr": 151,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "P3: docs-quality-ci-md-38-15-min-er-stadi. Kandidat fra Git-gren; issue-tekst, label og åben status kan ikke verificeres, da bunke-filen mangler og API giver HTTP 403. Standardgrenens docs/quality-ci.md kræver stadig måling på Forgejo-runneren."
+    },
+    {
+      "nr": 154,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "P3: forgejo-workflows-quality-yml-15-time. Kandidat fra Git-gren; issue-tekst, label og åben status kan ikke verificeres, da bunke-filen mangler og API giver HTTP 403."
+    },
+    {
+      "nr": 156,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "P3: forgejo-workflows-ci-yml-27-og-forgej. Kandidat fra Git-gren; issue-tekst, label og åben status kan ikke verificeres, da bunke-filen mangler og API giver HTTP 403."
+    },
+    {
+      "nr": 158,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "P3: forgejo-workflows-quality-yml-21-cach. Kandidat fra Git-gren; issue-tekst, label og åben status kan ikke verificeres, da bunke-filen mangler og API giver HTTP 403."
+    },
+    {
+      "nr": 172,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "P3: docs-quality-ci-md-40-et-rimeligt-lof. Kandidat fra Git-gren; issue-tekst, label og åben status kan ikke verificeres, da bunke-filen mangler og API giver HTTP 403."
+    },
+    {
+      "nr": 173,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "P3: docs-quality-ci-md-38-2-gange-177-s-e. Kandidat fra Git-gren; issue-tekst, label og åben status kan ikke verificeres, da bunke-filen mangler og API giver HTTP 403."
+    }
+  ],
+  "prs": [
+    {
+      "nr": 2,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref 5d5590dac5b0 er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 3,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref 0e9f40dd1c0c er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 6,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref 6679ad9c2117 (origin/agent/seo-5) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 7,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref 894024a37d6f (origin/agent/scanner-privatliv) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 9,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref 203f244153f9 er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 10,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref a31318661c78 (origin/privatliv-uden-cookies) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 70,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref c6bbda9cc905 er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 75,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref 1a0c90780df4 (origin/feat/50-csp-report-only) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 79,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref 376293eecfa0 (origin/chore/udgiv-test-1) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 83,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref d6cff6130fc3 (origin/renovate/all-minor-patch) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 84,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref 8750b7d09c3c (origin/renovate/actions-checkout-7.x) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 85,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref b43bb20251ad (origin/renovate/actions-setup-node-7.x) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 86,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref 7ef35188847e (origin/renovate/node-26.x) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 87,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref 8fa8ad0d3c2c (origin/feat/adsense-cmp) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 97,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref 4822c874b68b (origin/issue/89-p3-privatlivspolitik-html-en-privacy-pol) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 104,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref 9baa2e7b50db (origin/issue/90-p3-cookiepolitik-html-en-cookie-policy-h) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 115,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref 6f9b49d98013 (origin/issue/100-p3-privatlivspolitik-html-1-da-og-en-pri) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 118,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref 5f3db79e6f81 (origin/issue/102-p3-privatlivspolitik-html-1-alle-fire-sc) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 123,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref 1c74bf6b5d70 (origin/issue/113-p3-docs-csp-md-7-dokumentationen-af-hvad) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 127,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref 813ee80f1c22 (origin/issue/120-p3-readme-md-115-henvisningen-til-test-p) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 128,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref 51df0a497a33 (origin/issue/124-p3-test-umami-test-js-42-parsecsp-tager) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 129,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref 3ce4fde5d310 (origin/issue/125-p3-test-umami-test-js-40-parsecsp-tager) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 133,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref f46ad7f131a9 (origin/issue/130-quality-workflow-fails-on-unreachable-ac) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 141,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref 396144063e8f (origin/issue/132-p3-readme-md-115-selvhostede-og-betroede) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 142,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref 2de3ab1928e5 (origin/issue/135-p3-forgejo-workflows-ci-yml-15-ci-har-st) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 145,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref 4472eb710644 (origin/issue/136-p2-forgejo-workflows-ci-yml-28-samme-fej) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 149,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref 23487c6c2f34 (origin/issue/137-p2-forgejo-workflows-quality-yml-18-issu) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 152,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref 6fc48e8ecc89 (origin/issue/139-p3-docs-quality-ci-md-38-saetningen-selv) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 153,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref 549ea40a00ec (origin/issue/144-p2-forgejo-workflows-ci-yml-28-commit-69) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 157,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref ff01d2671455 (origin/issue/146-p3-forgejo-workflows-quality-yml-24-hvis) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 161,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref 468f930660c5 (origin/issue/148-p3-forgejo-workflows-ci-yml-27-ingen-kom) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 165,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref c1d4cd8e82b4 (origin/issue/150-p3-docs-quality-ci-md-42-afsnittet-chrom) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 167,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref f32725f6c5a3 (origin/issue/154-p3-forgejo-workflows-quality-yml-15-time) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 168,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref b0224ed39212 (origin/issue/156-p3-forgejo-workflows-ci-yml-27-og-forgej) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 169,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref c891e8c32904 (origin/issue/158-p3-forgejo-workflows-quality-yml-21-cach) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 174,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref 95640dbdc3ff (origin/issue/172-p3-docs-quality-ci-md-40-et-rimeligt-lof) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 175,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref e9fed3c71016 (origin/issue/173-p3-docs-quality-ci-md-38-2-gange-177-s-e) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 176,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref 46ae88894b68 (origin/konsolider/ci-cache) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    },
+    {
+      "nr": 177,
+      "udfald": "IKKE_NAAET",
+      "begrundelse": "PR-ref 44dcc371109e (origin/konsolider/adsense-politikker) er ikke en forfader til standardgrenen. Åben status, opdateringstid og mergeable-status er ukendt; ingen ændring eller lukning må foretages på dette grundlag."
+    }
+  ],
+  "status": "IKKE_NAAET",
+  "begrundelse": "Bunke-filen ~/dev/koe-bunke/qrtool.md mangler, og Forgejo API svarer HTTP 403. Listerne er uverificerede kandidater fra Git-refs, ikke en komplet liste over åbne sager. Ingen må lukkes eller merges ud fra denne rapport. Genoptag med det oprindelige snapshot, inklusive aktualitet og mergeable-status. Også sager uden Git-gren og PR-refs, der allerede er forfædre til master, skal afstemmes mod snapshot.",
+  "base": "5040f0fe650d0419b720885c49e01b66957fdb44"
+}
