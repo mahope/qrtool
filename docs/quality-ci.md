@@ -35,7 +35,7 @@ Uden bruddet gav samme kørsel exit 0 ("All quality budgets met"). De rene budge
 
 ## Kørselstid
 
-Lokalt på agent-worker (belastet af andre job): 108 til 177 sekunder for `npm run quality` alene (axe og overløb sammen ca. 55 til 70 s, Lighthouse ca. 50 til 80 s). På runneren kommer `npm ci`, `npx playwright install --with-deps chromium` (apt-get og download) og `npm run build` oveni. Workflowen har derfor `timeout-minutes: 15`, et bevidst løst loft, som ikke er målt på runneren. Den bruger heller ikke `cache: npm` i setup-node, med vilje: runneren kan ikke nå sin cache-server, og gendannelsen brugte ca. 4,5 minut på at time ud, før jobbet fejlede (issue #130). Den lange `npm ci` er altså forventet.
+Lokalt på agent-worker (belastet af andre job): 108 til 177 sekunder for `npm run quality` alene (axe og overløb sammen ca. 55 til 70 s, Lighthouse ca. 50 til 80 s). På runneren kommer `npm ci`, `npx playwright install --with-deps chromium` (apt-get og download) og `npm run build` oveni. Workflowen har derfor `timeout-minutes: 15`, et bevidst løst loft, som ikke er målt på runneren. Den bruger heller ikke `cache: npm` i setup-node, med vilje: runneren kan ikke nå sin cache-server, og gendannelsen brugte ca. 4,5 minutter på at time ud, før jobbet fejlede (issue #130). Den lange `npm ci` er altså forventet.
 
 Opfølgning (spores i issue #151, som skal blive åbent, til den er udført): aflæs den samlede tid i Forgejos kørselslog for de første kørsler på runneren, ret `timeout-minutes` til et loft over den målte tid, og ret denne sektion til målte tal. Kørselstiden på Forgejo-runneren er endnu ikke målt.
 
@@ -50,4 +50,4 @@ Runner-imaget har ingen Chrome. Workflowen installerer derfor Chromium med `npx 
 
 ## Afhængigheder
 
-Tre nye devDependencies, alle fastlåste: `playwright` 1.64.1 (udgivet 14/10-2026), `@axe-core/playwright` 4.14.0 (15/10-2026) og `lighthouse` 13.6.0 (27/10-2026). De er installeret med `--ignore-scripts`; pakkerne installeres uden scripts, og Chromium hentes først i workflowen med `npx playwright install --with-deps chromium`, fordi runneren ikke har en Chrome.
+Tre nye devDependencies, alle fastlåste: `playwright` 1.64.1 (udgivet 14/10-2026), `@axe-core/playwright` 4.14.0 (15/10-2026) og `lighthouse` 13.6.0 (27/10-2026). De er installeret med `--ignore-scripts`, og Chromium hentes først i workflowen med `npx playwright install --with-deps chromium`, fordi runneren ikke har en Chrome.
