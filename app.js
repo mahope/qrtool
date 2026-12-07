@@ -1632,7 +1632,7 @@ function moduleCountFor(text) {
         qr.addData(text);
         qr.make();
         return qr.getModuleCount();
-    } catch (error) {
+    } catch {
         return null;
     }
 }
@@ -1648,7 +1648,7 @@ function updatePrintWarning() {
 
     if (mm && printSizeWarning && format !== 'svg') {
         let data = null;
-        try { data = getQRData(); } catch (error) { data = null; }
+        try { data = getQRData(); } catch { data = null; }
         const count = data ? moduleCountFor(data) : null;
         if (count) single = printWarningText(count, mm, 'single') || '';
     }
