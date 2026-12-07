@@ -1,0 +1,15 @@
+{
+  "issues": [
+    {"nr": 88, "udfald": "IKKE_NAAET", "begrundelse": "CSP-allowlisten findes kun i PR #177 (ikke på master); kræver manuelt DevTools-tjek mod Googles rigtige kæde. Hold åbent til #177 behandles."},
+    {"nr": 98, "udfald": "IKKE_NAAET", "begrundelse": "CONSENT_API_READY findes ikke på master; kræver manuel test uden for EØS (VPN) og hører til #177."},
+    {"nr": 178, "udfald": "IKKE_NAAET", "begrundelse": "Kræver manuel verifikation af Googles publicerede dialog; hører til PR #177."},
+    {"nr": 179, "udfald": "IKKE_NAAET", "begrundelse": "Testdækning af inline-script i CSP findes kun i PR #177; tages op når den PR behandles."},
+    {"nr": 190, "udfald": "RET", "commit": "2d2d8f6"},
+    {"nr": 191, "udfald": "FORAELDET", "begrundelse": "oxlint er allerede 1.96.0 på master (package.json)."},
+    {"nr": 192, "udfald": "RET", "commit": "2d2d8f6"},
+    {"nr": 193, "udfald": "FORAELDET", "begrundelse": "Filen review-bunke-2026-12-07d.json er fjernet fra master (cb76c92)."}
+  ],
+  "prs": [
+    {"nr": 177, "udfald": "MERGE_MED_MIGRATION", "begrundelse": "Ændrer nginx.conf (CSP) og AdSense/samtykke på alle politiksider (48 filer); har konflikter med master, label venter-paa-hovedsessionen og kræver manuel verifikation mod Google (#88, #98, #178) samt Mads' go til produktion. Ikke foldet ind."}
+  ]
+}
