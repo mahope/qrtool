@@ -1,4 +1,6 @@
-// CSP audit: serves dist/ with the report-only policy from nginx.conf, drives the
+// CSP audit: serves dist/ with both CSP headers from nginx.conf (the enforced policy as
+// well as the report-only one, so a page that only works because the enforced policy
+// allows it, e.g. an inline script under 'unsafe-inline', breaks here too), drives the
 // site in Chromium (every page in the sitemap, QR generation, downloads, batch ZIP,
 // logo upload, scan from an image and from the camera, geolocation, service worker
 // incl. offline) and returns every CSP violation, every request by resource type and
@@ -18,17 +20,34 @@ const STUBBED_THIRD_PARTY = ['https://analytics.holstjensen.eu', 'https://stats.
 export function readPolicy(nginxFile = path.join(root, 'nginx.conf')) {
   const conf = fs.readFileSync(nginxFile, 'utf8');
   const header = (name) => (conf.match(new RegExp(`add_header\\s+${name}\\s+(["'])([^]*?)\\1`)) || [])[2];
-  return { policy: header('Content-Security-Policy-Report-Only'), endpoints: header('Reporting-Endpoints') };
+  return {
+    policy: header('Content-Security-Policy-Report-Only'),
+    enforced: header('Content-Security-Policy'),
+    endpoints: header('Reporting-Endpoints'),
+  };
 }
 
-export async function runAudit({ distDir = path.join(root, 'dist'), log = () => {}, policyOverride } = {}) {
-  const { policy: configured, endpoints } = readPolicy();
+// upgrade-insecure-requests only matters behind https; the audit server is plain http on
+// 127.0.0.1, so that directive is dropped. Everything else is served as configured.
+const forLocalHttp = (policy) => policy.split(';').map((d) => d.trim())
+  .filter((d) => d && d !== 'upgrade-insecure-requests').join('; ');
+
+// policyOverride replaces the report-only policy, enforcedOverride the enforced one.
+// pagesOnly stops after loading every sitemap page (for the cheaper negative controls).
+export async function runAudit({ distDir = path.join(root, 'dist'), log = () => {}, policyOverride, enforcedOverride, pagesOnly = false } = {}) {
+  const { policy: configured, enforced: configuredEnforced, endpoints } = readPolicy();
   const policy = policyOverride || configured;
+  const enforced = enforcedOverride || configuredEnforced;
   if (!policy) throw new Error('nginx.conf has no Content-Security-Policy-Report-Only header');
+  if (!enforced) throw new Error('nginx.conf has no Content-Security-Policy header');
 
   const posted = [];
   const server = await startServer(distDir, 0, {
-    headers: { 'Content-Security-Policy-Report-Only': policy, 'Reporting-Endpoints': endpoints },
+    headers: {
+      'Content-Security-Policy': forLocalHttp(enforced),
+      'Content-Security-Policy-Report-Only': policy,
+      'Reporting-Endpoints': endpoints,
+    },
     handler(req, res) {
       if (!req.url.startsWith('/csp-report')) return false;
       let body = '';
@@ -43,10 +62,19 @@ export async function runAudit({ distDir = path.join(root, 'dist'), log = () => 
   const errors = [];
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qrtool-csp-'));
   const executablePath = chromeExecutable();
-  const browser = await chromium.launch({
-    ...(executablePath ? { executablePath } : {}),
-    args: [...chromeFlags(), '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
-  });
+  let browser;
+  try {
+    browser = await chromium.launch({
+      ...(executablePath ? { executablePath } : {}),
+      args: [...chromeFlags(), '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+    });
+  } catch (err) {
+    // Tagged so callers can tell "no browser here" apart from a page that broke under CSP.
+    err.code = 'NO_BROWSER';
+    await server.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+    throw err;
+  }
 
   try {
     const context = await browser.newContext({
@@ -93,6 +121,9 @@ export async function runAudit({ distDir = path.join(root, 'dist'), log = () => 
       await collect(page);
     }
     log('pages done');
+
+    features: {
+    if (pagesOnly) break features;
 
     // 2. Generator: QR code, every file format, logo, tabs, geolocation, batch ZIP.
     for (const base of ['/', '/en/']) {
@@ -143,7 +174,16 @@ export async function runAudit({ distDir = path.join(root, 'dist'), log = () => 
     // 4. Service worker: install, take control, then load pages offline from its cache.
     const sw = await newPage();
     await sw.goto(origin + '/', { waitUntil: 'load' });
-    await sw.evaluate(() => navigator.serviceWorker.ready);
+    // The registration is an inline script, so a policy that blocks it would leave
+    // serviceWorker.ready pending forever: wait a bounded time and fail with a reason.
+    const ready = await sw.evaluate(() => Promise.race([
+      navigator.serviceWorker.ready.then(() => true),
+      new Promise((resolve) => { setTimeout(() => resolve(false), 15000); }),
+    ]));
+    if (!ready) {
+      await collect(sw);
+      throw new Error('the service worker never became ready (is its inline registration blocked by CSP?)');
+    }
     await sw.reload({ waitUntil: 'load' });
     await sw.waitForTimeout(500);
     await context.setOffline(true);
@@ -152,6 +192,12 @@ export async function runAudit({ distDir = path.join(root, 'dist'), log = () => 
     await collect(sw);
     await context.setOffline(false);
     log('service worker done');
+    }
+  } catch (err) {
+    if (violations.length) {
+      err.message += `\nCSP violations collected before the failure:\n${JSON.stringify(violations.slice(0, 10), null, 2)}`;
+    }
+    throw err;
   } finally {
     await browser.close();
     await server.close();
@@ -163,7 +209,7 @@ export async function runAudit({ distDir = path.join(root, 'dist'), log = () => 
     (origins[r.type] ||= new Set()).add(r.origin === server.origin ? "'self'" : r.origin);
   }
   return {
-    policy, violations, errors, posted,
+    policy, enforced, violations, errors, posted,
     resources: Object.fromEntries(Object.entries(origins).map(([type, set]) => [type, [...set].sort()])),
   };
 }
