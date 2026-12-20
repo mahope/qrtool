@@ -3,21 +3,42 @@
 // the parts scripts/verify-cmp.mjs relies on: a .fc-consent-root dialog with
 // "Consent" / "Do not consent" buttons, the TCF API (__tcfapi) and
 // googlefc.callbackQueue / showRevocationMessage. The choice persists in
-// localStorage like Google's cookie. A localStorage key "fake-cmp-no-revocation"
-// drops showRevocationMessage for the negative control. Exported as a function
-// (the test serves its source as a script) so node --test can load this file.
+// localStorage like Google's cookie. Like a real TCF CMP, a new listener is
+// called at once with the latest event status ('tcloaded' after a page load,
+// 'useractioncomplete' after a choice).
+//
+// Broken variants for the negative controls, selected by localStorage keys:
+// - "fake-cmp-no-revocation": showRevocationMessage is missing.
+// - "fake-cmp-mode" = "no-persist": no choice survives a reload.
+// - "fake-cmp-mode" = "forget-refusal": "Do not consent" changes nothing.
+// - "fake-cmp-mode" = "refusal-in-memory": "Do not consent" applies to the
+//   current page only; after a reload the earlier consent is back.
+// Not broken, but harder:
+// - "fake-cmp-mode" = "slow-save": the choice is saved 500 ms after the click;
+//   until then new listeners still get the old 'tcloaded' data.
+// Exported as a function (the test serves its source as a script) so
+// node --test can load this file.
 module.exports = function fakeCmp() {
     const KEY = 'fake-cmp-choice';
+    const mode = localStorage.getItem('fake-cmp-mode');
     const listeners = [];
-    const choice = () => localStorage.getItem(KEY);
+    let current = mode === 'no-persist' ? null : localStorage.getItem(KEY);
+    let lastStatus = current ? 'tcloaded' : null;
     const data = (eventStatus) => ({
-        eventStatus, gdprApplies: true, tcString: 'TC-' + choice(),
-        purpose: { consents: { 1: choice() === 'yes' } },
+        eventStatus, gdprApplies: true, tcString: 'TC-' + current,
+        purpose: { consents: { 1: current === 'yes' } },
     });
+    function save(value) {
+        const refusal = value === 'no';
+        if (!(refusal && mode === 'forget-refusal')) current = value;
+        const persist = mode !== 'no-persist' && !(refusal && mode === 'refusal-in-memory');
+        if (persist) localStorage.setItem(KEY, current);
+        lastStatus = 'useractioncomplete';
+        listeners.forEach((cb) => cb(data(lastStatus), true));
+    }
     function decide(value) {
-        localStorage.setItem(KEY, value);
         document.querySelector('.fc-consent-root').remove();
-        listeners.forEach((cb) => cb(data('useractioncomplete'), true));
+        if (mode === 'slow-save') setTimeout(() => save(value), 500); else save(value);
     }
     function show() {
         const root = document.createElement('div');
@@ -30,7 +51,7 @@ module.exports = function fakeCmp() {
     window.__tcfapi = (command, version, cb) => {
         if (command !== 'addEventListener') return;
         listeners.push(cb);
-        if (choice()) cb(data('tcloaded'), true);
+        if (lastStatus) cb(data(lastStatus), true);
     };
     const fc = window.googlefc = window.googlefc || {};
     if (!localStorage.getItem('fake-cmp-no-revocation')) fc.showRevocationMessage = show;
@@ -38,7 +59,7 @@ module.exports = function fakeCmp() {
     const queue = fc.callbackQueue || [];
     fc.callbackQueue = { push: run };
     const start = () => {
-        if (!choice()) show();
+        if (!current) show();
         queue.forEach(run);
     };
     if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);

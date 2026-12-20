@@ -68,20 +68,24 @@ function parseArgs(argv) {
   return opts;
 }
 
-// Resolves with Google's TCF data once the CMP has loaded it (or null on timeout).
-function tcData(page, timeout) {
-  return page.evaluate((ms) => new Promise((resolve) => {
+// Resolves with Google's TCF data once the CMP reports one of `statuses` (or null
+// on timeout). After a click only 'useractioncomplete' counts: an earlier
+// 'tcloaded' event would still carry the choice from before the click.
+const LOADED = ['tcloaded', 'useractioncomplete'];
+const AFTER_CHOICE = ['useractioncomplete'];
+function tcData(page, timeout, statuses = LOADED) {
+  return page.evaluate(({ ms, statuses }) => new Promise((resolve) => {
     const timer = setTimeout(() => resolve(null), ms);
     const ask = () => {
       if (typeof window.__tcfapi !== 'function') { setTimeout(ask, 250); return; }
       window.__tcfapi('addEventListener', 2, (data, ok) => {
-        if (!ok || !data || !['tcloaded', 'useractioncomplete'].includes(data.eventStatus)) return;
+        if (!ok || !data || !statuses.includes(data.eventStatus)) return;
         clearTimeout(timer);
         resolve({ eventStatus: data.eventStatus, tcString: data.tcString, gdprApplies: data.gdprApplies, purpose1: data.purpose?.consents?.['1'] === true });
       });
     };
     ask();
-  }), timeout);
+  }), { ms: timeout, statuses });
 }
 
 async function dialogVisible(page, timeout) {
@@ -148,7 +152,7 @@ export async function verifyCmp(opts) {
     }
 
     await page.locator(CONSENT).first().click();
-    const accepted = await tcData(page, opts.timeout);
+    const accepted = await tcData(page, opts.timeout, AFTER_CHOICE);
     step('"Consent" is saved', !!accepted?.tcString && accepted.purpose1, accepted ? `purpose 1 consent: ${accepted.purpose1}` : 'no TCF data');
     await collect();
 
@@ -173,7 +177,7 @@ export async function verifyCmp(opts) {
       return { steps, violations, googleHosts: [...googleHosts] };
     }
     await refuse.click();
-    const refused = await tcData(page, opts.timeout);
+    const refused = await tcData(page, opts.timeout, AFTER_CHOICE);
     step('Changed choice ("Do not consent") is saved', !!refused?.tcString && refused.purpose1 === false && refused.tcString !== accepted?.tcString, refused ? `purpose 1 consent: ${refused.purpose1}` : 'no TCF data');
     await collect();
 

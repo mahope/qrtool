@@ -4,7 +4,7 @@
 // real Google chain. That run needs the network, an approved site and a visitor
 // in the EEA, so it is not part of npm test. Here the script runs against a fake
 // CMP (test/helpers/fake-cmp.js) to prove that its steps can pass and that they
-// fail when consent withdrawal is missing.
+// fail when consent is not saved, not kept after a reload or cannot be withdrawn.
 // Skipped without a browser locally; under CI a missing browser fails the build.
 
 const test = require('node:test');
@@ -37,6 +37,44 @@ for (const page of ['/privatlivspolitik', '/en/privacy-policy']) {
         assert.deepEqual(result.violations.filter((v) => v.disposition === 'enforce'), []);
     });
 }
+
+const withMode = (mode) => `localStorage.setItem('fake-cmp-mode', '${mode}');\n${stub}`;
+const stepOk = (result, prefix) => result.steps.find((s) => s.name.startsWith(prefix))?.ok;
+const SAVED = '"Consent" is saved';
+const STAYS_CLOSED = 'After reload the dialog stays closed';
+const CHANGED_SAVED = 'Changed choice ("Do not consent") is saved';
+const CHANGED_KEPT = 'Changed choice is kept after reload';
+
+test('verify-cmp waits for the saved choice when the CMP saves it late', { timeout: 120000 }, async (t) => {
+    if (!ran) return t.skip('browser run did not happen');
+    const result = await run(t, withMode('slow-save'));
+    assert.deepEqual(result.steps.filter((s) => !s.ok), [], JSON.stringify(result.steps, null, 2));
+    assert.equal(result.steps.length, 8);
+});
+
+test('verify-cmp fails when no choice survives a reload (negative control)', { timeout: 120000 }, async (t) => {
+    if (!ran) return t.skip('browser run did not happen');
+    const result = await run(t, withMode('no-persist'));
+    const steps = JSON.stringify(result.steps, null, 2);
+    assert.equal(stepOk(result, SAVED), true, steps);
+    assert.equal(stepOk(result, STAYS_CLOSED), false, steps);
+});
+
+test('verify-cmp fails when "Do not consent" is not saved (negative control)', { timeout: 120000 }, async (t) => {
+    if (!ran) return t.skip('browser run did not happen');
+    const result = await run(t, withMode('forget-refusal'));
+    const steps = JSON.stringify(result.steps, null, 2);
+    assert.equal(stepOk(result, STAYS_CLOSED), true, steps);
+    assert.equal(stepOk(result, CHANGED_SAVED), false, steps);
+});
+
+test('verify-cmp fails when "Do not consent" is lost on reload (negative control)', { timeout: 120000 }, async (t) => {
+    if (!ran) return t.skip('browser run did not happen');
+    const result = await run(t, withMode('refusal-in-memory'));
+    const steps = JSON.stringify(result.steps, null, 2);
+    assert.equal(stepOk(result, CHANGED_SAVED), true, steps);
+    assert.equal(stepOk(result, CHANGED_KEPT), false, steps);
+});
 
 test('verify-cmp fails when the consent message cannot be reopened (negative control)', { timeout: 120000 }, async (t) => {
     if (!ran) return t.skip('browser run did not happen');
