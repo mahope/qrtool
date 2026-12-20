@@ -18,8 +18,8 @@ const ASSETS = [
     '/manifest.json'
 ];
 
-// Statistics hosts (Plausible and Umami) are never intercepted
-const STATS_HOSTS = ['analytics.holstjensen.eu', 'stats.mahoje.dk'];
+// The statistics host (Umami) is never intercepted
+const STATS_HOSTS = ['stats.mahoje.dk'];
 
 // Install: cache the app shell
 self.addEventListener('install', (event) => {

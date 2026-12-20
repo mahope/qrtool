@@ -112,7 +112,7 @@ QR Tool husker dine seneste 20 genererede QR-koder:
 - Genindlæs tidligere QR-koder med ét klik
 - Slet individuelle eller hele historikken
 
-> **Advarsel om tredjepartsscripts:** Historikken ligger i localStorage, og siden viser det, brugeren skriver, i DOM'en. Et script som `adsbygoogle.js` kører på sidens oprindelse og kan læse begge dele. I dag indlæser ingen side et annoncescript, men sidernes analytics-scripts (Plausible fra `analytics.holstjensen.eu` og Umami fra `stats.mahoje.dk/s.js`) kører også på sidens oprindelse og kan teknisk læse det samme. Derfor skal de fortsat drives af Mahope på egne servere. Tilføjes et annoncescript (fx AdSense), skal det ikke køre på sider med QR-indhold, før privatlivspolitikken og påstanden på forsiden om, at det indtastede aldrig forlader browseren (`test/privacy-claim.test.js`), er vurderet igen. Privacy-testen fanger ikke et nyt eksternt script: den tjekker kun inline-scripts, `app.js`, `sw.js` og `lib/` og springer `<script src=...>` over, så et tilføjet `adsbygoogle.js` gør ikke CI rødt af sig selv.
+> **Advarsel om tredjepartsscripts:** Historikken ligger i localStorage, og siden viser det, brugeren skriver, i DOM'en. Et script som `adsbygoogle.js` kører på sidens oprindelse og kan læse begge dele. I dag indlæser ingen side et annoncescript, men sidernes analytics-script (Umami fra `stats.mahoje.dk/s.js`) kører også på sidens oprindelse og kan teknisk læse det samme. Derfor skal det fortsat drives af Mahope på egne servere. Tilføjes et annoncescript (fx AdSense), skal det ikke køre på sider med QR-indhold, før privatlivspolitikken og påstanden på forsiden om, at det indtastede aldrig forlader browseren (`test/privacy-claim.test.js`), er vurderet igen. Privacy-testen fanger ikke et nyt eksternt script: den tjekker kun inline-scripts, `app.js`, `sw.js` og `lib/` og springer `<script src=...>` over, så et tilføjet `adsbygoogle.js` gør ikke CI rødt af sig selv.
 
 ## 📁 Projektstruktur
 
@@ -191,7 +191,7 @@ Open source - brug frit!
 
 ## Besøgsstatistik
 
-Plausible og Umami kører side om side på de samme 26 sider. Begge drives af Mahope på egne servere i EU uden cookies eller lagring af persondata. Der sendes ingen brugerdefinerede events eller indtastet/scannet QR-indhold. Scannerens handlinger testes mod begge trackere. `npm test` bygger sitet og kontrollerer også analytics-tags i kilde- og buildfiler samt CSP i nginx og Apache.
+Alle 26 sider bruger Umami (selvhostet af Mahope på `stats.mahoje.dk` i EU, ingen cookies, ingen persondata). Hver side har samme lille inline-script, der skærer sidens URL ned til stien plus `utm_*` og `ref` før noget sendes (`data-before-send="umamiBeforeSend"`), og som kun sender to events: `Outbound Link: Click` og `File Download` med `url` (kun oprindelse og sti), samme navne som i den importerede historik. Der sendes aldrig indtastet eller scannet QR-indhold; scannerens handlinger testes mod trackeren. `npm test` bygger sitet og kontrollerer analytics-tags i kilde- og buildfiler, scriptets opførsel og CSP i nginx og Apache.
 
 
 ## Canvas regression tests

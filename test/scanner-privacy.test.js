@@ -16,12 +16,11 @@ function read(rel) {
 
 // What this guards
 //
-// Every page loads Plausible with the outbound-links and file-downloads
-// extensions. They listen for clicks on the whole document, find the nearest
-// <a href>, and report it on their own, with no plausible(...) call anywhere in
-// our code:
-//   - a link to another host is sent as "Outbound Link: Click", url = the full
-//     href, query string included
+// Every page carries a small statistics script (see test/umami.test.js). It
+// listens for clicks on the whole document, finds the nearest <a href>, and
+// reports it on its own, with no umami.track(...) call anywhere else in our code:
+//   - a link to another host is sent as "Outbound Link: Click", url = origin and
+//     path (the query string is cut off)
 //   - a link that ends in .pdf, .zip and so on is sent as "File Download"
 //
 // The scanner used to put the text it had just read into <a id="scanOpenLink">.
@@ -29,7 +28,7 @@ function read(rel) {
 // analytics server. The privacy claim in privacy-claim.test.js cannot see that,
 // because it only looks for explicit calls.
 //
-// The extensions only look at <a> elements, so the scanned link is opened from a
+// The script only looks at <a> elements, so the scanned link is opened from a
 // button with window.open instead, and the tests below keep it that way.
 
 const SCANNED = 'https://example.com/private/menu.pdf?token=abc123';
@@ -92,8 +91,8 @@ test('privacy claim: no script gives a link an href that holds typed or scanned 
     assert.deepEqual(found.sort(), ALLOWED_LINK_SINKS.slice().sort());
 });
 
-// Plausible sends location.href with every pageview, and the hash extension also
-// reports the fragment. Typed or scanned content would reach it if a script wrote
+// Umami sends the page URL with every pageview (the statistics script cuts it to
+// the path and utm_*/ref). Typed or scanned content would reach it if a script wrote
 // it to the address bar, or if a <form> sent the inputs along in a GET query. No
 // page does either today.
 test('privacy claim: nothing typed or scanned can end up in the page URL', () => {
@@ -142,9 +141,8 @@ function loadScanner(tag) {
     const openControl = createElement('scanOpenLink', tag);
     document.elements.set('scanOpenLink', openControl);
 
-    const calls = { opened: [], plausible: [], umami: [], beacons: [], fetches: [] };
+    const calls = { opened: [], umami: [], beacons: [], fetches: [] };
     window.open = (...args) => { calls.opened.push(args); return null; };
-    window.plausible = (...args) => { calls.plausible.push(args); };
     window.umami = { track: (...args) => { calls.umami.push(args); } };
     env.globals.navigator.sendBeacon = (...args) => { calls.beacons.push(args); return true; };
     const fetchStub = (...args) => { calls.fetches.push(args); return Promise.resolve({ ok: false }); };
@@ -154,7 +152,6 @@ function loadScanner(tag) {
         document,
         navigator: env.globals.navigator,
         fetch: fetchStub,
-        plausible: window.plausible,
         console
     });
 
@@ -199,7 +196,6 @@ for (const rel of SCAN_PAGES) {
         const { QRScan, openControl, calls } = loadScanner(openControlTag(rel));
         QRScan.showResult(SCANNED);
         openControl.click();
-        assert.deepEqual(calls.plausible, []);
         assert.deepEqual(calls.umami, []);
         assert.deepEqual(calls.beacons, []);
         assert.deepEqual(calls.fetches, []);
