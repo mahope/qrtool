@@ -46,3 +46,13 @@ npm run build && node scripts/csp-audit.mjs
 ```
 
 CI runs the same audit in `test/csp-report-only.test.js` and fails on any violation.
+
+The audit serves the enforced `Content-Security-Policy` from `nginx.conf` alongside the
+report-only one (minus `upgrade-insecure-requests`, since the local server is plain http).
+The inline scripts on the pages (service worker registration and speculation rules) only run
+because the enforced `script-src` has `'unsafe-inline'`. If that is ever dropped or replaced
+by a nonce or hash, the audit reports `enforce` violations and the browser-free test
+"every inline script in dist/ is allowed…" fails too. It checks each executable inline script
+in `dist/` against the enforced policy in `nginx.conf` and `.htaccess` and the report-only policy.
+Locally the browser audit is skipped only when no browser can be launched. Any other failure
+fails the test.

@@ -62,10 +62,19 @@ export async function runAudit({ distDir = path.join(root, 'dist'), log = () => 
   const errors = [];
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qrtool-csp-'));
   const executablePath = chromeExecutable();
-  const browser = await chromium.launch({
-    ...(executablePath ? { executablePath } : {}),
-    args: [...chromeFlags(), '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
-  });
+  let browser;
+  try {
+    browser = await chromium.launch({
+      ...(executablePath ? { executablePath } : {}),
+      args: [...chromeFlags(), '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+    });
+  } catch (err) {
+    // Tagged so callers can tell "no browser here" apart from a page that broke under CSP.
+    err.code = 'NO_BROWSER';
+    await server.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+    throw err;
+  }
 
   try {
     const context = await browser.newContext({
@@ -165,7 +174,16 @@ export async function runAudit({ distDir = path.join(root, 'dist'), log = () => 
     // 4. Service worker: install, take control, then load pages offline from its cache.
     const sw = await newPage();
     await sw.goto(origin + '/', { waitUntil: 'load' });
-    await sw.evaluate(() => navigator.serviceWorker.ready);
+    // The registration is an inline script, so a policy that blocks it would leave
+    // serviceWorker.ready pending forever: wait a bounded time and fail with a reason.
+    const ready = await sw.evaluate(() => Promise.race([
+      navigator.serviceWorker.ready.then(() => true),
+      new Promise((resolve) => { setTimeout(() => resolve(false), 15000); }),
+    ]));
+    if (!ready) {
+      await collect(sw);
+      throw new Error('the service worker never became ready (is its inline registration blocked by CSP?)');
+    }
     await sw.reload({ waitUntil: 'load' });
     await sw.waitForTimeout(500);
     await context.setOffline(true);
@@ -175,6 +193,11 @@ export async function runAudit({ distDir = path.join(root, 'dist'), log = () => 
     await context.setOffline(false);
     log('service worker done');
     }
+  } catch (err) {
+    if (violations.length) {
+      err.message += `\nCSP violations collected before the failure:\n${JSON.stringify(violations.slice(0, 10), null, 2)}`;
+    }
+    throw err;
   } finally {
     await browser.close();
     await server.close();

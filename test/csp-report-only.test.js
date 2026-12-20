@@ -126,12 +126,13 @@ test('the inline-script check notices a policy that blocks inline scripts (negat
 // policy's 'unsafe-inline' is exercised as well.
 // Skipped without a browser locally; under CI a missing browser fails the build.
 let audit;
-test('no CSP violations in report-only mode across all pages and features', { timeout: 280000 }, async (t) => {
+test('no CSP violations under the enforced and report-only policies across all pages and features', { timeout: 280000 }, async (t) => {
     const { runAudit } = await import(pathToFileURL(path.join(__dirname, '..', 'scripts', 'csp-audit.mjs')));
     try {
         audit = await runAudit();
     } catch (err) {
-        if (process.env.CI) throw err;
+        // Only a missing browser is a reason to skip; a page that broke under CSP fails.
+        if (process.env.CI || err.code !== 'NO_BROWSER') throw err;
         return t.skip(`no usable browser: ${err.message.split('\n')[0]}`);
     }
     assert.deepEqual(audit.violations, [], 'CSP violations:\n' + JSON.stringify(audit.violations, null, 2));
