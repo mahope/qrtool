@@ -34,7 +34,7 @@ test('report-only CSP is strict: nothing by default, no eval, no plugins, no for
         for (const host of hosts) assert.match(host, allowed, `${d} allows ${host}`);
     }
     // Frames are only for Google's consent message and ads, never anything else.
-    assert.ok(directive('frame-src').every(s => /^https:\/\/(fundingchoicesmessages\.google\.com|googleads\.g\.doubleclick\.net|tpc\.googlesyndication\.com|\*\.adtrafficquality\.google|www\.google\.com)$/.test(s)));
+    assert.ok(directive('frame-src').every(s => /^https:\/\/(pagead2\.googlesyndication\.com|fundingchoicesmessages\.google\.com|googleads\.g\.doubleclick\.net|tpc\.googlesyndication\.com|\*\.adtrafficquality\.google|www\.google\.com)$/.test(s)));
     assert.ok(directive('report-uri').includes('/csp-report'));
     assert.ok(directive('report-to').includes('csp'));
 });
@@ -45,6 +45,9 @@ test('the enforced CSP allows AdSense and consent resources covered by the repor
     assert.ok(directive('script-src').includes(adsense));
     assert.ok(directive('script-src').includes(consent));
     assert.ok(directive('frame-src').includes(consent));
+    // adsbygoogle.js opens its own frames on pagead2 (zrt_lookup.html, pagead/ads);
+    // scripts/verify-cmp.mjs against the real Google chain saw both blocked without it.
+    assert.ok(directive('frame-src').includes(adsense));
     for (const name of ['script-src', 'connect-src', 'img-src', 'style-src', 'font-src', 'frame-src']) {
         const enforcedSources = directive(name, enforced);
         for (const origin of directive(name).filter(source => source.startsWith('https://'))) {

@@ -8,6 +8,7 @@
     "build": "node build.js",
     "lint": "oxlint app.js lib/qr-page.js lib/qr-scan.js build.js build-version.js sw.js og-images.js scripts",
     "quality": "node scripts/quality/run.mjs",
+    "verify-cmp": "node scripts/verify-cmp.mjs",
     "pretest": "node build.js",
     "test": "node --test"
   },
