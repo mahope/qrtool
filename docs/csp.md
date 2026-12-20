@@ -8,18 +8,18 @@ What the policy allows (collected by `scripts/csp-audit.mjs` across every sitema
 generation, all download formats, logo upload, batch ZIP, scanning from an image and from the
 camera, geolocation, and the service worker incl. offline):
 
-- scripts: `'self'`, inline (see below), speculation rules, and the two analytics hosts
+- scripts: `'self'`, inline (see below), speculation rules, and the analytics host (stats.mahoje.dk)
 - styles: `'self'` and inline (8 pages have a `<style>` block, many elements use `style=""`)
-- images `'self' data: blob:`, fonts `'self'`, connect `'self'` + analytics, worker/manifest `'self'`
+- images `'self' data: blob:`, fonts `'self'`, connect `'self'` + analytics (stats.mahoje.dk), worker/manifest `'self'`
 - everything else (`default-src`, frames, objects) `'none'`; `base-uri`, `form-action` and `frame-ancestors` `'self'`
 
 Known gap: `script-src` still has `'unsafe-inline'`, because ~20 pages carry page-specific inline
 scripts. Dropping it means moving those into files (or hashing them at build time).
 
-Known gap: the audit stubs the two analytics hosts (`analytics.holstjensen.eu`, `stats.mahoje.dk`) with an empty script so it needs no network. It proves the pages and the policy allow loading the analytics script, but not what that script loads or sends in turn. A green audit therefore does not verify `connect-src` for analytics or the rest of the analytics chain.
+Known gap: the audit stubs the analytics host (`stats.mahoje.dk`) with an empty script so it needs no network. It proves the pages and the policy allow loading the analytics script, but not what that script loads or sends in turn. A green audit therefore does not verify `connect-src` for analytics or the rest of the analytics chain.
 
 Deliberate differences from the enforced policy (so switching to enforce is no surprise): the
-report-only policy has `default-src 'none'` instead of `'self'` plus the analytics host, and
+report-only policy has `default-src 'none'` instead of `'self'`, and
 `font-src 'self'` without `data:`. The audit saw no data: fonts and no default-src fallbacks in use.
 
 The log only holds accepted reports (POST, 204, non-empty body). `/csp-report` is limited to about

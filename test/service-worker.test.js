@@ -127,7 +127,7 @@ test('service worker: assets are served from the cache and revalidated', async (
 
 test('service worker: statistics hosts and other origins are left alone', async () => {
     const sw = loadSw({ network: null });
-    for (const url of ['https://stats.mahoje.dk/s.js', 'https://analytics.holstjensen.eu/js/script.js', 'https://example.com/x.js']) {
+    for (const url of ['https://stats.mahoje.dk/s.js', 'https://example.com/x.js']) {
         assert.equal(await sw.dispatch(url), undefined, url);
     }
     assert.equal(await sw.dispatch('/x', { method: 'POST' }), undefined);

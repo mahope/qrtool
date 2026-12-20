@@ -1,6 +1,6 @@
 'use strict';
 
-// The calendar page grows +500 % off a small base (6 visitors/28 days, Plausible
+// The calendar page grows +500 % off a small base (6 visitors/28 days, analytics
 // 2026-10-10) and Search Console shows "qr code calendar event" (34 impressions,
 // position 14), "qr code to add calendar event" (26, position 15) and "calendar
 // qr code" (29, position 17) with zero clicks. The page already carries a

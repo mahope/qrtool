@@ -137,7 +137,7 @@ test('no CSP violations under the enforced and report-only policies across all p
     }
     assert.deepEqual(audit.violations, [], 'CSP violations:\n' + JSON.stringify(audit.violations, null, 2));
     assert.deepEqual(audit.posted, [], 'the browser reported violations to /csp-report');
-    const allowed = new Set(["'self'", 'https://analytics.holstjensen.eu', 'https://stats.mahoje.dk']);
+    const allowed = new Set(["'self'", 'https://stats.mahoje.dk']);
     for (const [type, origins] of Object.entries(audit.resources)) {
         for (const o of origins) assert.ok(allowed.has(o), `${type} loaded from unexpected origin ${o}`);
     }

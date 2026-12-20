@@ -15,7 +15,7 @@ import { startServer } from './quality/server.mjs';
 import { chromeFlags, chromeExecutable, sitemapPaths } from './quality/browser.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const STUBBED_THIRD_PARTY = ['https://analytics.holstjensen.eu', 'https://stats.mahoje.dk'];
+const STUBBED_THIRD_PARTY = ['https://stats.mahoje.dk'];
 
 export function readPolicy(nginxFile = path.join(root, 'nginx.conf')) {
   const conf = fs.readFileSync(nginxFile, 'utf8');
@@ -83,7 +83,7 @@ export async function runAudit({ distDir = path.join(root, 'dist'), log = () => 
       geolocation: { latitude: 55.6761, longitude: 12.5683 },
     });
     // The third-party analytics hosts are stubbed with an empty script so the run needs no
-    // network. That means what they would request in turn (beacons such as the Plausible and
+    // network. That means what they would request in turn (beacons such as the
     // stats.mahoje.dk pageview calls, further scripts) is not exercised here, so connect-src
     // for those hosts is untested; anything else that leaves the local server is recorded
     // and refused.
