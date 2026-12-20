@@ -1,4 +1,6 @@
-// CSP audit: serves dist/ with the report-only policy from nginx.conf, drives the
+// CSP audit: serves dist/ with both CSP headers from nginx.conf (the enforced policy as
+// well as the report-only one, so a page that only works because the enforced policy
+// allows it, e.g. an inline script under 'unsafe-inline', breaks here too), drives the
 // site in Chromium (every page in the sitemap, QR generation, downloads, batch ZIP,
 // logo upload, scan from an image and from the camera, geolocation, service worker
 // incl. offline) and returns every CSP violation, every request by resource type and
@@ -18,17 +20,34 @@ const STUBBED_THIRD_PARTY = ['https://analytics.holstjensen.eu', 'https://stats.
 export function readPolicy(nginxFile = path.join(root, 'nginx.conf')) {
   const conf = fs.readFileSync(nginxFile, 'utf8');
   const header = (name) => (conf.match(new RegExp(`add_header\\s+${name}\\s+(["'])([^]*?)\\1`)) || [])[2];
-  return { policy: header('Content-Security-Policy-Report-Only'), endpoints: header('Reporting-Endpoints') };
+  return {
+    policy: header('Content-Security-Policy-Report-Only'),
+    enforced: header('Content-Security-Policy'),
+    endpoints: header('Reporting-Endpoints'),
+  };
 }
 
-export async function runAudit({ distDir = path.join(root, 'dist'), log = () => {}, policyOverride } = {}) {
-  const { policy: configured, endpoints } = readPolicy();
+// upgrade-insecure-requests only matters behind https; the audit server is plain http on
+// 127.0.0.1, so that directive is dropped. Everything else is served as configured.
+const forLocalHttp = (policy) => policy.split(';').map((d) => d.trim())
+  .filter((d) => d && d !== 'upgrade-insecure-requests').join('; ');
+
+// policyOverride replaces the report-only policy, enforcedOverride the enforced one.
+// pagesOnly stops after loading every sitemap page (for the cheaper negative controls).
+export async function runAudit({ distDir = path.join(root, 'dist'), log = () => {}, policyOverride, enforcedOverride, pagesOnly = false } = {}) {
+  const { policy: configured, enforced: configuredEnforced, endpoints } = readPolicy();
   const policy = policyOverride || configured;
+  const enforced = enforcedOverride || configuredEnforced;
   if (!policy) throw new Error('nginx.conf has no Content-Security-Policy-Report-Only header');
+  if (!enforced) throw new Error('nginx.conf has no Content-Security-Policy header');
 
   const posted = [];
   const server = await startServer(distDir, 0, {
-    headers: { 'Content-Security-Policy-Report-Only': policy, 'Reporting-Endpoints': endpoints },
+    headers: {
+      'Content-Security-Policy': forLocalHttp(enforced),
+      'Content-Security-Policy-Report-Only': policy,
+      'Reporting-Endpoints': endpoints,
+    },
     handler(req, res) {
       if (!req.url.startsWith('/csp-report')) return false;
       let body = '';
@@ -94,6 +113,9 @@ export async function runAudit({ distDir = path.join(root, 'dist'), log = () => 
     }
     log('pages done');
 
+    features: {
+    if (pagesOnly) break features;
+
     // 2. Generator: QR code, every file format, logo, tabs, geolocation, batch ZIP.
     for (const base of ['/', '/en/']) {
       await page.goto(origin + base, { waitUntil: 'load' });
@@ -152,6 +174,7 @@ export async function runAudit({ distDir = path.join(root, 'dist'), log = () => 
     await collect(sw);
     await context.setOffline(false);
     log('service worker done');
+    }
   } finally {
     await browser.close();
     await server.close();
@@ -163,7 +186,7 @@ export async function runAudit({ distDir = path.join(root, 'dist'), log = () => 
     (origins[r.type] ||= new Set()).add(r.origin === server.origin ? "'self'" : r.origin);
   }
   return {
-    policy, violations, errors, posted,
+    policy, enforced, violations, errors, posted,
     resources: Object.fromEntries(Object.entries(origins).map(([type, set]) => [type, [...set].sort()])),
   };
 }
