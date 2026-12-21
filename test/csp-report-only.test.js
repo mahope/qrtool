@@ -58,8 +58,21 @@ const policyDirective = (policy, name) => {
     const own = list(name);
     return own.length ? own : list('default-src');
 };
-const htaccessCsp = (fs.readFileSync(path.join(__dirname, '..', '.htaccess'), 'utf8')
-    .match(/Header always set Content-Security-Policy\s+"([^"]*)"/) || [])[1] || '';
+// Accepts the spellings Apache treats alike (any case, `always` optional, extra spaces)
+// and skips commented-out lines.
+const parseHtaccessCsp = text => (text.match(
+    /^[ \t]*Header[ \t]+(?:always[ \t]+)?set[ \t]+Content-Security-Policy[ \t]+"([^"]*)"/im) || [])[1] || '';
+const htaccessCsp = parseHtaccessCsp(fs.readFileSync(path.join(__dirname, '..', '.htaccess'), 'utf8'));
+
+test('the .htaccess policy is found however the Header line is spelled', () => {
+    for (const line of [
+        'Header always set Content-Security-Policy "a"',
+        '    Header set Content-Security-Policy "a"',
+        'header  Always  Set  content-security-policy  "a"',
+    ]) assert.equal(parseHtaccessCsp(line), 'a', line);
+    assert.equal(parseHtaccessCsp('# Header always set Content-Security-Policy "old"\nHeader set Content-Security-Policy "a"'), 'a');
+    assert.equal(parseHtaccessCsp('Header set Content-Security-Policy-Report-Only "a"'), '');
+});
 
 function inlineScripts(distDir) {
     const found = [];
