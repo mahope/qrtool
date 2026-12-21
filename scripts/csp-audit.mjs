@@ -32,6 +32,77 @@ export function readPolicy(nginxFile = path.join(root, 'nginx.conf')) {
 const forLocalHttp = (policy) => policy.split(';').map((d) => d.trim())
   .filter((d) => d && d !== 'upgrade-insecure-requests').join('; ');
 
+// The audit steps after the page loads: generator, scanner and service worker.
+async function exerciseFeatures({ context, page, newPage, collect, origin, tmp, log }) {
+  // 2. Generator: QR code, every file format, logo, tabs, geolocation, batch ZIP.
+  for (const base of ['/', '/en/']) {
+    await page.goto(origin + base, { waitUntil: 'load' });
+    await page.fill('#qrText', 'https://example.com/csp');
+    await page.waitForSelector('#downloadBtn:not([disabled])');
+    for (const format of ['png', 'jpg', 'svg', 'webp', 'pdf']) {
+      await page.selectOption('#fileFormat', format);
+      const download = page.waitForEvent('download');
+      await page.click('#downloadBtn');
+      const file = await download;
+      if (format === 'png' && base === '/') await file.saveAs(path.join(tmp, 'qr.png'));
+    }
+    for (const tab of await page.$$eval('.tab-button', (b) => b.map((x) => x.dataset.tab))) {
+      await page.click(`.tab-button[data-tab="${tab}"]`);
+      await page.waitForTimeout(50);
+    }
+    await page.click('.tab-button[data-tab="geo"]');
+    await page.click('#geoLocateBtn');
+    await page.waitForFunction(() => document.getElementById('geoLat').value !== '');
+    await page.click('.tab-button[data-tab="text"]');
+    await page.setInputFiles('#logoFileInput', path.join(root, 'og-image.png'));
+    await page.waitForSelector('#logoPreviewWrap:not([hidden])', { state: 'attached' }).catch(() => {});
+    await page.waitForTimeout(300);
+    await page.locator('.batch-section summary').click();
+    await page.fill('#batchInput', 'https://a.example\nhttps://b.example');
+    const zip = page.waitForEvent('download');
+    await page.click('#batchGenerateBtn');
+    await zip;
+    await page.click('#batchSheetBtn').catch(() => {});
+    await page.waitForTimeout(300);
+    await collect(page);
+  }
+  log('generator done');
+
+  // 3. Scanner: read the PNG we just downloaded, then the (fake) camera.
+  for (const scanPath of ['/scan-qr-kode', '/en/scan-qr-code']) {
+    await page.goto(origin + scanPath, { waitUntil: 'load' });
+    await page.setInputFiles('#scanFileInput', path.join(tmp, 'qr.png'));
+    await page.waitForSelector('#scanResult', { state: 'visible', timeout: 10000 });
+    await page.click('#startScanBtn');
+    await page.waitForSelector('#scannerViewport', { state: 'visible' });
+    await page.waitForTimeout(800);
+    await collect(page);
+  }
+  log('scanner done');
+
+  // 4. Service worker: install, take control, then load pages offline from its cache.
+  const sw = await newPage();
+  await sw.goto(origin + '/', { waitUntil: 'load' });
+  // The registration is an inline script, so a policy that blocks it would leave
+  // serviceWorker.ready pending forever: wait a bounded time and fail with a reason.
+  const ready = await sw.evaluate(() => Promise.race([
+    navigator.serviceWorker.ready.then(() => true),
+    new Promise((resolve) => { setTimeout(() => resolve(false), 15000); }),
+  ]));
+  if (!ready) {
+    await collect(sw);
+    throw new Error('the service worker never became ready (is its inline registration blocked by CSP?)');
+  }
+  await sw.reload({ waitUntil: 'load' });
+  await sw.waitForTimeout(500);
+  await context.setOffline(true);
+  await sw.goto(origin + '/wifi-qr-kode', { waitUntil: 'load' }).catch(() => {});
+  await sw.goto(origin + '/does-not-exist-offline', { waitUntil: 'load' }).catch(() => {});
+  await collect(sw);
+  await context.setOffline(false);
+  log('service worker done');
+}
+
 // policyOverride replaces the report-only policy, enforcedOverride the enforced one.
 // pagesOnly stops after loading every sitemap page (for the cheaper negative controls).
 export async function runAudit({ distDir = path.join(root, 'dist'), log = () => {}, policyOverride, enforcedOverride, pagesOnly = false } = {}) {
@@ -122,77 +193,7 @@ export async function runAudit({ distDir = path.join(root, 'dist'), log = () => 
     }
     log('pages done');
 
-    features: {
-    if (pagesOnly) break features;
-
-    // 2. Generator: QR code, every file format, logo, tabs, geolocation, batch ZIP.
-    for (const base of ['/', '/en/']) {
-      await page.goto(origin + base, { waitUntil: 'load' });
-      await page.fill('#qrText', 'https://example.com/csp');
-      await page.waitForSelector('#downloadBtn:not([disabled])');
-      for (const format of ['png', 'jpg', 'svg', 'webp', 'pdf']) {
-        await page.selectOption('#fileFormat', format);
-        const download = page.waitForEvent('download');
-        await page.click('#downloadBtn');
-        const file = await download;
-        if (format === 'png' && base === '/') await file.saveAs(path.join(tmp, 'qr.png'));
-      }
-      for (const tab of await page.$$eval('.tab-button', (b) => b.map((x) => x.dataset.tab))) {
-        await page.click(`.tab-button[data-tab="${tab}"]`);
-        await page.waitForTimeout(50);
-      }
-      await page.click('.tab-button[data-tab="geo"]');
-      await page.click('#geoLocateBtn');
-      await page.waitForFunction(() => document.getElementById('geoLat').value !== '');
-      await page.click('.tab-button[data-tab="text"]');
-      await page.setInputFiles('#logoFileInput', path.join(root, 'og-image.png'));
-      await page.waitForSelector('#logoPreviewWrap:not([hidden])', { state: 'attached' }).catch(() => {});
-      await page.waitForTimeout(300);
-      await page.locator('.batch-section summary').click();
-      await page.fill('#batchInput', 'https://a.example\nhttps://b.example');
-      const zip = page.waitForEvent('download');
-      await page.click('#batchGenerateBtn');
-      await zip;
-      await page.click('#batchSheetBtn').catch(() => {});
-      await page.waitForTimeout(300);
-      await collect(page);
-    }
-    log('generator done');
-
-    // 3. Scanner: read the PNG we just downloaded, then the (fake) camera.
-    for (const scanPath of ['/scan-qr-kode', '/en/scan-qr-code']) {
-      await page.goto(origin + scanPath, { waitUntil: 'load' });
-      await page.setInputFiles('#scanFileInput', path.join(tmp, 'qr.png'));
-      await page.waitForSelector('#scanResult', { state: 'visible', timeout: 10000 });
-      await page.click('#startScanBtn');
-      await page.waitForSelector('#scannerViewport', { state: 'visible' });
-      await page.waitForTimeout(800);
-      await collect(page);
-    }
-    log('scanner done');
-
-    // 4. Service worker: install, take control, then load pages offline from its cache.
-    const sw = await newPage();
-    await sw.goto(origin + '/', { waitUntil: 'load' });
-    // The registration is an inline script, so a policy that blocks it would leave
-    // serviceWorker.ready pending forever: wait a bounded time and fail with a reason.
-    const ready = await sw.evaluate(() => Promise.race([
-      navigator.serviceWorker.ready.then(() => true),
-      new Promise((resolve) => { setTimeout(() => resolve(false), 15000); }),
-    ]));
-    if (!ready) {
-      await collect(sw);
-      throw new Error('the service worker never became ready (is its inline registration blocked by CSP?)');
-    }
-    await sw.reload({ waitUntil: 'load' });
-    await sw.waitForTimeout(500);
-    await context.setOffline(true);
-    await sw.goto(origin + '/wifi-qr-kode', { waitUntil: 'load' }).catch(() => {});
-    await sw.goto(origin + '/does-not-exist-offline', { waitUntil: 'load' }).catch(() => {});
-    await collect(sw);
-    await context.setOffline(false);
-    log('service worker done');
-    }
+    if (!pagesOnly) await exerciseFeatures({ context, page, newPage, collect, origin, tmp, log });
   } catch (err) {
     if (violations.length) {
       err.message += `\nCSP violations collected before the failure:\n${JSON.stringify(violations.slice(0, 10), null, 2)}`;

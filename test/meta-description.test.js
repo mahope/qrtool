@@ -35,11 +35,33 @@ test('every page in the sitemap has a description of at most 155 characters', ()
     }
 });
 
+test('email and calendar pages reuse their description in the social previews', () => {
+    for (const rel of ['email-qr-kode.html', 'en/email-qr-code.html', 'kalender-qr-kode.html', 'en/calendar-qr-code.html']) {
+        const html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+        const meta = html.match(/<meta\s+name="description"\s+content="([^"]*)"/i)[1];
+        assert.equal(social(html, 'og:description'), meta, `${rel}: og:description`);
+        assert.equal(social(html, 'twitter:description'), meta, `${rel}: twitter:description`);
+    }
+});
+
 test('no two pages share a description', () => {
     const seen = new Map();
     for (const rel of indexablePages()) {
         const value = description(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
         assert.ok(!seen.has(value), `${rel} repeats the description of ${seen.get(value)}`);
         seen.set(value, rel);
+    }
+});
+
+function social(html, property) {
+    const m = html.match(new RegExp(`<meta\\s+(?:property|name)="${property}"\\s+content="([^"]*)"`, 'i'));
+    return m ? m[1] : null;
+}
+
+test('og:description and twitter:description are the same text on every page', () => {
+    for (const rel of indexablePages()) {
+        const html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+        const og = social(html, 'og:description');
+        assert.equal(social(html, 'twitter:description'), og, `${rel}: og and twitter descriptions differ`);
     }
 });
