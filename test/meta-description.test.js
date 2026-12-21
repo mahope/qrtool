@@ -35,6 +35,15 @@ test('every page in the sitemap has a description of at most 155 characters', ()
     }
 });
 
+test('email and calendar pages reuse their description in the social previews', () => {
+    for (const rel of ['email-qr-kode.html', 'en/email-qr-code.html', 'kalender-qr-kode.html', 'en/calendar-qr-code.html']) {
+        const html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+        const meta = html.match(/<meta\s+name="description"\s+content="([^"]*)"/i)[1];
+        assert.equal(social(html, 'og:description'), meta, `${rel}: og:description`);
+        assert.equal(social(html, 'twitter:description'), meta, `${rel}: twitter:description`);
+    }
+});
+
 test('no two pages share a description', () => {
     const seen = new Map();
     for (const rel of indexablePages()) {
