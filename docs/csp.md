@@ -45,6 +45,10 @@ docker exec <qrtool-container> cat /var/log/nginx/csp-report.log | jq -r '.repor
 npm run build && node scripts/csp-audit.mjs
 ```
 
+The script exits 1 on CSP violations and also on uncaught page errors. As of 2026-12-21 it
+exits 1 on `/om-qr-tool` and `/en/about` with no violations, because of a JavaScript error
+(`Cannot read properties of null (reading 'addEventListener')`).
+
 CI runs the same audit in `test/csp-report-only.test.js` and fails on any violation.
 
 The audit serves the enforced `Content-Security-Policy` from `nginx.conf` alongside the

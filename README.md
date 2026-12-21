@@ -1,114 +1,59 @@
 # QR Tool - Professionel QR-Kode Generator
 
-En moderne, funktionsrig QR-kode generator med avancerede tilpasningsmuligheder. Hostet på [QRTool.dk](https://qrtool.dk)
+Gratis QR-kode generator og -scanner til alle, der skal lave koder til fx WiFi, visitkort eller print. Et statisk website uden backend: alt genereres og læses i browseren. Dansk i roden, engelsk i `en/`. Hostet på [QRTool.dk](https://qrtool.dk).
 
 Lavet af [Mahoje](https://mahoje.dk)
 
 ## ✨ Features
 
-### 🎨 Design & Tilpasning
-- **Farvetilpasning**: Vælg custom farver for både QR-koden og baggrunden
-- **Transparent Baggrund**: Support for transparent baggrund (PNG/SVG)
-- **QR-kode Stilarter**: Vælg mellem standard firkanter, afrundede hjørner eller prikker
-- **Multiple Størrelser**: 256px, 512px, 1024px, 2048px
-- **Fejlkorrektion**: Vælg mellem 4 niveauer (L, M, Q, H)
-- **Multiple Formater**: PNG, JPG, SVG, WebP
+- **Typer på forsiden:** Tekst/URL, WiFi, vCard, Email, SMS, Kalender, Lokation, Betaling, Social, App, Telefon og Anmeldelse. Seks af dem (tekst, WiFi, vCard, email, SMS, kalender) har også en selvstændig side.
+- **Design:** farver, transparent baggrund, firkanter/afrundet/prikker, logo, fejlkorrektion L/M/Q/H.
+- **Download:** PNG, JPG, SVG, WebP og PDF, 256-2048 px eller en valgfri printstørrelse i mm.
+- **Batch:** op til 100 koder som ZIP eller print-ark i PDF, evt. importeret fra CSV.
+- **Scanner:** `/scan-qr-kode` læser koder fra kamera eller billede.
+- **Historik (tilvalg), lys/mørk tema og PWA** med offline-side.
 
-### 📱 Specialiserede QR-kode Typer
-- **📝 Tekst/URL**: Standard QR-koder med tekst eller URLs
-- **📶 WiFi**: Generer QR-koder til WiFi login (SSID, password, encryption)
-- **👤 vCard**: Digitale visitkort med kontaktinfo
-- **✉️ Email**: Forudfyldte email beskeder
-- **💬 SMS**: Pre-written SMS beskeder
-- **📅 Kalender**: iCalendar events til kalendere
-
-### 🚀 Produktivitet
-- **Introduktion på anmodning**: Vælg "Sådan virker det" (engelsk: "How it works") under Generer for at starte turen. Esc lukker og returnerer fokus til knappen. `onboarding-done` gemmer, at turen er set.
-- **📦 Batch Generering**: Generer flere QR-koder på én gang og download som ZIP
-- **📜 Historik**: Automatisk gem dine seneste 20 QR-koder med localStorage
-- **⚡ Live Preview**: Se din QR-kode i real-time
-- **🔄 Auto-generering**: QR-koden opdateres automatisk mens du skriver
-- **⌨️ Keyboard Shortcuts**: Tryk Enter for at generere
-- **🌓 Dark/Light Mode**: Toggle mellem mørk og lys tema
+Brugen er beskrevet i [docs/features.md](docs/features.md).
 
 ## 🚀 Kom i gang
 
-1. Åben `index.html` i din browser
-2. Vælg QR-kode type (Tekst, WiFi, vCard, etc.)
-3. Udfyld den nødvendige information
-4. Tilpas design efter behov (farver, stil, logo)
-5. Klik "Generer QR-kode" eller vent på auto-generering
-6. Klik "Download" for at gemme
+Du skal bruge Node.js 24 (den version CI kører med) og npm. `engines` i `package.json` (`>=14`) er ikke retvisende, fordi udviklingsværktøjerne kræver en nyere Node. Testene bruger desuden en installeret Chrome.
 
-## 🎨 Indstillinger
+```bash
+npm ci
+npm start   # serverer repo-roden på http://localhost:8080 og prøver at åbne en browser
+```
 
-### QR-kode Typer
+Siderne henviser til filer med absolutte stier (`/lib/...`), så brug en server frem for at åbne `index.html` direkte fra disken.
 
-#### WiFi QR-koder
-Generer QR-koder som automatisk forbinder til WiFi netværk når de scannes:
-- Netværksnavn (SSID)
-- Adgangskode
-- Krypteringstype (WPA/WPA2, WEP, Åben)
-- Skjult netværk support
+Der er ingen database, ingen migrationer og ingen `.env`-fil. Selve sitet læser ingen miljøvariabler. Disse er valgfrie og bruges kun af test- og kvalitetsværktøjerne:
 
-#### vCard (Digital Visitkort)
-Gem kontaktinfo direkte til kontakter ved scanning:
-- Navn
-- Organisation & titel
-- Telefon & email
-- Hjemmeside
-- Adresse
+| Variabel | Formål |
+|---|---|
+| `CHROME_BIN` | Chrome til raster-testen (standard: `google-chrome`) |
+| `QUALITY_CHROME` | Chrome til `npm run quality`, CSP-audit og browsertesten af lazy loading |
+| `CHROME_PATH` | Bruges, hvis `QUALITY_CHROME` ikke er sat |
+| `QUALITY_CONCURRENCY` | Antal samtidige sider i kvalitetsjobbet (standard: 4) |
+| `CI` | Gør manglende browser til en fejl i stedet for et spring over, og starter Chrome uden sandbox |
 
-#### Email & SMS
-Pre-written beskeder:
-- Email: Modtager, emne, besked
-- SMS: Telefonnummer, besked
+## 🧰 Kommandoer
 
-#### Kalender Events
-iCalendar events der kan tilføjes direkte til kalender:
-- Begivenhedsnavn
-- Lokation
-- Start & slut tidspunkt
-- Beskrivelse
+| Kommando | Hvad den gør |
+|---|---|
+| `npm start` | Lokal server på port 8080 |
+| `npm run build` | Sletter og genopbygger `dist/`, minificerer og stempler cache-busting-token |
+| `npm run lint` | oxlint på egen kode (fillisten står i `package.json`; føj nye filer til der) |
+| `npm test` | Bygger (`pretest`) og kører `node --test` |
+| `npm run quality` | axe, vandret overløb og Lighthouse mod `dist/`. Kør `npm run build` først. Se [docs/quality-ci.md](docs/quality-ci.md) |
+| `node scripts/csp-audit.mjs` | Kører sitet i Chromium med begge CSP'er. Se [docs/csp.md](docs/csp.md) |
+| `node scripts/update-sitemap-lastmod.js` | Sætter `<lastmod>` i `sitemap.xml` ud fra git-historikken (`--check` tjekker kun) |
 
-### Farver & Design
-- **QR-kode farve**: Vælg farven på selve QR-koden
-- **Baggrundsfarve**: Vælg baggrundsfarven (deaktiveret hvis transparent)
-- **Stil**: Standard firkanter, afrundede hjørner eller prikker
-
-### Størrelse
-- 256×256px (Lille) - Til web og mobil
-- 512×512px (Medium) - Standard størrelse
-- 1024×1024px (Stor) - Til print
-- 2048×2048px (Meget stor) - Høj opløsning
-
-### Fejlkorrektion
-Højere fejlkorrektion betyder at QR-koden kan læses selvom den er delvist beskadiget:
-- **Lav (L)**: ~7% fejlkorrektion
-- **Medium (M)**: ~15% fejlkorrektion - Anbefalet for de fleste
-- **Høj (Q)**: ~25% fejlkorrektion
-- **Meget høj (H)**: ~30% fejlkorrektion - Brug til udendørs eller print
-
-### Filformater
-- **PNG**: Bedst til web, support for transparent baggrund
-- **JPG**: Mindre filstørrelse, ingen transparent baggrund
-- **SVG**: Vektorbaseret, perfekt skalering, bedst til print
-- **WebP**: Moderne format med god kompression
-
-## 📦 Batch Generering
-
-Generer flere QR-koder på én gang:
-1. Klik på "Batch Generering" sektionen
-2. Indtast URLs/tekster (én per linje)
-3. Maksimalt 100 QR-koder ad gangen
-4. Download alle som en ZIP fil
-5. Hver QR-kode navngives automatisk (qr-1, qr-2, etc.)
+Der er intet typecheck; koden er ren JavaScript.
 
 ## 📜 Historik
 
-QR Tool husker dine seneste 20 genererede QR-koder:
-- Automatisk gem til localStorage
-- Se type-ikon for hver QR-kode
+Historik gemmes kun, når brugeren slår det til, og valget nulstilles ved hver sidevisning. De seneste 20 koder gemmes i browserens localStorage (favoritter tæller ikke med i de 20), med indholdet afkortet til 200 tegn. Det kan omfatte fx WiFi-koder.
+
 - Genindlæs tidligere QR-koder med ét klik
 - Slet individuelle eller hele historikken
 
@@ -117,69 +62,54 @@ QR Tool husker dine seneste 20 genererede QR-koder:
 ## 📁 Projektstruktur
 
 ```
-qr-code-generator/
-├── index.html      # Hovedfil med HTML struktur
-├── style.css       # Styling og layout
-├── app.js          # JavaScript funktionalitet
-├── package.json    # NPM dependencies
-└── README.md       # Denne fil
+index.html, *-qr-kode.html   Forside og en side pr. QR-type
+scan-qr-kode.html            Scanner
+app.js                       Forsidens logik: faner, tegning, logo, batch, historik, tema
+style.css, fonts/            Fælles udseende (se docs/design.md)
+lib/qr-page.js               Fælles logik for QR-type-undersiderne
+lib/qr-scan.js               Scannerens logik
+lib/*.js (øvrige)            Kopierede tredjepartsbiblioteker
+en/                          Engelsk spejl
+guides/                      Danske guider (engelske i en/guides/)
+sw.js, manifest.json         Service worker og PWA
+build.js, build-version.js   Build til dist/
+scripts/, test/              Værktøjer og tests
+og-images.js                 Generator til delingsbillederne (kræver rsvg-convert)
+nginx.conf, Dockerfile       Produktion
 ```
 
-Bibliotekerne i `lib/` (QR-generator, jsQR og JSZip) er kopieret ind i projektet og er ikke npm-afhængigheder. Version, kilde og licens står i `docs/vendored-libraries.md`.
+Dataflow (intet sendes til en server):
 
-## 🛠️ Teknologier
+```
+formular ──> app.js / lib/qr-page.js ──> lib/qrcode.js ──> canvas/SVG ──> download
+                                                             └─> kontrol med lib/jsQR.min.js
+kamera/billede ──> lib/qr-scan.js ──> lib/jsQR.min.js ──> tekst på siden
+```
 
-- **QRCode.js**: QR-kode generering
-- **JSZip**: Batch generation med ZIP download
-- **Vanilla JavaScript**: Ingen frameworks påkrævet
-- **Modern CSS**: Grid, Flexbox, Custom Properties
-- **Responsive Design**: Fungerer på alle skærmstørrelser
-- **localStorage**: Historik og tema præferencer
+`jsQR` og `JSZip` hentes på forsiden først, når de skal bruges. Bibliotekerne i `lib/` er ikke npm-afhængigheder; version, kilde og licens står i [docs/vendored-libraries.md](docs/vendored-libraries.md).
 
-## 💡 Tips
+`build.js` kopierer kun filerne i sin `copyItems`-liste. **En ny side eller fil i roden skal føjes til listen**, ellers kommer den ikke med i produktion. Ændrer du UI-tekst, så ret både den danske side og `en/`-udgaven.
 
-- Brug højere fejlkorrektion hvis QR-koden skal printes eller bruges udendørs
-- SVG format er bedst til print da det skalerer perfekt
-- PNG med transparent baggrund er ideelt til at placere på forskellige baggrunde
-- Større størrelser giver bedre scanbarhed på afstand
-- WiFi QR-koder virker på de fleste moderne smartphones
-- vCard QR-koder gemmer automatisk til kontakter ved scanning
+## 🚢 Deploy og drift
 
-## 🔍 SEO & Metadata
+Et push til `master` får Dokploy til at bygge `Dockerfile` (Node bygger `dist/`, nginx serverer den på port 80) og udrulle til qrtool.dk. Der er intet health-endepunkt; tjek roden med `curl -fsI https://qrtool.dk/`. Se [DEPLOYMENT.md](DEPLOYMENT.md) for CI, headers, CSP og manuelle trin.
 
-See [issue #5 SEO plan and remaining work](docs/seo-plan-issue-5.md) for the
-implementation audit, measurement procedure and approval boundaries.
+## 📚 Dokumentation
 
-Siden er fuldt optimeret til SEO med:
-- Comprehensive meta tags (title, description, keywords)
-- Open Graph tags til social media
-- Twitter Card support
-- Schema.org structured data
-- Canonical URL
-- Responsive meta viewport
-- Dansk sprog optimering
-
-## 📱 Browser Support
-
-- Chrome/Edge: ✅ Fuld support
-- Firefox: ✅ Fuld support
-- Safari: ✅ Fuld support
-- Opera: ✅ Fuld support
-- Mobile browsers: ✅ Fuld support
-
-WebP format kan have begrænset support i ældre browsere.
-
-## 🚀 Performance
-
-- Lazy loading af QR-kode generering
-- Debounced auto-generation (1s delay)
-- Efficient canvas rendering
-- Optimized SVG generation
-- LocalStorage caching
+- [docs/features.md](docs/features.md): hvad brugeren kan, type for type
+- [DEPLOYMENT.md](DEPLOYMENT.md): build, CI, udrulning og drift
+- [docs/csp.md](docs/csp.md): Content Security Policy og rapportloggen
+- [docs/quality-ci.md](docs/quality-ci.md): kvalitetsbudgetter i CI
+- [docs/design.md](docs/design.md): designtokens og UI-regler
+- [docs/vendored-libraries.md](docs/vendored-libraries.md): biblioteker i `lib/`
+- [docs/seo-plan-issue-5.md](docs/seo-plan-issue-5.md): SEO-plan og resterende arbejde
+- [docs/plan-arkiv.md](docs/plan-arkiv.md): historik over gennemførte opgaver
+- [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md), [BACKLOG.md](BACKLOG.md) og [PRODUCTION-READY.md](PRODUCTION-READY.md): plan, idéliste og en ældre tjekliste (øjebliksbilleder, ikke nødvendigvis ajour)
+- [CLAUDE.md](CLAUDE.md): regler for ændringer i repoet
 
 ## 📄 Licens
 
-Open source - brug frit!
+Open source - brug frit! (`package.json` angiver MIT.)
 
 ## 👨‍💻 Udviklet af
 
