@@ -55,6 +55,9 @@ Der er intet typecheck; koden er ren JavaScript.
 
 Historik gemmes kun, når brugeren slår det til, og valget nulstilles ved hver sidevisning. De seneste 20 koder gemmes i browserens localStorage (favoritter tæller ikke med i de 20), med indholdet afkortet til 200 tegn. Det kan omfatte fx WiFi-koder.
 
+- Genindlæs tidligere QR-koder med ét klik
+- Slet individuelle eller hele historikken
+
 > **Advarsel om tredjepartsscripts:** Historikken ligger i localStorage, og siden viser det, brugeren skriver, i DOM'en. Et script som `adsbygoogle.js` kører på sidens oprindelse og kan læse begge dele. I dag indlæser ingen side et annoncescript, men sidernes analytics-script (Umami fra `stats.mahoje.dk/s.js`) kører også på sidens oprindelse og kan teknisk læse det samme. Derfor skal det fortsat drives af Mahope på egne servere. Tilføjes et annoncescript (fx AdSense), skal det ikke køre på sider med QR-indhold, før privatlivspolitikken og påstanden på forsiden om, at det indtastede aldrig forlader browseren (`test/privacy-claim.test.js`), er vurderet igen. Privacy-testen fanger ikke et nyt eksternt script: den tjekker kun inline-scripts, `app.js`, `sw.js` og `lib/` og springer `<script src=...>` over, så et tilføjet `adsbygoogle.js` gør ikke CI rødt af sig selv.
 
 ## 📁 Projektstruktur
