@@ -47,7 +47,6 @@ Der er ingen database, ingen migrationer og ingen `.env`-fil. Selve sitet læser
 | `npm run quality` | axe, vandret overløb og Lighthouse mod `dist/`. Kør `npm run build` først. Se [docs/quality-ci.md](docs/quality-ci.md) |
 | `node scripts/csp-audit.mjs` | Kører sitet i Chromium med begge CSP'er. Se [docs/csp.md](docs/csp.md) |
 | `node scripts/update-sitemap-lastmod.js` | Sætter `<lastmod>` i `sitemap.xml` ud fra git-historikken (`--check` tjekker kun) |
-| `node og-images.js` | Genskaber delingsbillederne `og-image*.png` (kræver `rsvg-convert`) |
 
 Der er intet typecheck; koden er ren JavaScript.
 
@@ -75,6 +74,7 @@ guides/                      Danske guider (engelske i en/guides/)
 sw.js, manifest.json         Service worker og PWA
 build.js, build-version.js   Build til dist/
 scripts/, test/              Værktøjer og tests
+og-images.js                 Generator til delingsbillederne (kræver rsvg-convert)
 nginx.conf, Dockerfile       Produktion
 ```
 
