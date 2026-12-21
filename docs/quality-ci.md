@@ -45,9 +45,9 @@ Runner-imaget har ingen Chrome. Workflowen installerer derfor Chromium med `npx 
 
 ## Kendte bivirkninger
 
-- **Dockerfile:** produktions-imaget bygger på `node:20-alpine` med `npm ci --production=false`, så de nye devDependencies (142 pakker) installeres ved hver Dokploy-deploy. `lighthouse` og `@axe-core/playwright` kræver Node 22 eller nyere, så npm skriver EBADENGINE-advarsler på Node 20 (buildet fejler kun med `engine-strict`), og buildet bliver langsommere. Dockerfilen er ikke ændret i dette job. Før merge til `master` bør det aftales separat, om basen skal op på Node 24, eller om byggetrinnet skal undgå dev-pakkerne.
-- **`engines.node`:** `package.json` siger stadig `>=14.0.0`, men de nye devDependencies kræver Node 22.19 eller nyere. Kvalitetsjobbet kører på Node 24 i workflowen. `engines` er bevidst ikke hævet, fordi det ville ramme Docker-bygget ovenfor.
+- **Dockerfile:** produktions-imaget bygger på `node:26-alpine` med `npm ci --production=false`, så også kvalitetsværktøjerne installeres ved hver udrulning, selv om buildet kun har brug for `esbuild`.
+- **`engines.node`:** `package.json` siger `>=14.0.0`, men `lighthouse` kræver Node 22.19 eller nyere. Kvalitetsjobbet kører på Node 24 i workflowen.
 
 ## Afhængigheder
 
-Tre nye devDependencies, alle fastlåste: `playwright` 1.64.1 (udgivet 14/10-2026), `@axe-core/playwright` 4.14.0 (15/10-2026) og `lighthouse` 13.6.0 (27/10-2026). De er installeret med `--ignore-scripts`, og Chromium hentes først i workflowen med `npx playwright install --with-deps chromium`, fordi runneren ikke har en Chrome.
+Kvalitetsjobbet bruger devDependencies `playwright`, `@axe-core/playwright` og `lighthouse`; versionerne står i `package.json`. Chromium hentes i workflowen med `npx playwright install --with-deps chromium`, fordi runneren ikke har en Chrome.
