@@ -43,3 +43,17 @@ test('no two pages share a description', () => {
         seen.set(value, rel);
     }
 });
+
+function social(html, property) {
+    const m = html.match(new RegExp(`<meta\\s+property="${property}"\\s+content="([^"]*)"`, 'i'));
+    return m ? m[1] : null;
+}
+
+test('og:description and twitter:description are the same text on every page', () => {
+    for (const rel of indexablePages()) {
+        const html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+        const og = social(html, 'og:description');
+        assert.equal(social(html, 'twitter:description'), og, `${rel}: og and twitter descriptions differ`);
+        if (og) assert.ok(og.length <= MAX, `${rel}: og:description is ${og.length} characters (max ${MAX})`);
+    }
+});
