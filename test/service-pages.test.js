@@ -130,7 +130,7 @@ test('long Danish subjects are split between characters', () => {
 test('the pricing pages and the account show the same prices and limit', () => {
     const { maxCodes } = loadConfig({ ...ENV, MAX_CODES: '' });
     const pages = { da: read('priser.html'), en: read('en/pricing.html') };
-    const amounts = { da: [/29 kr\. pr\. måned/, /228 kr\. pr\. år/, /19 kr\. pr\. måned/], en: [/DKK 29 per month/, /DKK 228 per year/, /DKK 19 per month/] };
+    const amounts = { da: [/29 kr\. pr\. måned/, /199 kr\. pr\. år/, /ca\. 17 kr\. pr\. måned/], en: [/DKK 29 per month/, /DKK 199 per year/, /about DKK 17 per month/] };
     for (const lang of ['da', 'en']) {
         const { buyMonth, buyYear, yearNote } = strings[lang];
         [buyMonth, buyYear, yearNote].forEach((text, i) => assert.match(text, amounts[lang][i]));
