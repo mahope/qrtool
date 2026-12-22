@@ -40,10 +40,7 @@ test('a target that turns bad later gets a warning page at the daily check', asy
     assert.match(warning.text, /shop\.example\.net/);
     assert.match(warning.text, /Advarsel fra Google/);
     assert.equal(s.mails.at(-1).to, 'abuse@example.com');
-    // A clean destination lifts the automatic warning; saving the same one does not.
-    s.threats.clear();
-    await s.request(`/konto/koder/${id}`, { cookie, data: { name: 'x', target: 'https://shop.example.net/tilbud' } });
-    assert.equal((await s.request(`/k/${slug}`)).status, 200);
+    // A clean destination lifts the automatic warning.
     await s.request(`/konto/koder/${id}`, { cookie, data: { name: 'x', target: 'https://example.com/ren' } });
     assert.equal((await s.request(`/k/${slug}`)).location, 'https://example.com/ren');
 });
@@ -141,6 +138,30 @@ test('an automatic warning stays until the new target has really been checked', 
     s.webRiskDown = false;
     await s.app.maintain();
     assert.equal((await s.request(`/k/${slug}`)).location, 'https://example.com/ren', 'checked and clean');
+});
+
+test('saving the same target lifts an automatic warning only when it is checked and clean', async t => {
+    const s = await startService(t);
+    const cookie = await s.subscriber();
+    const target = 'https://shop.example.net/';
+    const auto = await s.createCode(cookie, target);
+    const manual = await s.createCode(cookie);
+    await admin(s, 'flag', manual.slug, 'Under vurdering');
+    s.threats.set(target, 'MALWARE');
+    s.time += DAY + 1;
+    await s.app.maintain();
+    const save = (id, to) => s.request(`/konto/koder/${id}`, { cookie, data: { name: 'x', target: to } });
+    assert.equal((await save(auto.id, target)).status, 400, 'still bad');
+    assert.equal((await s.request(`/k/${auto.slug}`)).status, 200);
+    s.threats.clear();
+    s.webRiskDown = true;
+    assert.equal((await save(auto.id, target)).status, 303);
+    assert.equal((await s.request(`/k/${auto.slug}`)).status, 200, 'not checked, so still a warning');
+    s.webRiskDown = false;
+    assert.equal((await save(auto.id, target)).status, 303);
+    assert.equal((await s.request(`/k/${auto.slug}`)).location, target, 'checked and clean');
+    await save(manual.id, 'https://example.com/menu');
+    assert.equal((await s.request(`/k/${manual.slug}`)).status, 200, 'set by a person');
 });
 
 test('an automatic warning is lifted when the site is clean again, one set by a person is not', async t => {

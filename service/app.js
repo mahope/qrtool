@@ -293,13 +293,13 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
         if (code.state === 'blocked') return codePage(res, account, code, {}, 403);
         const read = await readCode(data, code.released_target);
         if (read.error) return fail(read.error);
-        // A new destination that was checked and is clean lifts an automatic warning;
+        // A destination that was checked and is clean, new or not, lifts an automatic warning;
         // unchecked, the warning waits for the sweep. One set by a person stays until
         // a person lifts it, and so does a block made meanwhile.
         db.prepare(`UPDATE codes SET name = ?1, target = ?2, checked_at = ?3, updated_at = ?4,
-                state_reason = CASE WHEN state = 'flagged' AND state_by = 'auto' AND target <> ?2 AND ?3 IS NOT NULL THEN NULL ELSE state_reason END,
-                state_by = CASE WHEN state = 'flagged' AND state_by = 'auto' AND target <> ?2 AND ?3 IS NOT NULL THEN NULL ELSE state_by END,
-                state = CASE WHEN state = 'flagged' AND state_by = 'auto' AND target <> ?2 AND ?3 IS NOT NULL THEN 'active' ELSE state END
+                state_reason = CASE WHEN state = 'flagged' AND state_by = 'auto' AND ?3 IS NOT NULL THEN NULL ELSE state_reason END,
+                state_by = CASE WHEN state = 'flagged' AND state_by = 'auto' AND ?3 IS NOT NULL THEN NULL ELSE state_by END,
+                state = CASE WHEN state = 'flagged' AND state_by = 'auto' AND ?3 IS NOT NULL THEN 'active' ELSE state END
             WHERE id = ?5 AND state <> 'blocked'`).run(read.name, read.target, read.checked ? now() : null, now(), code.id);
         return redirect(res, `/konto/koder/${code.id}?gemt=1`);
     }
