@@ -114,7 +114,7 @@ function createBilling({ db, stripe, config, send, log, now }) {
         });
         // pause_mail_due marks the "subscription ended" mail. Kept as a flag so the mail is still sent when Stripe retries after a mail error.
         const account = byCustomer.get(customer);
-        const { count } = db.prepare('SELECT count(*) AS count FROM codes WHERE account_id = ?').get(account.id);
+        const { count } = db.prepare("SELECT count(*) AS count FROM codes WHERE account_id = ? AND state = 'active'").get(account.id);
         if (account.pause_mail_due) {
             if (count) await send(account.email, mails.ended({ lang: account.lang, count, url: accountUrl, config }));
             db.prepare('UPDATE accounts SET pause_mail_due = 0 WHERE id = ?').run(account.id);

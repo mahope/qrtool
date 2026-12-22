@@ -88,7 +88,8 @@ test('a printed code always redirects; only the owner\'s editing and numbers nee
 
 test('a code without a subscription still gets the warning when its target turns bad', async t => {
     const s = await startService(t);
-    const { slug } = await s.createCode(await s.subscriber(), 'https://example.com/later-bad');
+    const cookie = await s.subscriber();
+    const { id, slug } = await s.createCode(cookie, 'https://example.com/later-bad');
     await s.setSubscription('canceled');
     s.threats.set('https://example.com/later-bad', 'SOCIAL_ENGINEERING');
     s.time += 25 * 60 * 60 * 1000;
@@ -96,6 +97,20 @@ test('a code without a subscription still gets the warning when its target turns
     const answer = await s.request(`/k/${slug}`);
     assert.equal(answer.status, 200);
     assert.match(answer.text, /Stop, før du går videre/);
+    const own = await s.request(`/konto/koder/${id}`, { cookie });
+    assert.match(own.text, /ser først en advarsel/);
+    assert.doesNotMatch(own.text, /De trykte koder virker stadig/, 'the page must not promise that a flagged code works');
+});
+
+test('the mail about the ended subscription only counts codes that still work', async t => {
+    const s = await startService(t);
+    const cookie = await s.subscriber();
+    await s.createCode(cookie, 'https://example.com/a');
+    await s.createCode(cookie, 'https://example.com/b');
+    const { id } = await s.createCode(cookie, 'https://example.com/c');
+    s.db.prepare("UPDATE codes SET state = 'blocked' WHERE id = ?").run(id);
+    await s.setSubscription('canceled');
+    assert.match(s.mails.at(-1).text, /Dine 2 dynamiske QR-koder virker stadig/);
 });
 
 test('when the subscription ends the owner is told once, and a new one shows the scans made meanwhile', async t => {

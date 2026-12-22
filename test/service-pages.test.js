@@ -110,7 +110,7 @@ test('mailer: speaks SMTP, encodes Danish and never puts the password in an erro
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     t.after(() => server.close());
     const send = createMailer({ smtpUrl: `smtp://user:s%40crt@127.0.0.1:${server.address().port}`, from: 'QR Tool <no-reply@example.com>' });
-    const mail = { subject: 'Dine koder er på pause æøå', text: 'Hej æøå', html: '<p>æøå</p>' };
+    const mail = { subject: 'Dine koder virker stadig æøå', text: 'Hej æøå', html: '<p>æøå</p>' };
     await send('owner@example.com', mail);
     assert.ok(received.includes('MAIL FROM:<no-reply@example.com>'));
     assert.ok(received.includes('RCPT TO:<owner@example.com>'));
@@ -124,7 +124,7 @@ test('mailer: speaks SMTP, encodes Danish and never puts the password in an erro
 });
 
 test('long Danish subjects are split between characters', () => {
-    const subject = 'Betalingen for dine QR-koder gik ikke igennem, så de bliver sat på pause om få dage æøåæøåæøå';
+    const subject = 'Betalingen for dine QR-koder gik ikke igennem, så abonnementet stopper om få dage æøåæøåæøå';
     const words = encodeHeader(subject).split('\r\n ');
     assert.ok(words.every(word => word.length <= 75));
     assert.equal(words.map(word => Buffer.from(word.slice(10, -2), 'base64').toString('utf8')).join(''), subject);
