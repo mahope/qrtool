@@ -1,0 +1,59 @@
+'use strict';
+
+const crypto = require('node:crypto');
+
+// Pinned so a change of the account's default version cannot alter responses.
+const API_VERSION = '2026-12-16.endive';
+const TOLERANCE_SECONDS = 300;
+
+// { a: { b: 1 }, c: [{ d: 2 }] } -> a[b]=1&c[0][d]=2
+function encodeForm(value, prefix = '', out = new URLSearchParams()) {
+    for (const [key, item] of Object.entries(value)) {
+        if (item === undefined || item === null) continue;
+        const name = prefix ? `${prefix}[${key}]` : key;
+        if (typeof item === 'object') encodeForm(item, name, out);
+        else out.append(name, String(item));
+    }
+    return out;
+}
+
+function createStripe({ secretKey, fetch = globalThis.fetch }) {
+    async function call(method, path, params, idempotencyKey) {
+        const headers = { Authorization: `Bearer ${secretKey}`, 'Stripe-Version': API_VERSION };
+        if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
+        const response = await fetch(`https://api.stripe.com/v1/${path}`, {
+            method, headers, body: params && encodeForm(params), signal: AbortSignal.timeout(15000)
+        });
+        const body = await response.json();
+        if (!response.ok) {
+            // Stripe's message can repeat what was sent; type and code cannot.
+            throw new Error(`Stripe ${method} ${path.split(/[/?]/)[0]}: ${response.status} ${body.error?.type} ${body.error?.code || ''}`);
+        }
+        return body;
+    }
+    return {
+        createCustomer: (params, key) => call('POST', 'customers', params, key),
+        createCheckout: params => call('POST', 'checkout/sessions', params),
+        openCheckouts: customer => call('GET', `checkout/sessions?${new URLSearchParams({ customer, status: 'open', limit: 100 })}`),
+        expireCheckout: id => call('POST', `checkout/sessions/${encodeURIComponent(id)}/expire`),
+        createPortal: params => call('POST', 'billing_portal/sessions', params),
+        subscriptionsOf: customer => call('GET', `subscriptions?${new URLSearchParams({ customer, status: 'all', limit: 100 })}`),
+        getSubscription: id => call('GET', `subscriptions/${encodeURIComponent(id)}`)
+    };
+}
+
+// Returns the parsed event, or null when the signature is not valid.
+function verifyWebhook(rawBody, header, secret, nowMs = Date.now()) {
+    const parts = String(header || '').split(',').map(part => part.split('='));
+    const timestamp = parts.find(([key]) => key === 't')?.[1];
+    if (!/^\d+$/.test(timestamp || '')) return null;
+    if (Math.abs(nowMs / 1000 - Number(timestamp)) > TOLERANCE_SECONDS) return null;
+    const expected = crypto.createHmac('sha256', secret).update(`${timestamp}.`).update(rawBody).digest();
+    const valid = parts.some(([key, value]) => {
+        if (key !== 'v1' || !/^[0-9a-f]{64}$/.test(value || '')) return false;
+        return crypto.timingSafeEqual(Buffer.from(value, 'hex'), expected);
+    });
+    return valid ? JSON.parse(rawBody.toString('utf8')) : null;
+}
+
+module.exports = { createStripe, encodeForm, verifyWebhook };

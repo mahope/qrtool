@@ -1,6 +1,6 @@
 # QR Tool - Professionel QR-Kode Generator
 
-Gratis QR-kode generator og -scanner til alle, der skal lave koder til fx WiFi, visitkort eller print. Et statisk website uden backend: alt genereres og læses i browseren. Dansk i roden, engelsk i `en/`. Hostet på [QRTool.dk](https://qrtool.dk).
+Gratis QR-kode generator og -scanner til alle, der skal lave koder til fx WiFi, visitkort eller print. Selve sitet er statisk: alt genereres og læses i browseren. Dansk i roden, engelsk i `en/`. Hostet på [QRTool.dk](https://qrtool.dk).
 
 Lavet af [Mahoje](https://mahoje.dk)
 
@@ -11,6 +11,7 @@ Lavet af [Mahoje](https://mahoje.dk)
 - **Download:** PNG, JPG, SVG, WebP og PDF, 256-2048 px eller en valgfri printstørrelse i mm.
 - **Batch:** op til 100 koder som ZIP eller print-ark i PDF, evt. importeret fra CSV.
 - **Scanner:** `/scan-qr-kode` læser koder fra kamera eller billede.
+- **Dynamiske koder (betalt):** skift linket efter tryk og tæl scanninger. Kører som en selvstændig tjeneste i `service/`, se [docs/dynamic-codes.md](docs/dynamic-codes.md).
 - **Historik (tilvalg), lys/mørk tema og PWA** med offline-side.
 
 Brugen er beskrevet i [docs/features.md](docs/features.md).
@@ -26,7 +27,7 @@ npm start   # serverer repo-roden på http://localhost:8080 og prøver at åbne 
 
 Siderne henviser til filer med absolutte stier (`/lib/...`), så brug en server frem for at åbne `index.html` direkte fra disken.
 
-Der er ingen database, ingen migrationer og ingen `.env`-fil. Selve sitet læser ingen miljøvariabler. Disse er valgfrie og bruges kun af test- og kvalitetsværktøjerne:
+Sitet har ingen database, ingen migrationer og ingen `.env`-fil, og det læser ingen miljøvariabler (tjenesten i `service/` gør, se [docs/dynamic-codes.md](docs/dynamic-codes.md)). Disse er valgfrie og bruges kun af test- og kvalitetsværktøjerne:
 
 | Variabel | Formål |
 |---|---|
@@ -64,6 +65,8 @@ Historik gemmes kun, når brugeren slår det til, og valget nulstilles ved hver 
 ```
 index.html, *-qr-kode.html   Forside og en side pr. QR-type
 scan-qr-kode.html            Scanner
+priser.html                  Priser og vilkår for dynamiske koder
+service/                     Tjenesten bag dynamiske koder: login, betaling, omdirigering
 app.js                       Forsidens logik: faner, tegning, logo, batch, historik, tema
 style.css, fonts/            Fælles udseende (se docs/design.md)
 lib/qr-page.js               Fælles logik for QR-type-undersiderne
@@ -78,7 +81,7 @@ og-images.js                 Generator til delingsbillederne (kræver rsvg-conve
 nginx.conf, Dockerfile       Produktion
 ```
 
-Dataflow (intet sendes til en server):
+Dataflow på sitet (intet sendes til en server):
 
 ```
 formular ──> app.js / lib/qr-page.js ──> lib/qrcode.js ──> canvas/SVG ──> download
@@ -98,6 +101,7 @@ Et push til `master` får Dokploy til at bygge `Dockerfile` (Node bygger `dist/`
 
 - [docs/features.md](docs/features.md): hvad brugeren kan, type for type
 - [DEPLOYMENT.md](DEPLOYMENT.md): build, CI, udrulning og drift
+- [docs/dynamic-codes.md](docs/dynamic-codes.md): tjenesten bag dynamiske koder
 - [docs/csp.md](docs/csp.md): Content Security Policy og rapportloggen
 - [docs/quality-ci.md](docs/quality-ci.md): kvalitetsbudgetter i CI
 - [docs/design.md](docs/design.md): designtokens og UI-regler
@@ -121,7 +125,7 @@ Open source - brug frit! (`package.json` angiver MIT.)
 
 ## Besøgsstatistik
 
-Alle 26 sider bruger Umami (selvhostet af Mahope på `stats.mahoje.dk` i EU, ingen cookies, ingen persondata). Hver side har samme lille inline-script, der skærer sidens URL ned til stien plus `utm_*` og `ref` før noget sendes (`data-before-send="umamiBeforeSend"`), og som kun sender to events: `Outbound Link: Click` og `File Download` med `url` (kun oprindelse og sti), samme navne som i den importerede historik. Der sendes aldrig indtastet eller scannet QR-indhold; scannerens handlinger testes mod trackeren. `npm test` bygger sitet og kontrollerer analytics-tags i kilde- og buildfiler, scriptets opførsel og CSP i nginx og Apache.
+Alle 28 sider med statistik bruger Umami (selvhostet af Mahope på `stats.mahoje.dk` i EU, ingen cookies, ingen persondata). Hver side har samme lille inline-script, der skærer sidens URL ned til stien plus `utm_*` og `ref` før noget sendes (`data-before-send="umamiBeforeSend"`), og som kun sender to events: `Outbound Link: Click` og `File Download` med `url` (kun oprindelse og sti), samme navne som i den importerede historik. Der sendes aldrig indtastet eller scannet QR-indhold; scannerens handlinger testes mod trackeren. `npm test` bygger sitet og kontrollerer analytics-tags i kilde- og buildfiler, scriptets opførsel og CSP i nginx og Apache.
 
 
 ## Canvas regression tests

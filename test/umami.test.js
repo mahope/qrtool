@@ -20,7 +20,7 @@ const tracked = () => pages(ROOT).filter(file => fs.readFileSync(file, 'utf8').i
 
 test('every tracked page loads Umami once, with the site id, the production hostnames and the scrub function', () => {
     const files = tracked();
-    assert.equal(files.length, 26);
+    assert.equal(files.length, 28);
     for (const file of files) {
         const html = fs.readFileSync(file, 'utf8');
         const tags = html.match(/<script defer src="https:\/\/stats\.mahoje\.dk\/s\.js"[^>]*><\/script>/g) || [];

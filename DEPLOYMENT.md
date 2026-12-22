@@ -1,6 +1,6 @@
 # Deploy og drift
 
-Produktionen er `https://qrtool.dk` (`www.qrtool.dk` står også i `dokploy.json` og `nginx.conf`). Sitet er statisk: ingen backend, database eller hemmeligheder.
+Produktionen er `https://qrtool.dk` (`www.qrtool.dk` står også i `dokploy.json` og `nginx.conf`). Sitet er statisk: ingen backend, database eller hemmeligheder. Dynamiske koder kører som en selvstændig app, se [Tjenesten til dynamiske koder](#tjenesten-til-dynamiske-koder).
 
 ## Udrulning
 
@@ -34,6 +34,25 @@ docker build -t qrtool .
 docker run --rm -p 127.0.0.1::80 qrtool   # find porten med `docker ps`
 ```
 
+## Tjenesten til dynamiske koder
+
+En egen Dokploy-app ved siden af sitet: `dynamisk` i samme projekt, på samme server som sitet. Den har været i drift siden 22/12-2026 med Stripe i live-tilstand, og den udrulles manuelt fra `master`. Byggekonteksten skal være `.`, så `service/Dockerfile` kan se `lib/`, `fonts/` og `icon.svg`. Begge domæner går gennem Cloudflares proxy, derfor `CLIENT_IP_HEADER=cf-connecting-ip`, og Cloudflares e-mail-omskrivning er slået fra for de to værter. Ellers vises kundens egen adresse som "[email protected]".
+
+**Rækkefølge.** `priser.html` linker til `konto.qrtool.dk`, og et push til `master` udgiver sitet med det samme. Tjenesten skal derfor køre, før ændringen merges.
+
+1. **DNS:** `konto.qrtool.dk` (konto og betaling) og `go.qrtool.dk` (adressen i de trykte koder) peger på Dokploy-serveren. Adressen i trykte koder kan aldrig ændres bagefter.
+2. **App:** byg `service/Dockerfile` med repoets rod som kontekst, port 3000, begge domæner, sundhedstjek på `/health` og et volume på `/data`. Kør præcis én instans: SQLite og kald-grænserne hører til én proces.
+3. **Stripe:** ét produkt med to priser i DKK, 29 kr. pr. måned og 199 kr. pr. år, begge med `tax_behavior=inclusive`. Slå Stripe Tax til. Begræns kunder til ét abonnement i Checkout. Kundeportalen skal tillade kortskift, fakturaer, opsigelse ved periodens udløb og skift mellem de to priser, men ikke pause. Deles Stripe-kontoen med andre produkter, så opret en egen portalkonfiguration (`bpc_...`) og sæt den i `STRIPE_PORTAL_CONFIGURATION`; ellers bruges kontoens standardportal. Slå Stripes egne kvitteringsmails fra, for tjenesten sender dem.
+4. **Betalingsfejl:** sæt Stripe til at annullere abonnementet, når alle forsøg er brugt. Så går koderne på pause, og ejeren får besked.
+5. **Webhook:** `https://konto.qrtool.dk/stripe/webhook` med API-version `2026-12-16.endive` og hændelserne `customer.subscription.created`, `.updated`, `.deleted`, `.paused`, `.resumed`, `invoice.paid` og `invoice.payment_failed`.
+6. **Variabler:** se tabellen i [docs/dynamic-codes.md](docs/dynamic-codes.md). Start med testnøgler. Live kræver både en live-nøgle og `STRIPE_LIVE_MODE=1`.
+7. **Backup:** kopiér databasen dagligt med SQLites egen backup, ikke ved at kopiere filen, mens tjenesten kører. I drift gør en Dokploy-schedule det kl. 03:20, og volumet sendes til Object Storage kl. 03:35 (30 kopier):
+   `docker exec <container> node -e "const s=require('node:sqlite');s.backup(new s.DatabaseSync('/data/qrtool.db'),'/data/backup.db').then(()=>console.log('ok'))"`
+8. **Tjek:** `curl -fsS https://konto.qrtool.dk/health` giver `ok`. Lav et testkøb, opret en kode, scan den, skift destination, og scan igen.
+9. **Overvågning:** sundhedstjek på begge domæner. Er tjenesten nede, virker ingen af de trykte koder.
+
+**Tilbagerulning:** udrul det forrige image. Databasens version tælles op ved migrationer, og ældre kode nægter at starte på en nyere database, så tag en backup før en udrulning med en ny migration.
+
 ## CI (Forgejo Actions)
 
 | Workflow | Kører på | Trin |
@@ -65,7 +84,7 @@ Ingen af dem udruller.
 
 ## Manuelle trin uden for repoet
 
-DNS, TLS-certifikat, Dokploy-indstillinger og indsendelse af `https://qrtool.dk/sitemap.xml` til Google Search Console og Bing Webmaster Tools.
+DNS, TLS-certifikat, Dokploy-indstillinger, Stripe (produkt, priser, portal, webhook) og indsendelse af `https://qrtool.dk/sitemap.xml` til Google Search Console og Bing Webmaster Tools.
 
 <!-- udgiv-test 3 (5/11-26): harmløs ændring til test af den automatiske udgivelse -->
 <!-- udgiv-test 4 (8/11-26): harmløs ændring til test af den automatiske udgivelse -->
