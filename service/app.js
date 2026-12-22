@@ -62,14 +62,16 @@ function readBody(req, limit) {
 
 function createLimiter(now) {
     const hits = new Map();
-    const take = (key, max) => {
-        const entry = hits.get(key);
+    // Returns the counter, so the caller can give the hit back, or null at the limit.
+    const take = (key, max, windowMs = HOUR) => {
+        let entry = hits.get(key);
         if (!entry || entry.until <= now()) {
-            hits.set(key, { count: 1, until: now() + HOUR });
-            return true;
+            entry = { count: 0, until: now() + windowMs };
+            hits.set(key, entry);
         }
+        if (entry.count >= max) return null;
         entry.count += 1;
-        return entry.count <= max;
+        return entry;
     };
     const clean = () => {
         for (const [key, entry] of hits) if (entry.until <= now()) hits.delete(key);
@@ -176,10 +178,20 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
         const t = translator(lang);
         const email = parseEmail(data.get('email'));
         if (!email) return reply(res, 400, views.login(lang, { error: 'emailInvalid', email: data.get('email') }));
-        if (!limiter.take(`login-ip:${clientIp(req)}`, 20) || !limiter.take(`login:${email}`, 5)) throw new HttpError(429, 'tooMany');
+        if (!limiter.take(`login-ip:${clientIp(req)}`, 20)) throw new HttpError(429, 'tooMany');
+        // Anyone can ask for links to someone else's address. The window is as long
+        // as a link lives and only sent mails count, so an owner who is refused
+        // still has working links in the inbox.
+        const sent = limiter.take(`login:${email}`, 5, LOGIN_MS);
+        if (!sent) return reply(res, 429, views.message(lang, { title: t('alreadySentTitle'), text: t('alreadySentText', { email }) }));
         const token = randomToken();
         db.prepare('INSERT INTO login_tokens (hash, email, lang, expires_at) VALUES (?, ?, ?, ?)').run(sha256(token), email, lang, now() + LOGIN_MS);
-        await send(email, mails.login({ lang, url: `${config.baseUrl}/login/${token}`, config }));
+        try {
+            await send(email, mails.login({ lang, url: `${config.baseUrl}/login/${token}`, config }));
+        } catch (error) {
+            sent.count -= 1;
+            throw error;
+        }
         // The same answer whether or not the address has an account.
         return reply(res, 200, views.message(lang, { title: t('sentTitle'), text: t('sentText', { email }) }));
     }
