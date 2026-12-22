@@ -19,6 +19,8 @@
 // Not broken, but harder:
 // - "fake-cmp-mode" = "slow-save": the choice is saved 500 ms after the click;
 //   until then new listeners still get the old 'tcloaded' data.
+// - "fake-cmp-mode" = "event-once": 'useractioncomplete' only reaches listeners
+//   that were there before the click; later ones get 'tcloaded'.
 // Exported as a function (the test serves its source as a script) so
 // node --test can load this file.
 module.exports = function fakeCmp() {
@@ -39,6 +41,7 @@ module.exports = function fakeCmp() {
         if (persist) localStorage.setItem(KEY, current);
         lastStatus = 'useractioncomplete';
         listeners.forEach((cb) => cb(data(lastStatus), true));
+        if (mode === 'event-once') lastStatus = 'tcloaded';
     }
     function decide(value) {
         document.querySelector('.fc-consent-root').remove();

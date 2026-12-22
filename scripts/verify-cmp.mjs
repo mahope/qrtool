@@ -68,13 +68,13 @@ function parseArgs(argv) {
   return opts;
 }
 
-// Resolves with Google's TCF data once the CMP reports one of `statuses` (or null
-// on timeout). After a click only 'useractioncomplete' counts: an earlier
-// 'tcloaded' event would still carry the choice from before the click.
+// Starts listening for Google's TCF data in the page and returns once the listener
+// is in place. The returned function resolves with the data when the CMP reports one
+// of `statuses` (or null on timeout).
 const LOADED = ['tcloaded', 'useractioncomplete'];
 const AFTER_CHOICE = ['useractioncomplete'];
-function tcData(page, timeout, statuses = LOADED) {
-  return page.evaluate(({ ms, statuses }) => new Promise((resolve) => {
+async function listenForTcData(page, timeout, statuses) {
+  await page.evaluate(({ ms, statuses }) => { window.__cmpTcData = new Promise((resolve) => {
     const timer = setTimeout(() => resolve(null), ms);
     const ask = () => {
       if (typeof window.__tcfapi !== 'function') { setTimeout(ask, 250); return; }
@@ -85,7 +85,20 @@ function tcData(page, timeout, statuses = LOADED) {
       });
     };
     ask();
-  }), { ms: timeout, statuses });
+  }); }, { ms: timeout, statuses });
+  return () => page.evaluate(() => window.__cmpTcData);
+}
+
+const tcData = async (page, timeout) => (await listenForTcData(page, timeout, LOADED))();
+
+// Clicks a choice in the dialog and returns the TCF data it was saved as. Only
+// 'useractioncomplete' counts: a 'tcloaded' event can still carry the choice from
+// before the click. The listener is added before the click, because the CMP may send
+// that event only once.
+async function choose(page, button, timeout) {
+  const saved = await listenForTcData(page, timeout, AFTER_CHOICE);
+  await button.click();
+  return saved();
 }
 
 async function dialogVisible(page, timeout) {
@@ -151,8 +164,7 @@ export async function verifyCmp(opts) {
       return { steps, violations, googleHosts: [...googleHosts] };
     }
 
-    await page.locator(CONSENT).first().click();
-    const accepted = await tcData(page, opts.timeout, AFTER_CHOICE);
+    const accepted = await choose(page, page.locator(CONSENT).first(), opts.timeout);
     step('"Consent" is saved', !!accepted?.tcString && accepted.purpose1, accepted ? `purpose 1 consent: ${accepted.purpose1}` : 'no TCF data');
     await collect();
 
@@ -176,8 +188,7 @@ export async function verifyCmp(opts) {
       await collect();
       return { steps, violations, googleHosts: [...googleHosts] };
     }
-    await refuse.click();
-    const refused = await tcData(page, opts.timeout, AFTER_CHOICE);
+    const refused = await choose(page, refuse, opts.timeout);
     step('Changed choice ("Do not consent") is saved', !!refused?.tcString && refused.purpose1 === false && refused.tcString !== accepted?.tcString, refused ? `purpose 1 consent: ${refused.purpose1}` : 'no TCF data');
     await collect();
 
