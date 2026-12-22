@@ -137,6 +137,8 @@ test('an expired store subscription is finished when its period is over, whateve
         assert.equal(await allowed(), true, `${auto_renewal_status}, over`);
         await s.setStore(id, expired); // refunded: the store can renew it at the end of the period
         assert.equal(await allowed(), auto_renewal_status === 'will_not_renew', `${auto_renewal_status}, still running`);
+        await s.setStore(id, { ...expired, ends_at: s.time - 1 }); // the access ended with the refund, the period did not
+        assert.equal(await allowed(), auto_renewal_status === 'will_not_renew', `${auto_renewal_status}, access over, period running`);
         await s.setStore(id, { ...expired, status: 'in_billing_retry', ...past });
         assert.equal(await allowed(), auto_renewal_status === 'will_not_renew', `${auto_renewal_status}, being retried`);
     }

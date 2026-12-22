@@ -37,9 +37,9 @@ The Forgejo workflow also supports manual runs and checks out the full git histo
 
 ## Deploy
 
-Production host is `qrtool.dk` (https), hosted on Dokploy with auto-deploy enabled. Pushing to the `master` branch triggers Dokploy to build the Docker image (`npm run build` → nginx) and deploy automatically. Steps:
+Production host is `qrtool.dk` (https), hosted on Dokploy with auto-deploy turned off (checked 2026-12-23). After a merge to `master`, deploy the Dokploy app `web` by hand; it builds the Docker image (`npm run build` → nginx). The service in `service/` is its own app, `dynamisk`, also deployed by hand. Steps:
 1. Stage only the specific files you changed (never `git add .`).
-2. Commit with an English imperative message; push to `master`. Dokploy auto-deploys on push.
+2. Commit with an English imperative message; push to `master`, then start the deploy in Dokploy.
 3. Watch the Dokploy build/deploy log to completion.
 4. Verify: `curl -fsI https://qrtool.dk/` must return 200 (static site — verify the root path, there is no `/api/health` route). A deploy is not done until verified on production.
 
@@ -67,6 +67,6 @@ These have real, hard-to-reverse effects. Get an explicit "yes" before doing any
 - Editing `nginx.conf`, `.htaccess`, or the `Dockerfile` in ways that affect routing, caching, or security headers in production.
 - Changing the redirect address (`REDIRECT_BASE_URL`, `/k/<slug>`), reusing slugs, or editing an existing entry in `MIGRATIONS` in `service/db.js`: printed codes depend on them for good.
 - Creating live Stripe products, or setting live keys or `STRIPE_LIVE_MODE`.
-- Triggering a production deploy (pushing to `master` auto-deploys to qrtool.dk via Dokploy).
+- Triggering a production deploy (by hand in Dokploy, for `web` and `dynamisk`).
 
 GDPR note: QR content (including WiFi passwords, vCard contact details, emails, SMS) is processed entirely client-side and is not sent to a server. Keep it that way for the site — do not add any tracking, logging, or backend transmission of user-entered QR data without an explicit decision and privacy-policy update. The one decided exception is `service/`: a customer's email, codes (name, destination) and scan counts per day are stored there. RevenueCat only gets the account's random `app_user_id`, never the email. It must not store anything about the person scanning (`test/service-codes.test.js` guards that), and no code on qrtool.dk may send data to it; the site only links to it. The front page tells visitors that what they type never leaves their browser; `test/privacy-claim.test.js` guards that sentence, so if it fails, remove the sentence or the network call.

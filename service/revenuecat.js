@@ -19,7 +19,8 @@ function statusOf(sub, renews, running) {
 
 function read(sub, entitlement, time) {
     const renews = sub.auto_renewal_status !== 'will_not_renew';
-    const endsAt = sub.ends_at ?? sub.current_period_ends_at ?? null;
+    // The later of the two: a refund may end the access at once while the store's period, and the next charge, stands.
+    const endsAt = Math.max(sub.ends_at ?? 0, sub.current_period_ends_at ?? 0) || null;
     return {
         id: `rc:${sub.id}`,
         status: statusOf(sub, renews, endsAt > time),

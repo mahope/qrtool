@@ -4,7 +4,7 @@ Produktionen er `https://qrtool.dk` (`www.qrtool.dk` står også i `dokploy.json
 
 ## Udrulning
 
-Et push til `master` får Dokploy til at bygge `Dockerfile` og udrulle automatisk. Hver merge er altså en produktionsudrulning.
+Automatisk udrulning er slået fra i Dokploy (tjekket 23/12-2026). Efter en merge til `master` udrulles appen `web` manuelt, og Dokploy bygger da `Dockerfile`. En merge alene ændrer altså ikke produktionen.
 
 Bygger en PR på en branch, der ikke er merget endnu, skal den branch være PR'ens base. Med `master` som base udgiver en merge også alt det, PR'en bygger på. `git fetch origin && git log --oneline origin/master..HEAD` viser, hvad der kommer med.
 
