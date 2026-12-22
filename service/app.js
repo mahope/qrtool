@@ -145,6 +145,8 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
 
     // ---------------------------------------------------------------- scanning
 
+    // A code keeps opening its target after the subscription ends: it may be
+    // printed on something nobody can change. Only the owner's editing and numbers stop.
     function scan(req, res, { slug }, lang) {
         const code = statements.codeBySlug.get(slug);
         const t = translator(lang);
@@ -152,7 +154,6 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
         const retired = !code && statements.retired.get(slug);
         if (code ? code.state === 'blocked' : retired?.blocked) return refuse(403, 'blocked');
         if (!code) return retired ? refuse(410, 'deleted') : refuse(404, 'unknown');
-        if (!billing.subscriptionOf(code.account_id)) return reply(res, 404, views.scanPaused(lang));
 
         const prefetch = /prefetch|preview/i.test(req.headers['sec-purpose'] || req.headers.purpose || '');
         if (req.method === 'GET' && !prefetch && !BOTS.test(req.headers['user-agent'] || '')) {
@@ -266,12 +267,14 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
     }
 
     function codePage(res, account, code, extra = {}, status = 200) {
+        const subscription = billing.subscriptionOf(account.id);
+        if (!subscription) return reply(res, status, views.code(account, { code, subscription, ...extra }));
         const since = dayOf(now() - 29 * DAY);
         const days = db.prepare('SELECT day, count FROM scans WHERE code_id = ? AND day >= ? ORDER BY day DESC').all(code.id, since);
         const { total } = db.prepare('SELECT coalesce(sum(count), 0) AS total FROM scans WHERE code_id = ?').get(code.id);
         return reply(res, status, views.code(account, {
             code, days, total, recent: days.reduce((sum, row) => sum + row.count, 0),
-            subscription: billing.subscriptionOf(account.id), ...extra
+            subscription, ...extra
         }));
     }
 

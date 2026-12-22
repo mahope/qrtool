@@ -39,7 +39,8 @@ function historyAvailable() {
 }
 
 test('sitemap: every URL has a lastmod that is a real, past date', () => {
-    const today = new Date().toISOString().slice(0, 10);
+    // Commits carry the Danish date, which is a day ahead of UTC just after midnight.
+    const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Copenhagen' }).format(new Date());
     const problems = [];
     for (const { loc, lastmod } of entries()) {
         if (!lastmod) problems.push(`${loc}: no lastmod`);

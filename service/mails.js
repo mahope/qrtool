@@ -131,31 +131,31 @@ function paymentFailed({ lang, invoice, url, config }) {
     return layout({
         lang, config,
         subject: da ? 'Betalingen for dine QR-koder gik ikke igennem' : 'The payment for your QR codes did not go through',
-        preheader: da ? 'Dine koder virker stadig. Opdatér dit kort, så de bliver ved med det.' : 'Your codes still work. Update your card to keep it that way.',
+        preheader: da ? 'Opdatér dit kort, så du fortsat kan ændre dine koder og se scanninger.' : 'Update your card so you can keep editing your codes and seeing scans.',
         heading: da ? 'Betalingen gik ikke igennem' : 'The payment did not go through',
         paragraphs: da
             ? [`Vi kunne ikke trække ${amount} for dit abonnement. Dine koder virker stadig, og vi prøver igen de næste dage.`,
-                'Lykkes det ikke, bliver koderne sat på pause. Den, der scanner en af dem, får så at vide, at koden er på pause.']
+                'Lykkes det ikke, stopper abonnementet. De trykte koder virker stadig, men du kan ikke ændre dem eller se scanninger, før du starter det igen.']
             : [`We could not charge ${amount} for your subscription. Your codes still work, and we will try again over the next few days.`,
-                'If that does not work, the codes are paused. Anyone who scans one is then told that the code is paused.'],
+                'If that does not work, the subscription ends. The printed codes keep working, but you cannot edit them or see scans until you start it again.'],
         button: { url, label: da ? 'Opdatér dit kort' : 'Update your card' }
     });
 }
 
-function paused({ lang, count, url, config }) {
+function ended({ lang, count, url, config }) {
     const da = lang === 'da';
-    const codes = da ? (count === 1 ? 'Din dynamiske QR-kode er' : `Dine ${count} dynamiske QR-koder er`)
-        : (count === 1 ? 'Your dynamic QR code is' : `Your ${count} dynamic QR codes are`);
+    const codes = da ? (count === 1 ? 'Din dynamiske QR-kode' : `Dine ${count} dynamiske QR-koder`)
+        : (count === 1 ? 'Your dynamic QR code still works and opens the address it has' : `Your ${count} dynamic QR codes still work and open the addresses they have`);
     return layout({
         lang, config,
-        subject: da ? 'Dine dynamiske QR-koder er sat på pause' : 'Your dynamic QR codes are paused',
-        preheader: da ? 'Abonnementet er stoppet. Koderne er gemt og kan startes igen.' : 'The subscription has ended. The codes are saved and can be started again.',
-        heading: da ? 'Dine koder er sat på pause' : 'Your codes are paused',
+        subject: da ? 'Abonnementet er udløbet, men dine QR-koder virker stadig' : 'The subscription has ended, but your QR codes still work',
+        preheader: da ? 'Du kan ikke længere ændre koderne eller se scanninger.' : 'You can no longer edit the codes or see scans.',
+        heading: da ? 'Dine koder virker stadig' : 'Your codes still work',
         paragraphs: da
-            ? [`Dit abonnement er stoppet. ${codes} derfor sat på pause, og den, der scanner, ser en side om, at koden er på pause.`,
-                'Destinationer og tal er gemt. Starter du abonnementet igen, virker de samme trykte koder med det samme.']
-            : [`Your subscription has ended. ${codes} therefore paused, and anyone who scans sees a page saying the code is paused.`,
-                'Destinations and numbers are saved. If you start the subscription again, the same printed codes work right away.'],
+            ? [`Dit abonnement er udløbet. ${codes} virker stadig og åbner ${count === 1 ? 'den adresse, den' : 'de adresser, de'} har nu.`,
+                'Du kan ikke længere skifte adresse, se scanninger eller lave nye koder. Scanningerne bliver stadig talt, så tallene er der, hvis du starter abonnementet igen.']
+            : [`Your subscription has ended. ${codes} now.`,
+                'You can no longer change the address, see scans or make new codes. Scans are still counted, so the numbers are there if you start the subscription again.'],
         button: { url, label: da ? 'Start abonnementet igen' : 'Start the subscription again' },
         note: da ? 'Statiske koder fra QR Tool er ikke berørt. De virker uden abonnement.' : 'Static codes from QR Tool are not affected. They work without a subscription.'
     });
@@ -188,4 +188,4 @@ function abuseNotice({ heading, rows, config }) {
     });
 }
 
-module.exports = { abuseNotice, codeBlocked, login, paused, paymentFailed, receipt };
+module.exports = { abuseNotice, codeBlocked, login, ended, paymentFailed, receipt };
