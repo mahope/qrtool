@@ -1,9 +1,11 @@
 'use strict';
 
 const net = require('node:net');
+const { transaction } = require('./db');
 
 const MAX_TARGET_LENGTH = 2000;
 const RECHECK_MS = 24 * 60 * 60 * 1000;
+const BLOCKLISTED = { threat: 'BLOCKLIST', checked: true };
 const THREATS = ['MALWARE', 'SOCIAL_ENGINEERING', 'UNWANTED_SOFTWARE'];
 
 // A shortener hides the real destination and lets it change after the check.
@@ -49,7 +51,12 @@ function createWebRisk({ key, fetch = globalThis.fetch }) {
 
 function createSafety({ db, webRisk, log, now }) {
     const domains = db.prepare('SELECT domain FROM blocked_domains');
+    const refused = target => {
+        const host = new URL(target).hostname.replace(/\.$/, '');
+        return domains.all().some(row => within(host, row.domain));
+    };
     const touch = db.prepare('UPDATE codes SET checked_at = ? WHERE id = ? AND target = ?');
+    const releasedTarget = db.prepare('SELECT released_target FROM codes WHERE id = ?');
     // Without a Web Risk key only a blocklist warning can be cleared: not asking
     // Google is not the same as Google saying the site is clean.
     const lift = db.prepare(`UPDATE codes SET state = 'active', state_by = NULL, state_reason = NULL
@@ -57,10 +64,10 @@ function createSafety({ db, webRisk, log, now }) {
         AND (state_reason = 'BLOCKLIST' OR ?)`);
 
     // { threat, checked }: checked is false when Web Risk is unreachable, so the
-    // sweep below tries again.
+    // sweep below tries again. The answer can be old when it arrives: pass it
+    // through recheck() in the transaction that acts on it.
     async function check(target) {
-        const host = new URL(target).hostname.replace(/\.$/, '');
-        if (domains.all().some(row => within(host, row.domain))) return { threat: 'BLOCKLIST', checked: true };
+        if (refused(target)) return BLOCKLISTED;
         if (!webRisk) return { threat: null, checked: true };
         try {
             return { threat: await webRisk(target), checked: true };
@@ -70,34 +77,49 @@ function createSafety({ db, webRisk, log, now }) {
         }
     }
 
+    // block-domain runs in its own process. Inside a transaction it is either
+    // seen here, or it waits and then has the written code checked again.
+    const recheck = (target, result) => refused(target) ? BLOCKLISTED : result;
+
+    // Whether a clean answer from check() can clear a warning on the same target.
+    const canClear = reason => Boolean(webRisk) || reason === 'BLOCKLIST';
+
+    // Returns whether the code was flagged.
+    function record(code, result) {
+        const { threat, checked } = recheck(code.target, result);
+        const released = releasedTarget.get(code.id)?.released_target;
+        // "AND target = ?": the owner may have changed it during the lookup,
+        // and a person may have released it.
+        if (threat && code.target !== released) {
+            const { changes } = db.prepare(`UPDATE codes SET state = 'flagged', state_by = 'auto', state_reason = ?, checked_at = ?
+                WHERE id = ? AND target = ? AND state = 'active' AND target IS NOT released_target`).run(threat, now(), code.id, code.target);
+            if (changes) return true;
+            touch.run(now(), code.id, code.target);
+        } else if (checked) {
+            touch.run(now(), code.id, code.target);
+            lift.run(code.id, code.target, webRisk ? 1 : 0);
+            if (!threat && webRisk) db.prepare('UPDATE codes SET released_target = NULL WHERE id = ? AND target = ?').run(code.id, code.target);
+        }
+        return false;
+    }
+
     // Sites turn bad after the code is made, so targets are checked again daily.
     // A target a person released is not flagged again until it has been clean once:
     // then the mistake is corrected at Google, and a later hit is news.
     // Returns the slugs that were flagged.
     async function sweep(limit = 200) {
-        const due = db.prepare(`SELECT id, slug, target, released_target FROM codes
+        const due = db.prepare(`SELECT id, slug, target FROM codes
             WHERE (state = 'active' OR (state = 'flagged' AND state_by = 'auto')) AND (checked_at IS NULL OR checked_at < ?)
             ORDER BY checked_at NULLS FIRST LIMIT ?`).all(now() - RECHECK_MS, limit);
         const flagged = [];
         for (const code of due) {
-            const { threat, checked } = await check(code.target);
-            // "AND target = ?": the owner may have changed it during the lookup,
-            // and a person may have released it.
-            if (threat && code.target !== code.released_target) {
-                const { changes } = db.prepare(`UPDATE codes SET state = 'flagged', state_by = 'auto', state_reason = ?, checked_at = ?
-                    WHERE id = ? AND target = ? AND state = 'active' AND target IS NOT released_target`).run(threat, now(), code.id, code.target);
-                if (changes) flagged.push(code.slug);
-                else touch.run(now(), code.id, code.target);
-            } else if (checked) {
-                touch.run(now(), code.id, code.target);
-                lift.run(code.id, code.target, webRisk ? 1 : 0);
-                if (!threat && webRisk) db.prepare('UPDATE codes SET released_target = NULL WHERE id = ? AND target = ?').run(code.id, code.target);
-            }
+            const result = await check(code.target);
+            if (transaction(db, () => record(code, result))) flagged.push(code.slug);
         }
         return flagged;
     }
 
-    return { check, sweep };
+    return { check, recheck, canClear, sweep };
 }
 
 module.exports = { createSafety, createWebRisk, parseTarget, within };

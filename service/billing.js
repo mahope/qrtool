@@ -3,8 +3,8 @@
 const { transaction } = require('./db');
 const mails = require('./mails');
 
-// past_due still redirects: Stripe is retrying the card, and a printed code
-// should not stop because a card expired yesterday.
+// The states in which the owner can make and edit codes and see their scans.
+// past_due is one: Stripe is still retrying the card.
 const LIVE = "('active', 'trialing', 'past_due')";
 const FINISHED = ['canceled', 'incomplete_expired'];
 
@@ -112,11 +112,11 @@ function createBilling({ db, stripe, config, send, log, now }) {
             if (after) db.prepare('UPDATE accounts SET pause_mail_due = 0 WHERE id = ?').run(found.id);
             else if (before) db.prepare('UPDATE accounts SET pause_mail_due = 1 WHERE id = ?').run(found.id);
         });
-        // Kept as a flag so the mail is still sent when Stripe retries after a mail error.
+        // pause_mail_due marks the "subscription ended" mail. Kept as a flag so the mail is still sent when Stripe retries after a mail error.
         const account = byCustomer.get(customer);
-        const { count } = db.prepare('SELECT count(*) AS count FROM codes WHERE account_id = ?').get(account.id);
+        const { count } = db.prepare("SELECT count(*) AS count FROM codes WHERE account_id = ? AND state = 'active'").get(account.id);
         if (account.pause_mail_due) {
-            if (count) await send(account.email, mails.paused({ lang: account.lang, count, url: accountUrl, config }));
+            if (count) await send(account.email, mails.ended({ lang: account.lang, count, url: accountUrl, config }));
             db.prepare('UPDATE accounts SET pause_mail_due = 0 WHERE id = ?').run(account.id);
         }
     }

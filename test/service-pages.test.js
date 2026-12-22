@@ -31,14 +31,18 @@ test('the service uses the same color tokens as the site', () => {
     assert.deepEqual({ ...light, ...tokens(service, '@media (prefers-color-scheme: dark)') }, tokens(site, '[data-theme="dark"] {'));
 });
 
-test('visitors get the paused page in their own language', async t => {
+test('visitors get a refusal in their own language', async t => {
     const s = await startService(t);
-    const { slug } = await s.createCode(await s.subscriber());
-    await s.setSubscription('canceled');
-    const texts = { 'da-DK,da;q=0.9': /Koden er på pause/, 'de-DE': /The code is paused/, 'nb-NO': /Koden er på pause/ };
+    const slug = '2222222';
+    const texts = { 'da-DK,da;q=0.9': /Koden findes ikke/, 'de-DE': /The code does not exist/, 'nb-NO': /Koden findes ikke/ };
     for (const [accept, text] of Object.entries(texts)) {
         assert.match((await s.request(`/k/${slug}`, { headers: { 'Accept-Language': accept } })).text, text, accept);
     }
+});
+
+test('a long email address wraps inside the message box', () => {
+    const [, body = ''] = /^\.sheet > p \{([^}]*)\}/m.exec(read('service/static/service.css')) || [];
+    assert.match(body, /overflow-wrap:\s*anywhere/);
 });
 
 test('the QR code holds the short address', async t => {
@@ -65,7 +69,7 @@ test('mails: both languages have a text version, a hosted logo, dark mode and st
     const code = { name: '<b>Menu</b>', target: 'https://example.com/' };
     for (const lang of ['da', 'en']) {
         const all = [mails.login({ lang, url, config }), mails.receipt({ lang, invoice, url, config }), mails.paymentFailed({ lang, invoice, url, config }),
-            mails.paused({ lang, count: 2, url, config }), mails.codeBlocked({ lang, code, reason: 'x', url, config })];
+            mails.ended({ lang, count: 2, url, config }), mails.codeBlocked({ lang, code, reason: 'x', url, config })];
         for (const mail of all) {
             assert.match(mail.html, /<img src="https:\/\/konto\.example\.com\/static\/mail-logo\.png" width="48" height="48" alt="QR Tool"/);
             assert.match(mail.html, /prefers-color-scheme:dark/);
@@ -106,7 +110,7 @@ test('mailer: speaks SMTP, encodes Danish and never puts the password in an erro
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     t.after(() => server.close());
     const send = createMailer({ smtpUrl: `smtp://user:s%40crt@127.0.0.1:${server.address().port}`, from: 'QR Tool <no-reply@example.com>' });
-    const mail = { subject: 'Dine koder er på pause æøå', text: 'Hej æøå', html: '<p>æøå</p>' };
+    const mail = { subject: 'Dine koder virker stadig æøå', text: 'Hej æøå', html: '<p>æøå</p>' };
     await send('owner@example.com', mail);
     assert.ok(received.includes('MAIL FROM:<no-reply@example.com>'));
     assert.ok(received.includes('RCPT TO:<owner@example.com>'));
@@ -120,7 +124,7 @@ test('mailer: speaks SMTP, encodes Danish and never puts the password in an erro
 });
 
 test('long Danish subjects are split between characters', () => {
-    const subject = 'Betalingen for dine QR-koder gik ikke igennem, så de bliver sat på pause om få dage æøåæøåæøå';
+    const subject = 'Betalingen for dine QR-koder gik ikke igennem, så abonnementet stopper om få dage æøåæøåæøå';
     const words = encodeHeader(subject).split('\r\n ');
     assert.ok(words.every(word => word.length <= 75));
     assert.equal(words.map(word => Buffer.from(word.slice(10, -2), 'base64').toString('utf8')).join(''), subject);

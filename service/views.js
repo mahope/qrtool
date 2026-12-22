@@ -102,14 +102,8 @@ ${field({ name: 'email', label: t('email'), type: 'email', value: email, attrs: 
         });
     }
 
-    const statusKey = (code, live) => {
-        if (code.state === 'blocked') return 'stateBlocked';
-        if (!live) return 'statePaused';
-        return code.state === 'flagged' ? 'stateFlagged' : 'stateActive';
-    };
-
-    const status = (t, code, live) => {
-        const key = statusKey(code, live);
+    const status = (t, code) => {
+        const key = { blocked: 'stateBlocked', flagged: 'stateFlagged' }[code.state] || 'stateActive';
         return html`<span class="status ${key}">${t(key)}</span>`;
     };
 
@@ -126,7 +120,7 @@ ${subscription.status === 'past_due' && html`<p class="notice warn">${t('pastDue
 <form method="post" action="/konto/betaling"><button class="btn secondary">${t('manage')}</button></form></section>`;
         }
         return html`<section class="sheet">${waiting ? html`<p class="notice" role="status">${t('waiting')}</p>`
-            : codes.length > 0 && html`<p class="notice warn">${t('pausedNotice')}</p>`}
+            : codes.length > 0 && html`<p class="notice warn">${t('endedNotice')}</p>`}
 <h2>${t('choosePlan')}</h2><p>${t('chooseText', { max: config.maxCodes })}</p>
 <form method="post" action="/konto/abonnement" class="plans">
 <button class="btn" name="plan" value="year">${t('buyYear')}</button>
@@ -152,7 +146,7 @@ ${subscription && html`<section class="sheet"><h2>${t('newCode')}</h2>${create}<
 ${codes.length > 0 ? html`<ul class="codes">${codes.map(code => html`<li><a class="code" href="/konto/koder/${code.id}">
 <img src="/konto/koder/${code.id}/qr.svg" width="88" height="88" alt="" loading="lazy">
 <span class="code-text"><strong>${code.name}</strong><span class="url">${withoutScheme(code.target)}</span>
-<span class="meta">${status(t, code, subscription)}<span>${code.total === 1 ? t('scansOne') : t('scansOf', { n: number(code.total, lang) })}</span></span></span></a></li>`)}</ul>`
+<span class="meta">${status(t, code)}${subscription && html`<span>${code.total === 1 ? t('scansOne') : t('scansOf', { n: number(code.total, lang) })}</span>`}</span></span></a></li>`)}</ul>`
         : subscription && html`<p class="empty">${t('noCodes')}</p>`}
 <details class="danger"${deleteError && raw(' open')}><summary>${t('deleteAccount')}</summary>
 <p>${t('deleteAccountText')}</p>${errorText(t, deleteError)}
@@ -168,38 +162,31 @@ ${canDelete ? html`<form method="post" action="/konto/slet"><label class="check"
         const values = form || item;
         const edit = item.state === 'blocked' ? html`<p class="notice err">${t('blockedNotice')}</p>
 <p class="url">${item.target}</p>`
-            : html`${item.state === 'flagged' && html`<p class="notice warn">${t('flaggedNotice')}</p>`}
-${!subscription && html`<p class="notice warn">${t('pausedNotice')}</p>`}
-<form method="post" action="/konto/koder/${item.id}">
+            : html`${subscription && item.state === 'flagged' && html`<p class="notice warn">${t('flaggedNotice')}${item.state_by === 'auto' && ` ${t('flaggedRecheck')}`}</p>`}
+${!subscription ? html`<p class="notice warn">${t(item.state === 'flagged' ? 'flaggedEnded' : 'endedNotice')}</p>
+<p>${t('opens')}<br><span class="url">${item.target}</span></p><p><a class="btn" href="/konto">${t('restart')}</a></p>`
+        : html`<form method="post" action="/konto/koder/${item.id}">
 ${field({ name: 'target', label: t('target'), hint: t('targetHint'), value: values.target, attrs: 'required inputmode="url" maxlength="2000"' })}
 ${field({ name: 'name', label: t('name'), value: values.name, attrs: 'required maxlength="80"' })}
-<button class="btn">${t('save')}</button></form>`;
+<button class="btn">${t('save')}</button></form>`}`;
         return page({
             lang, title: item.name, account: true, narrow: false,
             body: html`<p><a href="/konto">${t('backToCodes')}</a></p><h1>${item.name}</h1>
-<p>${status(t, item, subscription)}</p>${saved && html`<p class="notice ok" role="status">${t('saved')}</p>`}${errorText(t, error)}
+<p>${status(t, item)}</p>${saved && html`<p class="notice ok" role="status">${t('saved')}</p>`}${errorText(t, error)}
 <div class="split"><section class="paper"><img id="qr" src="/konto/koder/${item.id}/qr.svg" width="280" height="280" alt="${t('qrAlt', { url })}">
 <div class="paper-actions"><a class="btn" href="/konto/koder/${item.id}/qr.svg" download="qr-${item.slug}.svg">${t('downloadSvg')}</a>
 <button class="btn secondary" id="png" type="button" data-name="qr-${item.slug}.png" hidden>${t('downloadPng')}</button></div></section>
 <section class="sheet">${edit}</section></div>
 <section class="sheet"><h2>${t('address')}</h2><p class="url"><strong>${url}</strong></p><p>${t('addressHint')} <a href="${site(lang).home}">${t('openGenerator')}</a></p></section>
-<section class="sheet"><h2>${t('perDay')}</h2><dl class="numbers"><div><dt>${t('scansTotal')}</dt><dd>${number(total, lang)}</dd></div>
+${subscription && html`<section class="sheet"><h2>${t('perDay')}</h2><dl class="numbers"><div><dt>${t('scansTotal')}</dt><dd>${number(total, lang)}</dd></div>
 <div><dt>${t('scans30')}</dt><dd>${number(recent, lang)}</dd></div></dl>
 ${days.length > 0 ? html`<table><thead><tr><th scope="col">${t('day')}</th><th scope="col">${t('count')}</th></tr></thead>
 <tbody>${days.map(row => html`<tr><td>${dateText(Date.parse(`${row.day}T12:00:00Z`), lang)}</td><td>${number(row.count, lang)}</td></tr>`)}</tbody></table>`
-        : html`<p>${t('noScans')}</p>`}<p class="hint">${t('countNote')}</p></section>
+        : html`<p>${t('noScans')}</p>`}<p class="hint">${t('countNote')}</p></section>`}
 <details class="danger"><summary>${t('deleteCode')}</summary>${item.state === 'blocked' ? html`<p>${t('deleteBlocked')}</p>` : html`<p>${t('deleteCodeText')}</p>
 <form method="post" action="/konto/koder/${item.id}/slet"><label class="check"><input type="checkbox" name="confirm" value="1" required>${t('deleteCodeConfirm')}</label>
 <button class="btn danger-btn">${t('deleteCode')}</button></form>`}</details>
 <script src="/static/code.js" defer></script>`
-        });
-    }
-
-    function scanPaused(lang) {
-        const t = translator(lang);
-        return message(lang, {
-            title: t('pausedTitle'), text: t('pausedText'),
-            extra: html`<p class="owner">${t('ownerText')} <a href="${config.baseUrl}/?lang=${lang}">${t('ownerLink')}</a></p>`
         });
     }
 
@@ -229,7 +216,7 @@ ${field({ name: 'contact', label: t('reportContact'), type: 'email', value: form
         });
     }
 
-    return { account, code, confirmLogin, login, message, report, scanPaused, scanWarning };
+    return { account, code, confirmLogin, login, message, report, scanWarning };
 }
 
 module.exports = { REASONS, createViews, qrSvg };
