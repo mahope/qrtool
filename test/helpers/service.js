@@ -27,7 +27,8 @@ async function startService(t, env = {}) {
     const s = {
         origin, config, db: openDatabase(':memory:'), mails: [], logs: [], time: Date.UTC(2027, 0, 15, 12),
         threats: new Map(), webRiskDown: false, stripeDown: false, mailDown: false, subscriptions: new Map(), checkouts: [], stripeCalls: [],
-        beforeStripe: null // async path => {}: lets a test hold back one of Stripe's answers
+        beforeStripe: null, // async path => {}: lets a test hold back one of Stripe's answers
+        beforeWebRisk: null // async target => {}: the same for Web Risk
     };
     const now = () => s.time;
     function stripeAnswer(method, path) {
@@ -60,8 +61,10 @@ async function startService(t, env = {}) {
         return Response.json(answer || { error: { type: 'invalid_request_error' } }, { status: answer ? 200 : 404 });
     };
     const fetchWebRisk = async url => {
+        const target = new URL(url).searchParams.get('uri');
+        if (s.beforeWebRisk) await s.beforeWebRisk(target);
         if (s.webRiskDown) return new Response('', { status: 503 });
-        const threat = s.threats.get(new URL(url).searchParams.get('uri'));
+        const threat = s.threats.get(target);
         return Response.json(threat ? { threat: { threatTypes: [threat] } } : {});
     };
     const send = async (to, mail) => {

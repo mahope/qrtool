@@ -463,6 +463,8 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
         limiter.clean();
         for (const slug of await safety.sweep()) {
             const code = statements.codeBySlug.get(slug);
+            // The owner may have deleted it or given it a clean destination meanwhile.
+            if (code?.state !== 'flagged') continue;
             await notifyAbuse('En dynamisk QR-kode viser nu en advarsel', [
                 ['Kode', slug], ['Årsag', code.state_reason], ['Destination', new URL(code.target).hostname]
             ]);

@@ -164,6 +164,35 @@ test('an automatic warning is lifted when the site is clean again, one set by a 
     assert.equal((await s.request(`/k/${manual.slug}`)).status, 200);
 });
 
+test('a code deleted or changed during the daily check does not stop the notice about the others', async t => {
+    const s = await startService(t);
+    const cookie = await s.subscriber();
+    const codes = [];
+    for (const name of ['deleted', 'changed', 'last']) {
+        const target = `https://${name}.example.net/`;
+        codes.push(await s.createCode(cookie, target));
+        s.threats.set(target, 'MALWARE');
+        s.time += 1000; // the check takes the oldest first
+    }
+    const [deleted, changed, last] = codes;
+    s.time += DAY;
+    const before = s.mails.length;
+    const answers = [];
+    s.beforeWebRisk = async target => {
+        if (target !== 'https://last.example.net/') return;
+        // The first two are flagged by now, and their owner reacts at once.
+        answers.push(await s.request(`/konto/koder/${deleted.id}/slet`, { cookie, data: { confirm: '1' } }));
+        answers.push(await s.request(`/konto/koder/${changed.id}`, { cookie, data: { name: 'x', target: 'https://example.com/ren' } }));
+    };
+    await s.app.maintain();
+    assert.deepEqual(answers.map(answer => answer.status), [303, 303]);
+    assert.equal((await s.request(`/k/${changed.slug}`)).location, 'https://example.com/ren');
+    const notices = s.mails.slice(before);
+    assert.equal(notices.length, 1, 'only the code that still shows a warning');
+    assert.equal(notices[0].to, 'abuse@example.com');
+    assert.match(notices[0].text, new RegExp(last.slug));
+});
+
 test('a released target stays released until it has been clean, changed or refused', async t => {
     const s = await startService(t);
     const cookie = await s.subscriber();
