@@ -180,8 +180,9 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
         if (!email) return reply(res, 400, views.login(lang, { error: 'emailInvalid', email: data.get('email') }));
         if (!limiter.take(`login-ip:${clientIp(req)}`, 20)) throw new HttpError(429, 'tooMany');
         // Anyone can ask for links to someone else's address. The window is as long
-        // as a link lives and only sent mails count, so an owner who is refused
-        // still has working links in the inbox.
+        // as a link lives, so an owner who is refused still has working links in the
+        // inbox. The slot is taken before sending, or parallel requests would pass
+        // the limit, and given back if the mail fails.
         const sent = limiter.take(`login:${email}`, 5, LOGIN_MS);
         if (!sent) return reply(res, 429, views.message(lang, { title: t('alreadySentTitle'), text: t('alreadySentText', { email }) }));
         const token = randomToken();
