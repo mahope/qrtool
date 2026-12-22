@@ -66,7 +66,16 @@ The code accepts test keys only, unless `STRIPE_LIVE_MODE=1` is set together wit
   same target clean again. If Web Risk does not answer, the warning stays. One set with `flag` needs `release`.
 - `release` is remembered for the current target, so the daily check does not undo it. It ends when Web Risk
   has found the target clean once, or when its domain is refused with `block-domain`.
-- A blocked code cannot be deleted by its owner, and its exact target cannot be used in another code.
+- A blocked code cannot be deleted by its owner. Its target is refused in other codes, but only as
+  exactly the same address, and only while the account exists: the address with `?1` added is accepted.
+- For fraud on the fraudster's own domain, run `block-domain` as well as `block`. It refuses the domain and
+  its subdomains in new and changed codes, also after the account is deleted, and existing codes get the
+  warning page at the next check. `block-domain` alone does not stop the code. Where each site has its own
+  subdomain, give the full host name (`shop.example.com`), because every site under the domain is refused.
+- Use only `block` where many people's pages share one host name and differ in the path
+  (`docs.google.com/forms/...`, `sites.google.com/...`, `facebook.com/...`). There, `block-domain` would put
+  the warning page on other customers' printed codes and refuse every new code to that host. New attempts
+  are stopped one by one instead, when Web Risk or a report finds them.
 - Reports from `/anmeld` are mailed to `ABUSE_EMAIL`. A report never stops a code by itself, because
   anyone could then shut down a competitor's code. A person decides:
 
@@ -75,7 +84,7 @@ docker exec <container> node service/admin.js reports
 docker exec <container> node service/admin.js show <slug>             # also the reporter's email, if given
 docker exec <container> node service/admin.js block <slug> <reason>   # the owner is mailed the reason
 docker exec <container> node service/admin.js release <slug>
-docker exec <container> node service/admin.js block-domain example.com
+docker exec <container> node service/admin.js block-domain example.com   # together with block, never for a host many people share
 ```
 
 ## Environment
