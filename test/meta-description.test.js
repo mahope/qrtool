@@ -58,10 +58,17 @@ function social(html, property) {
     return m ? m[1] : null;
 }
 
+// The legal pages have no social preview tags; every other sitemap page must have both.
+const NO_SOCIAL_TAGS = new Set([
+    'privatlivspolitik.html', 'en/privacy-policy.html',
+    'cookiepolitik.html', 'en/cookie-policy.html',
+]);
+
 test('og:description and twitter:description are the same text on every page', () => {
     for (const rel of indexablePages()) {
         const html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
         const og = social(html, 'og:description');
+        if (!NO_SOCIAL_TAGS.has(rel)) assert.ok(og, `${rel}: no og:description`);
         assert.equal(social(html, 'twitter:description'), og, `${rel}: og and twitter descriptions differ`);
     }
 });
