@@ -58,6 +58,7 @@ async function startService(t, env = {}) {
         return Response.json(answer || { error: { type: 'invalid_request_error' } }, { status: answer ? 200 : 404 });
     };
     const fetchWebRisk = async url => {
+        await s.duringLookup?.();
         if (s.webRiskDown) return new Response('', { status: 503 });
         const threat = s.threats.get(new URL(url).searchParams.get('uri'));
         return Response.json(threat ? { threat: { threatTypes: [threat] } } : {});

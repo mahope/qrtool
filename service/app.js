@@ -295,12 +295,13 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
         if (read.error) return fail(read.error);
         // A destination that was checked and is clean, new or not, lifts an automatic warning;
         // unchecked, the warning waits for the sweep. One set by a person stays until
-        // a person lifts it, and so does a block made meanwhile.
+        // a person lifts it, and so does a block made meanwhile, or a warning set
+        // meanwhile on the same target.
         db.prepare(`UPDATE codes SET name = ?1, target = ?2, checked_at = ?3, updated_at = ?4,
-                state_reason = CASE WHEN state = 'flagged' AND state_by = 'auto' AND ?3 IS NOT NULL THEN NULL ELSE state_reason END,
-                state_by = CASE WHEN state = 'flagged' AND state_by = 'auto' AND ?3 IS NOT NULL THEN NULL ELSE state_by END,
-                state = CASE WHEN state = 'flagged' AND state_by = 'auto' AND ?3 IS NOT NULL THEN 'active' ELSE state END
-            WHERE id = ?5 AND state <> 'blocked'`).run(read.name, read.target, read.checked ? now() : null, now(), code.id);
+                state_reason = CASE WHEN state = 'flagged' AND state_by = 'auto' AND ?3 IS NOT NULL AND (?6 OR target <> ?2) THEN NULL ELSE state_reason END,
+                state_by = CASE WHEN state = 'flagged' AND state_by = 'auto' AND ?3 IS NOT NULL AND (?6 OR target <> ?2) THEN NULL ELSE state_by END,
+                state = CASE WHEN state = 'flagged' AND state_by = 'auto' AND ?3 IS NOT NULL AND (?6 OR target <> ?2) THEN 'active' ELSE state END
+            WHERE id = ?5 AND state <> 'blocked'`).run(read.name, read.target, read.checked ? now() : null, now(), code.id, Number(code.state === 'flagged'));
         return redirect(res, `/konto/koder/${code.id}?gemt=1`);
     }
 

@@ -164,6 +164,36 @@ test('saving the same target lifts an automatic warning only when it is checked 
     assert.equal((await s.request(`/k/${manual.slug}`)).status, 200, 'set by a person');
 });
 
+test('saving the same target keeps a warning that was set during the lookup', async t => {
+    const s = await startService(t);
+    const cookie = await s.subscriber();
+    const target = 'https://shop.example.net/';
+    const { id, slug } = await s.createCode(cookie, target);
+    s.duringLookup = async () => {
+        s.duringLookup = null;
+        await admin(s, 'block-domain', 'example.net');
+        await s.app.maintain();
+    };
+    assert.equal((await s.request(`/konto/koder/${id}`, { cookie, data: { name: 'x', target } })).status, 303);
+    assert.equal(s.db.prepare('SELECT state FROM codes WHERE id = ?').get(id).state, 'flagged');
+    assert.equal((await s.request(`/k/${slug}`)).status, 200);
+});
+
+test('the owner is told to save again only when that can lift the warning', async t => {
+    const s = await startService(t);
+    const cookie = await s.subscriber();
+    const auto = await s.createCode(cookie, 'https://shop.example.net/');
+    const manual = await s.createCode(cookie);
+    await admin(s, 'flag', manual.slug, 'Under vurdering');
+    s.threats.set('https://shop.example.net/', 'MALWARE');
+    s.time += DAY + 1;
+    await s.app.maintain();
+    assert.match((await s.request(`/konto/koder/${auto.id}`, { cookie })).text, /gem den samme adresse igen/);
+    const page = (await s.request(`/konto/koder/${manual.id}`, { cookie })).text;
+    assert.match(page, /markeret som mulig svindel/);
+    assert.doesNotMatch(page, /gem den samme adresse igen/);
+});
+
 test('an automatic warning is lifted when the site is clean again, one set by a person is not', async t => {
     const s = await startService(t);
     const cookie = await s.subscriber();
