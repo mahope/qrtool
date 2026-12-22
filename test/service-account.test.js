@@ -86,31 +86,35 @@ test('login: a refusal does not claim links were sent while they are still on th
     const ask = (lang = 'da') => s.request('/login', { data: { email: 'owner@example.com', lang } });
     // Starts 5 requests and resolves once all of them wait for the mail server.
     const hang = async () => {
-        let release;
-        let reads = 0;
+        const releases = [];
         let allWaiting;
         const waiting = new Promise(resolve => { allWaiting = resolve; });
-        const settled = new Promise(resolve => { release = resolve; });
-        s.mailHang = { then: (...args) => { if (++reads === 5) allWaiting(); return settled.then(...args); } };
-        const answers = Promise.all(Array.from({ length: 5 }, () => ask()));
+        s.mailHang = { then: resolve => { if (releases.push(resolve) === 5) allWaiting(); } };
+        const answers = Array.from({ length: 5 }, () => ask());
         await waiting;
-        return async () => { release(); return (await answers).map(answer => answer.status); };
+        return {
+            one: async () => { releases.shift()(); return (await Promise.race(answers)).status; },
+            all: async () => { releases.forEach(release => release()); return (await Promise.all(answers)).map(answer => answer.status); }
+        };
     };
 
     s.mailDown = true;
-    const fail = await hang();
+    const failing = await hang();
     for (const [lang, sending, sent] of [['da', /ved at sende/, /Vi har sendt/], ['en', /still sending/, /We have sent/]]) {
         const refused = await ask(lang);
         assert.equal(refused.status, 429);
         assert.match(refused.text, sending);
         assert.doesNotMatch(refused.text, sent);
     }
-    assert.deepEqual(await fail(), Array(5).fill(500));
+    assert.deepEqual(await failing.all(), Array(5).fill(500));
 
     s.mailDown = false;
-    const deliver = await hang();
+    const delivering = await hang();
     assert.match((await ask()).text, /ved at sende/);
-    assert.deepEqual(await deliver(), Array(5).fill(200));
+    // One mail has arrived, but the other four are still on their way.
+    assert.equal(await delivering.one(), 200);
+    assert.match((await ask()).text, /ved at sende/);
+    assert.deepEqual(await delivering.all(), Array(5).fill(200));
     const refused = await ask();
     assert.equal(refused.status, 429);
     assert.match(refused.text, /Vi har sendt flere links/);
