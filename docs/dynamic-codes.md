@@ -43,6 +43,20 @@ Setup and deployment are described in [DEPLOYMENT.md](../DEPLOYMENT.md).
 `past_due` keeps working because Stripe is still retrying the card. Only a count per code and day is
 stored: no IP address, device or referrer. Link previews and bots are not counted.
 
+## Login limits
+
+An email address can get 5 login links per 15 minutes, and one IP address can ask for 20 per hour. The first
+window is as long as a link lives, and mails that could not be sent do not count. Someone who asks for links
+to a customer's address therefore cannot lock the customer out: whenever a new link is refused, the ones
+already in the inbox still work. The price is deliberate: an address can now get about 20 login mails an hour,
+where a one-hour window would allow 5 per window but could keep the customer out. Windows are fixed and start
+with the first request, so 60 minutes that begin late in one window can hold a few more than 20, and with a
+one-hour window nearly twice 5. A mail counts from the moment sending starts and is given back if it fails, so
+while the mail server hangs, a request can be refused although nothing has arrived yet.
+
+The refusal page says so: while any mail to the address is still on its way, it asks the visitor to check the
+inbox in a moment and try again, and only afterwards does it point to the links already sent.
+
 ## Subscriptions
 
 Only a signed webhook gives or removes access; returning from Checkout does not. An event only tells
@@ -61,12 +75,28 @@ The code accepts test keys only, unless `STRIPE_LIVE_MODE=1` is set together wit
 - Targets must be public http(s) addresses: no IP addresses, no link shorteners, no other dynamic codes.
 - Each target is checked with Google Web Risk and the local blocklist when it is saved, and again daily.
   (Google's Safe Browsing API is for non-commercial use only; Web Risk is the paid counterpart.)
-- A target that turns bad gets the warning page, and `ABUSE_EMAIL` is notified. The warning is
-  lifted when the owner saves a new target that was checked and is clean, or when the daily check finds the
-  same target clean again. If Web Risk does not answer, the warning stays. One set with `flag` needs `release`.
+- A target that turns bad gets the warning page, and `ABUSE_EMAIL` is notified when the round
+  ends, unless the owner has deleted or corrected the code by then. The warning is
+  lifted when the owner saves the code and its target, new or unchanged, was checked and is clean, or when
+  the daily check finds the same target clean again. If Web Risk does not answer, the warning stays. One set with `flag` needs `release`.
 - `release` is remembered for the current target, so the daily check does not undo it. It ends when Web Risk
   has found the target clean once, or when its domain is refused with `block-domain`.
+- `block-domain` also covers a save or a daily check that is in progress at that moment. The blocklist is read again
+  in the transaction that writes the result, so the command either comes first and is seen, or comes after and has
+  the code checked again within 10 minutes.
 - A blocked code cannot be deleted by its owner, and its exact target cannot be used in another code.
+  This covers only the identical address, and only while the account exists: the address with `?1` added
+  is accepted.
+- For fraud on the fraudster's own domain, run `block-domain` as well as `block`. It refuses the domain and
+  its subdomains in new and changed codes, also after the account is deleted, and existing codes get the
+  warning page at the next check. `block-domain` alone does not stop the code. Where each site has its own
+  subdomain, give the full host name (`shop.example.com`), because every site under the domain is refused.
+- Use only `block` where many people's pages share one host name and differ in the path
+  (`docs.google.com/forms/...`, `sites.google.com/...`, `facebook.com/...`). There, `block-domain` would put
+  the warning page on other customers' printed codes and refuse every new code to that host. New attempts
+  are handled one by one instead: if Web Risk knows the address when the code is saved, the code is refused.
+  If the daily check finds it later, visitors get the warning page. A reported code stops only when a person
+  runs `block`.
 - Reports from `/anmeld` are mailed to `ABUSE_EMAIL`. A report never stops a code by itself, because
   anyone could then shut down a competitor's code. A person decides:
 
@@ -75,7 +105,7 @@ docker exec <container> node service/admin.js reports
 docker exec <container> node service/admin.js show <slug>             # also the reporter's email, if given
 docker exec <container> node service/admin.js block <slug> <reason>   # the owner is mailed the reason
 docker exec <container> node service/admin.js release <slug>
-docker exec <container> node service/admin.js block-domain example.com
+docker exec <container> node service/admin.js block-domain example.com   # together with block, never for a host many people share
 ```
 
 ## Environment

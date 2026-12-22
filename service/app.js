@@ -62,14 +62,16 @@ function readBody(req, limit) {
 
 function createLimiter(now) {
     const hits = new Map();
-    const take = (key, max) => {
-        const entry = hits.get(key);
+    // Returns the counter, so the caller can give the hit back, or null at the limit.
+    const take = (key, max, windowMs = HOUR) => {
+        let entry = hits.get(key);
         if (!entry || entry.until <= now()) {
-            hits.set(key, { count: 1, until: now() + HOUR });
-            return true;
+            entry = { count: 0, until: now() + windowMs };
+            hits.set(key, entry);
         }
+        if (entry.count >= max) return null;
         entry.count += 1;
-        return entry.count <= max;
+        return entry;
     };
     const clean = () => {
         for (const [key, entry] of hits) if (entry.until <= now()) hits.delete(key);
@@ -80,6 +82,7 @@ function createLimiter(now) {
 function createApp({ db, config, billing, safety, send, log = console.error, now = Date.now }) {
     const views = createViews(config);
     const limiter = createLimiter(now);
+    const sending = new Map(); // address -> login mails the mail server has not answered for
     const secure = config.baseUrl.startsWith('https:');
     const cookieName = secure ? '__Host-qrtool' : 'qrtool';
     const origins = [...new Set([config.baseUrl, config.redirectUrl])];
@@ -176,10 +179,30 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
         const t = translator(lang);
         const email = parseEmail(data.get('email'));
         if (!email) return reply(res, 400, views.login(lang, { error: 'emailInvalid', email: data.get('email') }));
-        if (!limiter.take(`login-ip:${clientIp(req)}`, 20) || !limiter.take(`login:${email}`, 5)) throw new HttpError(429, 'tooMany');
+        if (!limiter.take(`login-ip:${clientIp(req)}`, 20)) throw new HttpError(429, 'tooMany');
+        // Anyone can ask for links to someone else's address. The window is as long
+        // as a link lives, so an owner who is refused still has working links in the
+        // inbox. The slot is taken before sending, or parallel requests would pass
+        // the limit, and given back if the mail fails. Until then nothing may have
+        // arrived, so the refusal must not say that links were sent.
+        const slot = limiter.take(`login:${email}`, 5, LOGIN_MS);
+        if (!slot) {
+            const key = sending.has(email) ? 'stillSending' : 'alreadySent';
+            return reply(res, 429, views.message(lang, { title: t(`${key}Title`), text: t(`${key}Text`, { email }) }));
+        }
         const token = randomToken();
         db.prepare('INSERT INTO login_tokens (hash, email, lang, expires_at) VALUES (?, ?, ?, ?)').run(sha256(token), email, lang, now() + LOGIN_MS);
-        await send(email, mails.login({ lang, url: `${config.baseUrl}/login/${token}`, config }));
+        sending.set(email, (sending.get(email) || 0) + 1);
+        try {
+            await send(email, mails.login({ lang, url: `${config.baseUrl}/login/${token}`, config }));
+        } catch (error) {
+            slot.count -= 1;
+            throw error;
+        } finally {
+            const left = sending.get(email) - 1;
+            if (left) sending.set(email, left);
+            else sending.delete(email);
+        }
         // The same answer whether or not the address has an account.
         return reply(res, 200, views.message(lang, { title: t('sentTitle'), text: t('sentText', { email }) }));
     }
@@ -252,16 +275,23 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
         }));
     }
 
-    // { name, target, checked } or { error }
-    async function readCode(data, released = null) {
+    // { name, target, result } or { error }
+    async function readCode(data) {
         const name = String(data.get('name') || '').trim();
         if (!name || name.length > 80) return { error: 'nameMissing' };
         const parsed = parseTarget(data.get('target'), ownHosts);
         if (parsed.error) return parsed;
-        const { threat, checked } = await safety.check(parsed.url);
-        if (parsed.url === released) return { name, target: parsed.url, checked };
-        const blocked = db.prepare("SELECT 1 FROM codes WHERE target = ? AND state = 'blocked'").get(parsed.url);
-        return threat || blocked ? { error: 'targetThreat' } : { name, target: parsed.url, checked };
+        return { name, target: parsed.url, result: await safety.check(parsed.url) };
+    }
+
+    // { checkedAt } or { error }. Call it in the transaction that saves the target:
+    // block-domain may have refused the domain and ended the release since the lookup.
+    function judge({ target, result }, id = null) {
+        const { threat, checked } = safety.recheck(target, result);
+        const released = db.prepare('SELECT released_target FROM codes WHERE id = ?').get(id)?.released_target;
+        const blocked = db.prepare("SELECT 1 FROM codes WHERE target = ? AND state = 'blocked'").get(target);
+        if (target !== released && (threat || blocked)) return { error: 'targetThreat' };
+        return { checkedAt: checked ? now() : null };
     }
 
     function newSlug() {
@@ -277,12 +307,16 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
         if (!billing.subscriptionOf(account.id)) throw new HttpError(403, 'needSubscription');
         const read = await readCode(data);
         if (read.error) return fail(read.error);
-        const id = transaction(db, () => {
+        const { id, error } = transaction(db, () => {
+            const verdict = judge(read);
+            if (verdict.error) return verdict;
             const { count } = db.prepare('SELECT count(*) AS count FROM codes WHERE account_id = ?').get(account.id);
-            if (count >= config.maxCodes) return null;
-            return db.prepare('INSERT INTO codes (slug, account_id, name, target, checked_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-                .run(newSlug(), account.id, read.name, read.target, read.checked ? now() : null, now(), now()).lastInsertRowid;
+            if (count >= config.maxCodes) return { id: null };
+            const { lastInsertRowid } = db.prepare('INSERT INTO codes (slug, account_id, name, target, checked_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+                .run(newSlug(), account.id, read.name, read.target, verdict.checkedAt, now(), now());
+            return { id: lastInsertRowid };
         });
+        if (error) return fail(error);
         return id === null ? accountPage(res, account, {}, 400) : redirect(res, `/konto/koder/${id}`);
     }
 
@@ -291,16 +325,23 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
         const fail = (error, status = 400) => codePage(res, account, code, { error, form: Object.fromEntries(data) }, status);
         if (!billing.subscriptionOf(account.id)) return fail('needSubscription', 403);
         if (code.state === 'blocked') return codePage(res, account, code, {}, 403);
-        const read = await readCode(data, code.released_target);
+        const read = await readCode(data);
         if (read.error) return fail(read.error);
-        // A new destination that was checked and is clean lifts an automatic warning;
-        // unchecked, the warning waits for the sweep. One set by a person stays until
-        // a person lifts it, and so does a block made meanwhile.
-        db.prepare(`UPDATE codes SET name = ?1, target = ?2, checked_at = ?3, updated_at = ?4,
-                state_reason = CASE WHEN state = 'flagged' AND state_by = 'auto' AND target <> ?2 AND ?3 IS NOT NULL THEN NULL ELSE state_reason END,
-                state_by = CASE WHEN state = 'flagged' AND state_by = 'auto' AND target <> ?2 AND ?3 IS NOT NULL THEN NULL ELSE state_by END,
-                state = CASE WHEN state = 'flagged' AND state_by = 'auto' AND target <> ?2 AND ?3 IS NOT NULL THEN 'active' ELSE state END
-            WHERE id = ?5 AND state <> 'blocked'`).run(read.name, read.target, read.checked ? now() : null, now(), code.id);
+        const { error } = transaction(db, () => {
+            const verdict = judge(read, code.id);
+            if (verdict.error) return verdict;
+            // A destination that was checked and is clean, new or not, lifts an automatic warning;
+            // unchecked, the warning waits for the sweep. One set by a person stays until
+            // a person lifts it, and so does a block made meanwhile, or a warning set
+            // meanwhile on the same target.
+            db.prepare(`UPDATE codes SET name = ?1, target = ?2, checked_at = ?3, updated_at = ?4,
+                    state_reason = CASE WHEN state = 'flagged' AND state_by = 'auto' AND ?3 IS NOT NULL AND (?6 OR target <> ?2) THEN NULL ELSE state_reason END,
+                    state_by = CASE WHEN state = 'flagged' AND state_by = 'auto' AND ?3 IS NOT NULL AND (?6 OR target <> ?2) THEN NULL ELSE state_by END,
+                    state = CASE WHEN state = 'flagged' AND state_by = 'auto' AND ?3 IS NOT NULL AND (?6 OR target <> ?2) THEN 'active' ELSE state END
+                WHERE id = ?5 AND state <> 'blocked'`).run(read.name, read.target, verdict.checkedAt, now(), code.id, Number(code.state === 'flagged'));
+            return verdict;
+        });
+        if (error) return fail(error);
         return redirect(res, `/konto/koder/${code.id}?gemt=1`);
     }
 
@@ -463,6 +504,8 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
         limiter.clean();
         for (const slug of await safety.sweep()) {
             const code = statements.codeBySlug.get(slug);
+            // The owner may have deleted or corrected it while later codes were looked up.
+            if (code?.state !== 'flagged') continue;
             await notifyAbuse('En dynamisk QR-kode viser nu en advarsel', [
                 ['Kode', slug], ['Årsag', code.state_reason], ['Destination', new URL(code.target).hostname]
             ]);

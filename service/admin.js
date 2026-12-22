@@ -3,7 +3,7 @@
 
 // Run inside the container: node service/admin.js <command>
 const { loadConfig } = require('./config');
-const { openDatabase } = require('./db');
+const { openDatabase, transaction } = require('./db');
 const { createMailer } = require('./mailer');
 const mails = require('./mails');
 const { within } = require('./safety');
@@ -85,15 +85,18 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
             return;
         }
         case 'block-domain':
-            db.prepare('INSERT OR IGNORE INTO blocked_domains VALUES (?)').run(domain());
-            // Existing codes are flagged by the next check instead of in a day.
-            db.exec("UPDATE codes SET checked_at = NULL WHERE state = 'active'");
-            // This decision is newer than any release of a target on the domain.
-            for (const code of db.prepare('SELECT id, released_target FROM codes WHERE released_target IS NOT NULL').all()) {
-                if (within(new URL(code.released_target).hostname.replace(/\.$/, ''), domain())) {
-                    db.prepare('UPDATE codes SET released_target = NULL WHERE id = ?').run(code.id);
+            // One step for the running service: a save in between would trust a release that is about to end.
+            transaction(db, () => {
+                db.prepare('INSERT OR IGNORE INTO blocked_domains VALUES (?)').run(domain());
+                // Existing codes are flagged by the next check instead of in a day.
+                db.exec("UPDATE codes SET checked_at = NULL WHERE state = 'active'");
+                // This decision is newer than any release of a target on the domain.
+                for (const code of db.prepare('SELECT id, released_target FROM codes WHERE released_target IS NOT NULL').all()) {
+                    if (within(new URL(code.released_target).hostname.replace(/\.$/, ''), domain())) {
+                        db.prepare('UPDATE codes SET released_target = NULL WHERE id = ?').run(code.id);
+                    }
                 }
-            }
+            });
             print(`${domain()} is refused; existing codes are checked within 10 minutes`);
             return;
         case 'unblock-domain':

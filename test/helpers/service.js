@@ -1,6 +1,7 @@
 'use strict';
 
-// Runs the dynamic-code service on a random port with an in-memory database, a
+// Runs the dynamic-code service on a random port with an in-memory database unless
+// DATABASE_PATH says otherwise, a
 // clock the test controls, and stand-ins for Stripe, Web Risk and the mail server.
 const crypto = require('node:crypto');
 const http = require('node:http');
@@ -25,10 +26,15 @@ async function startService(t, env = {}) {
     const config = loadConfig({ ...ENV, BASE_URL: origin, ...env });
 
     const s = {
-        origin, config, db: openDatabase(':memory:'), mails: [], logs: [], time: Date.UTC(2027, 0, 15, 12),
-        threats: new Map(), webRiskDown: false, stripeDown: false, mailDown: false, subscriptions: new Map(), checkouts: [], stripeCalls: []
+        origin, config, db: openDatabase(config.databasePath), mails: [], logs: [], time: Date.UTC(2027, 0, 15, 12),
+        threats: new Map(), webRiskDown: false, stripeDown: false, mailDown: false, mailHang: null, subscriptions: new Map(), checkouts: [], stripeCalls: [],
+        beforeStripe: null, // async path => {}: lets a test hold back one of Stripe's answers
+        beforeWebRisk: null // async target => {}: the same for Web Risk
     };
-    const now = () => s.time;
+    const now = () => {
+        s.onClock?.();
+        return s.time;
+    };
     function stripeAnswer(method, path) {
         const { pathname, searchParams } = new URL(path, 'https://api.stripe.com/');
         if (pathname === '/customers') return { id: 'cus_1' };
@@ -53,16 +59,21 @@ async function startService(t, env = {}) {
     const fetchStripe = async (url, { method, headers, body }) => {
         const path = url.replace('https://api.stripe.com/v1/', '');
         s.stripeCalls.push({ method, path, headers, params: Object.fromEntries(body || []) });
+        if (s.beforeStripe) await s.beforeStripe(path);
         if (s.stripeDown) return Response.json({}, { status: 503 });
         const answer = stripeAnswer(method, path);
         return Response.json(answer || { error: { type: 'invalid_request_error' } }, { status: answer ? 200 : 404 });
     };
     const fetchWebRisk = async url => {
+        const target = new URL(url).searchParams.get('uri');
+        if (s.beforeWebRisk) await s.beforeWebRisk(target);
+        await s.duringLookup?.();
         if (s.webRiskDown) return new Response('', { status: 503 });
-        const threat = s.threats.get(new URL(url).searchParams.get('uri'));
+        const threat = s.threats.get(target);
         return Response.json(threat ? { threat: { threatTypes: [threat] } } : {});
     };
     const send = async (to, mail) => {
+        await s.mailHang; // a promise here keeps every mail on its way until it settles
         if (s.mailDown) throw new Error('mail server down');
         s.mails.push({ to, ...mail });
     };
@@ -71,7 +82,7 @@ async function startService(t, env = {}) {
     const billing = createBilling({ db, config, send, log, now, stripe: createStripe({ secretKey: 'sk_test_x', fetch: fetchStripe }) });
     const safety = createSafety({ db, log, now, webRisk: createWebRisk({ key: config.webRiskKey, fetch: fetchWebRisk }) });
     const app = createApp({ db, config, billing, safety, send, log, now });
-    Object.assign(s, { app, send, now });
+    Object.assign(s, { app, billing, send, now });
 
     s.request = async (path, { method = 'GET', data, cookie, headers = {}, body } = {}) => {
         const response = await fetch(origin + path, {
