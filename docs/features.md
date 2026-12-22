@@ -5,10 +5,18 @@
 1. Vælg QR-kode type.
 2. Udfyld oplysningerne.
 3. Tilpas design (farver, stil, logo, størrelse, format).
-4. Klik "Generer QR-kode".
+4. Klik "Generer QR-kode" (se [Automatisk opdatering](#automatisk-opdatering)).
 5. Klik "Download".
 
 "Sådan virker det" (engelsk: "How it works") under Generer starter en introduktion. Esc lukker den og giver knappen fokus igen. `onboarding-done` i localStorage gemmer, at turen er set.
+
+## Automatisk opdatering
+
+Gælder forsiden:
+
+- **Tekst/URL:** koden genereres 1 sekund efter, at man er holdt op med at skrive i tekstfeltet. Enter genererer med det samme (Shift+Enter giver linjeskift).
+- **Indstillinger:** når der først vises en kode, tegnes den igen ved ændring af farver (også farveskabeloner og ombytning), transparent baggrund, størrelse, fejlkorrektion, format, stil, logo, logostørrelse og teksten under koden.
+- **Øvrige typers felter:** skrivning opdaterer ikke koden. Klik "Generer QR-kode".
 
 ## Typer
 
@@ -38,7 +46,7 @@ Se [README](../README.md#-historik). Man kan søge, filtrere på type, markere f
 
 ## Tastaturgenveje
 
-Enter i tekstfeltet genererer. Uden for felter: `g` generér, `d` download, `c` kopiér, `t` tema, `?` viser oversigten over genveje.
+Enter i tekstfeltet genererer (kun forsiden). Uden for felter: `g` generér, `d` download, `c` kopiér, `t` tema, `?` viser oversigten over genveje.
 
 ## Tips
 

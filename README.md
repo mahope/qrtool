@@ -10,6 +10,7 @@ Lavet af [Mahoje](https://mahoje.dk)
 - **Design:** farver, transparent baggrund, firkanter/afrundet/prikker, logo, fejlkorrektion L/M/Q/H.
 - **Download:** PNG, JPG, SVG, WebP og PDF, 256-2048 px eller en valgfri printstørrelse i mm.
 - **Batch:** op til 100 koder som ZIP eller print-ark i PDF, evt. importeret fra CSV.
+- **Automatisk opdatering:** på forsiden genereres Tekst/URL-koden, når man holder en pause i skrivningen, og en vist kode følger ændringer i designet.
 - **Scanner:** `/scan-qr-kode` læser koder fra kamera eller billede.
 - **Historik (tilvalg), lys/mørk tema og PWA** med offline-side.
 
