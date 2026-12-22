@@ -75,7 +75,9 @@ The code accepts test keys only, unless `STRIPE_LIVE_MODE=1` is set together wit
 - Use only `block` where many people's pages share one host name and differ in the path
   (`docs.google.com/forms/...`, `sites.google.com/...`, `facebook.com/...`). There, `block-domain` would put
   the warning page on other customers' printed codes and refuse every new code to that host. New attempts
-  are stopped one by one instead, when Web Risk or a report finds them.
+  are handled one by one instead: if Web Risk knows the address when the code is saved, the code is refused.
+  If the daily check finds it later, visitors get the warning page. A reported code stops only when a person
+  runs `block`.
 - Reports from `/anmeld` are mailed to `ABUSE_EMAIL`. A report never stops a code by itself, because
   anyone could then shut down a competitor's code. A person decides:
 
