@@ -27,14 +27,17 @@ function createStripe({ secretKey, fetch = globalThis.fetch }) {
         const body = await response.json();
         if (!response.ok) {
             // Stripe's message can repeat what was sent; type and code cannot.
-            throw new Error(`Stripe ${method} ${path.split('/')[0]}: ${response.status} ${body.error?.type} ${body.error?.code || ''}`);
+            throw new Error(`Stripe ${method} ${path.split(/[/?]/)[0]}: ${response.status} ${body.error?.type} ${body.error?.code || ''}`);
         }
         return body;
     }
     return {
         createCustomer: (params, key) => call('POST', 'customers', params, key),
         createCheckout: params => call('POST', 'checkout/sessions', params),
+        openCheckouts: customer => call('GET', `checkout/sessions?${new URLSearchParams({ customer, status: 'open', limit: 100 })}`),
+        expireCheckout: id => call('POST', `checkout/sessions/${encodeURIComponent(id)}/expire`),
         createPortal: params => call('POST', 'billing_portal/sessions', params),
+        subscriptionsOf: customer => call('GET', `subscriptions?${new URLSearchParams({ customer, status: 'all', limit: 100 })}`),
         getSubscription: id => call('GET', `subscriptions/${encodeURIComponent(id)}`)
     };
 }

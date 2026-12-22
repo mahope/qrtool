@@ -32,7 +32,7 @@ const strings = {
         address: 'Kodens adresse', addressHint: 'Koden indeholder kun denne adresse. Vil du have logo og farver, så sæt adressen ind i generatoren på forsiden.', openGenerator: 'Åbn generatoren',
         downloadSvg: 'Hent SVG', downloadPng: 'Hent PNG', qrAlt: 'QR-kode til {url}',
         perDay: 'Scanninger pr. dag', day: 'Dag', count: 'Antal', noScans: 'Ingen scanninger de seneste 30 dage.', countNote: 'Vi tæller kun antal pr. dag. Vi gemmer ikke, hvem der scanner, hvorfra eller med hvilken telefon.',
-        deleteCode: 'Slet koden', deleteCodeText: 'En trykt kode holder op med at virke, og adressen kan ikke genskabes.', deleteCodeConfirm: 'Jeg vil slette koden for altid',
+        deleteCode: 'Slet koden', deleteCodeText: 'En trykt kode holder op med at virke, og adressen kan ikke genskabes.', deleteCodeConfirm: 'Jeg vil slette koden for altid', deleteBlocked: 'En spærret kode kan ikke slettes, for den, der scanner den, skal stadig se, at den er spærret.',
         deleteAccount: 'Slet kontoen', deleteAccountText: 'Konto, koder og tal bliver slettet, og de trykte koder holder op med at virke. Fakturaer gemmes hos Stripe i fem år, fordi bogføringsloven kræver det.', deleteAccountConfirm: 'Jeg vil slette min konto for altid',
         deleteAccountFirst: 'Opsig abonnementet først. Du kan slette kontoen, når det er udløbet.', confirmMissing: 'Sæt flueben for at bekræfte.',
         nameMissing: 'Giv koden et navn på højst 80 tegn.', targetMissing: 'Skriv den adresse, koden skal åbne.', targetInvalid: 'Adressen er ikke gyldig. Skriv den som https://eksempel.dk.',
@@ -45,7 +45,7 @@ const strings = {
         warningTitle: 'Stop, før du går videre', warningText: 'Siden bag koden er markeret som mulig svindel eller skadelig. Den kan forsøge at få fat i kortoplysninger, adgangskoder eller penge.', warningTarget: 'Koden fører til', warningContinue: 'Gå videre på eget ansvar',
         warningAdvice: 'Er du i tvivl, så luk siden, og find stedet på en anden måde, fx ved at søge på navnet.', googleAdvisory: 'Advarsel fra Google', reportCode: 'Anmeld koden',
         reportTitle: 'Anmeld en kode', reportIntro: 'Har en QR-kode ført dig til svindel eller noget ulovligt, så skriv her. Et menneske vurderer hver anmeldelse.',
-        reportSlug: 'Kodens adresse', reportSlugHint: 'Den adresse, du så, da du scannede. Den indeholder /k/.', reportSlugInvalid: 'Skriv adressen på koden. Den indeholder /k/.', reportReason: 'Hvad er der galt?', reportReasonMissing: 'Vælg, hvad der er galt.',
+        reportSlug: 'Kodens adresse', reportSlugHint: 'Den adresse, du så, da du scannede. Den indeholder /k/.', reportSlugInvalid: 'Skriv adressen på koden. Den indeholder /k/.', reportSlugUnknown: 'Koden findes ikke hos QR Tool. Tjek, at adressen er skrevet rigtigt.', reportReason: 'Hvad er der galt?', reportReasonMissing: 'Vælg, hvad der er galt.',
         reasonPhishing: 'Svindel eller falsk side', reasonMalware: 'Virus eller skadelig fil', reasonIllegal: 'Ulovligt indhold', reasonOther: 'Andet',
         reportDetails: 'Hvad skete der? (valgfrit)', reportContact: 'Din e-mail, hvis vi må svare (valgfrit)', reportSend: 'Send anmeldelse', reportThanksTitle: 'Tak for din anmeldelse', reportThanksText: 'Vi ser på koden og spærrer den, hvis den misbruges.'
     },
@@ -79,7 +79,7 @@ const strings = {
         address: 'The code\'s address', addressHint: 'The code only contains this address. If you want a logo and colors, paste the address into the generator on the front page.', openGenerator: 'Open the generator',
         downloadSvg: 'Download SVG', downloadPng: 'Download PNG', qrAlt: 'QR code for {url}',
         perDay: 'Scans per day', day: 'Day', count: 'Count', noScans: 'No scans in the last 30 days.', countNote: 'We only count the number per day. We do not store who scans, from where or with which phone.',
-        deleteCode: 'Delete the code', deleteCodeText: 'A printed code stops working, and the address cannot be restored.', deleteCodeConfirm: 'I want to delete the code for good',
+        deleteCode: 'Delete the code', deleteCodeText: 'A printed code stops working, and the address cannot be restored.', deleteCodeConfirm: 'I want to delete the code for good', deleteBlocked: 'A blocked code cannot be deleted, because anyone who scans it must still see that it is blocked.',
         deleteAccount: 'Delete the account', deleteAccountText: 'The account, codes and numbers are deleted, and the printed codes stop working. Invoices are kept at Stripe for five years because Danish bookkeeping law requires it.', deleteAccountConfirm: 'I want to delete my account for good',
         deleteAccountFirst: 'Cancel the subscription first. You can delete the account once it has ended.', confirmMissing: 'Tick the box to confirm.',
         nameMissing: 'Give the code a name of at most 80 characters.', targetMissing: 'Enter the address the code should open.', targetInvalid: 'The address is not valid. Write it as https://example.com.',
@@ -92,7 +92,7 @@ const strings = {
         warningTitle: 'Stop before you continue', warningText: 'The page behind the code is marked as possible fraud or harmful. It may try to get card details, passwords or money from you.', warningTarget: 'The code leads to', warningContinue: 'Continue at your own risk',
         warningAdvice: 'If in doubt, close the page and find the place another way, for example by searching for its name.', googleAdvisory: 'Advisory provided by Google', reportCode: 'Report the code',
         reportTitle: 'Report a code', reportIntro: 'If a QR code led you to fraud or something illegal, write here. A person reviews every report.',
-        reportSlug: 'The code\'s address', reportSlugHint: 'The address you saw when you scanned. It contains /k/.', reportSlugInvalid: 'Enter the address of the code. It contains /k/.', reportReason: 'What is wrong?', reportReasonMissing: 'Choose what is wrong.',
+        reportSlug: 'The code\'s address', reportSlugHint: 'The address you saw when you scanned. It contains /k/.', reportSlugInvalid: 'Enter the address of the code. It contains /k/.', reportSlugUnknown: 'The code does not exist at QR Tool. Check that the address is typed correctly.', reportReason: 'What is wrong?', reportReasonMissing: 'Choose what is wrong.',
         reasonPhishing: 'Fraud or fake page', reasonMalware: 'Virus or harmful file', reasonIllegal: 'Illegal content', reasonOther: 'Something else',
         reportDetails: 'What happened? (optional)', reportContact: 'Your email, if we may reply (optional)', reportSend: 'Send report', reportThanksTitle: 'Thank you for your report', reportThanksText: 'We will look at the code and block it if it is being abused.'
     }

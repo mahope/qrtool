@@ -6,18 +6,31 @@ const mails = require('./mails');
 // past_due still redirects: Stripe is retrying the card, and a printed code
 // should not stop because a card expired yesterday.
 const LIVE = "('active', 'trialing', 'past_due')";
-const FINISHED = "('canceled', 'incomplete_expired')";
+const FINISHED = ['canceled', 'incomplete_expired'];
 
-function createBilling({ db, stripe, config, send, now }) {
+function createBilling({ db, stripe, config, send, log, now }) {
     const live = db.prepare(`SELECT * FROM subscriptions WHERE account_id = ? AND status IN ${LIVE} ORDER BY ends_at DESC LIMIT 1`);
-    const unfinished = db.prepare(`SELECT 1 FROM subscriptions WHERE account_id = ? AND status NOT IN ${FINISHED} LIMIT 1`);
+    const unfinished = db.prepare(`SELECT 1 FROM subscriptions WHERE account_id = ? AND status NOT IN ('${FINISHED.join("', '")}') LIMIT 1`);
     const byCustomer = db.prepare('SELECT * FROM accounts WHERE stripe_customer_id = ?');
+    const byId = db.prepare('SELECT * FROM accounts WHERE id = ?');
     const accountUrl = `${config.baseUrl}/konto`;
 
     const subscriptionOf = accountId => live.get(accountId) || null;
     const canDelete = accountId => !unfinished.get(accountId);
 
-    async function checkoutUrl(account, plan) {
+    // One at a time: Stripe can deliver two events, or the same one twice, at
+    // once, and a checkout must not start while its account is being deleted.
+    let queue = Promise.resolve();
+    function inTurn(work) {
+        const result = queue.then(work);
+        queue = result.catch(() => {});
+        return result;
+    }
+
+    // Null when the account was deleted while this waited its turn.
+    async function startCheckout(accountId, plan) {
+        const account = byId.get(accountId);
+        if (!account) return null;
         let customer = account.stripe_customer_id;
         if (!customer) {
             // The key makes two quick clicks end up with the same customer.
@@ -47,6 +60,25 @@ function createBilling({ db, stripe, config, send, now }) {
         return session.url;
     }
 
+    // Runs remove() only when nothing can be charged afterwards. Open checkouts are
+    // closed first, and Stripe is asked, because a webhook may still be on its way.
+    // An error from Stripe keeps the account.
+    async function closeAccount(accountId, remove) {
+        const customer = byId.get(accountId)?.stripe_customer_id;
+        if (customer) {
+            let page;
+            do {
+                page = await stripe.openCheckouts(customer);
+                for (const session of page.data) await stripe.expireCheckout(session.id);
+            } while (page.has_more);
+            const { data } = await stripe.subscriptionsOf(customer);
+            for (const sub of data.filter(({ status }) => !FINISHED.includes(status))) await syncSubscription(sub.id);
+        }
+        if (!canDelete(accountId)) return false;
+        remove();
+        return true;
+    }
+
     async function portalUrl(account) {
         const session = await stripe.createPortal({
             customer: account.stripe_customer_id, locale: account.lang, return_url: accountUrl
@@ -60,9 +92,14 @@ function createBilling({ db, stripe, config, send, now }) {
         const sub = await stripe.getSubscription(id);
         const customer = typeof sub.customer === 'string' ? sub.customer : sub.customer.id;
         const found = byCustomer.get(customer);
-        if (!found) return; // the account was deleted
         const item = sub.items.data[0];
         const plan = Object.keys(config.stripe.prices).find(key => config.stripe.prices[key] === item?.price.id) || null;
+        if (!found) {
+            // Not cancelled here: a person decides. Other products can share the
+            // Stripe account, so only our own prices are mentioned.
+            if (plan && !FINISHED.includes(sub.status)) log(`subscription ${sub.id} is ${sub.status} but has no account: cancel it in Stripe`);
+            return;
+        }
         const endsAt = sub.cancel_at || item?.current_period_end || null;
         transaction(db, () => {
             const before = subscriptionOf(found.id);
@@ -104,15 +141,12 @@ function createBilling({ db, stripe, config, send, now }) {
         db.prepare('INSERT INTO stripe_events (id, received_at) VALUES (?, ?)').run(event.id, now());
     }
 
-    // One at a time: Stripe can deliver two events, or the same one twice, at once.
-    let queue = Promise.resolve();
-    function handleEvent(event) {
-        const result = queue.then(() => process(event));
-        queue = result.catch(() => {});
-        return result;
-    }
-
-    return { canDelete, checkoutUrl, handleEvent, portalUrl, subscriptionOf };
+    return {
+        canDelete, portalUrl, subscriptionOf,
+        checkoutUrl: (accountId, plan) => inTurn(() => startCheckout(accountId, plan)),
+        closeAccount: (accountId, remove) => inTurn(() => closeAccount(accountId, remove)),
+        handleEvent: event => inTurn(() => process(event))
+    };
 }
 
 module.exports = { createBilling };

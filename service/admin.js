@@ -6,13 +6,14 @@ const { loadConfig } = require('./config');
 const { openDatabase } = require('./db');
 const { createMailer } = require('./mailer');
 const mails = require('./mails');
+const { within } = require('./safety');
 
 const USAGE = `Commands:
   reports                        open reports
-  show <slug>                    one code with its reports
+  show <slug>                    one code with its reports and who to answer
   flag <slug> <reason>           show visitors a warning first
   block <slug> <reason>          stop the code and mail the owner the reason
-  release <slug>                 lift a warning or a block
+  release <slug>                 lift a warning or a block for the current target
   handled <report id>            close a report without action
   block-domain <domain>          refuse a domain and its subdomains
   unblock-domain <domain>
@@ -21,13 +22,14 @@ const USAGE = `Commands:
 async function run(db, [command, subject, ...rest], { config, send, print, now = Date.now }) {
     const reason = rest.join(' ').trim();
     const closeReports = slug => db.prepare('UPDATE reports SET handled_at = ? WHERE slug = ? AND handled_at IS NULL').run(now(), slug);
+    const lookup = slug => db.prepare('SELECT codes.*, accounts.email, accounts.lang FROM codes JOIN accounts ON accounts.id = codes.account_id WHERE slug = ?').get(slug || '');
     const find = slug => {
-        const code = db.prepare('SELECT codes.*, accounts.email, accounts.lang FROM codes JOIN accounts ON accounts.id = codes.account_id WHERE slug = ?').get(slug || '');
+        const code = lookup(slug);
         if (!code) throw new Error(`No code with slug ${slug}`);
         return code;
     };
-    const setState = (code, state, why) => db.prepare('UPDATE codes SET state = ?, state_by = ?, state_reason = ? WHERE id = ?')
-        .run(state, state === 'active' ? null : 'admin', why, code.id);
+    const setState = (code, state, why) => db.prepare('UPDATE codes SET state = ?, state_by = ?, state_reason = ?, released_target = ? WHERE id = ?')
+        .run(state, state === 'active' ? null : 'admin', why, state === 'active' ? code.target : null, code.id);
     const domain = () => {
         const value = String(subject || '').toLowerCase();
         if (!/^([a-z0-9-]+\.)+[a-z0-9-]{2,}$/.test(value)) throw new Error('Give a domain such as example.com');
@@ -42,10 +44,12 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
             return;
         case 'show': {
             // The owner's address is not needed to judge a code, so it is not printed.
-            const code = find(subject);
-            print(`${code.slug} ${code.state}${code.state_reason ? ` (${code.state_by}: ${code.state_reason})` : ''}\n${code.target}`);
+            const retired = db.prepare('SELECT * FROM retired_slugs WHERE slug = ?').get(subject || '');
+            const code = retired || find(subject);
+            if (retired) print(`${code.slug} deleted${code.blocked ? ', was blocked' : ''}`);
+            else print(`${code.slug} ${code.state}${code.state_reason ? ` (${code.state_by}: ${code.state_reason})` : ''}\n${code.target}`);
             for (const r of db.prepare('SELECT * FROM reports WHERE slug = ? ORDER BY id').all(code.slug)) {
-                print(`#${r.id} ${r.reason}${r.handled_at ? ' (handled)' : ''}: ${r.details || '-'}`);
+                print(`#${r.id} ${r.reason}${r.handled_at ? ' (handled)' : ''}: ${r.details || '-'}${r.contact ? ` (reply to ${r.contact})` : ''}`);
             }
             return;
         }
@@ -69,8 +73,6 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
         }
         case 'release': {
             const code = find(subject);
-            // checked_at counts as fresh, so the daily check does not undo this at once.
-            db.prepare('UPDATE codes SET checked_at = ? WHERE id = ?').run(now(), code.id);
             setState(code, 'active', null);
             closeReports(code.slug);
             print(`${code.slug} redirects again`);
@@ -86,6 +88,12 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
             db.prepare('INSERT OR IGNORE INTO blocked_domains VALUES (?)').run(domain());
             // Existing codes are flagged by the next check instead of in a day.
             db.exec("UPDATE codes SET checked_at = NULL WHERE state = 'active'");
+            // This decision is newer than any release of a target on the domain.
+            for (const code of db.prepare('SELECT id, released_target FROM codes WHERE released_target IS NOT NULL').all()) {
+                if (within(new URL(code.released_target).hostname.replace(/\.$/, ''), domain())) {
+                    db.prepare('UPDATE codes SET released_target = NULL WHERE id = ?').run(code.id);
+                }
+            }
             print(`${domain()} is refused; existing codes are checked within 10 minutes`);
             return;
         case 'unblock-domain':

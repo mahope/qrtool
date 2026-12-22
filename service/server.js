@@ -17,7 +17,7 @@ const db = openDatabase(config.databasePath);
 const now = Date.now;
 const log = message => console.error(`${new Date().toISOString()} ${message}`);
 const send = createMailer({ smtpUrl: config.mail.smtpUrl, dir: config.mail.dir, from: config.mail.from });
-const billing = createBilling({ db, config, send, now, stripe: createStripe(config.stripe) });
+const billing = createBilling({ db, config, send, log, now, stripe: createStripe(config.stripe) });
 const safety = createSafety({ db, log, now, webRisk: createWebRisk({ key: config.webRiskKey }) });
 const app = createApp({ db, config, billing, safety, send, log, now });
 

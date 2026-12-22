@@ -27,7 +27,7 @@ function parseTarget(input, ownHosts) {
     const host = url.hostname.replace(/\.$/, '');
     if (url.username || url.password || net.isIP(host.replace(/^\[|\]$/g, '')) || !host.includes('.')
         || /\.(local|internal|localhost|test|invalid|onion)$/.test(host)) return { error: 'targetInvalid' };
-    if (ownHosts.includes(url.host)) return { error: 'targetLoop' };
+    if (ownHosts.includes(url.port ? `${host}:${url.port}` : host)) return { error: 'targetLoop' };
     if (SHORTENERS.some(domain => within(host, domain))) return { error: 'targetShortener' };
     if (url.href.length > MAX_TARGET_LENGTH) return { error: 'targetTooLong' };
     return { url: url.href };
@@ -49,6 +49,9 @@ function createWebRisk({ key, fetch = globalThis.fetch }) {
 
 function createSafety({ db, webRisk, log, now }) {
     const domains = db.prepare('SELECT domain FROM blocked_domains');
+    const touch = db.prepare('UPDATE codes SET checked_at = ? WHERE id = ? AND target = ?');
+    const lift = db.prepare(`UPDATE codes SET state = 'active', state_by = NULL, state_reason = NULL
+        WHERE id = ? AND target = ? AND state = 'flagged' AND state_by = 'auto'`);
 
     // { threat, checked }: checked is false when Web Risk is unreachable, so the
     // sweep below tries again.
@@ -65,21 +68,27 @@ function createSafety({ db, webRisk, log, now }) {
     }
 
     // Sites turn bad after the code is made, so targets are checked again daily.
+    // A target a person released is not flagged again until it has been clean once:
+    // then the mistake is corrected at Google, and a later hit is news.
     // Returns the slugs that were flagged.
     async function sweep(limit = 200) {
-        const due = db.prepare(`SELECT id, slug, target FROM codes
-            WHERE state = 'active' AND (checked_at IS NULL OR checked_at < ?)
+        const due = db.prepare(`SELECT id, slug, target, released_target FROM codes
+            WHERE (state = 'active' OR (state = 'flagged' AND state_by = 'auto')) AND (checked_at IS NULL OR checked_at < ?)
             ORDER BY checked_at NULLS FIRST LIMIT ?`).all(now() - RECHECK_MS, limit);
         const flagged = [];
         for (const code of due) {
             const { threat, checked } = await check(code.target);
-            // "AND target = ?": the owner may have changed it during the lookup.
-            if (threat) {
+            // "AND target = ?": the owner may have changed it during the lookup,
+            // and a person may have released it.
+            if (threat && code.target !== code.released_target) {
                 const { changes } = db.prepare(`UPDATE codes SET state = 'flagged', state_by = 'auto', state_reason = ?, checked_at = ?
-                    WHERE id = ? AND target = ? AND state = 'active'`).run(threat, now(), code.id, code.target);
+                    WHERE id = ? AND target = ? AND state = 'active' AND target IS NOT released_target`).run(threat, now(), code.id, code.target);
                 if (changes) flagged.push(code.slug);
+                else touch.run(now(), code.id, code.target);
             } else if (checked) {
-                db.prepare('UPDATE codes SET checked_at = ? WHERE id = ? AND target = ?').run(now(), code.id, code.target);
+                touch.run(now(), code.id, code.target);
+                lift.run(code.id, code.target);
+                if (!threat) db.prepare('UPDATE codes SET released_target = NULL WHERE id = ? AND target = ?').run(code.id, code.target);
             }
         }
         return flagged;
@@ -88,4 +97,4 @@ function createSafety({ db, webRisk, log, now }) {
     return { check, sweep };
 }
 
-module.exports = { createSafety, createWebRisk, parseTarget };
+module.exports = { createSafety, createWebRisk, parseTarget, within };

@@ -37,7 +37,7 @@ Setup and deployment are described in [DEPLOYMENT.md](../DEPLOYMENT.md).
 | Subscription `active`, `trialing` or `past_due` | 302 to the target, counted |
 | Marked as suspicious | Warning page with the target's domain, counted |
 | Subscription ended (`canceled`, `unpaid`, `paused`, `incomplete`) | "The code is paused", 404, not counted |
-| Blocked for abuse | "The code is blocked", 403 |
+| Blocked for abuse | "The code is blocked", 403, also after the owner deletes the account |
 | Deleted by its owner | "The code is deleted", 410; the slug is never reused |
 
 `past_due` keeps working because Stripe is still retrying the card. Only a count per code and day is
@@ -49,6 +49,11 @@ Only a signed webhook gives or removes access; returning from Checkout does not.
 which subscription changed, and the current state is then read from Stripe, so late or repeated events
 do no harm. If a mail cannot be sent, the webhook answers 500 and Stripe's retry sends it.
 
+Before an account is deleted, its open Checkout sessions are closed and Stripe is asked for
+subscriptions; if one can still charge, or Stripe does not answer, the account is kept. If an active
+subscription on our prices has no account anyway, the log says `subscription sub_... is active but has
+no account`. Cancel and refund it in Stripe; the service does not do it by itself.
+
 The code accepts test keys only, unless `STRIPE_LIVE_MODE=1` is set together with a live key.
 
 ## Abuse
@@ -56,13 +61,18 @@ The code accepts test keys only, unless `STRIPE_LIVE_MODE=1` is set together wit
 - Targets must be public http(s) addresses: no IP addresses, no link shorteners, no other dynamic codes.
 - Each target is checked with Google Web Risk and the local blocklist when it is saved, and again daily.
   (Google's Safe Browsing API is for non-commercial use only; Web Risk is the paid counterpart.)
-- A target that turns bad gets the warning page, and `ABUSE_EMAIL` is notified. A clean new target lifts it.
+- A target that turns bad gets the warning page, and `ABUSE_EMAIL` is notified. The warning is
+  lifted when the owner saves a new target that was checked and is clean, or when the daily check finds the
+  same target clean again. If Web Risk does not answer, the warning stays. One set with `flag` needs `release`.
+- `release` is remembered for the current target, so the daily check does not undo it. It ends when Web Risk
+  has found the target clean once, or when its domain is refused with `block-domain`.
+- A blocked code cannot be deleted by its owner, and its exact target cannot be used in another code.
 - Reports from `/anmeld` are mailed to `ABUSE_EMAIL`. A report never stops a code by itself, because
   anyone could then shut down a competitor's code. A person decides:
 
 ```bash
 docker exec <container> node service/admin.js reports
-docker exec <container> node service/admin.js show <slug>
+docker exec <container> node service/admin.js show <slug>             # also the reporter's email, if given
 docker exec <container> node service/admin.js block <slug> <reason>   # the owner is mailed the reason
 docker exec <container> node service/admin.js release <slug>
 docker exec <container> node service/admin.js block-domain example.com

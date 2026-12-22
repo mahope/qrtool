@@ -26,16 +26,35 @@ async function startService(t, env = {}) {
 
     const s = {
         origin, config, db: openDatabase(':memory:'), mails: [], logs: [], time: Date.UTC(2027, 0, 15, 12),
-        threats: new Map(), webRiskDown: false, mailDown: false, subscriptions: new Map(), stripeCalls: []
+        threats: new Map(), webRiskDown: false, stripeDown: false, mailDown: false, subscriptions: new Map(), checkouts: [], stripeCalls: []
     };
     const now = () => s.time;
+    function stripeAnswer(method, path) {
+        const { pathname, searchParams } = new URL(path, 'https://api.stripe.com/');
+        if (pathname === '/customers') return { id: 'cus_1' };
+        if (pathname === '/billing_portal/sessions') return { url: 'https://billing.stripe.com/p/test' };
+        if (pathname === '/checkout/sessions' && method === 'POST') {
+            s.checkouts.push({ id: `cs_${s.checkouts.length + 1}`, status: 'open' });
+            return { url: 'https://checkout.stripe.com/c/test' };
+        }
+        if (pathname === '/checkout/sessions') {
+            return { data: s.checkouts.filter(session => session.status === searchParams.get('status')), has_more: false };
+        }
+        const [, expiring] = /^\/checkout\/sessions\/(\w+)\/expire$/.exec(pathname) || [];
+        if (expiring) {
+            const session = s.checkouts.find(({ id, status }) => id === expiring && status === 'open');
+            return session && Object.assign(session, { status: 'expired' });
+        }
+        if (pathname === '/subscriptions') {
+            return { data: [...s.subscriptions.values()].filter(sub => sub.customer === searchParams.get('customer')), has_more: false };
+        }
+        return s.subscriptions.get(pathname.replace('/subscriptions/', ''));
+    }
     const fetchStripe = async (url, { method, headers, body }) => {
         const path = url.replace('https://api.stripe.com/v1/', '');
         s.stripeCalls.push({ method, path, headers, params: Object.fromEntries(body || []) });
-        const answer = path === 'customers' ? { id: 'cus_1' }
-            : path === 'checkout/sessions' ? { url: 'https://checkout.stripe.com/c/test' }
-                : path === 'billing_portal/sessions' ? { url: 'https://billing.stripe.com/p/test' }
-                    : s.subscriptions.get(path.replace('subscriptions/', ''));
+        if (s.stripeDown) return Response.json({}, { status: 503 });
+        const answer = stripeAnswer(method, path);
         return Response.json(answer || { error: { type: 'invalid_request_error' } }, { status: answer ? 200 : 404 });
     };
     const fetchWebRisk = async url => {
@@ -49,7 +68,7 @@ async function startService(t, env = {}) {
     };
     const log = line => s.logs.push(line);
     const { db } = s;
-    const billing = createBilling({ db, config, send, now, stripe: createStripe({ secretKey: 'sk_test_x', fetch: fetchStripe }) });
+    const billing = createBilling({ db, config, send, log, now, stripe: createStripe({ secretKey: 'sk_test_x', fetch: fetchStripe }) });
     const safety = createSafety({ db, log, now, webRisk: createWebRisk({ key: config.webRiskKey, fetch: fetchWebRisk }) });
     const app = createApp({ db, config, billing, safety, send, log, now });
     Object.assign(s, { app, send, now });

@@ -120,3 +120,112 @@ test('a refused domain covers subdomains, new codes and existing codes', async t
     assert.equal((await s.request(`/k/${other.slug}`)).status, 302);
     assert.equal((await s.createCode(cookie, 'https://b.spam.example/')).answer.status, 400);
 });
+
+test('an automatic warning stays until the new target has really been checked', async t => {
+    const s = await startService(t);
+    const cookie = await s.subscriber();
+    const { id, slug } = await s.createCode(cookie, 'https://bad.example.net/1');
+    s.threats.set('https://bad.example.net/1', 'MALWARE').set('https://bad.example.net/2', 'MALWARE');
+    s.time += DAY + 1;
+    await s.app.maintain();
+    const change = target => s.request(`/konto/koder/${id}`, { cookie, data: { name: 'x', target } });
+    s.webRiskDown = true;
+    assert.equal((await change('https://bad.example.net/2')).status, 303);
+    assert.equal((await s.request(`/k/${slug}`)).status, 200, 'not checked, so still a warning');
+    s.webRiskDown = false;
+    await s.app.maintain();
+    assert.equal((await s.request(`/k/${slug}`)).status, 200, 'checked and bad');
+    s.webRiskDown = true;
+    await change('https://example.com/ren');
+    assert.equal((await s.request(`/k/${slug}`)).status, 200);
+    s.webRiskDown = false;
+    await s.app.maintain();
+    assert.equal((await s.request(`/k/${slug}`)).location, 'https://example.com/ren', 'checked and clean');
+});
+
+test('an automatic warning is lifted when the site is clean again, one set by a person is not', async t => {
+    const s = await startService(t);
+    const cookie = await s.subscriber();
+    const auto = await s.createCode(cookie, 'https://shop.example.net/');
+    const manual = await s.createCode(cookie);
+    await admin(s, 'flag', manual.slug, 'Under vurdering');
+    s.threats.set('https://shop.example.net/', 'MALWARE');
+    s.time += DAY + 1;
+    await s.app.maintain();
+    const notices = s.mails.length;
+    s.time += DAY + 1;
+    await s.app.maintain();
+    assert.equal((await s.request(`/k/${auto.slug}`)).status, 200);
+    assert.equal(s.mails.length, notices, 'the operator is told once');
+    s.threats.clear();
+    s.time += DAY + 1;
+    await s.app.maintain();
+    assert.equal((await s.request(`/k/${auto.slug}`)).status, 302);
+    assert.equal((await s.request(`/k/${manual.slug}`)).status, 200);
+});
+
+test('a released target stays released until it has been clean, changed or refused', async t => {
+    const s = await startService(t);
+    const cookie = await s.subscriber();
+    const target = 'https://shop.example.net/';
+    const { id, slug } = await s.createCode(cookie, target);
+    const nextDay = async () => {
+        s.time += DAY + 1;
+        await s.app.maintain();
+        return (await s.request(`/k/${slug}`)).status;
+    };
+    s.threats.set(target, 'MALWARE').set('https://other.example.net/', 'MALWARE');
+    assert.equal(await nextDay(), 200);
+    await admin(s, 'release', slug);
+    assert.equal(await nextDay(), 302);
+    assert.equal(await nextDay(), 302);
+    const save = to => s.request(`/konto/koder/${id}`, { cookie, data: { name: 'Nyt navn', target: to } });
+    assert.equal((await save(target)).status, 303, 'the owner can still rename the code');
+    assert.equal((await save('https://other.example.net/')).status, 400, 'the release covers one target');
+    // Once Web Risk agrees that it is clean, a later hit is news.
+    s.threats.delete(target);
+    assert.equal(await nextDay(), 302);
+    s.threats.set(target, 'MALWARE');
+    assert.equal(await nextDay(), 200);
+    // A domain refused after the release wins over it.
+    await admin(s, 'release', slug);
+    await admin(s, 'block-domain', 'example.net');
+    await s.app.maintain();
+    assert.equal((await s.request(`/k/${slug}`)).status, 200);
+});
+
+test('a blocked code cannot be deleted or remade, and stays blocked when the account goes', async t => {
+    const s = await startService(t);
+    const cookie = await s.subscriber();
+    const { id, slug } = await s.createCode(cookie, 'https://fake-bank.example.net/');
+    await admin(s, 'block', slug, 'Falsk bankside');
+    const refused = await s.request(`/konto/koder/${id}/slet`, { cookie, data: { confirm: '1' } });
+    assert.equal(refused.status, 403);
+    assert.match(refused.text, /En spærret kode kan ikke slettes/);
+    assert.doesNotMatch(refused.text, /action="[^"]*\/slet"/);
+    assert.match(await admin(s, 'show', slug), /blocked \(admin: Falsk bankside\)/);
+    assert.equal((await s.createCode(cookie, 'https://fake-bank.example.net/')).answer.status, 400);
+    await s.setSubscription('canceled');
+    assert.equal((await s.request('/konto/slet', { cookie, data: { confirm: '1' } })).status, 303);
+    const answer = await s.request(`/k/${slug}`);
+    assert.equal(answer.status, 403);
+    assert.match(answer.text, /spær kortet/);
+    assert.match(await admin(s, 'show', slug), /deleted, was blocked/);
+});
+
+test('the operator can see who to answer, and reports of deleted codes are kept', async t => {
+    const s = await startService(t);
+    const cookie = await s.subscriber();
+    const { id, slug } = await s.createCode(cookie);
+    const data = { lang: 'da', code: `/k/${slug}`, reason: 'reasonPhishing', details: 'Falsk', contact: 'reporter@example.com' };
+    await s.request('/anmeld', { data });
+    assert.match(await admin(s, 'show', slug), /reply to reporter@example\.com/);
+    await s.request(`/konto/koder/${id}/slet`, { cookie, data: { confirm: '1' } });
+    const before = s.mails.length;
+    assert.equal((await s.request('/anmeld', { data })).status, 200);
+    assert.equal(s.mails.length, before + 1);
+    assert.match(await admin(s, 'show', slug), /deleted[^]*#1 [^]*#2 /);
+    const unknown = await s.request('/anmeld', { data: { ...data, code: '/k/zzzzzzz' } });
+    assert.equal(unknown.status, 400);
+    assert.match(unknown.text, /findes ikke/);
+});

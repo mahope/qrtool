@@ -159,3 +159,58 @@ test('config: a live key needs STRIPE_LIVE_MODE, and settings are checked at sta
     assert.throws(() => loadConfig({ ...ENV, BASE_URL: 'http://konto.example.com' }), /https/);
     assert.throws(() => loadConfig({ ...ENV, STRIPE_PRICE_YEAR: '' }), /STRIPE_PRICE_YEAR/);
 });
+
+test('deleting the account closes an open checkout, so it cannot be paid afterwards', async t => {
+    const s = await startService(t);
+    const cookie = await s.login('owner@example.com');
+    await s.request('/konto/abonnement', { cookie, data: { plan: 'month' } });
+    await s.request('/konto/abonnement', { cookie, data: { plan: 'year' } });
+    assert.equal((await s.request('/konto/slet', { cookie, data: { confirm: '1' } })).status, 303);
+    assert.deepEqual(s.checkouts.map(session => session.status), ['expired', 'expired']);
+    assert.equal(s.db.prepare('SELECT count(*) AS n FROM accounts').get().n, 0);
+});
+
+test('an account that has paid is kept although the webhook has not arrived', async t => {
+    const s = await startService(t);
+    const cookie = await s.login('owner@example.com');
+    await s.request('/konto/abonnement', { cookie, data: { plan: 'year' } });
+    s.checkouts[0].status = 'complete';
+    s.subscriptions.set('sub_1', {
+        id: 'sub_1', customer: 'cus_1', status: 'active', cancel_at: null, cancel_at_period_end: false,
+        items: { data: [{ price: { id: 'price_year' }, current_period_end: s.time / 1000 + 86400 }] }
+    });
+    const answer = await s.request('/konto/slet', { cookie, data: { confirm: '1' } });
+    assert.equal(answer.status, 409);
+    assert.match(answer.text, /Årligt, 228 kr/, 'the subscription is now known');
+});
+
+test('an account is kept when Stripe cannot confirm that nothing will be charged', async t => {
+    const s = await startService(t);
+    const cookie = await s.login('owner@example.com');
+    await s.request('/konto/abonnement', { cookie, data: { plan: 'year' } });
+    s.stripeDown = true;
+    assert.equal((await s.request('/konto/slet', { cookie, data: { confirm: '1' } })).status, 500);
+    assert.equal(s.db.prepare('SELECT count(*) AS n FROM accounts').get().n, 1);
+});
+
+test('a checkout started while the account is being deleted leaves nothing to pay', async t => {
+    const s = await startService(t);
+    const cookie = await s.login('owner@example.com');
+    await s.request('/konto/abonnement', { cookie, data: { plan: 'year' } });
+    const answers = await Promise.all([
+        s.request('/konto/slet', { cookie, data: { confirm: '1' } }),
+        s.request('/konto/abonnement', { cookie, data: { plan: 'year' } })
+    ]);
+    assert.deepEqual(answers.map(answer => answer.status), [303, 303]);
+    assert.ok(s.checkouts.every(session => session.status === 'expired'));
+});
+
+test('an active subscription without an account is logged, one for another product is not', async t => {
+    const s = await startService(t);
+    await s.setSubscription('active', { customer: 'cus_gone' });
+    assert.equal(s.logs.length, 1);
+    assert.match(s.logs[0], /sub_1 is active but has no account/);
+    await s.setSubscription('canceled', { customer: 'cus_gone' });
+    await s.setSubscription('active', { customer: 'cus_gone', items: { data: [{ price: { id: 'price_other' } }] } });
+    assert.equal(s.logs.length, 1);
+});

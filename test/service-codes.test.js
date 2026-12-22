@@ -105,8 +105,18 @@ test('targets: only public web addresses are accepted', () => {
         '': 'targetMissing', 'javascript:alert(1)': 'targetProtocol', 'data:text/html,x': 'targetProtocol', 'ftp://example.com': 'targetProtocol',
         'https://user:pw@example.com': 'targetInvalid', 'http://127.0.0.1/': 'targetInvalid', 'http://2130706433/': 'targetInvalid',
         'http://[::1]/': 'targetInvalid', 'http://localhost/': 'targetInvalid', 'http://nas.local/': 'targetInvalid', 'https://': 'targetInvalid',
-        'https://go.qrtool.dk/k/abcdefg': 'targetLoop', 'https://bit.ly/x': 'targetShortener', 'https://bit.ly./x': 'targetShortener'
+        'https://go.qrtool.dk/k/abcdefg': 'targetLoop', 'https://go.qrtool.dk./k/abcdefg': 'targetLoop', 'http://localhost.:3000/': 'targetInvalid', 'https://bit.ly/x': 'targetShortener', 'https://bit.ly./x': 'targetShortener'
     };
     for (const [input, error] of Object.entries(refused)) assert.deepEqual(parseTarget(input, own), { error }, input);
     assert.deepEqual(parseTarget(`https://example.com/${'a'.repeat(2000)}`, own), { error: 'targetTooLong' });
+});
+
+test('a phone with "bot" in its brand is counted, a crawler is not', async t => {
+    const s = await startService(t);
+    const { id, slug } = await s.createCode(await s.subscriber());
+    const scan = agent => s.request(`/k/${slug}`, { headers: { 'User-Agent': agent } });
+    await scan('Mozilla/5.0 (Linux; Android 14; CUBOT P80) Chrome/130');
+    assert.equal(s.scans(id), 1);
+    for (const agent of ['Googlebot/2.1', 'bingbot/2.0', 'Twitterbot/1.0']) await scan(agent);
+    assert.equal(s.scans(id), 1);
 });

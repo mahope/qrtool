@@ -64,6 +64,10 @@ CREATE TABLE reports (
 ) STRICT;
 CREATE TABLE blocked_domains (domain TEXT PRIMARY KEY) STRICT;
 CREATE TABLE stripe_events (id TEXT PRIMARY KEY, received_at INTEGER NOT NULL) STRICT;
+`, `
+-- The target a person released; the daily check leaves it alone.
+ALTER TABLE codes ADD COLUMN released_target TEXT;
+ALTER TABLE retired_slugs ADD COLUMN blocked INTEGER NOT NULL DEFAULT 0;
 `];
 
 function transaction(db, fn) {

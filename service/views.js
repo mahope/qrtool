@@ -188,9 +188,9 @@ ${field({ name: 'name', label: t('name'), value: values.name, attrs: 'required m
 ${days.length > 0 ? html`<table><thead><tr><th scope="col">${t('day')}</th><th scope="col">${t('count')}</th></tr></thead>
 <tbody>${days.map(row => html`<tr><td>${dateText(Date.parse(`${row.day}T12:00:00Z`), lang)}</td><td>${number(row.count, lang)}</td></tr>`)}</tbody></table>`
         : html`<p>${t('noScans')}</p>`}<p class="hint">${t('countNote')}</p></section>
-<details class="danger"><summary>${t('deleteCode')}</summary><p>${t('deleteCodeText')}</p>
+<details class="danger"><summary>${t('deleteCode')}</summary>${item.state === 'blocked' ? html`<p>${t('deleteBlocked')}</p>` : html`<p>${t('deleteCodeText')}</p>
 <form method="post" action="/konto/koder/${item.id}/slet"><label class="check"><input type="checkbox" name="confirm" value="1" required>${t('deleteCodeConfirm')}</label>
-<button class="btn danger-btn">${t('deleteCode')}</button></form></details>
+<button class="btn danger-btn">${t('deleteCode')}</button></form>`}</details>
 <script src="/static/code.js" defer></script>`
         });
     }
