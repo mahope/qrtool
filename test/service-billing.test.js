@@ -101,7 +101,7 @@ test('a cancelled subscription works until its end date and shows it', async t =
 
 const INVOICE = {
     customer: 'cus_1', amount_paid: 19900, amount_due: 19900, currency: 'dkk', number: 'QR-0001', billing_reason: 'subscription_cycle', attempt_count: 1,
-    total_taxes: [{ amount: 4560 }], hosted_invoice_url: 'https://invoice.stripe.com/i/test', lines: { data: [{ period: { end: Date.UTC(2028, 0, 15, 12) / 1000 } }] }
+    total_taxes: [{ amount: 3980 }], hosted_invoice_url: 'https://invoice.stripe.com/i/test', lines: { data: [{ period: { end: Date.UTC(2028, 0, 15, 12) / 1000 } }] }
 };
 
 test('receipt: sent once per payment with amount, VAT and invoice link', async t => {
