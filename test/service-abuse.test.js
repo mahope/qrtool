@@ -196,6 +196,25 @@ test('saving the same target lifts an automatic warning only when it is checked 
     assert.equal((await s.request(`/k/${manual.slug}`)).status, 200, 'set by a person');
 });
 
+test('a new clean target lifts a warning that the old one got during the lookup', async t => {
+    const s = await startService(t);
+    const cookie = await s.subscriber();
+    const { id, slug } = await s.createCode(cookie, 'https://shop.example.net/');
+    const row = () => ({ ...s.db.prepare('SELECT state, state_by, state_reason FROM codes WHERE id = ?').get(id) });
+    let meanwhile;
+    s.duringLookup = async () => {
+        s.duringLookup = null;
+        s.threats.set('https://shop.example.net/', 'MALWARE');
+        await s.app.maintain();
+        meanwhile = row();
+    };
+    s.time += DAY + 1;
+    assert.equal((await s.request(`/konto/koder/${id}`, { cookie, data: { name: 'x', target: 'https://example.com/ren' } })).status, 303);
+    assert.deepEqual(meanwhile, { state: 'flagged', state_by: 'auto', state_reason: 'MALWARE' });
+    assert.deepEqual(row(), { state: 'active', state_by: null, state_reason: null });
+    assert.equal((await s.request(`/k/${slug}`)).location, 'https://example.com/ren');
+});
+
 test('saving the same target keeps a warning that was set during the lookup', async t => {
     const s = await startService(t);
     const cookie = await s.subscriber();
