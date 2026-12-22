@@ -51,7 +51,7 @@ test('AdSense: the policies mention AdSense and Google\'s consent dialog', () =>
         const html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
         assert.match(html, /AdSense/, rel);
         assert.match(html, /(?:EØS, Storbritannien eller Schweiz|EEA, the United Kingdom or Switzerland)[^<]+(?:en samtykkedialog|a consent dialog)/, rel);
-        assert.match(html, /20\. november 2026|20 November 2026/, rel);
+        assert.match(html, /<p>(?:Opdateret \d{1,2}\. [a-z]+ \d{4}|Updated \d{1,2} [A-Z][a-z]+ \d{4})\.<\/p>/, rel);
     }
 });
 
@@ -61,6 +61,12 @@ test('AdSense: privacy copy discloses browser access without promising data isol
         assert.doesNotMatch(html, /data does not leave your device|never send your data|sender aldrig dine data/i, rel);
         assert.match(html, /AdSense[^<]+(?:kan teknisk læse|can technically read)[^<]+(?:QR-historik|QR history)/, rel);
     }
+});
+
+// The AdSense script can read the page, so no page may promise that content stays in the browser.
+test('AdSense: no page promises that content stays in the browser', () => {
+    const hits = htmlFiles().filter(rel => /(?:bliver i|forlader aldrig) din browser|(?:stays? in|never leaves?) your browser/i.test(fs.readFileSync(path.join(ROOT, rel), 'utf8')));
+    assert.deepEqual(hits, []);
 });
 
 test('AdSense: policy pages keep the fallback visible and reveal revocation when Google is ready', () => {

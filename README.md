@@ -142,7 +142,7 @@ Status 20. december 2026, kørt fra Tyskland: Google udleverer ingen samtykkedia
 
 Tilbagetrækning af samtykke: politiksiderne har en "Privatlivsindstillinger"-knap, der kalder `googlefc.showRevocationMessage()`. Knappen vises først, når Google melder `CONSENT_API_READY`, og funktionen er tilgængelig. Politiksiderne forklarer også, hvordan man sletter cookies, hvis dialogen ikke åbner. Google tilføjer selv et link til at trække samtykke tilbage på godkendte sites, hvor den europæiske samtykkedialog vises. Bemærk, at `adsbygoogle.js` kører i førsteparts-kontekst og teknisk kan læse DOM og localStorage (inkl. QR-historikken). Overvej det, før der tilføjes annonceenheder eller Auto ads på generatorsiderne.
 
-Privatliv: indtastet QR-indhold står aldrig i URL, hash eller query, og `test/privacy-claim.test.js` kontrollerer netværkskald og statistik i QR Tools egen kode. Testen dækker ikke scripts, der leveres af tredjepart. Privatlivs- og cookiepolitikken (DA og EN) nævner AdSense og Googles samtykkedialog og er dateret 20. november 2026.
+Privatliv: indtastet QR-indhold står aldrig i URL, hash eller query, og `test/privacy-claim.test.js` kontrollerer netværkskald og statistik i QR Tools egen kode. Testen dækker ikke scripts, der leveres af tredjepart. Privatlivs- og cookiepolitikken (DA og EN) nævner AdSense og Googles samtykkedialog og har en dato øverst. Ret datoen på begge sprog, når indholdet ændres.
 
 ## Canvas regression tests
 
