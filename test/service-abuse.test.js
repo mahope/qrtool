@@ -2,6 +2,11 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const { once } = require('node:events');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { startService } = require('./helpers/service');
 const { run } = require('../service/admin');
 
@@ -229,6 +234,55 @@ for (const start of ['active', 'released']) {
         refuseDuringLookup(s);
         await s.app.maintain();
         assert.equal((await s.request(`/k/${slug}`)).status, 200);
+    });
+}
+
+// Runs block-domain in its own process, as in production, and holds it before its last step.
+const SLOW_BLOCK_DOMAIN = `
+    const { openDatabase } = require('./service/db');
+    const { run } = require('./service/admin');
+    const db = openDatabase(process.argv[1]);
+    const prepare = db.prepare.bind(db);
+    db.prepare = sql => {
+        if (sql.startsWith('SELECT id, released_target')) {
+            require('node:fs').writeSync(1, 'waiting');
+            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
+        }
+        return prepare(sql);
+    };
+    run(db, ['block-domain', 'example.net'], { print() {} });`;
+
+for (const action of ['create', 'save', 'save released', 'daily check', 'daily check released']) {
+    test(`block-domain in another process wins over the service: ${action}`, async t => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qrtool-'));
+        t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+        const s = await startService(t, { DATABASE_PATH: path.join(dir, 'test.db') });
+        t.after(() => s.db.close());
+        const cookie = await s.subscriber();
+        const target = 'https://shop.example.net/';
+        const code = action === 'create' ? null : await s.createCode(cookie, target);
+        if (action.endsWith('released')) await admin(s, 'release', code.slug);
+        if (action.startsWith('daily')) s.time += DAY + 1;
+        let exit;
+        // The answer from Web Risk arrives while the other process is half done.
+        s.duringLookup = async () => {
+            s.duringLookup = null;
+            const child = spawn(process.execPath, ['-e', SLOW_BLOCK_DOMAIN, s.config.databasePath],
+                { cwd: path.join(__dirname, '..'), stdio: ['ignore', 'pipe', 'inherit'] });
+            exit = once(child, 'exit');
+            await once(child.stdout, 'data');
+        };
+        if (action === 'create') {
+            assert.equal((await s.createCode(cookie, target)).answer.status, 400);
+        } else if (action.startsWith('save')) {
+            assert.equal((await s.request(`/konto/koder/${code.id}`, { cookie, data: { name: 'x', target } })).status, 400);
+        } else {
+            await s.app.maintain();
+        }
+        assert.deepEqual(await exit, [0, null]);
+        if (!code) return;
+        await s.app.maintain();
+        assert.equal((await s.request(`/k/${code.slug}`)).status, 200, 'warning within one round of the check');
     });
 }
 
