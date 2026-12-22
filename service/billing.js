@@ -81,7 +81,8 @@ function createBilling({ db, stripe, config, send, log, now }) {
 
     async function portalUrl(account) {
         const session = await stripe.createPortal({
-            customer: account.stripe_customer_id, locale: account.lang, return_url: accountUrl
+            customer: account.stripe_customer_id, locale: account.lang, return_url: accountUrl,
+            configuration: config.stripe.portalConfiguration
         });
         return session.url;
     }

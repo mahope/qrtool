@@ -42,6 +42,16 @@ test('a subscriber is sent to the portal instead of a second checkout', async t 
     const cookie = await s.subscriber();
     const answer = await s.request('/konto/abonnement', { cookie, data: { plan: 'month' } });
     assert.equal(answer.location, 'https://billing.stripe.com/p/test');
+    const portal = s.stripeCalls.find(call => call.path === 'billing_portal/sessions');
+    assert.equal(portal.params.configuration, undefined, 'without the setting the account default is used');
+});
+
+test('the portal uses the configuration from STRIPE_PORTAL_CONFIGURATION', async t => {
+    const s = await startService(t, { STRIPE_PORTAL_CONFIGURATION: 'bpc_qrtool' });
+    const cookie = await s.subscriber();
+    await s.request('/konto/abonnement', { cookie, data: { plan: 'month' } });
+    const portal = s.stripeCalls.find(call => call.path === 'billing_portal/sessions');
+    assert.equal(portal.params.configuration, 'bpc_qrtool');
 });
 
 test('subscription states: which ones redirect and which ones pause', async t => {

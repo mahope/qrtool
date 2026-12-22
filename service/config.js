@@ -45,7 +45,9 @@ function loadConfig(env) {
             live,
             secretKey: env.STRIPE_SECRET_KEY,
             webhookSecret: env.STRIPE_WEBHOOK_SECRET,
-            prices: { month: env.STRIPE_PRICE_MONTH, year: env.STRIPE_PRICE_YEAR }
+            prices: { month: env.STRIPE_PRICE_MONTH, year: env.STRIPE_PRICE_YEAR },
+            // The account's default portal belongs to other products; ours allows switching plans.
+            portalConfiguration: env.STRIPE_PORTAL_CONFIGURATION || null
         },
         mail: { smtpUrl: env.SMTP_URL || null, dir: env.MAIL_DIR || null, from: env.MAIL_FROM, abuse: env.ABUSE_EMAIL },
         webRiskKey: env.WEB_RISK_API_KEY || null
