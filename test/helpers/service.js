@@ -9,6 +9,7 @@ const { createApp } = require('../../service/app');
 const { createBilling } = require('../../service/billing');
 const { loadConfig } = require('../../service/config');
 const { openDatabase } = require('../../service/db');
+const { createRevenueCat } = require('../../service/revenuecat');
 const { createSafety, createWebRisk } = require('../../service/safety');
 const { createStripe } = require('../../service/stripe');
 
@@ -17,6 +18,18 @@ const ENV = {
     STRIPE_PRICE_MONTH: 'price_month', STRIPE_PRICE_YEAR: 'price_year', MAIL_FROM: 'QR Tool <no-reply@example.com>',
     MAIL_DIR: '/nonexistent', ABUSE_EMAIL: 'abuse@example.com', WEB_RISK_API_KEY: 'key', MAX_CODES: '3'
 };
+
+const STORE_ENV = {
+    REVENUECAT_WEBHOOK_SECRET: 'Bearer rc-webhook-secret-of-some-length', REVENUECAT_API_KEY: 'sk_rc', REVENUECAT_ENTITLEMENT: 'dynamic', REVENUECAT_PROJECT_ID: 'proj1'
+};
+
+// The fields of RevenueCat's Subscription (REST API v2) that the service reads.
+const storeSubscription = (time, changes = {}) => ({
+    object: 'subscription', id: 'sub1ab2c3d4e5', gives_access: true, status: 'active', auto_renewal_status: 'will_renew',
+    current_period_ends_at: time + 30 * 86400000, ends_at: time + 30 * 86400000, environment: 'production', store: 'app_store',
+    entitlements: { object: 'list', items: [{ object: 'entitlement', id: 'entl1', lookup_key: 'dynamic' }] },
+    management_url: 'https://apps.apple.com/account/subscriptions', ...changes
+});
 
 async function startService(t, env = {}) {
     const server = http.createServer((req, res) => app.handle(req, res));
@@ -28,6 +41,7 @@ async function startService(t, env = {}) {
     const s = {
         origin, config, db: openDatabase(config.databasePath), mails: [], logs: [], time: Date.UTC(2027, 0, 15, 12),
         threats: new Map(), webRiskDown: false, stripeDown: false, mailDown: false, mailHang: null, subscriptions: new Map(), checkouts: [], stripeCalls: [],
+        customers: new Map(), revenueCatDown: false, revenueCatCalls: [], // app user id -> subscriptions at RevenueCat
         beforeStripe: null, // async path => {}: lets a test hold back one of Stripe's answers
         beforeWebRisk: null // async target => {}: the same for Web Risk
     };
@@ -72,6 +86,19 @@ async function startService(t, env = {}) {
         const threat = s.threats.get(target);
         return Response.json(threat ? { threat: { threatTypes: [threat] } } : {});
     };
+    const fetchRevenueCat = async (url, { headers }) => {
+        s.revenueCatCalls.push({ url, headers });
+        if (s.revenueCatDown) return Response.json({}, { status: 503 });
+        const { pathname, searchParams } = new URL(url);
+        const [, project, customer] = /^\/v2\/projects\/([^/]+)\/customers\/([^/]+)\/subscriptions$/.exec(pathname) || [];
+        const all = project === 'proj1' && s.customers.get(decodeURIComponent(customer));
+        if (!all) return Response.json({ type: 'resource_missing' }, { status: 404 });
+        const wanted = all.filter(sub => !searchParams.get('environment') || sub.environment === searchParams.get('environment'));
+        const start = wanted.findIndex(sub => sub.id === searchParams.get('starting_after')) + 1;
+        const items = wanted.slice(start, start + (s.pageSize || 100));
+        const more = start + items.length < wanted.length;
+        return Response.json({ object: 'list', items, next_page: more ? `${pathname}?starting_after=${items.at(-1).id}` : null });
+    };
     const send = async (to, mail) => {
         await s.mailHang; // a promise here keeps every mail on its way until it settles
         if (s.mailDown) throw new Error('mail server down');
@@ -79,7 +106,8 @@ async function startService(t, env = {}) {
     };
     const log = line => s.logs.push(line);
     const { db } = s;
-    const billing = createBilling({ db, config, send, log, now, stripe: createStripe({ secretKey: 'sk_test_x', fetch: fetchStripe }) });
+    const store = config.revenuecat && createRevenueCat({ ...config.revenuecat, fetch: fetchRevenueCat });
+    const billing = createBilling({ db, config, send, log, now, store, stripe: createStripe({ secretKey: 'sk_test_x', fetch: fetchStripe }) });
     const safety = createSafety({ db, log, now, webRisk: createWebRisk({ key: config.webRiskKey, fetch: fetchWebRisk }) });
     const app = createApp({ db, config, billing, safety, send, log, now });
     Object.assign(s, { app, billing, send, now });
@@ -132,8 +160,36 @@ async function startService(t, env = {}) {
         return { answer, id, slug: s.db.prepare('SELECT slug FROM codes WHERE id = ?').get(id).slug };
     };
 
+    // The app: a JSON request with a token.
+    s.api = async (method, path, { token, body, headers = {} } = {}) => {
+        const answer = await s.request(`/api/v1${path}`, {
+            method, body: body && JSON.stringify(body), headers: { ...(token && { Authorization: `Bearer ${token}` }), ...headers }
+        });
+        return { ...answer, json: answer.text ? JSON.parse(answer.text) : null };
+    };
+
+    s.codeIn = mail => /^\d{6}$/m.exec(mail.text)[0];
+
+    s.appLogin = async (email = 'owner@example.com', lang = 'da') => {
+        const { json } = await s.api('POST', '/login', { body: { email, lang } });
+        return (await s.api('POST', '/login/verify', { body: { loginId: json.loginId, code: s.codeIn(s.mails.at(-1)) } })).json.token;
+    };
+
+    s.appUserId = async token => (await s.api('GET', '/account', { token })).json.appUserId;
+
+    s.storeEvent = (event, { secret = STORE_ENV.REVENUECAT_WEBHOOK_SECRET } = {}) => s.request('/revenuecat/webhook', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...(secret && { Authorization: secret }) },
+        body: JSON.stringify({ api_version: '1.0', event: { id: crypto.randomUUID(), type: 'RENEWAL', environment: 'PRODUCTION', ...event } })
+    });
+
+    // Sets what RevenueCat answers for the customer, then announces the change.
+    s.setStore = (appUserId, changes = {}) => {
+        s.customers.set(appUserId, [storeSubscription(s.time, changes)]);
+        return s.storeEvent({ app_user_id: appUserId });
+    };
+
     s.scans = id => s.db.prepare('SELECT coalesce(sum(count), 0) AS n FROM scans WHERE code_id = ?').get(id).n;
     return s;
 }
 
-module.exports = { ENV, startService };
+module.exports = { ENV, STORE_ENV, startService, storeSubscription };

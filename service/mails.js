@@ -6,7 +6,7 @@ const { html, raw } = require('./html');
 const FONT = "font-family:'Schibsted Grotesk',Arial,Helvetica,sans-serif";
 const COMPANY = 'QR Tool, Mahope, CVR 39413892';
 
-function layout({ lang, subject, preheader, heading, paragraphs, rows = [], button, note, config }) {
+function layout({ lang, subject, preheader, heading, paragraphs, code, rows = [], button, note, config }) {
     const p = text => html`<p class="fg" style="margin:0 0 16px;color:#0d0f12">${text}</p>`;
     const row = ([label, value]) => html`<tr>
 <td class="muted rule" style="padding:10px 16px 10px 0;border-bottom:1px solid #c9ced4;color:#565c65;${raw(FONT)};font-size:14px;line-height:20px">${label}</td>
@@ -55,6 +55,7 @@ function layout({ lang, subject, preheader, heading, paragraphs, rows = [], butt
 <tr><td class="px" align="left" style="padding:32px;${raw(FONT)};font-size:16px;line-height:25px">
 <h1 class="fg" style="margin:0 0 16px;${raw(FONT)};font-size:24px;line-height:30px;font-weight:bold;color:#0d0f12">${heading}</h1>
 ${paragraphs.map(p)}
+${code && html`<p class="fg" style="margin:0 0 24px;${raw(FONT)};font-size:36px;line-height:44px;font-weight:bold;letter-spacing:6px;color:#0d0f12">${code}</p>`}
 ${rows.length > 0 && html`<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="margin:0 0 24px">${rows.map(row)}</table>`}
 ${button && html`<table role="presentation" border="0" cellpadding="0" cellspacing="0"><tr>
 <td class="btn" bgcolor="#0d0f12" style="background-color:#0d0f12;border-radius:4px"><a href="${button.url}" style="display:block;border-radius:4px;padding:14px 24px;${raw(FONT)};font-size:16px;line-height:20px;font-weight:bold;color:#ffffff;text-decoration:none">${button.label}</a></td>
@@ -71,7 +72,7 @@ ${note && html`<p class="muted" style="margin:24px 0 0;font-size:14px;line-heigh
 </body>
 </html>`;
     const text = [
-        heading, ...paragraphs,
+        heading, ...paragraphs, code,
         rows.length > 0 && rows.map(([label, value]) => `${label}: ${value}`).join('\n'),
         button && `${button.label}:\n${button.url}`,
         note, `--\n${COMPANY}`
@@ -99,6 +100,23 @@ function login({ lang, url, config }) {
         button: { url, label: da ? 'Log ind' : 'Log in' },
         note: da ? 'Har du ikke bedt om at logge ind, kan du se bort fra mailen. Ingen kan bruge linket uden adgang til din indbakke.'
             : 'If you did not ask to log in, you can ignore this email. Nobody can use the link without access to your inbox.'
+    });
+}
+
+// The code is for the app. The button is for the browser, so a mail asked for in the
+// app by somebody else still lets the owner in on the pages.
+function loginCode({ lang, code, url, config }) {
+    const da = lang === 'da';
+    return layout({
+        lang, config, code,
+        subject: da ? 'Din kode til QR Tool-appen' : 'Your code for the QR Tool app',
+        preheader: da ? 'Koden virker i 15 minutter og kan bruges én gang.' : 'The code works for 15 minutes and can be used once.',
+        heading: da ? 'Log ind i appen' : 'Log in to the app',
+        paragraphs: [da ? 'Skriv koden i appen. Den virker i 15 minutter og kan bruges én gang.'
+            : 'Enter the code in the app. It works for 15 minutes and can be used once.'],
+        button: { url, label: da ? 'Log ind i browseren i stedet' : 'Log in in the browser instead' },
+        note: da ? 'Giv aldrig koden til andre. Har du ikke bedt om at logge ind, kan du se bort fra mailen.'
+            : 'Never give the code to anyone. If you did not ask to log in, you can ignore this email.'
     });
 }
 
@@ -188,4 +206,4 @@ function abuseNotice({ heading, rows, config }) {
     });
 }
 
-module.exports = { abuseNotice, codeBlocked, login, ended, paymentFailed, receipt };
+module.exports = { abuseNotice, codeBlocked, login, loginCode, ended, paymentFailed, receipt };
