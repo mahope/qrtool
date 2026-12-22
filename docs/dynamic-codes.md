@@ -1,0 +1,111 @@
+# Dynamic QR codes
+
+A dynamic code holds a short address (`https://go.qrtool.dk/k/<slug>`) instead of the real link.
+The service in `service/` sends the visitor on, so the owner can change the link after printing and
+see how many times the code was scanned. DKK 29 per month, or DKK 199 per year (about 17 per month).
+Setup and deployment are described in [DEPLOYMENT.md](../DEPLOYMENT.md).
+
+## Why a separate small service
+
+- **The site stays static.** The service has its own subdomains and Dokploy app, so `nginx.conf`, the
+  site's CSP and its promise that typed content stays in the browser are unchanged. Analytics and the
+  site's service worker do not run on the account pages.
+- **Node and SQLite rather than Cloudflare Workers and D1.** It needs no new npm packages, runs under
+  `node --test` like the rest of the repo, fits the existing hosting and monitoring, and keeps customer
+  data on our own server in the EU.
+- **The cost of that choice:** one server. When it is down, printed codes do not work. The redirect is
+  one route and one database lookup, so it can be moved to an edge network later without changing a
+  printed code, as long as the domain is kept.
+
+## Files
+
+| File | Role |
+|---|---|
+| `server.js` | Starts everything; maintenance every 10 minutes |
+| `app.js` | Routes: scan, login, account, reports, webhook |
+| `billing.js`, `stripe.js` | Checkout, portal, webhooks; plain calls to Stripe's API |
+| `safety.js` | Which targets are allowed; Web Risk and the blocklist |
+| `mails.js`, `mailer.js` | Mail templates on one shared layout; SMTP |
+| `views.js`, `strings.js`, `static/` | Pages, texts in Danish and English, styles |
+| `db.js` | Schema. Append to `MIGRATIONS`, never edit an entry |
+| `admin.js` | Command line tool for handling abuse |
+
+## What a scan does
+
+| Situation | Answer |
+|---|---|
+| Subscription `active`, `trialing` or `past_due` | 302 to the target, counted |
+| Marked as suspicious | Warning page with the target's domain, counted |
+| Subscription ended (`canceled`, `unpaid`, `paused`, `incomplete`) | "The code is paused", 404, not counted |
+| Blocked for abuse | "The code is blocked", 403, also after the owner deletes the account |
+| Deleted by its owner | "The code is deleted", 410; the slug is never reused |
+
+`past_due` keeps working because Stripe is still retrying the card. Only a count per code and day is
+stored: no IP address, device or referrer. Link previews and bots are not counted.
+
+## Subscriptions
+
+Only a signed webhook gives or removes access; returning from Checkout does not. An event only tells
+which subscription changed, and the current state is then read from Stripe, so late or repeated events
+do no harm. If a mail cannot be sent, the webhook answers 500 and Stripe's retry sends it.
+
+Before an account is deleted, its open Checkout sessions are closed and Stripe is asked for
+subscriptions; if one can still charge, or Stripe does not answer, the account is kept. If an active
+subscription on our prices has no account anyway, the log says `subscription sub_... is active but has
+no account`. Cancel and refund it in Stripe; the service does not do it by itself.
+
+The code accepts test keys only, unless `STRIPE_LIVE_MODE=1` is set together with a live key.
+
+## Abuse
+
+- Targets must be public http(s) addresses: no IP addresses, no link shorteners, no other dynamic codes.
+- Each target is checked with Google Web Risk and the local blocklist when it is saved, and again daily.
+  (Google's Safe Browsing API is for non-commercial use only; Web Risk is the paid counterpart.)
+- A target that turns bad gets the warning page, and `ABUSE_EMAIL` is notified. The warning is
+  lifted when the owner saves a new target that was checked and is clean, or when the daily check finds the
+  same target clean again. If Web Risk does not answer, the warning stays. One set with `flag` needs `release`.
+- `release` is remembered for the current target, so the daily check does not undo it. It ends when Web Risk
+  has found the target clean once, or when its domain is refused with `block-domain`.
+- A blocked code cannot be deleted by its owner, and its exact target cannot be used in another code.
+- Reports from `/anmeld` are mailed to `ABUSE_EMAIL`. A report never stops a code by itself, because
+  anyone could then shut down a competitor's code. A person decides:
+
+```bash
+docker exec <container> node service/admin.js reports
+docker exec <container> node service/admin.js show <slug>             # also the reporter's email, if given
+docker exec <container> node service/admin.js block <slug> <reason>   # the owner is mailed the reason
+docker exec <container> node service/admin.js release <slug>
+docker exec <container> node service/admin.js block-domain example.com
+```
+
+## Environment
+
+| Variable | Purpose |
+|---|---|
+| `BASE_URL` | Account pages, e.g. `https://konto.qrtool.dk` |
+| `REDIRECT_BASE_URL` | Address in printed codes, e.g. `https://go.qrtool.dk` (default: `BASE_URL`). Never change it after launch |
+| `DATABASE_PATH` | SQLite file (`/data/qrtool.db` in the image) |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Test keys unless `STRIPE_LIVE_MODE=1` |
+| `STRIPE_PRICE_MONTH`, `STRIPE_PRICE_YEAR` | Price ids. The amounts on the pages are written in `strings.js` and the two pricing pages |
+| `STRIPE_PORTAL_CONFIGURATION` | Optional `bpc_...` for the customer portal. Set it when the Stripe account's default portal belongs to other products |
+| `SMTP_URL` | `smtps://user:password@host:465`, URL-encoded |
+| `MAIL_FROM` | e.g. `QR Tool <no-reply@qrtool.dk>` |
+| `ABUSE_EMAIL` | Receives reports and warnings |
+| `WEB_RISK_API_KEY` | Optional, but needed before launch: without it only the local blocklist is used |
+| `CLIENT_IP_HEADER` | Header with the visitor's address for rate limits (default `x-forwarded-for`, last entry). Behind Cloudflare: `cf-connecting-ip` |
+| `MAX_CODES` | Codes per account (default 50; also written on the pricing pages) |
+| `SITE_URL`, `PORT` | Defaults `https://qrtool.dk` and 3000 |
+| `MAIL_DIR` | Development instead of `SMTP_URL`: mails are written there as files |
+
+## Run it locally
+
+```bash
+mkdir -p /tmp/qrtool-mail
+BASE_URL=http://localhost:3000 DATABASE_PATH=/tmp/qrtool.db MAIL_DIR=/tmp/qrtool-mail \
+MAIL_FROM=no-reply@example.com ABUSE_EMAIL=abuse@example.com STRIPE_SECRET_KEY=sk_test_... \
+STRIPE_WEBHOOK_SECRET=whsec_... STRIPE_PRICE_MONTH=price_... STRIPE_PRICE_YEAR=price_... \
+node service/server.js
+```
+
+Log in with any address and open the link from the newest file in the mail folder. Use
+`stripe listen --forward-to localhost:3000/stripe/webhook` to receive test events.

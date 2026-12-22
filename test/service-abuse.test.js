@@ -1,0 +1,231 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { startService } = require('./helpers/service');
+const { run } = require('../service/admin');
+
+const DAY = 86400 * 1000;
+const admin = async (s, ...args) => {
+    const lines = [];
+    await run(s.db, args, { config: s.config, send: s.send, now: s.now, print: line => lines.push(line) });
+    return lines.join('\n');
+};
+
+test('a known bad target is refused when the code is made and when it is changed', async t => {
+    const s = await startService(t);
+    const cookie = await s.subscriber();
+    s.threats.set('https://bad.example.net/', 'SOCIAL_ENGINEERING');
+    const refused = await s.createCode(cookie, 'https://bad.example.net/');
+    assert.equal(refused.answer.status, 400);
+    assert.match(refused.answer.text, /mulig svindel/);
+    const { id, slug } = await s.createCode(cookie);
+    assert.equal((await s.request(`/konto/koder/${id}`, { cookie, data: { name: 'x', target: 'https://bad.example.net/' } })).status, 400);
+    assert.equal((await s.request(`/k/${slug}`)).location, 'https://example.com/menu');
+});
+
+test('a target that turns bad later gets a warning page at the daily check', async t => {
+    const s = await startService(t);
+    const cookie = await s.subscriber();
+    const { id, slug } = await s.createCode(cookie, 'https://shop.example.net/tilbud');
+    s.threats.set('https://shop.example.net/tilbud', 'MALWARE');
+    await s.app.maintain();
+    assert.equal((await s.request(`/k/${slug}`)).status, 302, 'checked less than a day ago');
+    s.time += DAY + 1;
+    await s.app.maintain();
+    const warning = await s.request(`/k/${slug}`);
+    assert.equal(warning.status, 200);
+    assert.equal(warning.location, null);
+    assert.match(warning.text, /Stop, før du går videre/);
+    assert.match(warning.text, /shop\.example\.net/);
+    assert.match(warning.text, /Advarsel fra Google/);
+    assert.equal(s.mails.at(-1).to, 'abuse@example.com');
+    // A clean destination lifts the automatic warning; saving the same one does not.
+    s.threats.clear();
+    await s.request(`/konto/koder/${id}`, { cookie, data: { name: 'x', target: 'https://shop.example.net/tilbud' } });
+    assert.equal((await s.request(`/k/${slug}`)).status, 200);
+    await s.request(`/konto/koder/${id}`, { cookie, data: { name: 'x', target: 'https://example.com/ren' } });
+    assert.equal((await s.request(`/k/${slug}`)).location, 'https://example.com/ren');
+});
+
+test('an unreachable check lets the owner work and is made up for later', async t => {
+    const s = await startService(t);
+    const cookie = await s.subscriber();
+    s.webRiskDown = true;
+    s.threats.set('https://bad.example.net/', 'MALWARE');
+    const { slug } = await s.createCode(cookie, 'https://bad.example.net/');
+    assert.equal((await s.request(`/k/${slug}`)).status, 302);
+    s.webRiskDown = false;
+    await s.app.maintain();
+    assert.equal((await s.request(`/k/${slug}`)).status, 200);
+});
+
+test('report form: stored, mailed to the operator, validated and limited', async t => {
+    const s = await startService(t);
+    const { slug } = await s.createCode(await s.subscriber());
+    const data = { lang: 'da', code: `${s.origin}/k/${slug}`, reason: 'reasonPhishing', details: 'Falsk bankside', contact: '' };
+    assert.match((await s.request(`/anmeld?kode=${slug}`)).text, new RegExp(`/k/${slug}`));
+    assert.match((await s.request('/anmeld', { data })).text, /Tak for din anmeldelse/);
+    assert.equal(s.mails.at(-1).to, 'abuse@example.com');
+    assert.match(await admin(s, 'reports'), new RegExp(`${slug} phishing: Falsk bankside`));
+    assert.equal((await s.request(`/k/${slug}`)).status, 302, 'a report alone never stops a code');
+    for (const wrong of [{ code: 'nej' }, { reason: 'x' }, { contact: 'ikke en mail' }]) {
+        assert.equal((await s.request('/anmeld', { data: { ...data, ...wrong } })).status, 400);
+    }
+    for (let i = 0; i < 9; i++) await s.request('/anmeld', { data });
+    assert.equal((await s.request('/anmeld', { data })).status, 429);
+    // The limit is per address the proxy saw, which is the last one in the header.
+    const spoofed = { 'X-Forwarded-For': '198.51.100.1, 203.0.113.9' };
+    assert.equal((await s.request('/anmeld', { data, headers: spoofed })).status, 200);
+});
+
+test('a blocked code is closed for visitors and locked for its owner, who is told why', async t => {
+    const s = await startService(t);
+    const cookie = await s.subscriber();
+    const { id, slug } = await s.createCode(cookie);
+    await assert.rejects(admin(s, 'block', slug), /reason/);
+    await admin(s, 'block', slug, 'Falsk', 'bankside');
+    const answer = await s.request(`/k/${slug}`);
+    assert.equal(answer.status, 403);
+    assert.match(answer.text, /Koden er spærret/);
+    assert.doesNotMatch(answer.text, /example\.com\/menu/, 'the target is not shown');
+    assert.equal(s.mails.at(-1).to, 'owner@example.com');
+    assert.match(s.mails.at(-1).text, /Falsk bankside/);
+    assert.equal((await s.request(`/konto/koder/${id}`, { cookie, data: { name: 'x', target: 'https://example.org' } })).status, 403);
+    assert.equal((await s.request(`/k/${slug}`)).status, 403);
+    await admin(s, 'release', slug);
+    assert.equal((await s.request(`/k/${slug}`)).location, 'https://example.com/menu');
+});
+
+test('a warning set by a person stays when the owner changes the target', async t => {
+    const s = await startService(t);
+    const cookie = await s.subscriber();
+    const { id, slug } = await s.createCode(cookie);
+    await admin(s, 'flag', slug, 'Under vurdering');
+    await s.request(`/konto/koder/${id}`, { cookie, data: { name: 'x', target: 'https://example.org/' } });
+    const answer = await s.request(`/k/${slug}`);
+    assert.equal(answer.status, 200);
+    assert.match(answer.text, /example\.org/);
+    assert.doesNotMatch(answer.text, /Advarsel fra Google/);
+});
+
+test('a refused domain covers subdomains, new codes and existing codes', async t => {
+    const s = await startService(t);
+    const cookie = await s.subscriber();
+    const { slug } = await s.createCode(cookie, 'https://a.spam.example/');
+    const other = await s.createCode(cookie, 'https://notspam.example/');
+    await admin(s, 'block-domain', 'spam.example');
+    await s.app.maintain();
+    assert.equal((await s.request(`/k/${slug}`)).status, 200);
+    assert.equal((await s.request(`/k/${other.slug}`)).status, 302);
+    assert.equal((await s.createCode(cookie, 'https://b.spam.example/')).answer.status, 400);
+});
+
+test('an automatic warning stays until the new target has really been checked', async t => {
+    const s = await startService(t);
+    const cookie = await s.subscriber();
+    const { id, slug } = await s.createCode(cookie, 'https://bad.example.net/1');
+    s.threats.set('https://bad.example.net/1', 'MALWARE').set('https://bad.example.net/2', 'MALWARE');
+    s.time += DAY + 1;
+    await s.app.maintain();
+    const change = target => s.request(`/konto/koder/${id}`, { cookie, data: { name: 'x', target } });
+    s.webRiskDown = true;
+    assert.equal((await change('https://bad.example.net/2')).status, 303);
+    assert.equal((await s.request(`/k/${slug}`)).status, 200, 'not checked, so still a warning');
+    s.webRiskDown = false;
+    await s.app.maintain();
+    assert.equal((await s.request(`/k/${slug}`)).status, 200, 'checked and bad');
+    s.webRiskDown = true;
+    await change('https://example.com/ren');
+    assert.equal((await s.request(`/k/${slug}`)).status, 200);
+    s.webRiskDown = false;
+    await s.app.maintain();
+    assert.equal((await s.request(`/k/${slug}`)).location, 'https://example.com/ren', 'checked and clean');
+});
+
+test('an automatic warning is lifted when the site is clean again, one set by a person is not', async t => {
+    const s = await startService(t);
+    const cookie = await s.subscriber();
+    const auto = await s.createCode(cookie, 'https://shop.example.net/');
+    const manual = await s.createCode(cookie);
+    await admin(s, 'flag', manual.slug, 'Under vurdering');
+    s.threats.set('https://shop.example.net/', 'MALWARE');
+    s.time += DAY + 1;
+    await s.app.maintain();
+    const notices = s.mails.length;
+    s.time += DAY + 1;
+    await s.app.maintain();
+    assert.equal((await s.request(`/k/${auto.slug}`)).status, 200);
+    assert.equal(s.mails.length, notices, 'the operator is told once');
+    s.threats.clear();
+    s.time += DAY + 1;
+    await s.app.maintain();
+    assert.equal((await s.request(`/k/${auto.slug}`)).status, 302);
+    assert.equal((await s.request(`/k/${manual.slug}`)).status, 200);
+});
+
+test('a released target stays released until it has been clean, changed or refused', async t => {
+    const s = await startService(t);
+    const cookie = await s.subscriber();
+    const target = 'https://shop.example.net/';
+    const { id, slug } = await s.createCode(cookie, target);
+    const nextDay = async () => {
+        s.time += DAY + 1;
+        await s.app.maintain();
+        return (await s.request(`/k/${slug}`)).status;
+    };
+    s.threats.set(target, 'MALWARE').set('https://other.example.net/', 'MALWARE');
+    assert.equal(await nextDay(), 200);
+    await admin(s, 'release', slug);
+    assert.equal(await nextDay(), 302);
+    assert.equal(await nextDay(), 302);
+    const save = to => s.request(`/konto/koder/${id}`, { cookie, data: { name: 'Nyt navn', target: to } });
+    assert.equal((await save(target)).status, 303, 'the owner can still rename the code');
+    assert.equal((await save('https://other.example.net/')).status, 400, 'the release covers one target');
+    // Once Web Risk agrees that it is clean, a later hit is news.
+    s.threats.delete(target);
+    assert.equal(await nextDay(), 302);
+    s.threats.set(target, 'MALWARE');
+    assert.equal(await nextDay(), 200);
+    // A domain refused after the release wins over it.
+    await admin(s, 'release', slug);
+    await admin(s, 'block-domain', 'example.net');
+    await s.app.maintain();
+    assert.equal((await s.request(`/k/${slug}`)).status, 200);
+});
+
+test('a blocked code cannot be deleted or remade, and stays blocked when the account goes', async t => {
+    const s = await startService(t);
+    const cookie = await s.subscriber();
+    const { id, slug } = await s.createCode(cookie, 'https://fake-bank.example.net/');
+    await admin(s, 'block', slug, 'Falsk bankside');
+    const refused = await s.request(`/konto/koder/${id}/slet`, { cookie, data: { confirm: '1' } });
+    assert.equal(refused.status, 403);
+    assert.match(refused.text, /En spærret kode kan ikke slettes/);
+    assert.doesNotMatch(refused.text, /action="[^"]*\/slet"/);
+    assert.match(await admin(s, 'show', slug), /blocked \(admin: Falsk bankside\)/);
+    assert.equal((await s.createCode(cookie, 'https://fake-bank.example.net/')).answer.status, 400);
+    await s.setSubscription('canceled');
+    assert.equal((await s.request('/konto/slet', { cookie, data: { confirm: '1' } })).status, 303);
+    const answer = await s.request(`/k/${slug}`);
+    assert.equal(answer.status, 403);
+    assert.match(answer.text, /spær kortet/);
+    assert.match(await admin(s, 'show', slug), /deleted, was blocked/);
+});
+
+test('the operator can see who to answer, and reports of deleted codes are kept', async t => {
+    const s = await startService(t);
+    const cookie = await s.subscriber();
+    const { id, slug } = await s.createCode(cookie);
+    const data = { lang: 'da', code: `/k/${slug}`, reason: 'reasonPhishing', details: 'Falsk', contact: 'reporter@example.com' };
+    await s.request('/anmeld', { data });
+    assert.match(await admin(s, 'show', slug), /reply to reporter@example\.com/);
+    await s.request(`/konto/koder/${id}/slet`, { cookie, data: { confirm: '1' } });
+    const before = s.mails.length;
+    assert.equal((await s.request('/anmeld', { data })).status, 200);
+    assert.equal(s.mails.length, before + 1);
+    assert.match(await admin(s, 'show', slug), /deleted[^]*#1 [^]*#2 /);
+    const unknown = await s.request('/anmeld', { data: { ...data, code: '/k/zzzzzzz' } });
+    assert.equal(unknown.status, 400);
+    assert.match(unknown.text, /findes ikke/);
+});
