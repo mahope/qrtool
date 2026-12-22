@@ -7,7 +7,7 @@
     <!-- Primary Meta Tags -->
     <title>QR Codes for Restaurants: Menu, Table Tents and WiFi</title>
     <meta name="title" content="QR Codes for Restaurants: Menu, Table Tents and WiFi">
-    <meta name="description" content="Create QR codes for your restaurant: a digital menu, table tents sized in millimetres, guest WiFi and reviews. With print-ready examples and answers on QR ordering.">
+    <meta name="description" content="QR codes for your restaurant: a digital menu, table tents sized in millimetres, guest WiFi and reviews. With print-ready examples.">
     <meta name="keywords" content="qr code restaurant, menu qr code, restaurant qr, digital menu, qr code menu, restaurant wifi qr, qr ordering">
     <meta name="author" content="Mahoje">
     <meta name="robots" content="index, follow">
@@ -41,7 +41,6 @@
 
     <!-- Preconnect for performance -->
 
-    <link rel="dns-prefetch" href="https://analytics.holstjensen.eu">
     <link rel="dns-prefetch" href="https://stats.mahoje.dk">
 
     <!-- Preload critical resources -->
@@ -406,10 +405,48 @@
         </footer>
     </div>
 
-    <!-- Plausible Analytics -->
-    <script defer data-domain="qrtool.dk" src="https://analytics.holstjensen.eu/js/script.file-downloads.hash.outbound-links.pageview-props.tagged-events.js"></script>
-    <script defer src="https://stats.mahoje.dk/s.js" data-website-id="32b62544-1363-4358-9e37-0acd30296a2a"></script>
-    <script>window.plausible = window.plausible || function() { (window.plausible.q = window.plausible.q || []).push(arguments) }</script>
+    <!-- Umami Analytics -->
+    <script>
+    (function () {
+        var last = null;
+        var FILE = /\.(7z|avi|csv|dmg|docx?|exe|gz|key|midi?|mov|mp3|mp4|mpe?g|pdf|pkg|pps|pptx?|rar|rtf|txt|wav|wma|wmv|xlsx?|zip)$/i;
+        window.umamiBeforeSend = function (type, payload) {
+            try {
+                var u = new URL(payload.url, location.origin), keep = new URLSearchParams();
+                u.searchParams.forEach(function (v, k) { if (/^utm_/i.test(k) || k.toLowerCase() === 'ref') keep.set(k, v); });
+                var q = keep.toString();
+                payload.url = u.pathname + (q ? '?' + q : '');
+            } catch (e) { return false; }
+            if (payload.referrer) {
+                try {
+                    var r = new URL(payload.referrer, location.origin);
+                    payload.referrer = r.origin === location.origin ? r.pathname : r.origin + r.pathname;
+                } catch (e) { delete payload.referrer; }
+            }
+            if (!payload.name) { if (payload.url === last) return false; last = payload.url; }
+            return payload;
+        };
+        function track(name, props) {
+            var tries = 0;
+            (function send() {
+                try {
+                    if (window.umami && typeof window.umami.track === 'function') { window.umami.track(name, props); return; }
+                } catch (e) { return; }
+                if (++tries < 30) setTimeout(send, 500);
+            })();
+        }
+        document.addEventListener('click', function (e) {
+            try {
+                var a = e.target && e.target.closest && e.target.closest('a[href]');
+                if (!a || !/^https?:$/.test(a.protocol)) return;
+                var file = FILE.test(a.pathname);
+                if (a.hostname === location.hostname && !file) return;
+                track(file ? 'File Download' : 'Outbound Link: Click', { url: a.origin + a.pathname });
+            } catch (err) { /* statistics must never break the page */ }
+        }, true);
+    })();
+    </script>
+    <script defer src="https://stats.mahoje.dk/s.js" data-website-id="32b62544-1363-4358-9e37-0acd30296a2a" data-domains="qrtool.dk,www.qrtool.dk" data-before-send="umamiBeforeSend"></script>
 
     <script src="/lib/qrcode.js"></script>
     <script>

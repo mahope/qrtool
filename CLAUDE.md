@@ -4,9 +4,9 @@ This file is a contract for Claude Code working in this repository. Follow it ex
 
 ## Project Overview
 
-QR Tool is a free, client-side QR-code generator (text/URL, WiFi, vCard, email, SMS, calendar) with logo support, color customization and batch generation. It is a static multi-page website with a Danish UI and an English (`en/`) variant — no backend, all generation happens in the browser.
+QR Tool is a free, client-side QR-code generator (text/URL, WiFi, vCard, email, SMS, calendar) with logo support, color customization and batch generation. It is a static multi-page website with a Danish UI and an English (`en/`) variant; all generation happens in the browser. Dynamic QR codes (paid, decided 2026-12-22 in issue #20) are a separate service in `service/`; the site itself stays static.
 
-- Production URL: `https://qrtool.dk` (static site served by nginx; no backend, no `/api/*` routes).
+- Production URL: `https://qrtool.dk` (static site served by nginx; no `/api/*` routes). The service runs on its own subdomains and is not proxied through the site.
 - Stack: vanilla HTML/CSS/JS, `qrcode` + `file-saver` + bundled `lib/` (jsQR, JSZip), built/minified with esbuild via `build.js`, served by nginx (Docker).
 
 ## Commands
@@ -16,10 +16,11 @@ The Forgejo workflow also supports manual runs and checks out the full git histo
 
 - `npm start` — serve locally with http-server on port 8080 (`npx http-server -p 8080 -o`).
 - `npm run build` — run `build.js`: clean `dist/`, copy site assets, minify CSS/JS with esbuild. Output in `dist/`.
-- `npm run lint` — runs oxlint (no config file) on the first-party sources only: `app.js`, `lib/qr-page.js`, `lib/qr-scan.js`, `build.js`, `build-version.js`, `sw.js`, `og-images.js` and `scripts/`. The file list is explicit in `package.json` because `lib/` holds vendored libraries; add new first-party files there. Must give 0 errors and 0 warnings.
+- `npm run lint` — runs oxlint (no config file) on the first-party sources only: `app.js`, `lib/qr-page.js`, `lib/qr-scan.js`, `build.js`, `build-version.js`, `sw.js`, `og-images.js`, `scripts/` and `service/`. The file list is explicit in `package.json` because `lib/` holds vendored libraries; add new first-party files there. Must give 0 errors and 0 warnings.
 - `npm test` — builds first (`pretest`), then runs the `node --test` suite in `test/`. On Windows four older site-wide tests in `test/site.test.js` fail because they build file names with backslashes; they pass when `path.join` returns forward slashes.
 - `npm run quality` — after `npm run build`: serves `dist/` locally and runs axe, a horizontal-overflow check at 320/390 px and Lighthouse (mobile) against the budgets in `scripts/quality/budgets.json`. Needs Chrome (`QUALITY_CHROME`). Runs in CI via `.forgejo/workflows/quality.yml` on pull requests; see `docs/quality-ci.md`.
 - `npm run verify-cmp` — after `npm run build`: checks Google's consent message and withdrawal against the real Google chain, with `dist/` served as `https://qrtool.dk` inside Chromium (no deploy; `-- --live` for the real site). Needs network and an EEA/UK/CH location; not part of CI. See README, "Annoncer og samtykke".
+- `node --test test/service-*.test.js` — only the tests of the dynamic-code service (no build needed).
 - `node scripts/update-sitemap-lastmod.js` — sets each `<lastmod>` in `sitemap.xml` from the last commit that changed the page. Run it after the last content commit and commit `sitemap.xml` on its own (`--check` only reports). It needs full git history and is not part of `build.js`.
 
 ## Architecture
@@ -29,6 +30,7 @@ The Forgejo workflow also supports manual runs and checks out the full git histo
 - `style.css` — site styles. `sw.js` — service worker (PWA, also `manifest.json`).
 - `lib/` — third-party libs: `qrcode.js`, `jsQR.min.js`, `jszip.min.js`.
 - `en/` — full English mirror of the site (about, policies, guides, per-type pages).
+- `service/` — dynamic QR codes: Node without npm packages, SQLite via `node:sqlite`, server-rendered pages, Stripe, mail. Own `Dockerfile`. See `docs/dynamic-codes.md`. `priser.html` and `en/pricing.html` describe it on the site.
 - `guides/` — content/SEO guide pages (Danish).
 - `build.js` — build script; copies a fixed list of assets to `dist/` then minifies.
 - `Dockerfile` + `nginx.conf` — multi-stage build (node build → nginx serve `dist/`). `dokploy.json` declares the Dokploy static deployment and domains.
@@ -64,6 +66,8 @@ These have real, hard-to-reverse effects. Get an explicit "yes" before doing any
 - Force-pushing or rewriting history on the default branch.
 - Changing DNS, the Dokploy domain config, or `dokploy.json` domains (`qrtool.dk` / `www.qrtool.dk`).
 - Editing `nginx.conf`, `.htaccess`, or the `Dockerfile` in ways that affect routing, caching, or security headers in production.
+- Changing the redirect address (`REDIRECT_BASE_URL`, `/k/<slug>`), reusing slugs, or editing an existing entry in `MIGRATIONS` in `service/db.js`: printed codes depend on them for good.
+- Creating live Stripe products, or setting live keys or `STRIPE_LIVE_MODE`.
 - Triggering a production deploy (pushing to `master` auto-deploys to qrtool.dk via Dokploy).
 
-GDPR note. QR Tool processes QR content (including WiFi passwords, vCard contact details, emails and SMS) in the browser. Keep user-entered QR data out of tracking, logs and backend requests without an explicit decision and privacy-policy update. `test/privacy-claim.test.js` checks network and analytics behavior in QR Tool's own code. Third-party scripts such as AdSense can access page contents and localStorage, including QR history. Keep the privacy copy consistent with that access.
+GDPR note: QR Tool processes QR content (including WiFi passwords, vCard contact details, emails and SMS) in the browser and does not send it to a server. Keep user-entered QR data out of tracking, logs and backend requests without an explicit decision and privacy-policy update. The one decided exception is `service/`: a customer's email, codes (name, destination) and scan counts per day are stored there. It must not store anything about the person scanning (`test/service-codes.test.js` guards that), and no code on qrtool.dk may send data to it; the site only links to it. `test/privacy-claim.test.js` checks network and analytics behavior in QR Tool's own code. Third-party scripts such as AdSense can access page contents and localStorage, including QR history. Keep the privacy copy consistent with that access.

@@ -1,250 +1,90 @@
-# QR Tool - Production Deployment Guide
+# Deploy og drift
 
-## 📋 Pre-Deployment Checklist
+Produktionen er `https://qrtool.dk` (`www.qrtool.dk` står også i `dokploy.json` og `nginx.conf`). Sitet er statisk: ingen backend, database eller hemmeligheder. Dynamiske koder kører som en selvstændig app, se [Tjenesten til dynamiske koder](#tjenesten-til-dynamiske-koder).
 
-### ✅ Files Ready for Production
-- [x] index.html - Main generator page
-- [x] wifi-qr-kode.html - WiFi QR landing page
-- [x] 404.html - Error page
-- [x] style.css - All styling
-- [x] app.js - All JavaScript functionality
-- [x] sitemap.xml - SEO sitemap
-- [x] robots.txt - Search engine directives
-- [x] .htaccess - Apache server configuration
-- [x] README.md - Documentation
-- [x] package.json - Dependencies info
+## Udrulning
 
-### 🔍 Pre-Launch Testing
+Et push til `master` får Dokploy til at bygge `Dockerfile` og udrulle automatisk. Hver merge er altså en produktionsudrulning.
 
-#### Functionality Tests
-- [ ] Test basic text/URL QR generation
-- [ ] Test WiFi QR code generation
-- [ ] Test vCard QR code generation
-- [ ] Test Email QR code generation
-- [ ] Test SMS QR code generation
-- [ ] Test Calendar QR code generation
-- [ ] Test logo upload functionality
-- [ ] Test all QR styles (square, rounded, dots)
-- [ ] Test batch generation (create 5+ QR codes)
-- [ ] Test download in all formats (PNG, JPG, SVG, WebP)
-- [ ] Test history save/load/delete functionality
-- [ ] Test theme toggle (dark/light mode)
+Bygger en PR på en branch, der ikke er merget endnu, skal den branch være PR'ens base. Med `master` som base udgiver en merge også alt det, PR'en bygger på. `git fetch origin && git log --oneline origin/master..HEAD` viser, hvad der kommer med.
 
-#### Browser Compatibility
-- [ ] Chrome/Edge (latest)
-- [ ] Firefox (latest)
-- [ ] Safari (latest)
-- [ ] Mobile Safari (iOS)
-- [ ] Mobile Chrome (Android)
+1. Kør `npm ci && npm run lint && npm test`.
+2. Er sider ændret, så kør `node scripts/update-sitemap-lastmod.js` efter sidste indholdscommit, og commit `sitemap.xml` for sig.
+3. Merge til `master`.
+4. Følg build-loggen i Dokploy.
+5. Verificér med `curl -fsI https://qrtool.dk/` (skal give 200). Der er intet health-endepunkt.
 
-#### SEO & Performance
-- [ ] Meta tags present on all pages
-- [ ] Open Graph tags working
-- [ ] Schema.org structured data valid
-- [ ] Sitemap accessible at /sitemap.xml
-- [ ] robots.txt accessible at /robots.txt
-- [ ] 404 page displays correctly
-- [ ] All internal links work
-- [ ] External links open in new tab
+En fejlet udgivelse rettes med en revert-commit på `master`, som udrulles på samme måde.
 
-#### Security
-- [ ] HTTPS enabled
-- [ ] Security headers configured (.htaccess)
-- [ ] No sensitive data in client-side code
-- [ ] No console errors in production
+`dokploy.json` beskriver appen som `static` uden build, mens udrulningen ifølge `CLAUDE.md` bygger `Dockerfile`. Hvad der gælder, afgøres af indstillingerne i Dokploy og kan ikke ses i repoet.
 
-## 🚀 Deployment Steps
+## Image
 
-### Step 1: Upload Files to Server
+| Trin | Basis | Indhold |
+|---|---|---|
+| build | `node:26-alpine` | `npm ci --production=false`, `npm run build` |
+| produktion | `nginx:alpine` | `dist/` og `nginx.conf`, port 80 |
 
-Upload all files to your web server (via FTP, SFTP, or hosting panel):
+`.dockerignore` holder bl.a. `README.md`, `.htaccess` og `.git` ude af build-konteksten.
 
-```
-qrtool.dk/
-├── index.html
-├── wifi-qr-kode.html
-├── 404.html
-├── style.css
-├── app.js
-├── sitemap.xml
-├── robots.txt
-├── .htaccess
-├── package.json
-└── README.md
+Afprøv lokalt:
+
+```bash
+docker build -t qrtool .
+docker run --rm -p 127.0.0.1::80 qrtool   # find porten med `docker ps`
 ```
 
-**DO NOT upload:**
-- node_modules/ (CDN links are used instead)
-- .git/ (if exists)
-- DEPLOYMENT.md (internal documentation)
+## Tjenesten til dynamiske koder
 
-### Step 2: DNS Configuration
+En egen Dokploy-app ved siden af sitet: `dynamisk` i samme projekt, på samme server som sitet. Den har været i drift siden 22/12-2026 med Stripe i live-tilstand, og den udrulles manuelt fra `master`. Byggekonteksten skal være `.`, så `service/Dockerfile` kan se `lib/`, `fonts/` og `icon.svg`. Begge domæner går gennem Cloudflares proxy, derfor `CLIENT_IP_HEADER=cf-connecting-ip`, og Cloudflares e-mail-omskrivning er slået fra for de to værter. Ellers vises kundens egen adresse som "[email protected]".
 
-Point your domain to the server:
-- A record: qrtool.dk → [SERVER_IP]
-- CNAME record (optional): www.qrtool.dk → qrtool.dk
+**Rækkefølge.** `priser.html` linker til `konto.qrtool.dk`, og et push til `master` udgiver sitet med det samme. Tjenesten skal derfor køre, før ændringen merges.
 
-### Step 3: SSL Certificate
+1. **DNS:** `konto.qrtool.dk` (konto og betaling) og `go.qrtool.dk` (adressen i de trykte koder) peger på Dokploy-serveren. Adressen i trykte koder kan aldrig ændres bagefter.
+2. **App:** byg `service/Dockerfile` med repoets rod som kontekst, port 3000, begge domæner, sundhedstjek på `/health` og et volume på `/data`. Kør præcis én instans: SQLite og kald-grænserne hører til én proces.
+3. **Stripe:** ét produkt med to priser i DKK, 29 kr. pr. måned og 199 kr. pr. år, begge med `tax_behavior=inclusive`. Slå Stripe Tax til. Tjenesten sørger selv for, at en konto kun har ét abonnement. Slå ikke "Limit customers to 1 subscription" til på en Stripe-konto, der deles med andre produkter: Stripe kan genkende kunden på mailadressen og ville spærre for køb af et andet produkt. Kundeportalen skal tillade kortskift, fakturaer, opsigelse ved periodens udløb og skift mellem de to priser, men ikke pause. Deles Stripe-kontoen med andre produkter, så opret en egen portalkonfiguration (`bpc_...`) og sæt den i `STRIPE_PORTAL_CONFIGURATION`; ellers bruges kontoens standardportal. Tjenesten sender selv kvitteringer. På den delte konto er Stripes egne også slået til (22/12-2026), fordi andre produkter har brug for dem, så kunden får to.
+4. **Betalingsfejl:** sæt Stripe til at annullere abonnementet, når alle forsøg er brugt. Så går koderne på pause, og ejeren får besked. Vælg aldrig "leave the subscription past-due": koderne virker under `past_due`, så de ville virke for altid uden betaling.
+5. **Webhook:** `https://konto.qrtool.dk/stripe/webhook` med API-version `2026-12-16.endive` og hændelserne `customer.subscription.created`, `.updated`, `.deleted`, `.paused`, `.resumed`, `invoice.paid` og `invoice.payment_failed`.
+6. **Variabler:** se tabellen i [docs/dynamic-codes.md](docs/dynamic-codes.md). Start med testnøgler. Live kræver både en live-nøgle og `STRIPE_LIVE_MODE=1`.
+7. **Backup:** kopiér databasen dagligt med SQLites egen backup, ikke ved at kopiere filen, mens tjenesten kører. I drift gør en Dokploy-schedule det kl. 03:20, og volumet sendes til Object Storage kl. 03:35 (30 kopier):
+   `docker exec <container> node -e "const s=require('node:sqlite');s.backup(new s.DatabaseSync('/data/qrtool.db'),'/data/backup.db').then(()=>console.log('ok'))"`
+8. **Tjek:** `curl -fsS https://konto.qrtool.dk/health` giver `ok`. Lav et testkøb, opret en kode, scan den, skift destination, og scan igen.
+9. **Overvågning:** sundhedstjek på begge domæner. Er tjenesten nede, virker ingen af de trykte koder.
 
-Ensure HTTPS is enabled:
-- Use Let's Encrypt (free) or your hosting provider's SSL
-- Force HTTPS redirect (already in .htaccess)
-- Test with: https://www.ssllabs.com/ssltest/
+**Tilbagerulning:** udrul det forrige image. Databasens version tælles op ved migrationer, og ældre kode nægter at starte på en nyere database, så tag en backup før en udrulning med en ny migration.
 
-### Step 4: Test Production Site
+## CI (Forgejo Actions)
 
-Visit https://qrtool.dk and verify:
-- [ ] Homepage loads correctly
-- [ ] Generate a QR code successfully
-- [ ] Download works
-- [ ] WiFi landing page accessible: /wifi-qr-kode
-- [ ] 404 page shows for invalid URLs
-- [ ] All external scripts load (check console)
+| Workflow | Kører på | Trin |
+|---|---|---|
+| `.forgejo/workflows/ci.yml` | push, pull request, manuelt | Node 24, `npm ci`, Chromium, `npm run lint`, `npm test` (kræver fuld git-historik) |
+| `.forgejo/workflows/quality.yml` | pull request, manuelt | `npm ci`, Chromium, `npm run build`, `npm run quality` |
 
-### Step 5: Submit to Search Engines
+Ingen af dem udruller.
 
-**Google Search Console:**
-1. Go to https://search.google.com/search-console
-2. Add property: qrtool.dk
-3. Verify ownership (HTML tag method)
-4. Submit sitemap: https://qrtool.dk/sitemap.xml
+## nginx
 
-**Bing Webmaster Tools:**
-1. Go to https://www.bing.com/webmasters
-2. Add site: qrtool.dk
-3. Verify ownership
-4. Submit sitemap
+- Adresser uden `.html` (`/wifi-qr-kode`) løses af `try_files`.
+- Cache: billeder 30 dage, CSS/JS 7 dage, fonte 1 år, `.html`-adresser 1 time, `sw.js` ingen cache. `build.js` stempler `?v=<hash>` på CSS og JS, så en ny udgave får en ny URL.
+- Sikkerhedsheaders: CSP (håndhævet plus en strengere report-only), HSTS, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` m.fl. HTTPS-terminering sker i proxyen foran containeren.
+- CSP-rapporter skrives til `/var/log/nginx/csp-report.log` i containeren. Se [docs/csp.md](docs/csp.md).
 
-### Step 6: Performance Optimization
+Ændringer i `nginx.conf`, `Dockerfile`, domæner eller DNS rammer produktion direkte og kræver ejerens ja (se [CLAUDE.md](CLAUDE.md)).
 
-**Test Performance:**
-- Google PageSpeed Insights: https://pagespeed.web.dev/
-- GTmetrix: https://gtmetrix.com/
+## Apache
 
-**Optimization Tips (if needed):**
-- Images: Already using SVG and optimized formats
-- Compression: Enabled in .htaccess (gzip)
-- Caching: Configured in .htaccess
-- CDN: Consider Cloudflare for global distribution
+`.htaccess` er et alternativ til Apache og bruges ikke af Docker-imaget. Den er ikke identisk med `nginx.conf` (bl.a. tillader `Permissions-Policy` ikke geolokation dér), så tjek headerne, før den tages i brug.
 
-### Step 7: Analytics (Optional)
+## Nye sider
 
-Add Google Analytics or similar:
-1. Create GA4 property
-2. Add tracking code to index.html (before </head>)
-3. Update Content-Security-Policy in .htaccess to allow analytics
+1. Opret HTML-filen (og `en/`-udgaven).
+2. Føj en ny fil i roden til `copyItems` i `build.js`.
+3. Føj siden til `sitemap.xml`, og opdatér footer-links.
+4. Tjek at adressen virker i `nginx.conf`.
 
-```html
-<!-- Google Analytics -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=G-XXXXXXXXXX"></script>
-<script>
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-  gtag('config', 'G-XXXXXXXXXX');
-</script>
-```
+## Manuelle trin uden for repoet
 
-## 📊 Post-Launch Monitoring
+DNS, TLS-certifikat, Dokploy-indstillinger, Stripe (produkt, priser, portal, webhook) og indsendelse af `https://qrtool.dk/sitemap.xml` til Google Search Console og Bing Webmaster Tools.
 
-### Week 1
-- [ ] Monitor Google Search Console for crawl errors
-- [ ] Check analytics for traffic
-- [ ] Test QR codes generated from live site
-- [ ] Monitor uptime
-
-### Month 1
-- [ ] Review search rankings
-- [ ] Analyze user behavior
-- [ ] Collect user feedback
-- [ ] Fix any reported bugs
-
-## 🔧 Maintenance
-
-### Regular Tasks
-- **Weekly:** Check for broken links
-- **Monthly:** Review analytics and SEO performance
-- **Quarterly:** Update dependencies and libraries
-- **As needed:** Add new features based on user feedback
-
-### Updating Content
-To update SEO content:
-1. Edit index.html or wifi-qr-kode.html
-2. Update <lastmod> date in sitemap.xml
-3. Upload changed files via FTP/SFTP
-4. Clear browser cache and test
-
-### Adding New Landing Pages
-1. Create new HTML file (e.g., vcard-qr-kode.html)
-2. Add entry to sitemap.xml
-3. Update footer links on all pages
-4. Submit updated sitemap to search engines
-
-## 🐛 Troubleshooting
-
-### QR Code Not Generating
-- Check browser console for JavaScript errors
-- Verify CDN scripts are loading (qrcode.js, jszip.js)
-- Test in different browser
-
-### .htaccess Not Working
-- Verify mod_rewrite is enabled on server
-- Check file permissions (644)
-- Review server error logs
-
-### HTTPS Redirect Loop
-- Check .htaccess RewriteCond rules
-- Verify SSL certificate is installed
-- Contact hosting provider if issues persist
-
-## 📱 Social Media
-
-After launch, share on:
-- LinkedIn (business audience)
-- Twitter/X (tech audience)
-- Facebook (general audience)
-- Reddit (r/webdev, r/freebies)
-
-**Sample Post:**
-"🎉 Lancerer QR Tool - Danmarks mest avancerede GRATIS QR-kode generator!
-✅ WiFi QR-koder
-✅ Digitale visitkort (vCard)
-✅ Logo integration
-✅ Batch generering
-Check it out: https://qrtool.dk"
-
-## 📈 SEO Keywords to Target
-
-Primary keywords:
-- qr kode generator
-- gratis qr kode
-- wifi qr kode
-- qr kode med logo
-- vcard qr kode
-
-Long-tail keywords:
-- hvordan laver man en qr kode
-- gratis qr kode generator dansk
-- wifi qr kode til restaurant
-- qr kode til visitkort
-- batch qr kode generator
-
-## ✅ Launch Checklist Summary
-
-Before going live:
-- [x] All files uploaded
-- [ ] DNS configured
-- [ ] SSL certificate active
-- [ ] Test all functionality
-- [ ] Submit to search engines
-- [ ] Add analytics (optional)
-- [ ] Social media announcement prepared
-
----
-
-**Lavet af Mahoje** - Webudvikling og digitale løsninger
-https://mahoje.dk
-
-For support eller spørgsmål, kontakt via Mahoje
 <!-- udgiv-test 3 (5/11-26): harmløs ændring til test af den automatiske udgivelse -->
 <!-- udgiv-test 4 (8/11-26): harmløs ændring til test af den automatiske udgivelse -->

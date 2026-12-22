@@ -1,0 +1,119 @@
+'use strict';
+
+const net = require('node:net');
+const { transaction } = require('./db');
+
+const MAX_TARGET_LENGTH = 2000;
+const RECHECK_MS = 24 * 60 * 60 * 1000;
+const BLOCKLISTED = { threat: 'BLOCKLIST', checked: true };
+const THREATS = ['MALWARE', 'SOCIAL_ENGINEERING', 'UNWANTED_SOFTWARE'];
+
+// A shortener hides the real destination and lets it change after the check.
+const SHORTENERS = ['bit.ly', 'tinyurl.com', 't.co', 'goo.gl', 'ow.ly', 'is.gd', 'v.gd', 'buff.ly',
+    'rebrand.ly', 'cutt.ly', 'shorturl.at', 'rb.gy', 't.ly', 'tiny.cc', 'bl.ink', 'short.io'];
+
+const within = (host, domain) => host === domain || host.endsWith(`.${domain}`);
+
+// Returns { url } or { error }, where error is a key in strings.js.
+function parseTarget(input, ownHosts) {
+    const text = String(input || '').trim();
+    if (!text) return { error: 'targetMissing' };
+    if (text.length > MAX_TARGET_LENGTH) return { error: 'targetTooLong' };
+    let url;
+    try {
+        url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(text) && !/^[^/]+:\d/.test(text) ? text : `https://${text}`);
+    } catch {
+        return { error: 'targetInvalid' };
+    }
+    if (!['http:', 'https:'].includes(url.protocol)) return { error: 'targetProtocol' };
+    const host = url.hostname.replace(/\.$/, '');
+    if (url.username || url.password || net.isIP(host.replace(/^\[|\]$/g, '')) || !host.includes('.')
+        || /\.(local|internal|localhost|test|invalid|onion)$/.test(host)) return { error: 'targetInvalid' };
+    if (ownHosts.includes(url.port ? `${host}:${url.port}` : host)) return { error: 'targetLoop' };
+    if (SHORTENERS.some(domain => within(host, domain))) return { error: 'targetShortener' };
+    if (url.href.length > MAX_TARGET_LENGTH) return { error: 'targetTooLong' };
+    return { url: url.href };
+}
+
+// Google's Safe Browsing API is for non-commercial use only; Web Risk is the
+// same data for paid products.
+function createWebRisk({ key, fetch = globalThis.fetch }) {
+    if (!key) return null;
+    return async function lookup(target) {
+        const query = new URLSearchParams([...THREATS.map(t => ['threatTypes', t]), ['uri', target]]);
+        const response = await fetch(`https://webrisk.googleapis.com/v1/uris:search?${query}`, {
+            headers: { 'X-Goog-Api-Key': key }, signal: AbortSignal.timeout(5000)
+        });
+        if (!response.ok) throw new Error(`Web Risk: ${response.status}`);
+        return (await response.json()).threat?.threatTypes?.[0] || null;
+    };
+}
+
+function createSafety({ db, webRisk, log, now }) {
+    const domains = db.prepare('SELECT domain FROM blocked_domains');
+    const refused = target => {
+        const host = new URL(target).hostname.replace(/\.$/, '');
+        return domains.all().some(row => within(host, row.domain));
+    };
+    const touch = db.prepare('UPDATE codes SET checked_at = ? WHERE id = ? AND target = ?');
+    const releasedTarget = db.prepare('SELECT released_target FROM codes WHERE id = ?');
+    const lift = db.prepare(`UPDATE codes SET state = 'active', state_by = NULL, state_reason = NULL
+        WHERE id = ? AND target = ? AND state = 'flagged' AND state_by = 'auto'`);
+
+    // { threat, checked }: checked is false when Web Risk is unreachable, so the
+    // sweep below tries again. The answer can be old when it arrives: pass it
+    // through recheck() in the transaction that acts on it.
+    async function check(target) {
+        if (refused(target)) return BLOCKLISTED;
+        if (!webRisk) return { threat: null, checked: true };
+        try {
+            return { threat: await webRisk(target), checked: true };
+        } catch (error) {
+            log(`target check failed: ${error.message}`);
+            return { threat: null, checked: false };
+        }
+    }
+
+    // block-domain runs in its own process. Inside a transaction it is either
+    // seen here, or it waits and then has the written code checked again.
+    const recheck = (target, result) => refused(target) ? BLOCKLISTED : result;
+
+    // Returns whether the code was flagged.
+    function record(code, result) {
+        const { threat, checked } = recheck(code.target, result);
+        const released = releasedTarget.get(code.id)?.released_target;
+        // "AND target = ?": the owner may have changed it during the lookup,
+        // and a person may have released it.
+        if (threat && code.target !== released) {
+            const { changes } = db.prepare(`UPDATE codes SET state = 'flagged', state_by = 'auto', state_reason = ?, checked_at = ?
+                WHERE id = ? AND target = ? AND state = 'active' AND target IS NOT released_target`).run(threat, now(), code.id, code.target);
+            if (changes) return true;
+            touch.run(now(), code.id, code.target);
+        } else if (checked) {
+            touch.run(now(), code.id, code.target);
+            lift.run(code.id, code.target);
+            if (!threat) db.prepare('UPDATE codes SET released_target = NULL WHERE id = ? AND target = ?').run(code.id, code.target);
+        }
+        return false;
+    }
+
+    // Sites turn bad after the code is made, so targets are checked again daily.
+    // A target a person released is not flagged again until it has been clean once:
+    // then the mistake is corrected at Google, and a later hit is news.
+    // Returns the slugs that were flagged.
+    async function sweep(limit = 200) {
+        const due = db.prepare(`SELECT id, slug, target FROM codes
+            WHERE (state = 'active' OR (state = 'flagged' AND state_by = 'auto')) AND (checked_at IS NULL OR checked_at < ?)
+            ORDER BY checked_at NULLS FIRST LIMIT ?`).all(now() - RECHECK_MS, limit);
+        const flagged = [];
+        for (const code of due) {
+            const result = await check(code.target);
+            if (transaction(db, () => record(code, result))) flagged.push(code.slug);
+        }
+        return flagged;
+    }
+
+    return { check, recheck, sweep };
+}
+
+module.exports = { createSafety, createWebRisk, parseTarget, within };

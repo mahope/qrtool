@@ -1,0 +1,244 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { ENV, startService } = require('./helpers/service');
+const { loadConfig } = require('../service/config');
+const { encodeForm, verifyWebhook } = require('../service/stripe');
+
+test('checkout: the chosen plan, automatic tax and the pinned API version are sent', async t => {
+    const s = await startService(t);
+    const cookie = await s.login('owner@example.com');
+    const answer = await s.request('/konto/abonnement', { cookie, data: { plan: 'month' } });
+    assert.equal(answer.location, 'https://checkout.stripe.com/c/test');
+    const [customer, checkout] = s.stripeCalls;
+    assert.equal(customer.params.email, 'owner@example.com');
+    assert.ok(customer.headers['Idempotency-Key']);
+    assert.match(checkout.headers['Stripe-Version'], /^2026-/);
+    assert.equal(checkout.params.mode, 'subscription');
+    assert.equal(checkout.params.customer, 'cus_1');
+    assert.equal(checkout.params['line_items[0][price]'], 'price_month');
+    assert.equal(checkout.params['automatic_tax[enabled]'], 'true');
+    assert.equal(checkout.params['customer_update[address]'], 'auto');
+    await s.request('/konto/abonnement', { cookie, data: { plan: 'year' } });
+    assert.equal(s.stripeCalls.length, 3, 'the customer is only created once');
+    assert.equal(s.stripeCalls[2].params['line_items[0][price]'], 'price_year');
+    assert.equal((await s.request('/konto/abonnement', { cookie, data: { plan: 'free' } })).status, 400);
+});
+
+test('checkout alone gives no access: only the webhook does', async t => {
+    const s = await startService(t);
+    const cookie = await s.login('owner@example.com');
+    await s.request('/konto/abonnement', { cookie, data: { plan: 'year' } });
+    const back = await s.request('/konto?betaling=modtaget', { cookie });
+    assert.match(back.text, /ved at bekræfte betalingen/);
+    assert.equal((await s.createCode(cookie)).answer.status, 403);
+    await s.setSubscription('active');
+    assert.equal((await s.createCode(cookie)).answer.status, 303);
+});
+
+test('a subscriber is sent to the portal instead of a second checkout', async t => {
+    const s = await startService(t);
+    const cookie = await s.subscriber();
+    const answer = await s.request('/konto/abonnement', { cookie, data: { plan: 'month' } });
+    assert.equal(answer.location, 'https://billing.stripe.com/p/test');
+    const portal = s.stripeCalls.find(call => call.path === 'billing_portal/sessions');
+    assert.equal(portal.params.configuration, undefined, 'without the setting the account default is used');
+});
+
+test('the portal uses the configuration from STRIPE_PORTAL_CONFIGURATION', async t => {
+    const s = await startService(t, { STRIPE_PORTAL_CONFIGURATION: 'bpc_qrtool' });
+    const cookie = await s.subscriber();
+    await s.request('/konto/abonnement', { cookie, data: { plan: 'month' } });
+    const portal = s.stripeCalls.find(call => call.path === 'billing_portal/sessions');
+    assert.equal(portal.params.configuration, 'bpc_qrtool');
+});
+
+test('subscription states: which ones redirect and which ones pause', async t => {
+    const s = await startService(t);
+    const { slug } = await s.createCode(await s.subscriber());
+    const expected = { active: 302, trialing: 302, past_due: 302, unpaid: 404, paused: 404, canceled: 404, incomplete: 404, incomplete_expired: 404 };
+    for (const [status, code] of Object.entries(expected)) {
+        assert.equal((await s.setSubscription(status)).status, 200);
+        const answer = await s.request(`/k/${slug}`);
+        assert.equal(answer.status, code, status);
+        if (code === 404) assert.match(answer.text, /Koden er på pause/, status);
+    }
+});
+
+test('when the subscription ends the owner is told once, and a new one revives the same code', async t => {
+    const s = await startService(t);
+    const { id, slug } = await s.createCode(await s.subscriber());
+    await s.setSubscription('canceled');
+    await s.setSubscription('canceled');
+    const mails = s.mails.filter(m => /sat på pause/.test(m.subject));
+    assert.equal(mails.length, 1);
+    assert.equal(mails[0].to, 'owner@example.com');
+    await s.request(`/k/${slug}`);
+    assert.equal(s.scans(id), 0, 'a scan of a paused code is not counted');
+    await s.setSubscription('active', { id: 'sub_2' });
+    assert.equal((await s.request(`/k/${slug}`)).status, 302);
+});
+
+test('the pause mail is sent on Stripe\'s retry when the mail server was down', async t => {
+    const s = await startService(t);
+    const { slug } = await s.createCode(await s.subscriber());
+    s.mailDown = true;
+    assert.equal((await s.setSubscription('canceled')).status, 500);
+    assert.equal((await s.request(`/k/${slug}`)).status, 404, 'the state is saved although the mail failed');
+    s.mailDown = false;
+    assert.equal((await s.setSubscription('canceled')).status, 200);
+    assert.match(s.mails.at(-1).subject, /sat på pause/);
+});
+
+test('a late event cannot overwrite the newer state', async t => {
+    const s = await startService(t);
+    const { slug } = await s.createCode(await s.subscriber());
+    await s.setSubscription('canceled');
+    // The old "active" event arrives now; Stripe itself still answers "canceled".
+    await s.event('customer.subscription.updated', { id: 'sub_1', status: 'active' });
+    assert.equal((await s.request(`/k/${slug}`)).status, 404);
+});
+
+test('a cancelled subscription works until its end date and shows it', async t => {
+    const s = await startService(t);
+    const cookie = await s.subscriber();
+    const { slug } = await s.createCode(cookie);
+    await s.setSubscription('active', { cancel_at: Date.UTC(2027, 5, 1, 12) / 1000 });
+    assert.equal((await s.request(`/k/${slug}`)).status, 302);
+    assert.match((await s.request('/konto', { cookie })).text, /Opsagt\. Koderne virker til 1\. juni 2027/);
+});
+
+const INVOICE = {
+    customer: 'cus_1', amount_paid: 19900, amount_due: 19900, currency: 'dkk', number: 'QR-0001', billing_reason: 'subscription_cycle', attempt_count: 1,
+    total_taxes: [{ amount: 3980 }], hosted_invoice_url: 'https://invoice.stripe.com/i/test', lines: { data: [{ period: { end: Date.UTC(2028, 0, 15, 12) / 1000 } }] }
+};
+
+test('receipt: sent once per payment with amount, VAT and invoice link', async t => {
+    const s = await startService(t);
+    await s.subscriber();
+    const before = s.mails.length;
+    await s.event('invoice.paid', INVOICE, { id: 'evt_paid' });
+    await s.event('invoice.paid', INVOICE, { id: 'evt_paid' });
+    await s.event('invoice.paid', { ...INVOICE, amount_paid: 0 });
+    assert.equal(s.mails.length, before + 1);
+    const { text, html } = s.mails.at(-1);
+    for (const part of [/199,00/, /39,80/, /QR-0001/, /15\. januar 2028/, /invoice\.stripe\.com\/i\/test/]) {
+        assert.match(text, part);
+        assert.match(html, part);
+    }
+});
+
+test('payment failure: only the first failed renewal sends a mail', async t => {
+    const s = await startService(t);
+    await s.subscriber();
+    const before = s.mails.length;
+    await s.event('invoice.payment_failed', INVOICE);
+    await s.event('invoice.payment_failed', { ...INVOICE, attempt_count: 2 });
+    await s.event('invoice.payment_failed', { ...INVOICE, billing_reason: 'subscription_create' });
+    assert.equal(s.mails.length, before + 1);
+    assert.match(s.mails.at(-1).text, /Dine koder virker stadig/);
+});
+
+test('webhook: forged, old and live-mode events change nothing', async t => {
+    const s = await startService(t);
+    const { slug } = await s.createCode(await s.subscriber());
+    s.subscriptions.get('sub_1').status = 'canceled';
+    const object = { id: 'sub_1' };
+    assert.equal((await s.event('customer.subscription.deleted', object, { secret: 'wrong' })).status, 400);
+    assert.equal((await s.event('customer.subscription.deleted', object, { at: s.time - 301000 })).status, 400);
+    assert.equal((await s.request('/stripe/webhook', { method: 'POST', body: '{}' })).status, 400);
+    assert.equal((await s.event('customer.subscription.deleted', object, { livemode: true })).status, 200);
+    assert.equal((await s.request(`/k/${slug}`)).status, 302);
+});
+
+test('webhook signature: a changed body or a malformed header is refused', () => {
+    assert.equal(verifyWebhook(Buffer.from('{}'), 't=1,v1=zz', 's', 1000), null);
+    assert.equal(verifyWebhook(Buffer.from('{}'), undefined, 's', 1000), null);
+    assert.equal(verifyWebhook(Buffer.from('{}'), `t=1,v1=${'0'.repeat(64)}`, 's', 1000), null);
+});
+
+test('form encoding follows Stripe\'s bracket notation', () => {
+    assert.equal(decodeURIComponent(encodeForm({ a: { b: true }, c: [{ d: 'x y' }], e: undefined }).toString()), 'a[b]=true&c[0][d]=x+y');
+});
+
+test('config: a live key needs STRIPE_LIVE_MODE, and settings are checked at start', () => {
+    assert.throws(() => loadConfig({ ...ENV, STRIPE_SECRET_KEY: 'sk_live_x' }), /STRIPE_LIVE_MODE/);
+    assert.throws(() => loadConfig({ ...ENV, STRIPE_LIVE_MODE: '1' }), /STRIPE_LIVE_MODE/);
+    assert.equal(loadConfig({ ...ENV, STRIPE_SECRET_KEY: 'sk_live_x', STRIPE_LIVE_MODE: '1' }).stripe.live, true);
+    assert.throws(() => loadConfig({ ...ENV, BASE_URL: 'http://konto.example.com' }), /https/);
+    assert.throws(() => loadConfig({ ...ENV, STRIPE_PRICE_YEAR: '' }), /STRIPE_PRICE_YEAR/);
+    assert.throws(() => loadConfig({ ...ENV, STRIPE_PORTAL_CONFIGURATION: 'price_year' }), /STRIPE_PORTAL_CONFIGURATION/);
+});
+
+test('deleting the account closes an open checkout, so it cannot be paid afterwards', async t => {
+    const s = await startService(t);
+    const cookie = await s.login('owner@example.com');
+    await s.request('/konto/abonnement', { cookie, data: { plan: 'month' } });
+    await s.request('/konto/abonnement', { cookie, data: { plan: 'year' } });
+    assert.equal((await s.request('/konto/slet', { cookie, data: { confirm: '1' } })).status, 303);
+    assert.deepEqual(s.checkouts.map(session => session.status), ['expired', 'expired']);
+    assert.equal(s.db.prepare('SELECT count(*) AS n FROM accounts').get().n, 0);
+});
+
+test('an account that has paid is kept although the webhook has not arrived', async t => {
+    const s = await startService(t);
+    const cookie = await s.login('owner@example.com');
+    await s.request('/konto/abonnement', { cookie, data: { plan: 'year' } });
+    s.checkouts[0].status = 'complete';
+    s.subscriptions.set('sub_1', {
+        id: 'sub_1', customer: 'cus_1', status: 'active', cancel_at: null, cancel_at_period_end: false,
+        items: { data: [{ price: { id: 'price_year' }, current_period_end: s.time / 1000 + 86400 }] }
+    });
+    const answer = await s.request('/konto/slet', { cookie, data: { confirm: '1' } });
+    assert.equal(answer.status, 409);
+    assert.match(answer.text, /Årligt, 199 kr/, 'the subscription is now known');
+});
+
+test('an account is kept when Stripe cannot confirm that nothing will be charged', async t => {
+    const s = await startService(t);
+    const cookie = await s.login('owner@example.com');
+    await s.request('/konto/abonnement', { cookie, data: { plan: 'year' } });
+    s.stripeDown = true;
+    assert.equal((await s.request('/konto/slet', { cookie, data: { confirm: '1' } })).status, 500);
+    assert.equal(s.db.prepare('SELECT count(*) AS n FROM accounts').get().n, 1);
+});
+
+test('a checkout started while the account is being deleted leaves nothing to pay', { timeout: 10000 }, async t => {
+    const s = await startService(t);
+    const cookie = await s.login('owner@example.com');
+    await s.request('/konto/abonnement', { cookie, data: { plan: 'year' } });
+    // The dangerous moment: the open checkouts are closed, but the account still
+    // exists. The deletion is held there until the new checkout has been asked for.
+    const checkoutsClosed = Promise.withResolvers();
+    const checkoutAsked = Promise.withResolvers();
+    s.beforeStripe = async path => {
+        if (!path.startsWith('subscriptions?')) return;
+        checkoutsClosed.resolve();
+        await checkoutAsked.promise;
+    };
+    const { checkoutUrl } = s.billing;
+    s.billing.checkoutUrl = (...args) => {
+        const url = checkoutUrl(...args);
+        // By then a checkout that did not wait its turn has reached Stripe.
+        setImmediate(checkoutAsked.resolve);
+        return url;
+    };
+    const deletion = s.request('/konto/slet', { cookie, data: { confirm: '1' } });
+    await checkoutsClosed.promise;
+    const checkout = s.request('/konto/abonnement', { cookie, data: { plan: 'year' } });
+    const answers = await Promise.all([deletion, checkout]);
+    assert.deepEqual(s.checkouts.map(session => session.status), ['expired'], 'no checkout was opened behind the deletion');
+    assert.deepEqual(answers.map(({ status, location }) => [status, location]), [[303, '/'], [303, '/']]);
+    assert.equal(s.db.prepare('SELECT count(*) AS n FROM accounts').get().n, 0);
+});
+
+test('an active subscription without an account is logged, one for another product is not', async t => {
+    const s = await startService(t);
+    await s.setSubscription('active', { customer: 'cus_gone' });
+    assert.equal(s.logs.length, 1);
+    assert.match(s.logs[0], /sub_1 is active but has no account/);
+    await s.setSubscription('canceled', { customer: 'cus_gone' });
+    await s.setSubscription('active', { customer: 'cus_gone', items: { data: [{ price: { id: 'price_other' } }] } });
+    assert.equal(s.logs.length, 1);
+});

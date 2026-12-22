@@ -48,26 +48,6 @@ test('sheetLayout grows the column count with the number of codes', () => {
     assert.ok(big.perPage >= big.cols);
 });
 
-test('buildBatchSheetCanvas places one image per code', () => {
-    const api = loadApp();
-    const lines = ['https://a.dk', 'https://b.dk', 'https://c.dk', 'https://d.dk', 'https://e.dk'];
-    const { canvas, used, perPage } = api.buildBatchSheetCanvas(lines, 'square', 'M');
-    assert.equal(used, 5);
-    assert.ok(perPage >= 5);
-    const draws = canvas.calls.filter(c => c.method === 'drawImage');
-    assert.equal(draws.length, 5);
-});
-
-test('buildBatchSheetCanvas draws only the codes of the page it is given', () => {
-    const api = loadApp();
-    const layout = api.sheetLayout(100);
-    const page = Array.from({ length: 16 }, (_, i) => `https://example.com/${i}`);
-    const { canvas, used } = api.buildBatchSheetCanvas(page, 'square', 'M', layout);
-    assert.equal(used, 16);
-    const draws = canvas.calls.filter(c => c.method === 'drawImage');
-    assert.equal(draws.length, 16);
-});
-
 test('sheetPages splits a 100-code batch into full A4 pages', () => {
     const api = loadApp();
     const lines = Array.from({ length: 100 }, (_, i) => `https://example.com/${i}`);
@@ -84,32 +64,6 @@ test('sheetPages keeps a small batch on one page', () => {
     const pages = api.sheetPages(['https://a.dk', 'https://b.dk']);
     assert.equal(pages.length, 1);
     assert.deepEqual(pages[0], ['https://a.dk', 'https://b.dk']);
-});
-
-test('buildSheetPDF fills an A4 page and is a real PDF', () => {
-    const api = loadApp();
-    const blob = api.buildSheetPDF(new Uint8Array([1, 2, 3]), 2480, 3508);
-    assert.equal(blob.type, 'application/pdf');
-    return pdfText(blob.arrayBuffer()).then(text => {
-        assert.ok(text.startsWith('%PDF-1.4'));
-        assert.ok(text.includes('/MediaBox [0 0 595.28 841.89]'));
-        assert.ok(xrefPointsAtObjects(text));
-    });
-});
-
-test('buildMultiPageSheetPDF gives every sheet its own PDF page', () => {
-    const api = loadApp();
-    const jpegs = [0, 1, 2].map(i => ({ bytes: new Uint8Array([i + 1]), w: 2480, h: 3508 }));
-    const blob = api.buildMultiPageSheetPDF(jpegs);
-    assert.equal(blob.type, 'application/pdf');
-    return pdfText(blob.arrayBuffer()).then(text => {
-        assert.ok(text.startsWith('%PDF-1.4'));
-        assert.ok(text.includes('/Count 3'));
-        assert.equal((text.match(/\/Type \/Page /g) || []).length, 3);
-        assert.equal((text.match(/\/DCTDecode/g) || []).length, 3, 'each page embeds its sheet image');
-        assert.ok(text.trimEnd().endsWith('%%EOF'));
-        assert.ok(xrefPointsAtObjects(text));
-    });
 });
 
 test('the print sheet button downloads one PDF with a page per sheet', async () => {

@@ -1,0 +1,191 @@
+'use strict';
+
+const { html, raw } = require('./html');
+
+// All mails share this layout. Colors are the site's tokens (docs/design.md).
+const FONT = "font-family:'Schibsted Grotesk',Arial,Helvetica,sans-serif";
+const COMPANY = 'QR Tool, Mahope, CVR 39413892';
+
+function layout({ lang, subject, preheader, heading, paragraphs, rows = [], button, note, config }) {
+    const p = text => html`<p class="fg" style="margin:0 0 16px;color:#0d0f12">${text}</p>`;
+    const row = ([label, value]) => html`<tr>
+<td class="muted rule" style="padding:10px 16px 10px 0;border-bottom:1px solid #c9ced4;color:#565c65;${raw(FONT)};font-size:14px;line-height:20px">${label}</td>
+<td class="fg rule" align="right" style="padding:10px 0;border-bottom:1px solid #c9ced4;color:#0d0f12;${raw(FONT)};font-size:14px;line-height:20px;font-weight:bold">${value}</td>
+</tr>`;
+    const document = html`<!DOCTYPE html>
+<html lang="${lang}" dir="ltr" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="format-detection" content="telephone=no,date=no,address=no,email=no,url=no">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>${subject}</title>
+<!--[if mso]>
+<noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript>
+<style>*{font-family:Arial,sans-serif!important}</style>
+<![endif]-->
+<style>
+@media (max-width:620px){.px{padding-left:20px!important;padding-right:20px!important}}
+@media (prefers-color-scheme:dark){
+.bench{background-color:#0e1013!important}.panel{background-color:#171a1e!important;border-color:#2e343b!important}
+.fg{color:#f2f3f5!important}.muted{color:#9aa1ab!important}.rule{border-color:#2e343b!important}
+.btn{background-color:#f2f3f5!important}.btn a{background-color:#f2f3f5!important;color:#171a1e!important}
+}
+[data-ogsc] .fg{color:#f2f3f5!important}
+[data-ogsc] .muted{color:#9aa1ab!important}
+[data-ogsb] .bench{background-color:#0e1013!important}
+[data-ogsb] .panel{background-color:#171a1e!important}
+</style>
+</head>
+<body class="bench" bgcolor="#eef0f2" style="margin:0;padding:0;background-color:#eef0f2">
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all" aria-hidden="true">${preheader}</div>
+<div role="article" aria-roledescription="email" aria-label="${subject}" lang="${lang}" dir="ltr">
+<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" bgcolor="#eef0f2" class="bench" style="background-color:#eef0f2">
+<tr><td align="center" style="padding:32px 12px">
+<!--[if mso]><table role="presentation" width="560" border="0" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
+<div style="max-width:560px;margin:0 auto">
+<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td align="left" style="padding:0 0 16px">
+<a href="${config.siteUrl}" style="text-decoration:none"><img src="${config.baseUrl}/static/mail-logo.png" width="48" height="48" alt="QR Tool" style="display:block;border:0;width:48px;height:48px"></a>
+</td></tr>
+</table>
+<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" bgcolor="#ffffff" class="panel" style="background-color:#ffffff;border:1px solid #c9ced4;border-radius:4px">
+<tr><td class="px" align="left" style="padding:32px;${raw(FONT)};font-size:16px;line-height:25px">
+<h1 class="fg" style="margin:0 0 16px;${raw(FONT)};font-size:24px;line-height:30px;font-weight:bold;color:#0d0f12">${heading}</h1>
+${paragraphs.map(p)}
+${rows.length > 0 && html`<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="margin:0 0 24px">${rows.map(row)}</table>`}
+${button && html`<table role="presentation" border="0" cellpadding="0" cellspacing="0"><tr>
+<td class="btn" bgcolor="#0d0f12" style="background-color:#0d0f12;border-radius:4px"><a href="${button.url}" style="display:block;border-radius:4px;padding:14px 24px;${raw(FONT)};font-size:16px;line-height:20px;font-weight:bold;color:#ffffff;text-decoration:none">${button.label}</a></td>
+</tr></table>`}
+${note && html`<p class="muted" style="margin:24px 0 0;font-size:14px;line-height:21px;color:#565c65">${note}</p>`}
+</td></tr>
+</table>
+<p class="muted" align="left" style="margin:16px 0 0;text-align:left;${raw(FONT)};font-size:13px;line-height:20px;color:#565c65">${COMPANY}</p>
+</div>
+<!--[if mso]></td></tr></table><![endif]-->
+</td></tr>
+</table>
+</div>
+</body>
+</html>`;
+    const text = [
+        heading, ...paragraphs,
+        rows.length > 0 && rows.map(([label, value]) => `${label}: ${value}`).join('\n'),
+        button && `${button.label}:\n${button.url}`,
+        note, `--\n${COMPANY}`
+    ].filter(Boolean).join('\n\n');
+    return { subject, html: document.toString(), text: `${text}\n` };
+}
+
+function money(minor, currency, lang) {
+    return new Intl.NumberFormat(lang === 'da' ? 'da-DK' : 'en-GB', { style: 'currency', currency: currency.toUpperCase() }).format(minor / 100);
+}
+
+function date(ms, lang) {
+    return new Intl.DateTimeFormat(lang === 'da' ? 'da-DK' : 'en-GB', { dateStyle: 'long', timeZone: 'Europe/Copenhagen' }).format(ms);
+}
+
+function login({ lang, url, config }) {
+    const da = lang === 'da';
+    return layout({
+        lang, config,
+        subject: da ? 'Dit link til at logge ind på QR Tool' : 'Your link to log in to QR Tool',
+        preheader: da ? 'Linket virker i 15 minutter og kan bruges én gang.' : 'The link works for 15 minutes and can be used once.',
+        heading: da ? 'Log ind på QR Tool' : 'Log in to QR Tool',
+        paragraphs: [da ? 'Tryk på knappen for at logge ind. Linket virker i 15 minutter og kan bruges én gang.'
+            : 'Press the button to log in. The link works for 15 minutes and can be used once.'],
+        button: { url, label: da ? 'Log ind' : 'Log in' },
+        note: da ? 'Har du ikke bedt om at logge ind, kan du se bort fra mailen. Ingen kan bruge linket uden adgang til din indbakke.'
+            : 'If you did not ask to log in, you can ignore this email. Nobody can use the link without access to your inbox.'
+    });
+}
+
+function receipt({ lang, invoice, url, config }) {
+    const da = lang === 'da';
+    const amount = money(invoice.amount_paid, invoice.currency, lang);
+    const tax = (invoice.total_taxes || []).reduce((sum, t) => sum + t.amount, 0);
+    const period = invoice.lines?.data?.at(-1)?.period;
+    return layout({
+        lang, config,
+        subject: da ? 'Kvittering for dynamiske QR-koder' : 'Receipt for dynamic QR codes',
+        preheader: da ? `Vi har modtaget din betaling på ${amount}.` : `We have received your payment of ${amount}.`,
+        heading: da ? 'Tak for din betaling' : 'Thank you for your payment',
+        paragraphs: [da ? 'Her er kvitteringen for dit abonnement på dynamiske QR-koder.' : 'Here is the receipt for your subscription to dynamic QR codes.'],
+        rows: [
+            [da ? 'Betalt' : 'Paid', amount],
+            [da ? 'Heraf moms' : 'Of which VAT', money(tax, invoice.currency, lang)],
+            period && [da ? 'Betalt til' : 'Paid until', date(period.end * 1000, lang)],
+            invoice.number && [da ? 'Fakturanummer' : 'Invoice number', invoice.number]
+        ].filter(Boolean),
+        button: { url: invoice.hosted_invoice_url || url, label: da ? 'Se fakturaen' : 'View the invoice' },
+        note: da ? `Abonnementet fornyes automatisk. Du kan opsige det på din konto: ${url}`
+            : `The subscription renews automatically. You can cancel it in your account: ${url}`
+    });
+}
+
+function paymentFailed({ lang, invoice, url, config }) {
+    const da = lang === 'da';
+    const amount = money(invoice.amount_due, invoice.currency, lang);
+    return layout({
+        lang, config,
+        subject: da ? 'Betalingen for dine QR-koder gik ikke igennem' : 'The payment for your QR codes did not go through',
+        preheader: da ? 'Dine koder virker stadig. Opdatér dit kort, så de bliver ved med det.' : 'Your codes still work. Update your card to keep it that way.',
+        heading: da ? 'Betalingen gik ikke igennem' : 'The payment did not go through',
+        paragraphs: da
+            ? [`Vi kunne ikke trække ${amount} for dit abonnement. Dine koder virker stadig, og vi prøver igen de næste dage.`,
+                'Lykkes det ikke, bliver koderne sat på pause. Den, der scanner en af dem, får så at vide, at koden er på pause.']
+            : [`We could not charge ${amount} for your subscription. Your codes still work, and we will try again over the next few days.`,
+                'If that does not work, the codes are paused. Anyone who scans one is then told that the code is paused.'],
+        button: { url, label: da ? 'Opdatér dit kort' : 'Update your card' }
+    });
+}
+
+function paused({ lang, count, url, config }) {
+    const da = lang === 'da';
+    const codes = da ? (count === 1 ? 'Din dynamiske QR-kode er' : `Dine ${count} dynamiske QR-koder er`)
+        : (count === 1 ? 'Your dynamic QR code is' : `Your ${count} dynamic QR codes are`);
+    return layout({
+        lang, config,
+        subject: da ? 'Dine dynamiske QR-koder er sat på pause' : 'Your dynamic QR codes are paused',
+        preheader: da ? 'Abonnementet er stoppet. Koderne er gemt og kan startes igen.' : 'The subscription has ended. The codes are saved and can be started again.',
+        heading: da ? 'Dine koder er sat på pause' : 'Your codes are paused',
+        paragraphs: da
+            ? [`Dit abonnement er stoppet. ${codes} derfor sat på pause, og den, der scanner, ser en side om, at koden er på pause.`,
+                'Destinationer og tal er gemt. Starter du abonnementet igen, virker de samme trykte koder med det samme.']
+            : [`Your subscription has ended. ${codes} therefore paused, and anyone who scans sees a page saying the code is paused.`,
+                'Destinations and numbers are saved. If you start the subscription again, the same printed codes work right away.'],
+        button: { url, label: da ? 'Start abonnementet igen' : 'Start the subscription again' },
+        note: da ? 'Statiske koder fra QR Tool er ikke berørt. De virker uden abonnement.' : 'Static codes from QR Tool are not affected. They work without a subscription.'
+    });
+}
+
+function codeBlocked({ lang, code, reason, url, config }) {
+    const da = lang === 'da';
+    return layout({
+        lang, config,
+        subject: da ? 'En af dine QR-koder er spærret' : 'One of your QR codes is blocked',
+        preheader: da ? `Koden "${code.name}" sender ikke længere videre.` : `The code "${code.name}" no longer redirects.`,
+        heading: da ? 'En af dine koder er spærret' : 'One of your codes is blocked',
+        paragraphs: da
+            ? [`Vi har spærret koden "${code.name}", fordi vi vurderer, at den bryder vilkårene. Den, der scanner den, ser en side om, at koden er spærret.`,
+                'Mener du, at det er en fejl, så skriv til kontakt@mahope.dk. Så vurderer et menneske sagen igen.']
+            : [`We have blocked the code "${code.name}" because we believe it breaks the terms. Anyone who scans it sees a page saying the code is blocked.`,
+                'If you think this is a mistake, write to kontakt@mahope.dk. A person will then review the case again.'],
+        rows: [[da ? 'Begrundelse' : 'Reason', reason], [da ? 'Destination' : 'Destination', code.target]],
+        button: { url, label: da ? 'Se din konto' : 'View your account' }
+    });
+}
+
+// Internal notice to the operator: a report came in, or the daily check hit.
+function abuseNotice({ heading, rows, config }) {
+    return layout({
+        lang: 'da', config, heading, rows,
+        subject: heading,
+        preheader: 'Se sagen med admin-værktøjet i containeren.',
+        paragraphs: ['Vurdér koden, og spær eller frigiv den med service/admin.js. Åbn ikke destinationen i en almindelig browser.']
+    });
+}
+
+module.exports = { abuseNotice, codeBlocked, login, paused, paymentFailed, receipt };

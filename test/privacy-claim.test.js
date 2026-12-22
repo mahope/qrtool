@@ -46,14 +46,17 @@ test('privacy claim: no inline script on any page makes a network request', () =
     assert.deepEqual(hits, []);
 });
 
-// Plausible runs with pageview-props and tagged-events: a custom event could
-// carry whatever a script passes to it, so there must be none.
+// An analytics event could carry whatever a script passes to it, so the only
+// events are the two the shared statistics script on every page sends for clicks
+// on links (outbound links and file downloads, never typed or scanned content;
+// test/scanner-privacy.test.js and test/umami.test.js pin that down). Every other
+// script, and every markup attribute, must report nothing.
 test('privacy claim: no script reports custom analytics events', () => {
     const hits = [];
     for (const rel of ['app.js', 'sw.js', ...libFiles(), ...htmlFiles()]) {
         const code = fs.readFileSync(path.join(ROOT, rel), 'utf8')
-            .replace(/window\.plausible\s*=\s*window\.plausible\s*\|\|\s*function\(\)\s*\{[^}]*\}/g, '');
-        if (/\bplausible\s*\(|plausible-event-name|data-plausible-props|\bumami\s*\.\s*track\s*\(|data-umami-event/.test(code)) hits.push(rel);
+            .replace(/<script>(?:(?!<\/script>)[\s\S])*?window\.umamiBeforeSend[\s\S]*?<\/script>/g, '');
+        if (/\bumami\s*\.\s*track\s*\(|data-umami-event/.test(code)) hits.push(rel);
     }
     assert.deepEqual(hits, []);
 });

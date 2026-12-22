@@ -40,7 +40,6 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 
     <!-- Preconnect for performance -->
-    <link rel="dns-prefetch" href="https://analytics.holstjensen.eu">
     <link rel="dns-prefetch" href="https://stats.mahoje.dk">
 
     <!-- Preload critical resources -->
@@ -1002,9 +1001,9 @@ body{font-family:'Schibsted Grotesk','Schibsted Fallback',Arial,sans-serif;font-
 
             <article class="content-block" id="static-or-dynamic-qr-code">
                 <h2>Static or dynamic QR code</h2>
-                <p>A <strong>static QR code</strong> contains the link or text itself. Every code from QR Tool is static. That means it does not expire, needs no account and works for as long as what it points to works. A code for a link works for as long as the link works. Read more about <a href="/en/text-qr-code">static QR codes for links</a>.</p>
+                <p>A <strong>static QR code</strong> contains the link or text itself. Every code from the generator on this page is static. That means it does not expire, needs no account and works for as long as what it points to works. A code for a link works for as long as the link works. Read more about <a href="/en/text-qr-code">static QR codes for links</a>.</p>
                 <p>A <strong>dynamic QR code</strong> contains a short address at a service, which forwards whoever scans it. The upside is that the destination can be changed afterwards and the service can count scans. The downside is that the code only works for as long as the service behind it is active.</p>
-                <p>The price of a static code is that the content cannot be changed once the code is printed, and that there are no scan statistics. If you want to measure visits, you can add UTM parameters to the link and follow the traffic in your own analytics tool. If you need to switch the destination later, a dynamic code is the right choice.</p>
+                <p>The price of a static code is that the content cannot be changed once the code is printed, and that there are no scan statistics. If you want to measure visits, you can add UTM parameters to the link and follow the traffic in your own analytics tool. If you need to switch the destination later, a dynamic code is the right choice. QR Tool offers them <a href="/en/pricing">from about DKK 17 per month</a>.</p>
             </article>
 
             <article class="content-block">
@@ -1078,7 +1077,7 @@ body{font-family:'Schibsted Grotesk','Schibsted Fallback',Arial,sans-serif;font-
                 <div class="faq-item" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
                     <h3 itemprop="name">Is QR Tool free to use?</h3>
                     <div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">
-                        <p itemprop="text">Yes. You can make QR codes without creating an account, logging in or paying. All features, including logo upload, batch generation and the special QR types, are free to use.</p>
+                        <p itemprop="text">Yes. You can make QR codes without creating an account, logging in or paying. All features in the generator, including logo upload, batch generation and the special QR types, are free to use. Only <a href="/en/pricing">dynamic codes</a> cost money.</p>
                     </div>
                 </div>
 
@@ -1188,6 +1187,7 @@ body{font-family:'Schibsted Grotesk','Schibsted Fallback',Arial,sans-serif;font-
                     <h4>About</h4>
                     <ul>
                         <li><a href="/en/about">About QR Tool</a></li>
+                        <li><a href="/en/pricing">Pricing</a></li>
                         <li><a href="/en/privacy-policy">Privacy Policy</a></li>
                         <li><a href="/en/cookie-policy">Cookie Policy</a></li>
                     </ul>
@@ -1208,10 +1208,48 @@ body{font-family:'Schibsted Grotesk','Schibsted Fallback',Arial,sans-serif;font-
 
     <div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="true"></div>
 
-    <!-- Plausible Analytics -->
-    <script defer data-domain="qrtool.dk" src="https://analytics.holstjensen.eu/js/script.file-downloads.hash.outbound-links.pageview-props.tagged-events.js"></script>
-    <script defer src="https://stats.mahoje.dk/s.js" data-website-id="32b62544-1363-4358-9e37-0acd30296a2a"></script>
-    <script>window.plausible = window.plausible || function() { (window.plausible.q = window.plausible.q || []).push(arguments) }</script>
+    <!-- Umami Analytics -->
+    <script>
+    (function () {
+        var last = null;
+        var FILE = /\.(7z|avi|csv|dmg|docx?|exe|gz|key|midi?|mov|mp3|mp4|mpe?g|pdf|pkg|pps|pptx?|rar|rtf|txt|wav|wma|wmv|xlsx?|zip)$/i;
+        window.umamiBeforeSend = function (type, payload) {
+            try {
+                var u = new URL(payload.url, location.origin), keep = new URLSearchParams();
+                u.searchParams.forEach(function (v, k) { if (/^utm_/i.test(k) || k.toLowerCase() === 'ref') keep.set(k, v); });
+                var q = keep.toString();
+                payload.url = u.pathname + (q ? '?' + q : '');
+            } catch (e) { return false; }
+            if (payload.referrer) {
+                try {
+                    var r = new URL(payload.referrer, location.origin);
+                    payload.referrer = r.origin === location.origin ? r.pathname : r.origin + r.pathname;
+                } catch (e) { delete payload.referrer; }
+            }
+            if (!payload.name) { if (payload.url === last) return false; last = payload.url; }
+            return payload;
+        };
+        function track(name, props) {
+            var tries = 0;
+            (function send() {
+                try {
+                    if (window.umami && typeof window.umami.track === 'function') { window.umami.track(name, props); return; }
+                } catch (e) { return; }
+                if (++tries < 30) setTimeout(send, 500);
+            })();
+        }
+        document.addEventListener('click', function (e) {
+            try {
+                var a = e.target && e.target.closest && e.target.closest('a[href]');
+                if (!a || !/^https?:$/.test(a.protocol)) return;
+                var file = FILE.test(a.pathname);
+                if (a.hostname === location.hostname && !file) return;
+                track(file ? 'File Download' : 'Outbound Link: Click', { url: a.origin + a.pathname });
+            } catch (err) { /* statistics must never break the page */ }
+        }, true);
+    })();
+    </script>
+    <script defer src="https://stats.mahoje.dk/s.js" data-website-id="32b62544-1363-4358-9e37-0acd30296a2a" data-domains="qrtool.dk,www.qrtool.dk" data-before-send="umamiBeforeSend"></script>
 
     <script src="/lib/qrcode.js"></script>
     <script src="/app.js?v=8"></script>
