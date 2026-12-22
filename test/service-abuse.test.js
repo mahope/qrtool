@@ -49,6 +49,32 @@ test('a target that turns bad later gets a warning page at the daily check', asy
     assert.equal((await s.request(`/k/${slug}`)).location, 'https://example.com/ren');
 });
 
+for (const [title, path, data] of [
+    ['deleted', '/slet', { confirm: '1' }],
+    ['given a clean target', '', { name: 'x', target: 'https://example.com/ren' }]
+]) {
+    test(`a code ${title} later in the same daily check does not cost the operator the other notices`, async t => {
+        const s = await startService(t);
+        const cookie = await s.subscriber();
+        const first = await s.createCode(cookie, 'https://one.example.net/');
+        s.time += 1; // the check takes the oldest first
+        const second = await s.createCode(cookie, 'https://two.example.net/');
+        s.threats.set('https://one.example.net/', 'MALWARE').set('https://two.example.net/', 'MALWARE');
+        s.time += DAY + 1;
+        s.mails.length = 0;
+        s.duringLookup = () => {
+            s.duringLookup = async () => {
+                s.duringLookup = null;
+                assert.equal((await s.request(`/konto/koder/${first.id}${path}`, { cookie, data })).status, 303);
+            };
+        };
+        await s.app.maintain();
+        assert.equal(s.mails.length, 1);
+        assert.equal(s.mails[0].to, 'abuse@example.com');
+        assert.match(s.mails[0].text, new RegExp(second.slug));
+    });
+}
+
 test('an unreachable check lets the owner work and is made up for later', async t => {
     const s = await startService(t);
     const cookie = await s.subscriber();
