@@ -54,50 +54,84 @@ test('the portal uses the configuration from STRIPE_PORTAL_CONFIGURATION', async
     assert.equal(portal.params.configuration, 'bpc_qrtool');
 });
 
-test('subscription states: which ones redirect and which ones pause', async t => {
+test('a printed code always redirects; only the owner\'s editing and numbers need a subscription', async t => {
     const s = await startService(t);
-    const { slug } = await s.createCode(await s.subscriber());
-    const expected = { active: 302, trialing: 302, past_due: 302, unpaid: 404, paused: 404, canceled: 404, incomplete: 404, incomplete_expired: 404 };
-    for (const [status, code] of Object.entries(expected)) {
+    const cookie = await s.subscriber();
+    const { id, slug } = await s.createCode(cookie, 'https://example.com/a');
+    const page = `/konto/koder/${id}`;
+    const access = { active: true, trialing: true, past_due: true, unpaid: false, paused: false, canceled: false, incomplete: false, incomplete_expired: false };
+    let scans = 0;
+    for (const [status, open] of Object.entries(access)) {
         assert.equal((await s.setSubscription(status)).status, 200);
         const answer = await s.request(`/k/${slug}`);
-        assert.equal(answer.status, code, status);
-        if (code === 404) assert.match(answer.text, /Koden er på pause/, status);
+        assert.equal(answer.status, 302, status);
+        assert.equal(answer.location, 'https://example.com/a', status);
+        assert.equal(s.scans(id), ++scans, `${status}: still counted`);
+
+        const own = await s.request(page, { cookie });
+        const list = await s.request('/konto', { cookie });
+        assert.equal(own.status, 200, status);
+        assert.equal(/Scanninger pr\. dag/.test(own.text), open, `${status}: numbers`);
+        assert.equal(/\d+ scanning/.test(list.text), open, `${status}: numbers in the list`);
+        assert.equal(own.text.includes(`action="${page}"`), open, `${status}: edit form`);
+        assert.equal(/De trykte koder virker stadig/.test(own.text), !open, `${status}: notice`);
+        assert.match(own.text, /qr\.svg/, `${status}: download`);
+
+        const edit = await s.request(page, { cookie, data: { name: 'Menu', target: 'https://example.com/a' } });
+        assert.equal(edit.status, open ? 303 : 403, `${status}: edit`);
+        if (!open) {
+            assert.equal((await s.request(page, { cookie, data: { name: 'Menu', target: 'https://example.com/b' } })).status, 403, status);
+            assert.equal((await s.request('/konto/koder', { cookie, data: { name: 'Ny', target: 'https://example.com/c' } })).status, 403, `${status}: create`);
+        }
     }
 });
 
-test('when the subscription ends the owner is told once, and a new one revives the same code', async t => {
+test('a code without a subscription still gets the warning when its target turns bad', async t => {
     const s = await startService(t);
-    const { id, slug } = await s.createCode(await s.subscriber());
+    const { slug } = await s.createCode(await s.subscriber(), 'https://example.com/later-bad');
+    await s.setSubscription('canceled');
+    s.threats.set('https://example.com/later-bad', 'SOCIAL_ENGINEERING');
+    s.time += 25 * 60 * 60 * 1000;
+    await s.app.maintain();
+    const answer = await s.request(`/k/${slug}`);
+    assert.equal(answer.status, 200);
+    assert.match(answer.text, /Stop, før du går videre/);
+});
+
+test('when the subscription ends the owner is told once, and a new one shows the scans made meanwhile', async t => {
+    const s = await startService(t);
+    const cookie = await s.subscriber();
+    const { id, slug } = await s.createCode(cookie);
     await s.setSubscription('canceled');
     await s.setSubscription('canceled');
-    const mails = s.mails.filter(m => /sat på pause/.test(m.subject));
+    const mails = s.mails.filter(m => /QR-koder virker stadig/.test(m.subject));
     assert.equal(mails.length, 1);
     assert.equal(mails[0].to, 'owner@example.com');
     await s.request(`/k/${slug}`);
-    assert.equal(s.scans(id), 0, 'a scan of a paused code is not counted');
     await s.setSubscription('active', { id: 'sub_2' });
-    assert.equal((await s.request(`/k/${slug}`)).status, 302);
+    assert.match((await s.request(`/konto/koder/${id}`, { cookie })).text, /<dt>Scanninger i alt<\/dt><dd>1<\/dd>/);
 });
 
-test('the pause mail is sent on Stripe\'s retry when the mail server was down', async t => {
+test('the mail about the ended subscription is sent on Stripe\'s retry when the mail server was down', async t => {
     const s = await startService(t);
-    const { slug } = await s.createCode(await s.subscriber());
+    const cookie = await s.subscriber();
+    await s.createCode(cookie);
     s.mailDown = true;
     assert.equal((await s.setSubscription('canceled')).status, 500);
-    assert.equal((await s.request(`/k/${slug}`)).status, 404, 'the state is saved although the mail failed');
+    assert.match((await s.request('/konto', { cookie })).text, /Abonnementet er udløbet/, 'the state is saved although the mail failed');
     s.mailDown = false;
     assert.equal((await s.setSubscription('canceled')).status, 200);
-    assert.match(s.mails.at(-1).subject, /sat på pause/);
+    assert.match(s.mails.at(-1).subject, /QR-koder virker stadig/);
 });
 
 test('a late event cannot overwrite the newer state', async t => {
     const s = await startService(t);
-    const { slug } = await s.createCode(await s.subscriber());
+    const cookie = await s.subscriber();
+    await s.createCode(cookie);
     await s.setSubscription('canceled');
     // The old "active" event arrives now; Stripe itself still answers "canceled".
     await s.event('customer.subscription.updated', { id: 'sub_1', status: 'active' });
-    assert.equal((await s.request(`/k/${slug}`)).status, 404);
+    assert.match((await s.request('/konto', { cookie })).text, /Abonnementet er udløbet/);
 });
 
 test('a cancelled subscription works until its end date and shows it', async t => {
@@ -106,7 +140,7 @@ test('a cancelled subscription works until its end date and shows it', async t =
     const { slug } = await s.createCode(cookie);
     await s.setSubscription('active', { cancel_at: Date.UTC(2027, 5, 1, 12) / 1000 });
     assert.equal((await s.request(`/k/${slug}`)).status, 302);
-    assert.match((await s.request('/konto', { cookie })).text, /Opsagt\. Koderne virker til 1\. juni 2027/);
+    assert.match((await s.request('/konto', { cookie })).text, /Opsagt\. Du kan ændre koderne og se scanninger til 1\. juni 2027/);
 });
 
 const INVOICE = {

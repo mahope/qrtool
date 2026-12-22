@@ -31,11 +31,10 @@ test('the service uses the same color tokens as the site', () => {
     assert.deepEqual({ ...light, ...tokens(service, '@media (prefers-color-scheme: dark)') }, tokens(site, '[data-theme="dark"] {'));
 });
 
-test('visitors get the paused page in their own language', async t => {
+test('visitors get a refusal in their own language', async t => {
     const s = await startService(t);
-    const { slug } = await s.createCode(await s.subscriber());
-    await s.setSubscription('canceled');
-    const texts = { 'da-DK,da;q=0.9': /Koden er på pause/, 'de-DE': /The code is paused/, 'nb-NO': /Koden er på pause/ };
+    const slug = '2222222';
+    const texts = { 'da-DK,da;q=0.9': /Koden findes ikke/, 'de-DE': /The code does not exist/, 'nb-NO': /Koden findes ikke/ };
     for (const [accept, text] of Object.entries(texts)) {
         assert.match((await s.request(`/k/${slug}`, { headers: { 'Accept-Language': accept } })).text, text, accept);
     }
@@ -70,7 +69,7 @@ test('mails: both languages have a text version, a hosted logo, dark mode and st
     const code = { name: '<b>Menu</b>', target: 'https://example.com/' };
     for (const lang of ['da', 'en']) {
         const all = [mails.login({ lang, url, config }), mails.receipt({ lang, invoice, url, config }), mails.paymentFailed({ lang, invoice, url, config }),
-            mails.paused({ lang, count: 2, url, config }), mails.codeBlocked({ lang, code, reason: 'x', url, config })];
+            mails.ended({ lang, count: 2, url, config }), mails.codeBlocked({ lang, code, reason: 'x', url, config })];
         for (const mail of all) {
             assert.match(mail.html, /<img src="https:\/\/konto\.example\.com\/static\/mail-logo\.png" width="48" height="48" alt="QR Tool"/);
             assert.match(mail.html, /prefers-color-scheme:dark/);

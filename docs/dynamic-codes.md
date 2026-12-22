@@ -34,13 +34,14 @@ Setup and deployment are described in [DEPLOYMENT.md](../DEPLOYMENT.md).
 
 | Situation | Answer |
 |---|---|
-| Subscription `active`, `trialing` or `past_due` | 302 to the target, counted |
+| Active code, with or without a subscription | 302 to the target, counted |
 | Marked as suspicious | Warning page with the target's domain, counted |
-| Subscription ended (`canceled`, `unpaid`, `paused`, `incomplete`) | "The code is paused", 404, not counted |
 | Blocked for abuse | "The code is blocked", 403, also after the owner deletes the account |
 | Deleted by its owner | "The code is deleted", 410; the slug is never reused |
 
-`past_due` keeps working because Stripe is still retrying the card. Only a count per code and day is
+A printed code never stops because of payment (decided 2026-12-23). Without a subscription that is
+`active`, `trialing` or `past_due`, the owner can still see, download and delete the codes, but not
+change them, see scans or make new ones. Scans are still counted, and targets are still checked. Only a count per code and day is
 stored: no IP address, device or referrer. Link previews and bots are not counted.
 
 ## Login limits
@@ -59,7 +60,7 @@ inbox in a moment and try again, and only afterwards does it point to the links 
 
 ## Subscriptions
 
-Only a signed webhook gives or removes access; returning from Checkout does not. An event only tells
+Only a signed webhook gives or removes the owner's access; returning from Checkout does not. An event only tells
 which subscription changed, and the current state is then read from Stripe, so late or repeated events
 do no harm. If a mail cannot be sent, the webhook answers 500 and Stripe's retry sends it.
 
