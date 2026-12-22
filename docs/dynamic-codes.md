@@ -49,10 +49,10 @@ An email address can get 5 login links per 15 minutes, and one IP address can as
 window is as long as a link lives, and mails that could not be sent do not count. Someone who asks for links
 to a customer's address therefore cannot lock the customer out: whenever a new link is refused, the ones
 already in the inbox still work. The price is deliberate: an address can now get about 20 login mails an hour,
-where a one-hour window would allow about 5 but could keep the customer out. Windows are fixed and start with
-the first request, so 60 minutes that begin late in one window can hold a few more than 20. A mail counts from
-the moment sending starts and is given back if it fails, so while the mail server hangs, a request can be
-refused although nothing has arrived yet.
+where a one-hour window would allow 5 per window but could keep the customer out. Windows are fixed and start
+with the first request, so 60 minutes that begin late in one window can hold a few more than 20, and with a
+one-hour window nearly twice 5. A mail counts from the moment sending starts and is given back if it fails, so
+while the mail server hangs, a request can be refused although nothing has arrived yet.
 
 ## Subscriptions
 
