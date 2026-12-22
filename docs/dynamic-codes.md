@@ -63,7 +63,7 @@ The code accepts test keys only, unless `STRIPE_LIVE_MODE=1` is set together wit
   (Google's Safe Browsing API is for non-commercial use only; Web Risk is the paid counterpart.)
 - A target that turns bad gets the warning page, and `ABUSE_EMAIL` is notified. The warning is
   lifted when the owner saves a new target that was checked and is clean, or when the daily check finds the
-  same target clean again. If Web Risk does not answer, the warning stays. One set with `flag` needs `release`.
+  same target clean again. If Web Risk does not answer, or its key is missing, a warning from Web Risk stays. One set with `flag` needs `release`.
 - `release` is remembered for the current target, so the daily check does not undo it. It ends when Web Risk
   has found the target clean once, or when its domain is refused with `block-domain`.
 - A blocked code cannot be deleted by its owner, and its exact target cannot be used in another code.

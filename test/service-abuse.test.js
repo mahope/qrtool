@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { startService } = require('./helpers/service');
 const { run } = require('../service/admin');
+const { createSafety } = require('../service/safety');
 
 const DAY = 86400 * 1000;
 const admin = async (s, ...args) => {
@@ -162,6 +163,33 @@ test('an automatic warning is lifted when the site is clean again, one set by a 
     await s.app.maintain();
     assert.equal((await s.request(`/k/${auto.slug}`)).status, 302);
     assert.equal((await s.request(`/k/${manual.slug}`)).status, 200);
+});
+
+test('without a Web Risk key the daily check cannot overrule what Web Risk said', async t => {
+    const s = await startService(t);
+    const cookie = await s.subscriber();
+    const { slug } = await s.createCode(cookie, 'https://shop.example.net/');
+    const released = await s.createCode(cookie, 'https://klub.example.net/');
+    const listed = await s.createCode(cookie, 'https://spam.example/');
+    s.threats.set('https://shop.example.net/', 'MALWARE').set('https://klub.example.net/', 'MALWARE');
+    await admin(s, 'block-domain', 'spam.example');
+    s.time += DAY + 1;
+    await s.app.maintain();
+    await admin(s, 'release', released.slug);
+    await admin(s, 'unblock-domain', 'spam.example');
+
+    // The service is started without WEB_RISK_API_KEY.
+    s.time += DAY + 1;
+    await createSafety({ db: s.db, webRisk: null, log: () => {}, now: s.now }).sweep();
+    assert.equal((await s.request(`/k/${slug}`)).status, 200, 'nobody asked Google, so the warning stays');
+    assert.equal((await s.request(`/k/${listed.slug}`)).status, 302, 'the local list is known, so its warning is lifted');
+
+    // The key is back: the release still holds, and a clean answer lifts the warning.
+    s.threats.delete('https://shop.example.net/');
+    s.time += DAY + 1;
+    await s.app.maintain();
+    assert.equal((await s.request(`/k/${released.slug}`)).status, 302, 'the release was not forgotten');
+    assert.equal((await s.request(`/k/${slug}`)).status, 302);
 });
 
 test('a released target stays released until it has been clean, changed or refused', async t => {

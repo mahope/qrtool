@@ -50,8 +50,11 @@ function createWebRisk({ key, fetch = globalThis.fetch }) {
 function createSafety({ db, webRisk, log, now }) {
     const domains = db.prepare('SELECT domain FROM blocked_domains');
     const touch = db.prepare('UPDATE codes SET checked_at = ? WHERE id = ? AND target = ?');
+    // Without a Web Risk key only a blocklist warning can be cleared: not asking
+    // Google is not the same as Google saying the site is clean.
     const lift = db.prepare(`UPDATE codes SET state = 'active', state_by = NULL, state_reason = NULL
-        WHERE id = ? AND target = ? AND state = 'flagged' AND state_by = 'auto'`);
+        WHERE id = ? AND target = ? AND state = 'flagged' AND state_by = 'auto'
+        AND (state_reason = 'BLOCKLIST' OR ?)`);
 
     // { threat, checked }: checked is false when Web Risk is unreachable, so the
     // sweep below tries again.
@@ -87,8 +90,8 @@ function createSafety({ db, webRisk, log, now }) {
                 else touch.run(now(), code.id, code.target);
             } else if (checked) {
                 touch.run(now(), code.id, code.target);
-                lift.run(code.id, code.target);
-                if (!threat) db.prepare('UPDATE codes SET released_target = NULL WHERE id = ? AND target = ?').run(code.id, code.target);
+                lift.run(code.id, code.target, webRisk ? 1 : 0);
+                if (!threat && webRisk) db.prepare('UPDATE codes SET released_target = NULL WHERE id = ? AND target = ?').run(code.id, code.target);
             }
         }
         return flagged;
