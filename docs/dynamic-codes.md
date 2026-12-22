@@ -53,6 +53,9 @@ where a one-hour window would stop at 5 but could keep the customer out. A mail 
 starts and is given back if it fails, so while the mail server hangs, a request can be refused although nothing
 has arrived yet.
 
+The refusal page says so: while any mail to the address is still on its way, it asks the visitor to check the
+inbox in a moment and try again, and only afterwards does it point to the links already sent.
+
 ## Subscriptions
 
 Only a signed webhook gives or removes access; returning from Checkout does not. An event only tells

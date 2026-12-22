@@ -81,6 +81,42 @@ test('login: a mail that was not sent does not count towards the limit', async t
     assert.equal((await ask()).status, 429);
 });
 
+test('login: a refusal does not claim links were sent while they are still on their way', async t => {
+    const s = await startService(t);
+    const ask = (lang = 'da') => s.request('/login', { data: { email: 'owner@example.com', lang } });
+    // Starts 5 requests and resolves once all of them wait for the mail server.
+    const hang = async () => {
+        let release;
+        let reads = 0;
+        let allWaiting;
+        const waiting = new Promise(resolve => { allWaiting = resolve; });
+        const settled = new Promise(resolve => { release = resolve; });
+        s.mailHang = { then: (...args) => { if (++reads === 5) allWaiting(); return settled.then(...args); } };
+        const answers = Promise.all(Array.from({ length: 5 }, () => ask()));
+        await waiting;
+        return async () => { release(); return (await answers).map(answer => answer.status); };
+    };
+
+    s.mailDown = true;
+    const fail = await hang();
+    for (const [lang, sending, sent] of [['da', /ved at sende/, /Vi har sendt/], ['en', /still sending/, /We have sent/]]) {
+        const refused = await ask(lang);
+        assert.equal(refused.status, 429);
+        assert.match(refused.text, sending);
+        assert.doesNotMatch(refused.text, sent);
+    }
+    assert.deepEqual(await fail(), Array(5).fill(500));
+
+    s.mailDown = false;
+    const deliver = await hang();
+    assert.match((await ask()).text, /ved at sende/);
+    assert.deepEqual(await deliver(), Array(5).fill(200));
+    const refused = await ask();
+    assert.equal(refused.status, 429);
+    assert.match(refused.text, /Vi har sendt flere links/);
+    assert.equal(s.mails.length, 5);
+});
+
 test('forms from other sites are refused', async t => {
     const s = await startService(t);
     const cookie = await s.subscriber();

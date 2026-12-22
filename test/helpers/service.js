@@ -26,7 +26,7 @@ async function startService(t, env = {}) {
 
     const s = {
         origin, config, db: openDatabase(':memory:'), mails: [], logs: [], time: Date.UTC(2027, 0, 15, 12),
-        threats: new Map(), webRiskDown: false, stripeDown: false, mailDown: false, subscriptions: new Map(), checkouts: [], stripeCalls: []
+        threats: new Map(), webRiskDown: false, stripeDown: false, mailDown: false, mailHang: null, subscriptions: new Map(), checkouts: [], stripeCalls: []
     };
     const now = () => s.time;
     function stripeAnswer(method, path) {
@@ -63,6 +63,7 @@ async function startService(t, env = {}) {
         return Response.json(threat ? { threat: { threatTypes: [threat] } } : {});
     };
     const send = async (to, mail) => {
+        await s.mailHang; // a promise here keeps every mail on its way until it settles
         if (s.mailDown) throw new Error('mail server down');
         s.mails.push({ to, ...mail });
     };
