@@ -14,6 +14,8 @@
 // - "fake-cmp-mode" = "forget-refusal": "Do not consent" changes nothing.
 // - "fake-cmp-mode" = "refusal-in-memory": "Do not consent" applies to the
 //   current page only; after a reload the earlier consent is back.
+// - "fake-cmp-mode" = "no-reopen": showRevocationMessage does nothing.
+// - "fake-cmp-mode" = "no-refusal-button": the dialog has no "Do not consent".
 // Not broken, but harder:
 // - "fake-cmp-mode" = "slow-save": the choice is saved 500 ms after the click;
 //   until then new listeners still get the old 'tcloaded' data.
@@ -48,7 +50,8 @@ module.exports = function fakeCmp() {
         root.innerHTML = '<button class="fc-cta-consent">Consent</button><button class="fc-cta-do-not-consent">Do not consent</button>';
         document.body.append(root);
         root.querySelector('.fc-cta-consent').onclick = () => decide('yes');
-        root.querySelector('.fc-cta-do-not-consent').onclick = () => decide('no');
+        const refuse = root.querySelector('.fc-cta-do-not-consent');
+        if (mode === 'no-refusal-button') refuse.remove(); else refuse.onclick = () => decide('no');
     }
     window.__tcfapi = (command, version, cb) => {
         if (command !== 'addEventListener') return;
@@ -56,7 +59,7 @@ module.exports = function fakeCmp() {
         if (lastStatus) cb(data(lastStatus), true);
     };
     const fc = window.googlefc = window.googlefc || {};
-    if (!localStorage.getItem('fake-cmp-no-revocation')) fc.showRevocationMessage = show;
+    if (!localStorage.getItem('fake-cmp-no-revocation')) fc.showRevocationMessage = mode === 'no-reopen' ? () => {} : show;
     const run = (entry) => entry && typeof entry.CONSENT_API_READY === 'function' && entry.CONSENT_API_READY();
     const queue = fc.callbackQueue || [];
     fc.callbackQueue = { push: run };
