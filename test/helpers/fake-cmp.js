@@ -10,6 +10,7 @@
 // Broken variants for the negative controls, selected by localStorage keys:
 // - "fake-cmp-no-revocation": showRevocationMessage is missing.
 // - "fake-cmp-mode" = "no-persist": no choice survives a reload.
+// - "fake-cmp-mode" = "consent-as-refusal": "Consent" is saved as a refusal.
 // - "fake-cmp-mode" = "forget-refusal": "Do not consent" changes nothing.
 // - "fake-cmp-mode" = "refusal-in-memory": "Do not consent" applies to the
 //   current page only; after a reload the earlier consent is back.
@@ -28,7 +29,8 @@ module.exports = function fakeCmp() {
         eventStatus, gdprApplies: true, tcString: 'TC-' + current,
         purpose: { consents: { 1: current === 'yes' } },
     });
-    function save(value) {
+    function save(choice) {
+        const value = mode === 'consent-as-refusal' ? 'no' : choice;
         const refusal = value === 'no';
         if (!(refusal && mode === 'forget-refusal')) current = value;
         const persist = mode !== 'no-persist' && !(refusal && mode === 'refusal-in-memory');
