@@ -44,11 +44,41 @@ test('login: bad addresses are refused and requests are limited', async t => {
     for (const email of ['', 'a', 'a@b', 'a b@example.com', 'a@example.com\r\nRCPT TO:<x@example.com>', 'a<b@example.com']) {
         assert.equal((await s.request('/login', { data: { email } })).status, 400, email);
     }
-    for (let i = 0; i < 5; i++) await s.request('/login', { data: { email: 'a@example.com' } });
-    assert.equal((await s.request('/login', { data: { email: 'a@example.com' } })).status, 429);
-    assert.equal(s.mails.length, 5);
+    const ask = (email, ip) => s.request('/login', { data: { email }, headers: { 'X-Forwarded-For': ip } });
+    for (let i = 0; i < 20; i++) assert.equal((await ask(`a${i}@example.com`, '192.0.2.1')).status, 200);
+    assert.equal((await ask('b@example.com', '192.0.2.1')).status, 429);
+    assert.equal(s.mails.length, 20);
+    assert.equal((await ask('b@example.com', '192.0.2.2')).status, 200);
     s.time += 60 * 60 * 1000;
-    assert.equal((await s.request('/login', { data: { email: 'a@example.com' } })).status, 200);
+    assert.equal((await ask('b@example.com', '192.0.2.1')).status, 200);
+});
+
+test('login: asking for links to someone else\'s address never locks them out', async t => {
+    const s = await startService(t);
+    const ask = ip => s.request('/login', { data: { email: 'owner@example.com' }, headers: { 'X-Forwarded-For': ip } });
+    const minutes = n => { s.time += n * 60 * 1000; };
+    for (let i = 0; i < 5; i++) {
+        assert.equal((await ask(`192.0.2.${i}`)).status, 200);
+        minutes(2);
+    }
+    minutes(4); // 14 minutes after the first link
+    const refused = await ask('198.51.100.1');
+    assert.equal(refused.status, 429);
+    assert.match(refused.text, /owner@example\.com/);
+    assert.equal(s.mails.length, 5, 'the number of mails is still limited');
+    for (const mail of s.mails) assert.equal((await s.request(linkIn(mail), { data: {} })).location, '/konto');
+    minutes(1); // the first link would have expired now, so a new one can be sent
+    assert.equal((await ask('198.51.100.1')).status, 200);
+});
+
+test('login: a mail that was not sent does not count towards the limit', async t => {
+    const s = await startService(t);
+    const ask = () => s.request('/login', { data: { email: 'owner@example.com' } });
+    s.mailDown = true;
+    for (let i = 0; i < 6; i++) assert.equal((await ask()).status, 500);
+    s.mailDown = false;
+    for (let i = 0; i < 5; i++) assert.equal((await ask()).status, 200);
+    assert.equal((await ask()).status, 429);
 });
 
 test('forms from other sites are refused', async t => {

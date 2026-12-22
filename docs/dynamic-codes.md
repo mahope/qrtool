@@ -43,6 +43,16 @@ Setup and deployment are described in [DEPLOYMENT.md](../DEPLOYMENT.md).
 `past_due` keeps working because Stripe is still retrying the card. Only a count per code and day is
 stored: no IP address, device or referrer. Link previews and bots are not counted.
 
+## Login limits
+
+An email address can get 5 login links per 15 minutes, and one IP address can ask for 20 per hour. The first
+window is as long as a link lives, and mails that could not be sent do not count. Someone who asks for links
+to a customer's address therefore cannot lock the customer out: whenever a new link is refused, the ones
+already in the inbox still work. The price is deliberate: an address can now get up to 20 login mails an hour,
+where a one-hour window would stop at 5 but could keep the customer out. A mail counts from the moment sending
+starts and is given back if it fails, so while the mail server hangs, a request can be refused although nothing
+has arrived yet.
+
 ## Subscriptions
 
 Only a signed webhook gives or removes access; returning from Checkout does not. An event only tells
