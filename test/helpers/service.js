@@ -1,6 +1,7 @@
 'use strict';
 
-// Runs the dynamic-code service on a random port with an in-memory database, a
+// Runs the dynamic-code service on a random port with an in-memory database unless
+// DATABASE_PATH says otherwise, a
 // clock the test controls, and stand-ins for Stripe, Web Risk and the mail server.
 const crypto = require('node:crypto');
 const http = require('node:http');
@@ -25,10 +26,13 @@ async function startService(t, env = {}) {
     const config = loadConfig({ ...ENV, BASE_URL: origin, ...env });
 
     const s = {
-        origin, config, db: openDatabase(':memory:'), mails: [], logs: [], time: Date.UTC(2027, 0, 15, 12),
+        origin, config, db: openDatabase(config.databasePath), mails: [], logs: [], time: Date.UTC(2027, 0, 15, 12),
         threats: new Map(), webRiskDown: false, stripeDown: false, mailDown: false, subscriptions: new Map(), checkouts: [], stripeCalls: []
     };
-    const now = () => s.time;
+    const now = () => {
+        s.onClock?.();
+        return s.time;
+    };
     function stripeAnswer(method, path) {
         const { pathname, searchParams } = new URL(path, 'https://api.stripe.com/');
         if (pathname === '/customers') return { id: 'cus_1' };

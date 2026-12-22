@@ -2,8 +2,12 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { startService } = require('./helpers/service');
 const { run } = require('../service/admin');
+const { openDatabase } = require('../service/db');
 
 const DAY = 86400 * 1000;
 const admin = async (s, ...args) => {
@@ -230,6 +234,88 @@ for (const start of ['active', 'released']) {
         await s.app.maintain();
         assert.equal((await s.request(`/k/${slug}`)).status, 200);
     });
+}
+
+// block-domain on a connection of its own, as in production, after the answer from
+// Web Risk: just before the transaction that writes it, or during the write. If the
+// service holds the database, the command waits, which here means running after `action`.
+async function refuseAtWrite(t, moment, action) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qrtool-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const s = await startService(t, { DATABASE_PATH: path.join(dir, 'service.db') });
+    const operator = openDatabase(s.config.databasePath);
+    operator.exec('PRAGMA busy_timeout = 0');
+    t.after(() => { operator.close(); s.db.close(); });
+    const refuse = () => run(operator, ['block-domain', 'example.net'], { config: s.config, send: s.send, print: () => {} });
+    let attempt;
+    await action(s, () => {
+        s.duringLookup = () => {
+            s.duringLookup = null;
+            const strike = () => { attempt = refuse().catch(error => error); };
+            if (moment === 'during') {
+                s.onClock = () => {
+                    s.onClock = null;
+                    strike();
+                };
+                return;
+            }
+            s.db.exec = sql => {
+                delete s.db.exec;
+                strike();
+                return s.db.exec(sql);
+            };
+        };
+    });
+    assert.ok(attempt, 'the command ran during the write');
+    const error = await attempt;
+    assert.equal(Boolean(error), moment === 'during');
+    if (error) {
+        assert.match(error.message, /database is locked/);
+        await refuse();
+    }
+    await s.app.maintain();
+    for (const { slug } of s.db.prepare('SELECT slug FROM codes').all()) {
+        assert.equal((await s.request(`/k/${slug}`)).status, 200, 'warning within one round of the check');
+    }
+}
+
+for (const moment of ['before', 'during']) {
+    const saved = moment === 'before' ? 400 : 303;
+
+    test(`a domain refused ${moment} the write of a new code is not opened`, t => refuseAtWrite(t, moment, async (s, arm) => {
+        const cookie = await s.subscriber();
+        arm();
+        assert.equal((await s.createCode(cookie, 'https://shop.example.net/')).answer.status, saved);
+    }));
+
+    for (const start of ['active', 'flagged', 'released']) {
+        const target = 'https://shop.example.net/';
+        const prepare = async s => {
+            const cookie = await s.subscriber();
+            const { id, slug } = await s.createCode(cookie, target);
+            if (start !== 'active') {
+                s.threats.set(target, 'MALWARE');
+                s.time += DAY + 1;
+                await s.app.maintain();
+                if (start === 'released') await admin(s, 'release', slug);
+                s.threats.clear();
+            }
+            s.time += DAY + 1;
+            return { cookie, id };
+        };
+
+        test(`a domain refused ${moment} the write of a save is not opened: ${start}`, t => refuseAtWrite(t, moment, async (s, arm) => {
+            const { cookie, id } = await prepare(s);
+            arm();
+            assert.equal((await s.request(`/konto/koder/${id}`, { cookie, data: { name: 'x', target } })).status, saved);
+        }));
+
+        test(`a domain refused ${moment} the write of the daily check is not opened: ${start}`, t => refuseAtWrite(t, moment, async (s, arm) => {
+            await prepare(s);
+            arm();
+            await s.app.maintain();
+        }));
+    }
 }
 
 test('refusing a domain happens in full or not at all', async t => {

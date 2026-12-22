@@ -252,18 +252,23 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
         }));
     }
 
-    // { name, target, checked } or { error }
-    async function readCode(data, id = null) {
+    // { name, target, result } or { error }
+    async function readCode(data) {
         const name = String(data.get('name') || '').trim();
         if (!name || name.length > 80) return { error: 'nameMissing' };
         const parsed = parseTarget(data.get('target'), ownHosts);
         if (parsed.error) return parsed;
-        const { threat, checked } = await safety.check(parsed.url);
-        // Read after the lookup: block-domain may have ended the release meanwhile.
+        return { name, target: parsed.url, result: await safety.check(parsed.url) };
+    }
+
+    // { checkedAt } or { error }. Call it in the transaction that saves the target:
+    // block-domain may have refused the domain and ended the release since the lookup.
+    function judge({ target, result }, id = null) {
+        const { threat, checked } = safety.recheck(target, result);
         const released = db.prepare('SELECT released_target FROM codes WHERE id = ?').get(id)?.released_target;
-        if (parsed.url === released) return { name, target: parsed.url, checked };
-        const blocked = db.prepare("SELECT 1 FROM codes WHERE target = ? AND state = 'blocked'").get(parsed.url);
-        return threat || blocked ? { error: 'targetThreat' } : { name, target: parsed.url, checked };
+        const blocked = db.prepare("SELECT 1 FROM codes WHERE target = ? AND state = 'blocked'").get(target);
+        if (target !== released && (threat || blocked)) return { error: 'targetThreat' };
+        return { checkedAt: checked ? now() : null };
     }
 
     function newSlug() {
@@ -279,12 +284,16 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
         if (!billing.subscriptionOf(account.id)) throw new HttpError(403, 'needSubscription');
         const read = await readCode(data);
         if (read.error) return fail(read.error);
-        const id = transaction(db, () => {
+        const { id, error } = transaction(db, () => {
+            const verdict = judge(read);
+            if (verdict.error) return verdict;
             const { count } = db.prepare('SELECT count(*) AS count FROM codes WHERE account_id = ?').get(account.id);
-            if (count >= config.maxCodes) return null;
-            return db.prepare('INSERT INTO codes (slug, account_id, name, target, checked_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-                .run(newSlug(), account.id, read.name, read.target, read.checked ? now() : null, now(), now()).lastInsertRowid;
+            if (count >= config.maxCodes) return { id: null };
+            const { lastInsertRowid } = db.prepare('INSERT INTO codes (slug, account_id, name, target, checked_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+                .run(newSlug(), account.id, read.name, read.target, verdict.checkedAt, now(), now());
+            return { id: lastInsertRowid };
         });
+        if (error) return fail(error);
         return id === null ? accountPage(res, account, {}, 400) : redirect(res, `/konto/koder/${id}`);
     }
 
@@ -293,17 +302,23 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
         const fail = (error, status = 400) => codePage(res, account, code, { error, form: Object.fromEntries(data) }, status);
         if (!billing.subscriptionOf(account.id)) return fail('needSubscription', 403);
         if (code.state === 'blocked') return codePage(res, account, code, {}, 403);
-        const read = await readCode(data, code.id);
+        const read = await readCode(data);
         if (read.error) return fail(read.error);
-        // A destination that was checked and is clean, new or not, lifts an automatic warning;
-        // unchecked, the warning waits for the sweep. One set by a person stays until
-        // a person lifts it, and so does a block made meanwhile, or a warning set
-        // meanwhile on the same target.
-        db.prepare(`UPDATE codes SET name = ?1, target = ?2, checked_at = ?3, updated_at = ?4,
-                state_reason = CASE WHEN state = 'flagged' AND state_by = 'auto' AND ?3 IS NOT NULL AND (?6 OR target <> ?2) THEN NULL ELSE state_reason END,
-                state_by = CASE WHEN state = 'flagged' AND state_by = 'auto' AND ?3 IS NOT NULL AND (?6 OR target <> ?2) THEN NULL ELSE state_by END,
-                state = CASE WHEN state = 'flagged' AND state_by = 'auto' AND ?3 IS NOT NULL AND (?6 OR target <> ?2) THEN 'active' ELSE state END
-            WHERE id = ?5 AND state <> 'blocked'`).run(read.name, read.target, read.checked ? now() : null, now(), code.id, Number(code.state === 'flagged'));
+        const { error } = transaction(db, () => {
+            const verdict = judge(read, code.id);
+            if (verdict.error) return verdict;
+            // A destination that was checked and is clean, new or not, lifts an automatic warning;
+            // unchecked, the warning waits for the sweep. One set by a person stays until
+            // a person lifts it, and so does a block made meanwhile, or a warning set
+            // meanwhile on the same target.
+            db.prepare(`UPDATE codes SET name = ?1, target = ?2, checked_at = ?3, updated_at = ?4,
+                    state_reason = CASE WHEN state = 'flagged' AND state_by = 'auto' AND ?3 IS NOT NULL AND (?6 OR target <> ?2) THEN NULL ELSE state_reason END,
+                    state_by = CASE WHEN state = 'flagged' AND state_by = 'auto' AND ?3 IS NOT NULL AND (?6 OR target <> ?2) THEN NULL ELSE state_by END,
+                    state = CASE WHEN state = 'flagged' AND state_by = 'auto' AND ?3 IS NOT NULL AND (?6 OR target <> ?2) THEN 'active' ELSE state END
+                WHERE id = ?5 AND state <> 'blocked'`).run(read.name, read.target, verdict.checkedAt, now(), code.id, Number(code.state === 'flagged'));
+            return verdict;
+        });
+        if (error) return fail(error);
         return redirect(res, `/konto/koder/${code.id}?gemt=1`);
     }
 
