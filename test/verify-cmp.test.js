@@ -52,6 +52,13 @@ test('verify-cmp waits for the saved choice when the CMP saves it late', { timeo
     assert.equal(result.steps.length, 8);
 });
 
+test('verify-cmp listens before the click, so a one-off choice event is not missed', { timeout: 120000 }, async (t) => {
+    if (!ran) return t.skip('browser run did not happen');
+    const result = await run(t, withMode('event-once'));
+    assert.deepEqual(result.steps.filter((s) => !s.ok), [], JSON.stringify(result.steps, null, 2));
+    assert.equal(result.steps.length, 8);
+});
+
 test('verify-cmp fails when "Consent" is not saved (negative control)', { timeout: 120000 }, async (t) => {
     if (!ran) return t.skip('browser run did not happen');
     const result = await run(t, withMode('consent-as-refusal'));
