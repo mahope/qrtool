@@ -204,16 +204,33 @@ test('an account is kept when Stripe cannot confirm that nothing will be charged
     assert.equal(s.db.prepare('SELECT count(*) AS n FROM accounts').get().n, 1);
 });
 
-test('a checkout started while the account is being deleted leaves nothing to pay', async t => {
+test('a checkout started while the account is being deleted leaves nothing to pay', { timeout: 10000 }, async t => {
     const s = await startService(t);
     const cookie = await s.login('owner@example.com');
     await s.request('/konto/abonnement', { cookie, data: { plan: 'year' } });
-    const answers = await Promise.all([
-        s.request('/konto/slet', { cookie, data: { confirm: '1' } }),
-        s.request('/konto/abonnement', { cookie, data: { plan: 'year' } })
-    ]);
-    assert.deepEqual(answers.map(answer => answer.status), [303, 303]);
-    assert.ok(s.checkouts.every(session => session.status === 'expired'));
+    // The dangerous moment: the open checkouts are closed, but the account still
+    // exists. The deletion is held there until the new checkout has been asked for.
+    const checkoutsClosed = Promise.withResolvers();
+    const checkoutAsked = Promise.withResolvers();
+    s.beforeStripe = async path => {
+        if (!path.startsWith('subscriptions?')) return;
+        checkoutsClosed.resolve();
+        await checkoutAsked.promise;
+    };
+    const { checkoutUrl } = s.billing;
+    s.billing.checkoutUrl = (...args) => {
+        const url = checkoutUrl(...args);
+        // By then a checkout that did not wait its turn has reached Stripe.
+        setImmediate(checkoutAsked.resolve);
+        return url;
+    };
+    const deletion = s.request('/konto/slet', { cookie, data: { confirm: '1' } });
+    await checkoutsClosed.promise;
+    const checkout = s.request('/konto/abonnement', { cookie, data: { plan: 'year' } });
+    const answers = await Promise.all([deletion, checkout]);
+    assert.deepEqual(s.checkouts.map(session => session.status), ['expired'], 'no checkout was opened behind the deletion');
+    assert.deepEqual(answers.map(({ status, location }) => [status, location]), [[303, '/'], [303, '/']]);
+    assert.equal(s.db.prepare('SELECT count(*) AS n FROM accounts').get().n, 0);
 });
 
 test('an active subscription without an account is logged, one for another product is not', async t => {
