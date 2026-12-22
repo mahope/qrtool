@@ -117,7 +117,9 @@ function createAccounts({ db, config, billing, safety, now }) {
 
     // {} or { error, status }
     async function deleteAccount(account, confirmed) {
-        if (billing.deleteBlocker(account.id)) return { error: billing.deleteBlocker(account.id), status: 409 };
+        // Only Stripe's word is final here: news of a cancellation in a store can be
+        // hours old, so closeAccount asks before it refuses.
+        if (billing.deleteBlocker(account.id) === 'deleteAccountFirst') return { error: 'deleteAccountFirst', status: 409 };
         if (!confirmed) return { error: 'confirmMissing', status: 400 };
         const blocker = await billing.closeAccount(account.id, () => transaction(db, () => {
             db.prepare(`${RETIRE} account_id = ?`).run(account.id);

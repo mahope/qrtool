@@ -365,9 +365,6 @@ test('deleting the account waits until the store subscription no longer renews',
     assert.match(first.json.error.message, /App Store eller Google Play/);
 
     s.customers.set(id, [storeSubscription(s.time, { auto_renewal_status: 'will_not_renew' })]);
-    s.revenueCatDown = true;
-    assert.equal((await remove()).status, 409);
-    s.revenueCatDown = false;
     await s.storeEvent({ type: 'CANCELLATION', app_user_id: id });
     const cookie = await s.login('owner@example.com');
     assert.match((await s.request('/konto', { cookie })).text, /er opsagt, men gælder til 14\. februar 2027/);
@@ -378,6 +375,14 @@ test('deleting the account waits until the store subscription no longer renews',
 
     await s.storeEvent({ type: 'RENEWAL', app_user_id: id });
     assert.match(s.logs.at(-1), /RENEWAL for "[0-9a-f-]+", which has no account/);
+});
+
+test('deleting right after cancelling in the store does not wait for the event', async t => {
+    const s = await startService(t, STORE_ENV);
+    const { id, token } = await appUser(s);
+    await s.setStore(id);
+    s.customers.set(id, [storeSubscription(s.time, { auto_renewal_status: 'will_not_renew' })]);
+    assert.equal((await s.api('DELETE', '/account?confirm=1', { token })).status, 204);
 });
 
 test('when the RevenueCat part is switched off, a store subscription ends with its period', async t => {

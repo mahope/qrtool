@@ -116,7 +116,7 @@ ${field({ name: 'email', label: t('email'), type: 'email', value: email, attrs: 
     function storePanel(t, account, item, open) {
         const store = storeName(item);
         const notice = !open ? 'storeStopped' : item.status === 'past_due' && 'storePastDue';
-        return html`<section class="sheet"><h2>${t('subscription')}</h2><p><strong>${store}</strong>
+        return html`<section class="sheet"><h2>${t('subscription')}</h2><p><strong>${store}.</strong>
 ${open && item.ends_at && t(item.cancels ? 'ends' : 'renews', { date: dateText(item.ends_at, account.lang) })}</p>
 ${notice && html`<p class="notice warn">${t(notice, { store })}</p>`}
 <p>${t('storeManaged', { store })}</p>
