@@ -82,6 +82,7 @@ function createLimiter(now) {
 function createApp({ db, config, billing, safety, send, log = console.error, now = Date.now }) {
     const views = createViews(config);
     const limiter = createLimiter(now);
+    const sending = new Map(); // address -> login mails the mail server has not answered for
     const secure = config.baseUrl.startsWith('https:');
     const cookieName = secure ? '__Host-qrtool' : 'qrtool';
     const origins = [...new Set([config.baseUrl, config.redirectUrl])];
@@ -182,16 +183,25 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
         // Anyone can ask for links to someone else's address. The window is as long
         // as a link lives, so an owner who is refused still has working links in the
         // inbox. The slot is taken before sending, or parallel requests would pass
-        // the limit, and given back if the mail fails.
-        const sent = limiter.take(`login:${email}`, 5, LOGIN_MS);
-        if (!sent) return reply(res, 429, views.message(lang, { title: t('alreadySentTitle'), text: t('alreadySentText', { email }) }));
+        // the limit, and given back if the mail fails. Until then nothing may have
+        // arrived, so the refusal must not say that links were sent.
+        const slot = limiter.take(`login:${email}`, 5, LOGIN_MS);
+        if (!slot) {
+            const key = sending.has(email) ? 'stillSending' : 'alreadySent';
+            return reply(res, 429, views.message(lang, { title: t(`${key}Title`), text: t(`${key}Text`, { email }) }));
+        }
         const token = randomToken();
         db.prepare('INSERT INTO login_tokens (hash, email, lang, expires_at) VALUES (?, ?, ?, ?)').run(sha256(token), email, lang, now() + LOGIN_MS);
+        sending.set(email, (sending.get(email) || 0) + 1);
         try {
             await send(email, mails.login({ lang, url: `${config.baseUrl}/login/${token}`, config }));
         } catch (error) {
-            sent.count -= 1;
+            slot.count -= 1;
             throw error;
+        } finally {
+            const left = sending.get(email) - 1;
+            if (left) sending.set(email, left);
+            else sending.delete(email);
         }
         // The same answer whether or not the address has an account.
         return reply(res, 200, views.message(lang, { title: t('sentTitle'), text: t('sentText', { email }) }));
