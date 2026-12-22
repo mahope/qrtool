@@ -38,7 +38,7 @@ Se [README](../README.md#-historik). Man kan søge, filtrere på type, markere f
 
 ## Tastaturgenveje
 
-Enter i tekstfeltet genererer. Uden for felter: `g` generér, `d` download, `c` kopiér, `t` tema, `?` viser oversigten over genveje.
+Enter i tekstfeltet genererer. Esc lukker oversigten over genveje, QR-koden i fuld størrelse og mobilmenuen (og introduktionen, se ovenfor). Uden for felter: `g` generér, `d` download, `c` kopiér, `t` tema, `?` viser og skjuler oversigten over genveje, og `1`-`9` skifter til en af de første ni QR-typer i fanernes rækkefølge: Tekst/URL, WiFi, vCard, Email, SMS, Kalender, Lokation, Betaling og Social. App, Telefon og Anmeldelse har ingen genvej.
 
 ## Tips
 
