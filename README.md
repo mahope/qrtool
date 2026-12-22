@@ -31,7 +31,7 @@ Der er ingen database, ingen migrationer og ingen `.env`-fil. Selve sitet læser
 | Variabel | Formål |
 |---|---|
 | `CHROME_BIN` | Chrome til raster-testen (standard: `google-chrome`) |
-| `QUALITY_CHROME` | Chrome til `npm run quality`, CSP-audit og browsertesten af lazy loading |
+| `QUALITY_CHROME` | Chrome til `npm run quality`, CSP-audit og browsertestene af lazy loading (standard: Playwrights egen Chromium) |
 | `CHROME_PATH` | Bruges, hvis `QUALITY_CHROME` ikke er sat |
 | `QUALITY_CONCURRENCY` | Antal samtidige sider i kvalitetsjobbet (standard: 4) |
 | `CI` | Gør manglende browser til en fejl i stedet for et spring over, og starter Chrome uden sandbox |
@@ -43,7 +43,7 @@ Der er ingen database, ingen migrationer og ingen `.env`-fil. Selve sitet læser
 | `npm start` | Lokal server på port 8080 |
 | `npm run build` | Sletter og genopbygger `dist/`, minificerer og stempler cache-busting-token |
 | `npm run lint` | oxlint på egen kode (fillisten står i `package.json`; føj nye filer til der) |
-| `npm test` | Bygger (`pretest`) og kører `node --test` |
+| `npm test` | Bygger (`pretest`) og kører `node --test`. Fire tests kræver en Chrome, se [Canvas and browser tests](#canvas-and-browser-tests) |
 | `npm run quality` | axe, vandret overløb og Lighthouse mod `dist/`. Kør `npm run build` først. Se [docs/quality-ci.md](docs/quality-ci.md) |
 | `node scripts/csp-audit.mjs` | Kører sitet i Chromium med begge CSP'er. Se [docs/csp.md](docs/csp.md) |
 | `node scripts/update-sitemap-lastmod.js` | Sætter `<lastmod>` i `sitemap.xml` ud fra git-historikken (`--check` tjekker kun) |
@@ -124,13 +124,28 @@ Open source - brug frit! (`package.json` angiver MIT.)
 Alle 26 sider bruger Umami (selvhostet af Mahope på `stats.mahoje.dk` i EU, ingen cookies, ingen persondata). Hver side har samme lille inline-script, der skærer sidens URL ned til stien plus `utm_*` og `ref` før noget sendes (`data-before-send="umamiBeforeSend"`), og som kun sender to events: `Outbound Link: Click` og `File Download` med `url` (kun oprindelse og sti), samme navne som i den importerede historik. Der sendes aldrig indtastet eller scannet QR-indhold; scannerens handlinger testes mod trackeren. `npm test` bygger sitet og kontrollerer analytics-tags i kilde- og buildfiler, scriptets opførsel og CSP i nginx og Apache.
 
 
-## Canvas regression tests
+## Canvas and browser tests
 
 Run `npm test` to build the site and run the suite. The raster decoding test uses
 an installed Chrome (`google-chrome` by default; override with `CHROME_BIN`). It
 renders real antialiased circles and rounded cells and decodes raw pixels with the
 bundled jsQR, covering four sizes and four payloads on both rendering paths.
 No additional npm packages are needed.
+
+Three more tests start a browser through Playwright: the CSP audit in
+`test/csp-report-only.test.js` and the two tests in `test/lazy-libs-browser.test.js`.
+They ignore `CHROME_BIN` and use `QUALITY_CHROME`, then `CHROME_PATH`, then the
+Chromium revision Playwright expects. If none is usable, they are skipped locally,
+but with `CI` set they fail with "Executable doesn't exist". Either way, the CSP
+audit's two negative controls are skipped too. To run everything with an installed
+Chrome:
+
+```bash
+QUALITY_CHROME="$(command -v google-chrome)" npm test
+```
+
+When you report test results, include the command, the skipped count and which
+Chrome was used; the pass and fail counts cannot be reproduced without them.
 
 Canvas cells use rounded integer boundaries, including the four-module quiet
 zone. The two `moduleBounds` helpers are checked for equality to avoid adding a
