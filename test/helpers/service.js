@@ -1,0 +1,109 @@
+'use strict';
+
+// Runs the dynamic-code service on a random port with an in-memory database, a
+// clock the test controls, and stand-ins for Stripe, Web Risk and the mail server.
+const crypto = require('node:crypto');
+const http = require('node:http');
+const { createApp } = require('../../service/app');
+const { createBilling } = require('../../service/billing');
+const { loadConfig } = require('../../service/config');
+const { openDatabase } = require('../../service/db');
+const { createSafety, createWebRisk } = require('../../service/safety');
+const { createStripe } = require('../../service/stripe');
+
+const ENV = {
+    BASE_URL: 'http://localhost', DATABASE_PATH: ':memory:', STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_WEBHOOK_SECRET: 'whsec_test',
+    STRIPE_PRICE_MONTH: 'price_month', STRIPE_PRICE_YEAR: 'price_year', MAIL_FROM: 'QR Tool <no-reply@example.com>',
+    MAIL_DIR: '/nonexistent', ABUSE_EMAIL: 'abuse@example.com', WEB_RISK_API_KEY: 'key', MAX_CODES: '3'
+};
+
+async function startService(t, env = {}) {
+    const server = http.createServer((req, res) => app.handle(req, res));
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
+    const origin = `http://localhost:${server.address().port}`;
+    const config = loadConfig({ ...ENV, BASE_URL: origin, ...env });
+
+    const s = {
+        origin, config, db: openDatabase(':memory:'), mails: [], logs: [], time: Date.UTC(2027, 0, 15, 12),
+        threats: new Map(), webRiskDown: false, mailDown: false, subscriptions: new Map(), stripeCalls: []
+    };
+    const now = () => s.time;
+    const fetchStripe = async (url, { method, headers, body }) => {
+        const path = url.replace('https://api.stripe.com/v1/', '');
+        s.stripeCalls.push({ method, path, headers, params: Object.fromEntries(body || []) });
+        const answer = path === 'customers' ? { id: 'cus_1' }
+            : path === 'checkout/sessions' ? { url: 'https://checkout.stripe.com/c/test' }
+                : path === 'billing_portal/sessions' ? { url: 'https://billing.stripe.com/p/test' }
+                    : s.subscriptions.get(path.replace('subscriptions/', ''));
+        return Response.json(answer || { error: { type: 'invalid_request_error' } }, { status: answer ? 200 : 404 });
+    };
+    const fetchWebRisk = async url => {
+        if (s.webRiskDown) return new Response('', { status: 503 });
+        const threat = s.threats.get(new URL(url).searchParams.get('uri'));
+        return Response.json(threat ? { threat: { threatTypes: [threat] } } : {});
+    };
+    const send = async (to, mail) => {
+        if (s.mailDown) throw new Error('mail server down');
+        s.mails.push({ to, ...mail });
+    };
+    const log = line => s.logs.push(line);
+    const { db } = s;
+    const billing = createBilling({ db, config, send, now, stripe: createStripe({ secretKey: 'sk_test_x', fetch: fetchStripe }) });
+    const safety = createSafety({ db, log, now, webRisk: createWebRisk({ key: config.webRiskKey, fetch: fetchWebRisk }) });
+    const app = createApp({ db, config, billing, safety, send, log, now });
+    Object.assign(s, { app, send, now });
+
+    s.request = async (path, { method = 'GET', data, cookie, headers = {}, body } = {}) => {
+        const response = await fetch(origin + path, {
+            method: data ? 'POST' : method, redirect: 'manual',
+            headers: { ...(data && { Origin: origin }), ...(cookie && { Cookie: cookie }), 'User-Agent': 'Mozilla/5.0 (iPhone)', 'Accept-Language': 'da-DK', ...headers },
+            body: data ? new URLSearchParams(data) : body
+        });
+        return { status: response.status, headers: response.headers, location: response.headers.get('location'), text: await response.text() };
+    };
+
+    s.login = async (email, lang = 'da') => {
+        await s.request('/login', { data: { email, lang } });
+        const link = /\/login\/[\w-]+/.exec(s.mails.at(-1).text)[0];
+        const answer = await s.request(link, { data: {} });
+        return answer.headers.get('set-cookie').split(';')[0];
+    };
+
+    // Delivers a signed event the way Stripe does.
+    s.event = (type, object, { id = `evt_${crypto.randomUUID()}`, livemode = false, secret = 'whsec_test', at = s.time } = {}) => {
+        const body = JSON.stringify({ id, type, livemode, data: { object } });
+        const timestamp = Math.floor(at / 1000);
+        const signature = crypto.createHmac('sha256', secret).update(`${timestamp}.${body}`).digest('hex');
+        return s.request('/stripe/webhook', { method: 'POST', body, headers: { 'Stripe-Signature': `t=${timestamp},v1=${signature}` } });
+    };
+
+    // Sets what Stripe answers for the subscription, then announces the change.
+    s.setSubscription = (status, extra = {}) => {
+        const sub = {
+            id: 'sub_1', customer: 'cus_1', status, cancel_at: null, cancel_at_period_end: false,
+            items: { data: [{ price: { id: 'price_year' }, current_period_end: s.time / 1000 + 365 * 86400 }] }, ...extra
+        };
+        s.subscriptions.set(sub.id, sub);
+        return s.event('customer.subscription.updated', { id: sub.id });
+    };
+
+    s.subscriber = async (email = 'owner@example.com') => {
+        const cookie = await s.login(email);
+        await s.request('/konto/abonnement', { cookie, data: { plan: 'year' } });
+        await s.setSubscription('active');
+        return cookie;
+    };
+
+    s.createCode = async (cookie, target = 'https://example.com/menu', name = 'Menu') => {
+        const answer = await s.request('/konto/koder', { cookie, data: { name, target } });
+        if (answer.status !== 303) return { answer };
+        const id = Number(answer.location.split('/').at(-1));
+        return { answer, id, slug: s.db.prepare('SELECT slug FROM codes WHERE id = ?').get(id).slug };
+    };
+
+    s.scans = id => s.db.prepare('SELECT coalesce(sum(count), 0) AS n FROM scans WHERE code_id = ?').get(id).n;
+    return s;
+}
+
+module.exports = { ENV, startService };

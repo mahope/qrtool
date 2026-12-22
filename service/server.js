@@ -1,0 +1,53 @@
+'use strict';
+
+const http = require('node:http');
+
+const { createApp } = require('./app');
+const { createBilling } = require('./billing');
+const { loadConfig } = require('./config');
+const { openDatabase } = require('./db');
+const { createMailer } = require('./mailer');
+const { createSafety, createWebRisk } = require('./safety');
+const { createStripe } = require('./stripe');
+
+const MAINTENANCE_MS = 10 * 60 * 1000;
+
+const config = loadConfig(process.env);
+const db = openDatabase(config.databasePath);
+const now = Date.now;
+const log = message => console.error(`${new Date().toISOString()} ${message}`);
+const send = createMailer({ smtpUrl: config.mail.smtpUrl, dir: config.mail.dir, from: config.mail.from });
+const billing = createBilling({ db, config, send, now, stripe: createStripe(config.stripe) });
+const safety = createSafety({ db, log, now, webRisk: createWebRisk({ key: config.webRiskKey }) });
+const app = createApp({ db, config, billing, safety, send, log, now });
+
+if (!config.webRiskKey) log('WEB_RISK_API_KEY is not set: targets are only checked against the local blocklist');
+
+let maintaining = false;
+async function maintain() {
+    if (maintaining) return;
+    maintaining = true;
+    try {
+        await app.maintain();
+    } catch (error) {
+        log(`maintenance failed: ${error.message}`);
+    } finally {
+        maintaining = false;
+    }
+}
+
+const server = http.createServer(app.handle);
+server.listen(config.port, () => log(`listening on ${config.port}, Stripe ${config.stripe.live ? 'live' : 'test'} mode`));
+const timer = setInterval(maintain, MAINTENANCE_MS);
+maintain();
+
+for (const signal of ['SIGTERM', 'SIGINT']) {
+    process.once(signal, () => {
+        clearInterval(timer);
+        server.close(() => {
+            db.close();
+            process.exit(0);
+        });
+        server.closeIdleConnections();
+    });
+}

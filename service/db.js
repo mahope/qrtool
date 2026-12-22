@@ -1,0 +1,94 @@
+'use strict';
+
+const { DatabaseSync } = require('node:sqlite');
+
+// Each entry runs once, in order, inside a transaction. Append, never edit.
+const MIGRATIONS = [`
+CREATE TABLE accounts (
+    id INTEGER PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE,
+    lang TEXT NOT NULL,
+    stripe_customer_id TEXT UNIQUE,
+    pause_mail_due INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE login_tokens (
+    hash TEXT PRIMARY KEY,
+    email TEXT NOT NULL,
+    lang TEXT NOT NULL,
+    expires_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE sessions (
+    hash TEXT PRIMARY KEY,
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    expires_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE subscriptions (
+    id TEXT PRIMARY KEY,
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    status TEXT NOT NULL,
+    plan TEXT,
+    ends_at INTEGER,
+    cancels INTEGER NOT NULL
+) STRICT;
+CREATE INDEX subscriptions_account ON subscriptions(account_id);
+CREATE TABLE codes (
+    id INTEGER PRIMARY KEY,
+    slug TEXT NOT NULL UNIQUE,
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    target TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'active' CHECK (state IN ('active', 'flagged', 'blocked')),
+    state_by TEXT CHECK (state_by IN ('auto', 'admin')),
+    state_reason TEXT,
+    checked_at INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX codes_account ON codes(account_id);
+CREATE TABLE retired_slugs (slug TEXT PRIMARY KEY) STRICT;
+CREATE TABLE scans (
+    code_id INTEGER NOT NULL REFERENCES codes(id) ON DELETE CASCADE,
+    day TEXT NOT NULL,
+    count INTEGER NOT NULL,
+    PRIMARY KEY (code_id, day)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE reports (
+    id INTEGER PRIMARY KEY,
+    slug TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    details TEXT NOT NULL,
+    contact TEXT,
+    created_at INTEGER NOT NULL,
+    handled_at INTEGER
+) STRICT;
+CREATE TABLE blocked_domains (domain TEXT PRIMARY KEY) STRICT;
+CREATE TABLE stripe_events (id TEXT PRIMARY KEY, received_at INTEGER NOT NULL) STRICT;
+`];
+
+function transaction(db, fn) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+        const result = fn();
+        db.exec('COMMIT');
+        return result;
+    } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+    }
+}
+
+function openDatabase(file) {
+    const db = new DatabaseSync(file);
+    // The admin CLI opens the same file while the service runs.
+    db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;');
+    transaction(db, () => {
+        const { user_version: version } = db.prepare('PRAGMA user_version').get();
+        if (version > MIGRATIONS.length) throw new Error(`Database is at version ${version}, newer than this code`);
+        for (const sql of MIGRATIONS.slice(version)) db.exec(sql);
+        db.exec(`PRAGMA user_version = ${MIGRATIONS.length}`);
+    });
+    return db;
+}
+
+module.exports = { openDatabase, transaction };

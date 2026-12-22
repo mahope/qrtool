@@ -1,0 +1,55 @@
+'use strict';
+
+// Reads and validates the environment once at start, so a missing or wrong
+// setting stops the service instead of surfacing on a customer's request.
+
+function origin(name, value) {
+    const url = new URL(value);
+    if (url.pathname !== '/' || url.search || url.hash) throw new Error(`${name} must be an origin without a path`);
+    const local = ['localhost', '127.0.0.1'].includes(url.hostname);
+    if (url.protocol !== 'https:' && !local) throw new Error(`${name} must use https`);
+    return url.origin;
+}
+
+function positiveInteger(name, value) {
+    const n = Number(value);
+    if (!Number.isInteger(n) || n < 1) throw new Error(`${name} must be a positive integer`);
+    return n;
+}
+
+function loadConfig(env) {
+    const required = ['BASE_URL', 'DATABASE_PATH', 'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET',
+        'STRIPE_PRICE_MONTH', 'STRIPE_PRICE_YEAR', 'MAIL_FROM', 'ABUSE_EMAIL'];
+    const missing = required.filter(name => !env[name]);
+    if (!env.SMTP_URL && !env.MAIL_DIR) missing.push('SMTP_URL');
+    if (missing.length) throw new Error(`Missing environment variables: ${missing.join(', ')}`);
+
+    // Live keys need a second, deliberate switch: a live key pasted into the
+    // wrong environment must not start charging people.
+    const live = env.STRIPE_LIVE_MODE === '1';
+    if (!/^(sk|rk)_(test|live)_/.test(env.STRIPE_SECRET_KEY)) throw new Error('STRIPE_SECRET_KEY is not a Stripe secret key');
+    if (/^(sk|rk)_live_/.test(env.STRIPE_SECRET_KEY) !== live) {
+        throw new Error('STRIPE_SECRET_KEY does not match STRIPE_LIVE_MODE (test keys are the default)');
+    }
+
+    const baseUrl = origin('BASE_URL', env.BASE_URL);
+    return {
+        baseUrl,
+        redirectUrl: origin('REDIRECT_BASE_URL', env.REDIRECT_BASE_URL || baseUrl),
+        siteUrl: origin('SITE_URL', env.SITE_URL || 'https://qrtool.dk'),
+        databasePath: env.DATABASE_PATH,
+        port: positiveInteger('PORT', env.PORT || 3000),
+        maxCodes: positiveInteger('MAX_CODES', env.MAX_CODES || 50),
+        clientIpHeader: (env.CLIENT_IP_HEADER || 'x-forwarded-for').toLowerCase(),
+        stripe: {
+            live,
+            secretKey: env.STRIPE_SECRET_KEY,
+            webhookSecret: env.STRIPE_WEBHOOK_SECRET,
+            prices: { month: env.STRIPE_PRICE_MONTH, year: env.STRIPE_PRICE_YEAR }
+        },
+        mail: { smtpUrl: env.SMTP_URL || null, dir: env.MAIL_DIR || null, from: env.MAIL_FROM, abuse: env.ABUSE_EMAIL },
+        webRiskKey: env.WEB_RISK_API_KEY || null
+    };
+}
+
+module.exports = { loadConfig };
