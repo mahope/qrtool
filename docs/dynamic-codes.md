@@ -66,8 +66,9 @@ The code accepts test keys only, unless `STRIPE_LIVE_MODE=1` is set together wit
   same target clean again. If Web Risk does not answer, the warning stays. One set with `flag` needs `release`.
 - `release` is remembered for the current target, so the daily check does not undo it. It ends when Web Risk
   has found the target clean once, or when its domain is refused with `block-domain`.
-- A blocked code cannot be deleted by its owner. Its target is refused in other codes, but only as
-  exactly the same address, and only while the account exists: the address with `?1` added is accepted.
+- A blocked code cannot be deleted by its owner, and its exact target cannot be used in another code.
+  This covers only the identical address, and only while the account exists: the address with `?1` added
+  is accepted.
 - For fraud on the fraudster's own domain, run `block-domain` as well as `block`. It refuses the domain and
   its subdomains in new and changed codes, also after the account is deleted, and existing codes get the
   warning page at the next check. `block-domain` alone does not stop the code. Where each site has its own
