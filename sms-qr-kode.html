@@ -34,7 +34,7 @@
     <!-- Favicon & PWA -->
     <link rel="icon" type="image/svg+xml" href="/icon.svg">
     <link rel="manifest" href="/manifest.json">
-    <meta name="theme-color" content="#eef0f2" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0e1013" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0b0d0f" media="(prefers-color-scheme: dark)">
 
     <!-- Preconnect for performance -->
 
@@ -121,8 +121,8 @@
             },
             {
               "@type": "Question",
-              "name": "Virker det på Android telefoner?",
-              "acceptedAnswer": {"@type": "Answer", "text": "Ja, Android telefoner åbner standard SMS-appen med det forudfyldte nummer og besked, klar til at sende."}
+              "name": "Virker det på Android-telefoner?",
+              "acceptedAnswer": {"@type": "Answer", "text": "Ja, Android-telefoner åbner standard SMS-appen med det forudfyldte nummer og besked, klar til at sende."}
             },
             {
               "@type": "Question",
@@ -146,177 +146,296 @@
     </script>
 </head>
 <body>
-    <div class="container">
-        <header>
-            <div class="header-top">
-                <div class="logo">
-                    <a href="/" aria-label="QRTool.dk, forside">
-                        <svg id="logoQR" width="50" height="50" viewBox="0 0 100 100"></svg>
-                    </a>
-                </div>
-                    <a id="langSwitcher" class="lang-switcher" href="/en/" aria-label="EN: English version"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>EN</a>
-                <button id="themeToggle" class="theme-toggle" aria-label="Toggle theme">
-                    <svg class="sun-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <circle cx="12" cy="12" r="5"></circle>
-                        <line x1="12" y1="1" x2="12" y2="3"></line>
-                        <line x1="12" y1="21" x2="12" y2="23"></line>
-                        <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-                        <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-                        <line x1="1" y1="12" x2="3" y2="12"></line>
-                        <line x1="21" y1="12" x2="23" y2="12"></line>
-                        <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-                        <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
-                    </svg>
-                    <svg class="moon-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-                    </svg>
-                </button>
-            </div>
-            <h1><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> SMS QR-Kode Generator</h1>
-            <p>Lad modtagere sende forudfyldte SMS-beskeder med et scan - Helt gratis!</p>
-            <nav class="breadcrumb">
-                <a href="/">Hjem</a> / SMS QR-Kode
-            </nav>
-            <nav class="breadcrumb" aria-label="Værktøjer"><a href="/scan-qr-kode">Scan QR-kode</a></nav>
-        </header>
-        <main id="main-content">
-        <!-- Hero Section -->
-        <section class="hero-section">
-            <div class="hero-content">
-                <h2>Send SMS med Et Scan</h2>
-                <p class="hero-text">Gør det nemt for dine kunder at sende SMS-beskeder! Generer en QR-kode med forudfyldt telefonnummer og besked, så modtageren blot skal scanne og trykke send.</p>
-                <div class="hero-benefits">
-                    <div class="benefit"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> Gratis for evigt</div>
-                    <div class="benefit"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> Ingen registrering</div>
-                    <div class="benefit"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> Virker på alle smartphones</div>
-                    <div class="benefit"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> Download i høj kvalitet</div>
-                </div>
-            </div>
-        </section>
-
-        <div class="main-content">
-            <!-- Quick SMS Form -->
-            <div class="input-section wifi-focused">
-                <h3>Generer Din SMS QR-Kode</h3>
-
-                <div class="form-group">
-                    <label for="smsPhone">Telefonnummer:</label>
-                    <input type="tel" id="smsPhone" placeholder="+45 12345678" required inputmode="tel" enterkeyhint="next">
-                </div>
-
-                <div class="form-group">
-                    <label for="smsBody">Besked (valgfri):</label>
-                    <textarea id="smsBody" rows="4" placeholder="Skriv den forudfyldte besked her..."></textarea>
-                </div>
-
-                <div class="settings-grid">
-                    <div class="form-group">
-                        <label for="qrColor">QR-kode farve:</label>
-                        <div class="color-picker">
-                            <input type="color" id="qrColor" value="#000000">
-                            <span class="color-value">#000000</span>
-                        </div>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="qrSize">Størrelse:</label>
-                        <select id="qrSize">
-                            <option value="512" selected>512×512 (Medium)</option>
-                            <option value="1024">1024×1024 (Stor)</option>
-                            <option value="2048">2048×2048 (Print)</option>
-                        </select>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="fileFormat">Format:</label>
-                        <select id="fileFormat">
-                            <option value="png" selected>PNG</option>
-                            <option value="svg">SVG (Print)</option>
-                            <option value="jpg">JPG</option>
-                            <option value="webp">WebP</option>
-                            <option value="pdf">PDF (print)</option>
-                        </select>
-                    </div>
-                    <div class="form-group print-size-group">
-                        <label for="printSizeMm">Printstørrelse (mm):</label>
-                        <div class="print-size-row">
-                            <input type="number" id="printSizeMm" min="5" max="300" step="1" placeholder="fx. 30" inputmode="numeric" aria-describedby="printSizeHint">
-                            <div class="print-presets" role="group" aria-label="Almindelige printstørrelser">
-                                <button type="button" class="print-preset" data-mm="20">20 mm</button>
-                                <button type="button" class="print-preset" data-mm="30">30 mm</button>
-                                <button type="button" class="print-preset" data-mm="50">50 mm</button>
+    <!-- shell:header -->
+    <a href="#main-content" class="skip-link">Spring til indhold</a>
+    <script>(function (d) { try { var t = localStorage.getItem('theme'), s = localStorage.getItem('fontSize'); if (t === 'light' || t === 'dark') d.setAttribute('data-theme', t); if (s === 'large' || s === 'x-large') d.setAttribute('data-font-size', s); if (localStorage.getItem('contrast') === 'high') d.setAttribute('data-contrast', 'high'); } catch (e) { /* storage is blocked: use the defaults */ } })(document.documentElement);</script>
+    <header class="topbar">
+        <div class="wrap">
+            <div class="logo"><a href="/" aria-label="QR Tool, forside"><svg viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" fill="#ffe14d"/><g fill="#0d0f12"><path d="M4 4h8v8H4zm2 2v4h4V6zM16 4h8v8h-8zm2 2v4h4V6zM4 16h8v8H4zm2 2v4h4v-4z" fill-rule="evenodd"/><path d="M16 16h3v3h-3zM21 16h3v3h-3zM16 21h3v3h-3zM21 21h3v3h-3z"/></g></svg>QR Tool</a></div>
+            <button type="button" id="menuToggle" class="menu-toggle" aria-expanded="false" aria-controls="siteMenu">Menu</button>
+            <div class="site-menu" id="siteMenu">
+                <nav class="site-nav" aria-label="Hovedmenu">
+                    <a href="/" aria-current="true">Lav en kode</a>
+                    <a href="/scan-qr-kode">Scan en kode</a>
+                    <a href="/priser">Dynamiske koder</a>
+                    <a href="/guides/">Guides</a>
+                </nav>
+                <div class="site-tools">
+                    <button type="button" id="themeToggle"><span class="to-dark">Mørk</span><span class="to-light">Lys</span><span class="visually-hidden"> baggrund</span></button>
+                    <details class="view-menu" id="viewMenu">
+                        <summary>Visning</summary>
+                        <div class="view-panel">
+                            <div class="view-row" role="group" aria-labelledby="viewSizeLabel">
+                                <span id="viewSizeLabel">Tekststørrelse</span>
+                                <div class="segmented">
+                                    <button type="button" data-font-size-option="" aria-pressed="true">Normal</button>
+                                    <button type="button" data-font-size-option="large" aria-pressed="false">Stor</button>
+                                    <button type="button" data-font-size-option="x-large" aria-pressed="false">Størst</button>
+                                </div>
+                            </div>
+                            <div class="view-row" role="group" aria-labelledby="viewContrastLabel">
+                                <span id="viewContrastLabel">Kontrast</span>
+                                <div class="segmented">
+                                    <button type="button" data-contrast-option="" aria-pressed="true">Normal</button>
+                                    <button type="button" data-contrast-option="high" aria-pressed="false">Høj</button>
+                                </div>
                             </div>
                         </div>
-                        <span class="cta-hint" id="printSizeHint">Valgfri. Udfyldes den, downloades PNG/JPG/WebP i 300 dpi og PDF i præcis den størrelse.</span>
-                        <p class="print-warning" id="printSizeWarning" aria-live="polite"></p>
-                    </div>
-                </div>
-
-                <div class="button-group">
-                    <button id="generateBtn" class="btn btn-primary"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> Generer SMS QR-Kode</button>
-                </div>
-            </div>
-
-            <!-- Preview -->
-            <div class="preview-section">
-                <div class="preview-container">
-                    <div id="qrPreview" class="qr-preview">
-                        <div class="placeholder">
-                            <svg width="100" height="100" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-                                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-                            </svg>
-                            <p>Din SMS QR-kode vil blive vist her</p>
-                        </div>
-                    </div>
-
-                    <p class="scan-status" id="scanStatus" role="status" hidden></p>
-                </div>
-                <div class="button-group preview-actions">
-                    <button id="downloadBtn" class="btn btn-primary" disabled>Download</button>
+                    </details>
+                    <a id="langSwitcher" href="/en/sms-qr-code" lang="en" hreflang="en">English</a>
+                    <a href="https://konto.qrtool.dk/?lang=da">Log ind</a>
                 </div>
             </div>
         </div>
+    </header>
+    <!-- /shell:header -->
 
-        <!-- SEO Content -->
+    <main id="main-content" class="wrap">
+        <div class="page-head">
+            <nav class="breadcrumb" aria-label="Du er her"><a href="/">Forside</a> / <span aria-current="page">SMS</span></nav>
+            <h1>Lav en SMS QR-kode gratis</h1>
+            <p class="lead">Koden åbner en ny sms med nummer og besked udfyldt.</p>
+        </div>
+
+        <!-- shell:tool -->
+        <div class="tool" id="tool" data-tool="sms">
+            <div class="qr-type-tabs" role="group" aria-label="Hvad skal koden indeholde?">
+                <div class="type-row">
+                    <a class="tab-button" href="/tekst-qr-kode"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg><span>Link</span></a>
+                    <a class="tab-button" href="/wifi-qr-kode"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 9a15 15 0 0 1 20 0M5 13a10 10 0 0 1 14 0M8.5 16.5a5 5 0 0 1 7 0M12 20h.01"/></svg><span>WiFi</span></a>
+                    <a class="tab-button" href="/vcard-qr-kode"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v14H3zM7 10h4M7 14h7"/></svg><span>Visitkort</span></a>
+                    <a class="tab-button" href="/email-qr-kode"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v14H3zM3 6l9 7 9-7"/></svg><span>E-mail</span></a>
+                    <a class="tab-button" href="/sms-qr-kode" aria-current="page"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v12H9l-5 4z"/></svg><span>SMS</span></a>
+                    <a class="tab-button" href="/kalender-qr-kode"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg><span>Kalender</span></a>
+                    <button type="button" class="tab-button" id="moreTypesBtn" aria-expanded="false" aria-controls="moreTypes"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg><span>Flere</span></button>
+                </div>
+                <div class="type-row" id="moreTypes" hidden>
+                    <a class="tab-button" href="/#geo"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21zM12 7.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"/></svg><span>Sted</span></a>
+                    <a class="tab-button" href="/#payment"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18v12H3zM3 10h18M7 15h3"/></svg><span>Betaling</span></a>
+                    <a class="tab-button" href="/#social"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM18 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM18 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM8.7 10.7l6.6-3.4M8.7 13.3l6.6 3.4"/></svg><span>Sociale medier</span></a>
+                    <a class="tab-button" href="/#app"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10v18H7zM11 18h2"/></svg><span>App</span></a>
+                    <a class="tab-button" href="/#phone"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A15 15 0 0 1 4 5a1 1 0 0 1 1-1z"/></svg><span>Opkald</span></a>
+                    <a class="tab-button" href="/#review"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l2.5 5.2 5.5.7-4 3.9 1 5.7-5-2.8-5 2.8 1-5.7-4-3.9 5.5-.7z"/></svg><span>Anmeldelse</span></a>
+                </div>
+            </div>
+            <div class="main-content">
+                <div class="input-section">
+                    <div class="tab-content fields active" data-content="sms">
+                        <div class="form-group">
+                            <label for="smsPhone">Telefonnummer</label>
+                            <input id="smsPhone" type="tel" placeholder="+45 12 34 56 78" inputmode="tel" enterkeyhint="next">
+                            <span class="field-error" id="smsPhoneError"></span>
+                        </div>
+                        <div class="form-group">
+                            <label for="smsMessage">Besked</label>
+                            <textarea id="smsMessage" rows="3" placeholder="Skriv beskeden her"></textarea>
+                        </div>
+                    </div>
+                </div>
+                <div class="preview-section">
+                    <div class="stage">
+                        <div class="preview-container">
+                            <div id="qrPreview" class="qr-preview" role="img" aria-label="Eksempel på en QR-kode, der åbner qrtool.dk"><svg viewBox="0 0 37 37" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h37v37H0z"/><path d="M4 4h7v1h-7zM13 4h1v1h-1zM15 4h1v1h-1zM17 4h2v1h-2zM20 4h2v1h-2zM23 4h2v1h-2zM26 4h7v1h-7zM4 5h1v1h-1zM10 5h1v1h-1zM12 5h5v1h-5zM20 5h1v1h-1zM22 5h1v1h-1zM24 5h1v1h-1zM26 5h1v1h-1zM32 5h1v1h-1zM4 6h1v1h-1zM6 6h3v1h-3zM10 6h1v1h-1zM12 6h2v1h-2zM16 6h2v1h-2zM21 6h4v1h-4zM26 6h1v1h-1zM28 6h3v1h-3zM32 6h1v1h-1zM4 7h1v1h-1zM6 7h3v1h-3zM10 7h1v1h-1zM12 7h1v1h-1zM15 7h3v1h-3zM19 7h1v1h-1zM21 7h2v1h-2zM24 7h1v1h-1zM26 7h1v1h-1zM28 7h3v1h-3zM32 7h1v1h-1zM4 8h1v1h-1zM6 8h3v1h-3zM10 8h1v1h-1zM12 8h1v1h-1zM15 8h2v1h-2zM19 8h2v1h-2zM22 8h1v1h-1zM26 8h1v1h-1zM28 8h3v1h-3zM32 8h1v1h-1zM4 9h1v1h-1zM10 9h1v1h-1zM12 9h6v1h-6zM21 9h2v1h-2zM26 9h1v1h-1zM32 9h1v1h-1zM4 10h7v1h-7zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM22 10h1v1h-1zM24 10h1v1h-1zM26 10h7v1h-7zM15 11h2v1h-2zM18 11h4v1h-4zM23 11h1v1h-1zM6 12h1v1h-1zM9 12h5v1h-5zM15 12h1v1h-1zM18 12h1v1h-1zM20 12h2v1h-2zM23 12h3v1h-3zM27 12h5v1h-5zM4 13h3v1h-3zM8 13h2v1h-2zM11 13h1v1h-1zM16 13h2v1h-2zM20 13h2v1h-2zM24 13h1v1h-1zM27 13h6v1h-6zM5 14h2v1h-2zM9 14h2v1h-2zM13 14h2v1h-2zM17 14h1v1h-1zM20 14h1v1h-1zM24 14h2v1h-2zM27 14h1v1h-1zM29 14h2v1h-2zM32 14h1v1h-1zM9 15h1v1h-1zM12 15h1v1h-1zM15 15h1v1h-1zM17 15h3v1h-3zM22 15h3v1h-3zM26 15h3v1h-3zM4 16h1v1h-1zM7 16h1v1h-1zM9 16h2v1h-2zM13 16h3v1h-3zM21 16h1v1h-1zM25 16h2v1h-2zM29 16h1v1h-1zM31 16h1v1h-1zM5 17h1v1h-1zM9 17h1v1h-1zM11 17h3v1h-3zM23 17h2v1h-2zM26 17h1v1h-1zM29 17h1v1h-1zM32 17h1v1h-1zM4 18h1v1h-1zM7 18h2v1h-2zM10 18h2v1h-2zM15 18h1v1h-1zM19 18h1v1h-1zM22 18h2v1h-2zM25 18h2v1h-2zM29 18h2v1h-2zM32 18h1v1h-1zM4 19h1v1h-1zM6 19h1v1h-1zM8 19h1v1h-1zM11 19h1v1h-1zM16 19h2v1h-2zM19 19h1v1h-1zM21 19h1v1h-1zM25 19h1v1h-1zM29 19h1v1h-1zM31 19h2v1h-2zM4 20h3v1h-3zM8 20h1v1h-1zM10 20h1v1h-1zM14 20h3v1h-3zM18 20h3v1h-3zM22 20h2v1h-2zM25 20h4v1h-4zM7 21h3v1h-3zM12 21h2v1h-2zM18 21h1v1h-1zM21 21h2v1h-2zM25 21h1v1h-1zM29 21h2v1h-2zM32 21h1v1h-1zM4 22h2v1h-2zM7 22h1v1h-1zM10 22h7v1h-7zM18 22h2v1h-2zM21 22h1v1h-1zM23 22h1v1h-1zM29 22h1v1h-1zM32 22h1v1h-1zM8 23h2v1h-2zM13 23h4v1h-4zM18 23h2v1h-2zM22 23h1v1h-1zM25 23h2v1h-2zM28 23h2v1h-2zM31 23h1v1h-1zM4 24h2v1h-2zM7 24h2v1h-2zM10 24h2v1h-2zM13 24h2v1h-2zM17 24h1v1h-1zM19 24h2v1h-2zM23 24h7v1h-7zM31 24h2v1h-2zM12 25h1v1h-1zM14 25h5v1h-5zM23 25h2v1h-2zM28 25h2v1h-2zM32 25h1v1h-1zM4 26h7v1h-7zM12 26h1v1h-1zM14 26h1v1h-1zM17 26h1v1h-1zM19 26h1v1h-1zM21 26h2v1h-2zM24 26h1v1h-1zM26 26h1v1h-1zM28 26h3v1h-3zM32 26h1v1h-1zM4 27h1v1h-1zM10 27h1v1h-1zM12 27h3v1h-3zM16 27h1v1h-1zM19 27h2v1h-2zM23 27h2v1h-2zM28 27h2v1h-2zM31 27h2v1h-2zM4 28h1v1h-1zM6 28h3v1h-3zM10 28h1v1h-1zM16 28h1v1h-1zM18 28h1v1h-1zM21 28h1v1h-1zM23 28h6v1h-6zM4 29h1v1h-1zM6 29h3v1h-3zM10 29h1v1h-1zM13 29h2v1h-2zM16 29h3v1h-3zM21 29h4v1h-4zM27 29h3v1h-3zM31 29h1v1h-1zM4 30h1v1h-1zM6 30h3v1h-3zM10 30h1v1h-1zM12 30h1v1h-1zM14 30h2v1h-2zM17 30h3v1h-3zM21 30h2v1h-2zM25 30h1v1h-1zM28 30h5v1h-5zM4 31h1v1h-1zM10 31h1v1h-1zM14 31h1v1h-1zM17 31h2v1h-2zM21 31h1v1h-1zM25 31h2v1h-2zM29 31h1v1h-1zM4 32h7v1h-7zM13 32h2v1h-2zM18 32h1v1h-1zM20 32h1v1h-1zM25 32h1v1h-1zM27 32h3v1h-3zM32 32h1v1h-1z"/></svg></div>
+                        </div>
+                        <div class="state">
+                            <p id="qrState">Eksempel: åbner qrtool.dk</p>
+                            <p id="qrStateHint">Skriv et telefonnummer, så tegnes din egen kode her</p>
+                            <p class="scan-status" id="scanStatus" role="status" hidden></p>
+                        </div>
+                        <div id="qrAnnouncement" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+                        <select id="fileFormat" aria-label="Filformat" hidden><option value="png" selected>PNG</option><option value="svg">SVG</option><option value="pdf">PDF</option><option value="jpg">JPG</option><option value="webp">WebP</option></select>
+                        <div class="segmented formats" role="group" aria-label="Filformat">
+                            <button type="button" class="format-option" data-format="png" aria-pressed="true">PNG</button>
+                            <button type="button" class="format-option" data-format="svg" aria-pressed="false">SVG</button>
+                            <button type="button" class="format-option" data-format="pdf" aria-pressed="false">PDF</button>
+                            <button type="button" class="format-option" data-format="jpg" aria-pressed="false">JPG</button>
+                        </div>
+                        <div class="button-group preview-actions">
+                            <button type="button" id="downloadBtn" class="btn btn-primary">Hent PNG</button>
+                            <button type="button" id="copyBtn">Kopiér</button>
+                            <button type="button" id="shareBtn">Del</button>
+                            <button type="button" id="printBtn">Print</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="options-section">
+                    <div class="row">
+                        <span class="row-label">Form</span>
+                        <div class="pick">
+                            <select id="qrStyle" aria-label="Form" hidden><option value="square" selected>Firkanter</option><option value="rounded">Afrundet</option><option value="dots">Prikker</option></select>
+                            <div class="pick" role="group" aria-label="Vælg form">
+                                <button type="button" class="style-preview-card" data-style="square" aria-pressed="true" aria-label="Firkanter" title="Firkanter"><svg viewBox="0 0 5 5" fill="currentColor" aria-hidden="true"><path d="M0 0h1v1h-1z"/><path d="M1 0h1v1h-1z"/><path d="M2 0h1v1h-1z"/><path d="M3 0h1v1h-1z"/><path d="M0 1h1v1h-1z"/><path d="M3 1h1v1h-1z"/><path d="M0 2h1v1h-1z"/><path d="M1 2h1v1h-1z"/><path d="M2 2h1v1h-1z"/><path d="M4 2h1v1h-1z"/><path d="M2 3h1v1h-1z"/><path d="M3 3h1v1h-1z"/><path d="M0 4h1v1h-1z"/><path d="M2 4h1v1h-1z"/><path d="M3 4h1v1h-1z"/><path d="M4 4h1v1h-1z"/></svg></button>
+                                <button type="button" class="style-preview-card" data-style="rounded" aria-pressed="false" aria-label="Afrundet" title="Afrundet"><svg viewBox="0 0 5 5" fill="currentColor" aria-hidden="true"><rect x="0" y="0" width=".94" height=".94" rx=".32"/><rect x="1" y="0" width=".94" height=".94" rx=".32"/><rect x="2" y="0" width=".94" height=".94" rx=".32"/><rect x="3" y="0" width=".94" height=".94" rx=".32"/><rect x="0" y="1" width=".94" height=".94" rx=".32"/><rect x="3" y="1" width=".94" height=".94" rx=".32"/><rect x="0" y="2" width=".94" height=".94" rx=".32"/><rect x="1" y="2" width=".94" height=".94" rx=".32"/><rect x="2" y="2" width=".94" height=".94" rx=".32"/><rect x="4" y="2" width=".94" height=".94" rx=".32"/><rect x="2" y="3" width=".94" height=".94" rx=".32"/><rect x="3" y="3" width=".94" height=".94" rx=".32"/><rect x="0" y="4" width=".94" height=".94" rx=".32"/><rect x="2" y="4" width=".94" height=".94" rx=".32"/><rect x="3" y="4" width=".94" height=".94" rx=".32"/><rect x="4" y="4" width=".94" height=".94" rx=".32"/></svg></button>
+                                <button type="button" class="style-preview-card" data-style="dots" aria-pressed="false" aria-label="Prikker" title="Prikker"><svg viewBox="0 0 5 5" fill="currentColor" aria-hidden="true"><circle cx="0.5" cy="0.5" r=".46"/><circle cx="1.5" cy="0.5" r=".46"/><circle cx="2.5" cy="0.5" r=".46"/><circle cx="3.5" cy="0.5" r=".46"/><circle cx="0.5" cy="1.5" r=".46"/><circle cx="3.5" cy="1.5" r=".46"/><circle cx="0.5" cy="2.5" r=".46"/><circle cx="1.5" cy="2.5" r=".46"/><circle cx="2.5" cy="2.5" r=".46"/><circle cx="4.5" cy="2.5" r=".46"/><circle cx="2.5" cy="3.5" r=".46"/><circle cx="3.5" cy="3.5" r=".46"/><circle cx="0.5" cy="4.5" r=".46"/><circle cx="2.5" cy="4.5" r=".46"/><circle cx="3.5" cy="4.5" r=".46"/><circle cx="4.5" cy="4.5" r=".46"/></svg></button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <span class="row-label">Farver</span>
+                        <div class="pick">
+                            <div class="pick" role="group" aria-label="Vælg farver">
+                                <button type="button" class="color-preset" data-fg="#000000" data-bg="#ffffff" aria-pressed="true" aria-label="Sort" title="Sort"><svg viewBox="0 0 2 2" aria-hidden="true"><path fill="#ffffff" d="M0 0h2v2H0z"/><path fill="#000000" d="M0 0h2L0 2z"/></svg></button>
+                                <button type="button" class="color-preset" data-fg="#1a365d" data-bg="#ffffff" aria-pressed="false" aria-label="Blå" title="Blå"><svg viewBox="0 0 2 2" aria-hidden="true"><path fill="#ffffff" d="M0 0h2v2H0z"/><path fill="#1a365d" d="M0 0h2L0 2z"/></svg></button>
+                                <button type="button" class="color-preset" data-fg="#c53030" data-bg="#fff5f5" aria-pressed="false" aria-label="Rød" title="Rød"><svg viewBox="0 0 2 2" aria-hidden="true"><path fill="#fff5f5" d="M0 0h2v2H0z"/><path fill="#c53030" d="M0 0h2L0 2z"/></svg></button>
+                                <button type="button" class="color-preset" data-fg="#276749" data-bg="#f0fff4" aria-pressed="false" aria-label="Grøn" title="Grøn"><svg viewBox="0 0 2 2" aria-hidden="true"><path fill="#f0fff4" d="M0 0h2v2H0z"/><path fill="#276749" d="M0 0h2L0 2z"/></svg></button>
+                                <button type="button" class="color-preset" data-fg="#744210" data-bg="#fffff0" aria-pressed="false" aria-label="Brun" title="Brun"><svg viewBox="0 0 2 2" aria-hidden="true"><path fill="#fffff0" d="M0 0h2v2H0z"/><path fill="#744210" d="M0 0h2L0 2z"/></svg></button>
+                                <button type="button" class="color-preset" data-fg="#553c9a" data-bg="#faf5ff" aria-pressed="false" aria-label="Lilla" title="Lilla"><svg viewBox="0 0 2 2" aria-hidden="true"><path fill="#faf5ff" d="M0 0h2v2H0z"/><path fill="#553c9a" d="M0 0h2L0 2z"/></svg></button>
+                            </div>
+                            <button type="button" class="quiet" id="customColorsBtn" aria-expanded="false" aria-controls="customColors">Egne farver</button>
+                            <p class="note" id="contrastStatus" role="status" hidden></p>
+                        </div>
+                    </div>
+                    <div class="row panel" id="customColors" hidden>
+                        <span class="row-label">Egne farver</span>
+                        <div class="pick" id="colorPreview">
+                            <label class="color-picker"><input type="color" id="qrColor" value="#000000"><span>Kode</span> <span class="color-value">#000000</span></label>
+                            <label class="color-picker"><input type="color" id="bgColor" value="#ffffff"><span>Baggrund</span> <span class="color-value">#ffffff</span></label>
+                            <button type="button" class="quiet" id="swapColors">Byt farver</button>
+                            <label class="check"><input type="checkbox" id="transparentBg"> <span>Transparent baggrund</span></label>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <label class="row-label" for="ctaText">Tekst under koden</label>
+                        <input type="text" id="ctaText" maxlength="60" placeholder="Scan og se menuen">
+                    </div>
+                    <div class="row" id="logoDropzone">
+                        <span class="row-label" id="logoLabel">Logo</span>
+                        <div class="pick">
+                            <div class="pick" id="logoDropzoneContent">
+                                <button type="button" class="quiet" id="logoBrowseBtn" aria-describedby="logoHint">Vælg fil</button>
+                                <span class="logo-hint" id="logoHint">PNG, JPG eller SVG, eller træk filen herhen</span>
+                            </div>
+                            <div class="pick" id="logoPreviewWrap" hidden>
+                                <img id="logoPreviewImg" alt="Dit logo" width="34" height="34">
+                                <button type="button" class="quiet" id="logoRemoveBtn">Fjern logo</button>
+                                <label class="range" for="logoSize">Størrelse <input type="range" id="logoSize" min="10" max="35" value="25"> <span><span id="logoSizeValue">25</span> %</span></label>
+                            </div>
+                            <input type="file" id="logoFileInput" aria-label="Vælg logofil" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <span class="row-label">Størrelse på tryk</span>
+                        <div class="pick">
+                            <div class="pick print-presets" role="group" aria-label="Almindelige mål på tryk">
+                                <button type="button" class="quiet print-screen" aria-pressed="true">Kun skærm</button>
+                                <button type="button" class="quiet print-preset" data-mm="20" aria-pressed="false">2 cm</button>
+                                <button type="button" class="quiet print-preset" data-mm="30" aria-pressed="false">3 cm</button>
+                                <button type="button" class="quiet print-preset" data-mm="50" aria-pressed="false">5 cm</button>
+                            </div>
+                            <label class="mm-field" for="printSizeMm"><span class="visually-hidden">Andet mål på tryk i </span><input type="number" id="printSizeMm" min="5" max="300" step="1" placeholder="Andet" inputmode="numeric" aria-describedby="printSizeHint"> mm</label>
+                            <p class="note" id="printSizeHint" hidden>Valgfri. Med et mål hentes PNG, JPG og WebP i 300 dpi og PDF i præcis den størrelse.</p>
+                            <p class="note print-warning" id="printSizeWarning" aria-live="polite"></p>
+                        </div>
+                    </div>
+                    <div class="row more-row">
+                        <button type="button" class="more" id="moreSettingsBtn" aria-expanded="false" aria-controls="moreSettings">Flere indstillinger</button>
+                        <a class="more" href="/#batch">Lav mange koder på én gang</a>
+                    </div>
+                    <div class="panel" id="moreSettings" hidden>
+                        <div class="row">
+                            <label class="row-label" for="qrSize">Billedets størrelse</label>
+                            <div class="pick">
+                                <select id="qrSize">
+                                    <option value="256">256 × 256 px</option>
+                                    <option value="512" selected>512 × 512 px</option>
+                                    <option value="1024">1024 × 1024 px</option>
+                                    <option value="2048">2048 × 2048 px</option>
+                                </select>
+                                <span class="logo-hint">Gælder PNG, JPG og WebP uden mål på tryk</span>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <span class="row-label">Fejlkorrektion</span>
+                            <div class="pick">
+                                <select id="errorCorrection" aria-label="Fejlkorrektion" hidden><option value="L">Lav</option><option value="M">Medium</option><option value="Q">Høj</option><option value="H" selected>Meget høj</option></select>
+                                <div class="segmented" role="group" aria-label="Vælg fejlkorrektion">
+                                    <button type="button" class="ec-option" data-ec="L" aria-pressed="false" title="Lav">L</button>
+                                    <button type="button" class="ec-option" data-ec="M" aria-pressed="false" title="Medium">M</button>
+                                    <button type="button" class="ec-option" data-ec="Q" aria-pressed="false" title="Høj">Q</button>
+                                    <button type="button" class="ec-option" data-ec="H" aria-pressed="true" title="Meget høj">H</button>
+                                </div>
+                                <p class="note" id="ecHint" aria-live="polite">Meget høj (ca. 30 %): til logo og udendørs brug</p>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <span class="row-label">Andet filformat</span>
+                            <div class="pick">
+                                <button type="button" class="quiet format-option" data-format="webp" aria-pressed="false">WebP</button>
+                                <span class="logo-hint">Mindre filer til hjemmesider</span>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <span class="row-label">Sammenlign</span>
+                            <div class="pick">
+                                <button type="button" class="quiet" id="compareBtn" aria-expanded="false" aria-controls="compareSection">Vis de tre former</button>
+                                <div id="compareSection" hidden>
+                                    <div class="compare-grid" id="compareGrid"></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <span class="row-label">Hjælp</span>
+                            <div class="pick">
+                                <button type="button" class="quiet" id="tourBtn">Sådan virker det</button>
+                                <button type="button" class="quiet" id="shortcutsBtn">Tastaturgenveje</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <!-- /shell:tool -->
+
         <section class="seo-content">
             <article class="content-block">
-                <h2>Hvorfor Bruge SMS QR-Koder?</h2>
+                <h2>Send en sms med ét scan</h2>
+                <p>Gør det nemt for dine kunder at sende en sms. Lav en QR-kode med forudfyldt telefonnummer og besked, så modtageren blot skal scanne og trykke send.</p>
+                <ul>
+                    <li>Gratis</li>
+                    <li>Ingen registrering</li>
+                    <li>Virker på alle smartphones</li>
+                    <li>Download i høj kvalitet</li>
+                </ul>
+            </article>
+
+            <article class="content-block">
+                <h2>Hvorfor bruge SMS QR-koder?</h2>
                 <p>SMS QR-koder gør det muligt for dine kunder at sende forudfyldte SMS-beskeder med et enkelt scan. I stedet for at bede folk om at huske et telefonnummer og skrive en besked manuelt, kan de blot scanne koden og trykke send.</p>
 
                 <div class="feature-grid">
                     <div class="feature-item">
-                        <h3><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 18-5v12L3 13v-2z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg> Kampagner</h3>
+                        <h3>Kampagner</h3>
                         <p>Lad kunder tilmelde sig nyhedsbreve, konkurrencer eller tilbud ved at scanne en QR-kode og sende et nøgleord via SMS.</p>
                     </div>
                     <div class="feature-item">
-                        <h3><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg> Kundeservice</h3>
+                        <h3>Kundeservice</h3>
                         <p>Giv kunder mulighed for hurtigt at kontakte din support via SMS med forudfyldt emne og beskrivelse.</p>
                     </div>
                     <div class="feature-item">
-                        <h3><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg> Events</h3>
+                        <h3>Events</h3>
                         <p>Brug SMS QR-koder til RSVP, billettilmelding eller eventinformation. Deltagere scanner og sender bekræftelse med et tryk.</p>
                     </div>
                     <div class="feature-item">
-                        <h3><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg> Feedback</h3>
+                        <h3>Feedback</h3>
                         <p>Saml kundefeedback ved at lade dem sende en hurtig SMS med deres mening direkte fra en QR-kode på kvitteringen.</p>
                     </div>
                 </div>
             </article>
 
             <article class="content-block">
-                <h2>Sådan Fungerer Det</h2>
+                <h2>Sådan gør du</h2>
                 <ol class="guide-list">
                     <li><strong>Indtast telefonnummer:</strong> Skriv det telefonnummer SMS'en skal sendes til.</li>
                     <li><strong>Skriv besked:</strong> Tilføj en valgfri forudfyldt besked som modtageren kan sende.</li>
-                    <li><strong>Generer QR-koden:</strong> Klik på knappen og din SMS QR-kode genereres øjeblikkeligt.</li>
-                    <li><strong>Download & del:</strong> Download som PNG, SVG, JPG, WebP eller PDF i print eller digitalt.</li>
+                    <li><strong>Se koden:</strong> QR-koden tegnes, mens du skriver.</li>
+                    <li><strong>Hent koden:</strong> Hent den som PNG, SVG, JPG, WebP eller PDF i print eller digitalt.</li>
                     <li><strong>Scan & send:</strong> Modtageren scanner koden, SMS-appen åbner med forudfyldt besked, og de trykker send.</li>
                 </ol>
             </article>
 
             <article class="content-block" id="saadan-scanner">
                 <h2>Sådan scanner du en SMS QR-kode</h2>
-                <p>SMS QR-koden gemmer et telefonnummer og en forudfyldt besked. Modtageren skal derfor ikke kende nummeret eller skrive beskeden selv — de scanner koden med telefonens kamera, og SMS-appen åbner klar til afsendelse.</p>
+                <p>SMS QR-koden gemmer et telefonnummer og en forudfyldt besked. Modtageren skal derfor ikke kende nummeret eller skrive beskeden selv, de scanner koden med telefonens kamera, og SMS-appen åbner klar til afsendelse.</p>
 
                 <h3>På iPhone og iPad (iOS 11 og nyere)</h3>
                 <ol class="guide-list">
@@ -335,26 +454,26 @@
                 </ol>
 
                 <h3>Når beskeden er lang</h3>
-                <p>Jo længere teksten er, jo tættere bliver QR-koden, og jo sværere er den at scanne. Hold derfor beskeden under 160 tegn. Kommer beskeden ikke med over på en ældre telefon, kan modtageren stadig sende til nummeret — så er det vigtigst, at telefonnummeret og instruktionen ved siden af koden står tydeligt.</p>
+                <p>Jo længere teksten er, jo tættere bliver QR-koden, og jo sværere er den at scanne. Hold derfor beskeden under 160 tegn. Kommer beskeden ikke med over på en ældre telefon, kan modtageren stadig sende til nummeret, så er det vigtigst, at telefonnummeret og instruktionen ved siden af koden står tydeligt.</p>
             </article>
 
             <article class="content-block">
-                <h2>Best Practices for SMS QR-Koder</h2>
+                <h2>Gode råd om SMS QR-koder</h2>
                 <ul>
                     <li><strong>Hold beskeden kort:</strong> Forudfyldte SMS-beskeder bør være korte og klare for bedste resultat</li>
-                    <li><strong>Brug landekode:</strong> Inkluder altid landekode (f.eks. +45) for at sikre korrekt levering</li>
-                    <li><strong>Tilføj instruktioner:</strong> Skriv "Scan for at sende SMS" så folk ved hvad QR-koden gør</li>
+                    <li><strong>Brug landekode:</strong> Medtag altid landekode (f.eks. +45) for at sikre korrekt levering</li>
+                    <li><strong>Tilføj en kort tekst:</strong> Skriv "Scan for at sende SMS" så folk ved hvad QR-koden gør</li>
                     <li><strong>Test på begge platforme:</strong> Sørg for at teste QR-koden på både iPhone og Android</li>
                     <li><strong>Placer synligt:</strong> Brug QR-koden i print, på plakater, visitkort eller emballage</li>
                 </ul>
             </article>
 
             <article class="content-block faq-section">
-                <h2>Ofte Stillede Spørgsmål om SMS QR-Koder</h2>
+                <h2>Ofte stillede spørgsmål om SMS QR-koder</h2>
 
                 <div class="faq-item">
                     <h3>Hvordan opretter jeg en SMS QR-kode?</h3>
-                    <p>Skriv det telefonnummer, SMS'en skal sendes til, og den besked, der skal stå forudfyldt. Tryk derefter på "Generer SMS QR-Kode", og koden er klar til at downloade som PNG, SVG, JPG, WebP eller PDF.</p>
+                    <p>Skriv det telefonnummer, SMS'en skal sendes til, og den besked, der skal stå forudfyldt. Koden tegnes med det samme, og du kan hente den som PNG, SVG, JPG, WebP eller PDF.</p>
                 </div>
 
                 <div class="faq-item">
@@ -363,8 +482,8 @@
                 </div>
 
                 <div class="faq-item">
-                    <h3>Virker det på Android telefoner?</h3>
-                    <p>Ja, Android telefoner åbner standard SMS-appen med det forudfyldte nummer og besked, klar til at sende.</p>
+                    <h3>Virker det på Android-telefoner?</h3>
+                    <p>Ja, Android-telefoner åbner standard SMS-appen med det forudfyldte nummer og besked, klar til at sende.</p>
                 </div>
 
                 <div class="faq-item">
@@ -383,34 +502,74 @@
                 </div>
             </article>
         </section>
+    </main>
 
-        </main>
-
-        <footer class="footer">
-            <p>Lavet med <svg class="icon" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg> af <a href="https://mahoje.dk" target="_blank" rel="noopener">Mahoje</a></p>
-            <p class="footer-links">
-                <a href="/">QRTool.dk</a> |
-                <a href="/scan-qr-kode">Scan QR-kode</a> |
-                <a href="/privatlivspolitik">Privatlivspolitik</a> |
-                <a href="/om-qr-tool">Om QR Tool</a>
-            </p>
-            <div class="footer-tools">
-                <h3><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="M12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg> Andre gratis værktøjer fra Mahoje</h3>
-                <div class="footer-tools-grid">
-                    <a href="https://levetidsberegner.dk" target="_blank" rel="noopener" class="footer-tool-card">
-                        <span class="emoji"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
-                        <h4>Levetidsberegner.dk</h4>
-                        <p>Beregn din forventede levetid</p>
-                    </a>
-                    <a href="https://pakkeliste.com" target="_blank" rel="noopener" class="footer-tool-card">
-                        <span class="emoji"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg></span>
-                        <h4>Pakkeliste.com</h4>
-                        <p>Intelligent rejseværktøj til pakkelister</p>
-                    </a>
+    <!-- shell:footer -->
+    <footer class="footer">
+        <div class="wrap">
+            <div class="footer-links">
+                <div>
+                    <p class="footer-title">Lav en kode</p>
+                    <ul>
+                        <li><a href="/tekst-qr-kode">Link og tekst</a></li>
+                        <li><a href="/wifi-qr-kode">WiFi</a></li>
+                        <li><a href="/vcard-qr-kode">Visitkort</a></li>
+                        <li><a href="/email-qr-kode">E-mail</a></li>
+                        <li><a href="/sms-qr-kode">SMS</a></li>
+                        <li><a href="/kalender-qr-kode">Kalender</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <p class="footer-title">Guides</p>
+                    <ul>
+                        <li><a href="/guides/">Alle guides</a></li>
+                        <li><a href="/guides/qr-koder-til-restauranter">Restauranter</a></li>
+                        <li><a href="/guides/qr-koder-til-events">Events</a></li>
+                        <li><a href="/guides/visitkort-med-qr-kode">Visitkort med QR-kode</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <p class="footer-title">QR Tool</p>
+                    <ul>
+                        <li><a href="/scan-qr-kode">Scan en kode</a></li>
+                        <li><a href="/priser">Dynamiske koder og priser</a></li>
+                        <li><a href="/om-qr-tool">Om QR Tool</a></li>
+                        <li><a href="/privatlivspolitik">Privatlivspolitik</a></li>
+                        <li><a href="/cookiepolitik">Cookiepolitik</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <p class="footer-title">Andre værktøjer</p>
+                    <ul>
+                        <li><a href="https://levetidsberegner.dk" target="_blank" rel="noopener">Levetidsberegner.dk</a></li>
+                        <li><a href="https://pakkeliste.com" target="_blank" rel="noopener">Pakkeliste.com</a></li>
+                    </ul>
                 </div>
             </div>
-        </footer>
-    </div>
+            <p class="footer-note">Lavet i Danmark af <a href="https://mahoje.dk" target="_blank" rel="noopener">Mahoje</a></p>
+        </div>
+    </footer>
+    <!-- /shell:footer -->
+
+    <!-- shell:overlays -->
+    <div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="true"></div>
+    <dialog id="qrLightbox" class="dialog lightbox" aria-label="QR-kode i stor størrelse">
+        <button type="button" class="dialog-close" data-close>Luk</button>
+        <div class="lightbox-content"></div>
+    </dialog>
+    <dialog id="shortcutsOverlay" class="dialog" aria-labelledby="shortcutsTitle">
+        <button type="button" class="dialog-close" data-close>Luk</button>
+        <p class="shortcuts-title" id="shortcutsTitle">Tastaturgenveje</p>
+        <dl class="shortcuts-list">
+            <div><dt><kbd>?</kbd></dt><dd>Vis genveje</dd></div>
+            <div><dt><kbd>G</kbd></dt><dd>Gå til koden</dd></div>
+            <div><dt><kbd>D</kbd></dt><dd>Hent koden</dd></div>
+            <div><dt><kbd>C</kbd></dt><dd>Kopiér koden</dd></div>
+            <div><dt><kbd>T</kbd></dt><dd>Skift mellem lys og mørk</dd></div>
+            <div><dt><kbd>Esc</kbd></dt><dd>Luk vinduet</dd></div>
+        </dl>
+    </dialog>
+    <!-- /shell:overlays -->
 
     <!-- Umami Analytics -->
     <script>
@@ -456,172 +615,8 @@
     <script defer src="https://stats.mahoje.dk/s.js" data-website-id="32b62544-1363-4358-9e37-0acd30296a2a" data-domains="qrtool.dk,www.qrtool.dk" data-before-send="umamiBeforeSend"></script>
 
     <script src="/lib/qrcode.js"></script>
-    <script src="/lib/qr-page.js"></script>
-    <script>
-        // Standalone SMS QR Generator Script
-        (function() {
-            // Theme management
-            const themeToggle = document.getElementById('themeToggle');
-            const html = document.documentElement;
-            const currentTheme = localStorage.getItem('theme');
-            if (currentTheme === 'light' || currentTheme === 'dark') html.setAttribute('data-theme', currentTheme);
-
-            if (themeToggle) {
-                themeToggle.addEventListener('click', () => {
-                    const theme = html.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-                    const newTheme = theme === 'dark' ? 'light' : 'dark';
-                    html.setAttribute('data-theme', newTheme);
-                    localStorage.setItem('theme', newTheme);
-                });
-            }
-
-            // DOM elementer
-            const generateBtn = document.getElementById('generateBtn');
-            const downloadBtn = document.getElementById('downloadBtn');
-            const qrPreview = document.getElementById('qrPreview');
-            const qrColor = document.getElementById('qrColor');
-            const qrSize = document.getElementById('qrSize');
-            const fileFormat = document.getElementById('fileFormat');
-
-            let currentQR = null;
-            let currentQRCanvas = null;
-            let currentQRSVG = null;
-
-            // Generate logo QR
-            function generateLogoQR() {
-                if (typeof qrcode === 'undefined') {
-                    setTimeout(generateLogoQR, 100);
-                    return;
-                }
-                const logoSvg = document.getElementById('logoQR');
-                if (!logoSvg) return;
-
-                const qr = qrcode(0, 'M');
-                qr.addData('https://qrtool.dk');
-                qr.make();
-
-                const cells = qr.getModuleCount();
-                const size = 100;
-                const scale = size / cells;
-
-                let path = '';
-                for (let y = 0; y < cells; y++) {
-                    for (let x = 0; x < cells; x++) {
-                        if (qr.isDark(y, x)) {
-                            const px = x * scale;
-                            const py = y * scale;
-                            path += `M${px},${py}h${scale}v${scale}h-${scale}z `;
-                        }
-                    }
-                }
-
-                logoSvg.innerHTML = `<path d="${path}" fill="var(--ink)"/>`;
-            }
-
-            // Build SMS URI
-            function getSMSData() {
-                const phone = document.getElementById('smsPhone').value.trim();
-                const body = document.getElementById('smsBody').value.trim();
-
-                if (!phone) return null;
-
-                let smsURI = 'sms:' + encodeURIComponent(phone);
-                if (body) {
-                    smsURI += '?body=' + encodeURIComponent(body);
-                }
-                return smsURI;
-            }
-
-            // Draw QR to canvas — the white quiet zone counts toward the size
-            function drawCanvas(qr, size, canvas) {
-                QRPage.drawCanvas(qr, size, canvas);
-            }
-
-            // Generate SVG string — white quiet zone around the code
-            function toSvgString(qr, border) {
-                return QRPage.toSvgString(qr, border);
-            }
-
-            // Generate QR code
-            function generateQRCode() {
-                const text = getSMSData();
-                if (!text) {
-                    alert('Indtast venligst et telefonnummer!');
-                    return;
-                }
-
-                try {
-                    qrPreview.innerHTML = '';
-                    const size = parseInt(qrSize.value);
-                    const format = fileFormat.value;
-                    const qr = qrcode(0, QRPage.EC_LEVEL);
-                    qr.addData(text);
-                    qr.make();
-
-                    if (format === 'svg') {
-                        currentQRSVG = toSvgString(qr, QRPage.QUIET_ZONE_MODULES);
-                        qrPreview.innerHTML = currentQRSVG;
-                        currentQRCanvas = null;
-                    } else {
-                        const canvas = document.createElement('canvas');
-                        drawCanvas(qr, size, canvas);
-                        qrPreview.appendChild(canvas);
-                        currentQRCanvas = canvas;
-                        currentQRSVG = null;
-                    }
-
-                    currentQR = qr;
-                    QRPage.scheduleScanCheck(currentQRCanvas, text);
-
-                    downloadBtn.disabled = false;
-                    generateBtn.textContent = '✓ Genereret!';
-                    generateBtn.style.background = 'var(--ink)';
-                    setTimeout(() => {
-                        generateBtn.innerHTML = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> Generer SMS QR-Kode';
-                        generateBtn.style.background = '';
-                    }, 2000);
-                } catch (error) {
-                    alert('Fejl: ' + error.message);
-                }
-            }
-
-            // Download — print size, PDF and the scan check live in QRPage
-            function downloadQRCode() {
-                QRPage.download({
-                    format: fileFormat.value,
-                    canvas: currentQRCanvas,
-                    svg: currentQRSVG,
-                    svgFrom: () => toSvgString(currentQR, QRPage.QUIET_ZONE_MODULES),
-                    mm: QRPage.parsePrintSizeMm(),
-                    prefix: 'sms-qr',
-                    renderAt: px => QRPage.renderCanvas(currentQR, px),
-                    onDone: () => {
-                        downloadBtn.textContent = '✓ Downloaded!';
-                        setTimeout(() => { downloadBtn.textContent = 'Download'; }, 2000);
-                    }
-                });
-            }
-
-            // Color picker display
-            if (qrColor) {
-                qrColor.addEventListener('input', (e) => {
-                    const span = e.target.nextElementSibling;
-                    if (span) span.textContent = e.target.value;
-                });
-            }
-
-            // Event listeners
-            if (generateBtn) generateBtn.addEventListener('click', generateQRCode);
-            if (downloadBtn) downloadBtn.addEventListener('click', downloadQRCode);
-
-            // Init logo
-            if (document.readyState === 'loading') {
-                document.addEventListener('DOMContentLoaded', generateLogoQR);
-            } else {
-                generateLogoQR();
-            }
-        })();
-    </script>
+    <script src="/lib/site.js?v=8"></script>
+    <script src="/app.js?v=8"></script>
     <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js'); }</script>
 </body>
 </html>

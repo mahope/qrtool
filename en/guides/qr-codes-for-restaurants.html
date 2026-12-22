@@ -35,7 +35,7 @@
     <link rel="icon" type="image/svg+xml" href="/icon.svg">
     <link rel="apple-touch-icon" href="/icon.svg">
     <link rel="manifest" href="/manifest.json">
-    <meta name="theme-color" content="#eef0f2" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0e1013" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0b0d0f" media="(prefers-color-scheme: dark)">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 
@@ -51,7 +51,7 @@
     {
       "@context": "https://schema.org",
       "@type": "Article",
-      "headline": "QR Codes for Restaurants — Complete Guide",
+      "headline": "QR Codes for Restaurants, Complete Guide",
       "description": "Complete guide to QR codes in restaurants: digital menus, guest WiFi, ordering and payment via QR. Practical tips and step-by-step guide.",
       "url": "https://qrtool.dk/en/guides/qr-codes-for-restaurants",
       "datePublished": "2025-06-01",
@@ -93,57 +93,70 @@
     </script>
 </head>
 <body>
+    <!-- shell:header -->
     <a href="#main-content" class="skip-link">Skip to content</a>
-    <div class="container">
-        <header>
-            <div class="header-top">
-                <div class="logo">
-                    <a href="/en/" aria-label="QRTool.dk, home">
-                        <svg id="logoQR" width="50" height="50" viewBox="0 0 100 100"></svg>
-                    </a>
-                </div>
-                    <a id="langSwitcher" class="lang-switcher" href="/" aria-label="DA: Dansk version"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>DA</a>
-                <button id="themeToggle" class="theme-toggle" aria-label="Toggle theme">
-                    <svg class="sun-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <circle cx="12" cy="12" r="5"></circle>
-                        <line x1="12" y1="1" x2="12" y2="3"></line>
-                        <line x1="12" y1="21" x2="12" y2="23"></line>
-                        <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-                        <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-                        <line x1="1" y1="12" x2="3" y2="12"></line>
-                        <line x1="21" y1="12" x2="23" y2="12"></line>
-                        <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-                        <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
-                    </svg>
-                    <svg class="moon-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-                    </svg>
-                </button>
-            </div>
-            <h1>QR Codes for Restaurants</h1>
-            <p>The complete guide to using QR codes in your restaurant</p>
-            <nav class="breadcrumb" aria-label="Breadcrumb">
-                <a href="/en/">Home</a> / <a href="/en/guides/">Guides</a> / QR codes for restaurants
-            </nav>
-            <nav class="breadcrumb" aria-label="Tools"><a href="/en/scan-qr-code">Scan QR Code</a></nav>
-        </header>
-        <main id="main-content">
-        <!-- Hero Section -->
-        <section class="hero-section">
-            <div class="hero-content">
-                <h2>Modernize your restaurant with QR codes</h2>
-                <p class="hero-text">QR codes have fundamentally transformed the restaurant industry. From digital menus and contactless payment to WiFi access and customer reviews — QR technology gives your restaurant new opportunities for better service and efficient operations. This guide shows you exactly how to get started.</p>
-                <div class="hero-benefits">
-                    <div class="benefit">Digital menus</div>
-                    <div class="benefit">Guest WiFi</div>
-                    <div class="benefit">Faster ordering</div>
-                    <div class="benefit">More reviews</div>
+    <script>(function (d) { try { var t = localStorage.getItem('theme'), s = localStorage.getItem('fontSize'); if (t === 'light' || t === 'dark') d.setAttribute('data-theme', t); if (s === 'large' || s === 'x-large') d.setAttribute('data-font-size', s); if (localStorage.getItem('contrast') === 'high') d.setAttribute('data-contrast', 'high'); } catch (e) { /* storage is blocked: use the defaults */ } })(document.documentElement);</script>
+    <header class="topbar">
+        <div class="wrap">
+            <div class="logo"><a href="/en/" aria-label="QR Tool, front page"><svg viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" fill="#ffe14d"/><g fill="#0d0f12"><path d="M4 4h8v8H4zm2 2v4h4V6zM16 4h8v8h-8zm2 2v4h4V6zM4 16h8v8H4zm2 2v4h4v-4z" fill-rule="evenodd"/><path d="M16 16h3v3h-3zM21 16h3v3h-3zM16 21h3v3h-3zM21 21h3v3h-3z"/></g></svg>QR Tool</a></div>
+            <button type="button" id="menuToggle" class="menu-toggle" aria-expanded="false" aria-controls="siteMenu">Menu</button>
+            <div class="site-menu" id="siteMenu">
+                <nav class="site-nav" aria-label="Main menu">
+                    <a href="/en/">Make a code</a>
+                    <a href="/en/scan-qr-code">Scan a code</a>
+                    <a href="/en/pricing">Dynamic codes</a>
+                    <a href="/en/guides/" aria-current="true">Guides</a>
+                </nav>
+                <div class="site-tools">
+                    <button type="button" id="themeToggle"><span class="to-dark">Dark</span><span class="to-light">Light</span><span class="visually-hidden"> background</span></button>
+                    <details class="view-menu" id="viewMenu">
+                        <summary>Display</summary>
+                        <div class="view-panel">
+                            <div class="view-row" role="group" aria-labelledby="viewSizeLabel">
+                                <span id="viewSizeLabel">Text size</span>
+                                <div class="segmented">
+                                    <button type="button" data-font-size-option="" aria-pressed="true">Normal</button>
+                                    <button type="button" data-font-size-option="large" aria-pressed="false">Large</button>
+                                    <button type="button" data-font-size-option="x-large" aria-pressed="false">Largest</button>
+                                </div>
+                            </div>
+                            <div class="view-row" role="group" aria-labelledby="viewContrastLabel">
+                                <span id="viewContrastLabel">Contrast</span>
+                                <div class="segmented">
+                                    <button type="button" data-contrast-option="" aria-pressed="true">Normal</button>
+                                    <button type="button" data-contrast-option="high" aria-pressed="false">High</button>
+                                </div>
+                            </div>
+                        </div>
+                    </details>
+                    <a id="langSwitcher" href="/guides/qr-koder-til-restauranter" lang="da" hreflang="da">Dansk</a>
+                    <a href="https://konto.qrtool.dk/?lang=en">Log in</a>
                 </div>
             </div>
-        </section>
+        </div>
+    </header>
+    <!-- /shell:header -->
+
+    <main id="main-content" class="wrap reading">
+        <div class="page-head">
+            <nav class="breadcrumb" aria-label="You are here"><a href="/en/">Front page</a> / <a href="/en/guides/">Guides</a> / <span aria-current="page">Restaurants</span></nav>
+            <h1>QR codes for restaurants</h1>
+            <p class="lead">Menus, WiFi, ordering and reviews: what the codes can do, and how to get started.</p>
+        </div>
 
         <!-- Article Content -->
         <section class="seo-content">
+            <article class="content-block">
+                <h2>What QR codes can be used for</h2>
+                <p>QR codes have fundamentally transformed the restaurant industry. From digital menus and contactless payment to WiFi access and customer reviews, QR technology gives your restaurant new opportunities for better service and efficient operations. This guide shows you exactly how to get started.</p>
+                <ul>
+                    <li>Digital menus</li>
+                    <li>Guest WiFi</li>
+                    <li>Faster ordering</li>
+                    <li>More reviews</li>
+                </ul>
+            </article>
+
             <article class="content-block">
                 <h2>Why restaurants use QR codes</h2>
                 <p>Since 2020, QR codes have become a permanent part of the restaurant experience. What started as a hygiene measure during the pandemic has proven to have lasting benefits for both restaurant owners and guests. Today, the majority of restaurants, cafes and bars use QR codes for at least one purpose in their daily operations.</p>
@@ -188,7 +201,7 @@
 
             <article class="content-block">
                 <h2>What a table tent looks like</h2>
-                <p>Two codes on one tent give the guest both the menu and the WiFi password. Here is a print-ready example with real QR codes — scan them with your phone and see what happens.</p>
+                <p>Two codes on one tent give the guest both the menu and the WiFi password. Here is a print-ready example with real QR codes, scan them with your phone and see what happens.</p>
 
                 <div class="tent-grid">
                     <div class="tent-card">
@@ -205,7 +218,7 @@
                     </div>
                 </div>
 
-                <p>When you print: download the code as <strong>SVG</strong> or as a <strong>PDF with the size in millimetres</strong>, and make it at least 4 × 4 cm. QR codes get a white border automatically, and that border has to stay — without it the phone camera can struggle to find the code. Laminate the tents if they have to survive spills and cleaning.</p>
+                <p>When you print: download the code as <strong>SVG</strong> or as a <strong>PDF with the size in millimetres</strong>, and make it at least 4 × 4 cm. QR codes get a white border automatically, and that border has to stay, without it the phone camera can struggle to find the code. Laminate the tents if they have to survive spills and cleaning.</p>
                 <p><a href="/en/">Open QR Tool</a> and make your own codes. It takes less than a minute, with no sign-up and no payment.</p>
             </article>
 
@@ -226,7 +239,7 @@
 
             <article class="content-block">
                 <h2>Ordering and payment via QR</h2>
-                <p>QR-based ordering and payment is the next evolution in restaurant operations. The guest scans a QR code on the table, browses the menu, places their order and pays — all from their phone.</p>
+                <p>Ordering and payment can live in the code too. The guest scans a QR code on the table, browses the menu, places their order and pays, all from their phone.</p>
 
                 <p>This model has several advantages for restaurant operations:</p>
 
@@ -282,7 +295,7 @@
             </article>
 
             <article class="content-block">
-                <h2>Step-by-step: Get started with QR codes in your restaurant</h2>
+                <h2>Step by step: get started with QR codes in your restaurant</h2>
                 <p>Follow these steps to implement QR codes in your restaurant from scratch:</p>
 
                 <ol class="guide-list">
@@ -310,7 +323,7 @@
                 <div class="faq-item" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
                     <h3 itemprop="name">What if my menu changes frequently?</h3>
                     <div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">
-                        <p itemprop="text">If your menu changes daily, you should use a QR code that links to a fixed URL where you update the content. That way you don't need to generate new QR codes — just update the webpage. The QR code itself stays the same.</p>
+                        <p itemprop="text">If your menu changes daily, you should use a QR code that links to a fixed URL where you update the content. That way you don't need to generate new QR codes, just update the webpage. The QR code itself stays the same.</p>
                     </div>
                 </div>
 
@@ -324,7 +337,7 @@
                 <div class="faq-item" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
                     <h3 itemprop="name">How large should the QR code be on the table?</h3>
                     <div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">
-                        <p itemprop="text">A QR code on a restaurant table should be at least 4x4 cm for easy scanning. Remember to include a white border (quiet zone) around the code. If guests scan from a standing position, the code should be even larger — at least 6x6 cm.</p>
+                        <p itemprop="text">A QR code on a restaurant table should be at least 4x4 cm for easy scanning. Remember to include a white border (quiet zone) around the code. If guests scan from a standing position, the code should be even larger, at least 6x6 cm.</p>
                     </div>
                 </div>
 
@@ -344,13 +357,12 @@
             </article>
 
             <!-- CTA Section -->
-            <article class="content-block" style="text-align: center;">
-                <h2>Create your restaurant QR code now</h2>
-                <p>Get started in under a minute. No registration, no hidden costs — just professional QR codes ready for your restaurant.</p>
-                <p style="margin-top: 1.5rem;">
-                    <a href="/en/" class="btn btn-primary" style="text-decoration: none; font-size: 1.1rem; padding: 0.875rem 2rem;">Create free QR code</a>
+            <article class="content-block">
+                <h2>Make the code for your restaurant</h2>
+                <p>Get started in under a minute. No registration, no hidden costs, just professional QR codes ready for your restaurant.</p>
+                <p>
+                    <a href="/en/" class="btn btn-primary">Make a code</a>
                 </p>
-                <span class="cta-hint">Free forever - No registration</span>
             </article>
 
             <!-- Related links -->
@@ -358,52 +370,72 @@
                 <h2>Related guides and tools</h2>
                 <div class="feature-grid">
                     <div class="feature-item">
-                        <h3><a href="/en/wifi-qr-code" style="color: inherit; text-decoration: none;">WiFi QR Code Generator</a></h3>
+                        <h3><a href="/en/wifi-qr-code">WiFi QR code</a></h3>
                         <p>Create a WiFi QR code for your restaurant so guests can connect with a single scan. Free and without registration.</p>
                     </div>
                     <div class="feature-item">
-                        <h3><a href="/en/vcard-qr-code" style="color: inherit; text-decoration: none;">vCard QR Code Generator</a></h3>
+                        <h3><a href="/en/vcard-qr-code">vCard QR code</a></h3>
                         <p>Create a digital business card with a QR code for your restaurant's contact details.</p>
                     </div>
                     <div class="feature-item">
-                        <h3><a href="/en/email-qr-code" style="color: inherit; text-decoration: none;">Email QR Code Generator</a></h3>
+                        <h3><a href="/en/email-qr-code">Email QR code</a></h3>
                         <p>Make it easy for guests to send an email to your restaurant with a QR code for reservations or inquiries.</p>
                     </div>
                     <div class="feature-item">
-                        <h3><a href="/en/" style="color: inherit; text-decoration: none;">QR Tool - All QR Types</a></h3>
+                        <h3><a href="/en/">All types in QR Tool</a></h3>
                         <p>Explore all QR code types: URL, text, WiFi, vCard, email, SMS and calendar. All free and in professional quality.</p>
                     </div>
                 </div>
             </article>
         </section>
+    </main>
 
-        </main>
-
-        <footer class="footer">
-            <p>Made with <svg class="icon" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg> by <a href="https://mahoje.dk" target="_blank" rel="noopener">Mahoje</a></p>
-            <p class="footer-links">
-                <a href="/en/">QRTool.dk</a> |
-                <a href="/en/scan-qr-code">Scan QR Code</a> |
-                <a href="/en/privacy-policy">Privacy Policy</a> |
-                <a href="/en/about">About QR Tool</a>
-            </p>
-            <div class="footer-tools">
-                <h3>Other free tools from Mahoje</h3>
-                <div class="footer-tools-grid">
-                    <a href="https://levetidsberegner.dk" target="_blank" rel="noopener" class="footer-tool-card">
-                        <span class="emoji"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
-                        <h4>Levetidsberegner.dk</h4>
-                        <p>Calculate your expected lifespan</p>
-                    </a>
-                    <a href="https://pakkeliste.com" target="_blank" rel="noopener" class="footer-tool-card">
-                        <span class="emoji"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg></span>
-                        <h4>Pakkeliste.com</h4>
-                        <p>Intelligent travel packing list tool</p>
-                    </a>
+    <!-- shell:footer -->
+    <footer class="footer">
+        <div class="wrap">
+            <div class="footer-links">
+                <div>
+                    <p class="footer-title">Make a code</p>
+                    <ul>
+                        <li><a href="/en/text-qr-code">Link and text</a></li>
+                        <li><a href="/en/wifi-qr-code">WiFi</a></li>
+                        <li><a href="/en/vcard-qr-code">Business card</a></li>
+                        <li><a href="/en/email-qr-code">Email</a></li>
+                        <li><a href="/en/sms-qr-code">SMS</a></li>
+                        <li><a href="/en/calendar-qr-code">Calendar</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <p class="footer-title">Guides</p>
+                    <ul>
+                        <li><a href="/en/guides/">All guides</a></li>
+                        <li><a href="/en/guides/qr-codes-for-restaurants">Restaurants</a></li>
+                        <li><a href="/en/guides/qr-codes-for-events">Events</a></li>
+                        <li><a href="/en/guides/business-cards-with-qr-code">Business cards with a QR code</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <p class="footer-title">QR Tool</p>
+                    <ul>
+                        <li><a href="/en/scan-qr-code">Scan a code</a></li>
+                        <li><a href="/en/pricing">Dynamic codes and pricing</a></li>
+                        <li><a href="/en/about">About QR Tool</a></li>
+                        <li><a href="/en/privacy-policy">Privacy policy</a></li>
+                        <li><a href="/en/cookie-policy">Cookie policy</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <p class="footer-title">Other tools</p>
+                    <ul>
+                        <li><a href="https://levetidsberegner.dk" target="_blank" rel="noopener">Levetidsberegner.dk</a></li>
+                        <li><a href="https://pakkeliste.com" target="_blank" rel="noopener">Pakkeliste.com</a></li>
+                    </ul>
                 </div>
             </div>
-        </footer>
-    </div>
+            <p class="footer-note">Made in Denmark by <a href="https://mahoje.dk" target="_blank" rel="noopener">Mahoje</a></p>
+        </div>
+    </footer>
+    <!-- /shell:footer -->
 
     <!-- Umami Analytics -->
     <script>
@@ -490,60 +522,7 @@
             }
         })();
     </script>
-    <script>
-        // Theme management & Logo QR
-        (function() {
-            const themeToggle = document.getElementById('themeToggle');
-            const html = document.documentElement;
-            const currentTheme = localStorage.getItem('theme');
-            if (currentTheme === 'light' || currentTheme === 'dark') html.setAttribute('data-theme', currentTheme);
-
-            if (themeToggle) {
-                themeToggle.addEventListener('click', () => {
-                    const theme = html.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-                    const newTheme = theme === 'dark' ? 'light' : 'dark';
-                    html.setAttribute('data-theme', newTheme);
-                    localStorage.setItem('theme', newTheme);
-                });
-            }
-
-            function generateLogoQR() {
-                if (typeof qrcode === 'undefined') {
-                    setTimeout(generateLogoQR, 100);
-                    return;
-                }
-                const logoSvg = document.getElementById('logoQR');
-                if (!logoSvg) return;
-
-                const qr = qrcode(0, 'M');
-                qr.addData('https://qrtool.dk');
-                qr.make();
-
-                const cells = qr.getModuleCount();
-                const size = 100;
-                const scale = size / cells;
-
-                let path = '';
-                for (let y = 0; y < cells; y++) {
-                    for (let x = 0; x < cells; x++) {
-                        if (qr.isDark(y, x)) {
-                            const px = x * scale;
-                            const py = y * scale;
-                            path += `M${px},${py}h${scale}v${scale}h-${scale}z `;
-                        }
-                    }
-                }
-
-                logoSvg.innerHTML = `<path d="${path}" fill="var(--ink)"/>`;
-            }
-
-            if (document.readyState === 'loading') {
-                document.addEventListener('DOMContentLoaded', generateLogoQR);
-            } else {
-                generateLogoQR();
-            }
-        })();
-    </script>
+    <script src="/lib/site.js?v=8"></script>
     <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js'); }</script>
 </body>
 </html>

@@ -68,7 +68,7 @@
     <!-- Favicon & PWA -->
     <link rel="icon" type="image/svg+xml" href="/icon.svg">
     <link rel="manifest" href="/manifest.json">
-    <meta name="theme-color" content="#eef0f2" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0e1013" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0b0d0f" media="(prefers-color-scheme: dark)">
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -81,102 +81,119 @@
     </script>
 </head>
 <body>
-    <div class="container">
-        <header>
-            <div class="header-top">
-                <div class="logo">
-                    <a href="/" aria-label="QRTool.dk, forside">
-                        <svg id="logoQR" width="50" height="50" viewBox="0 0 100 100"></svg>
-                    </a>
+    <!-- shell:header -->
+    <a href="#main-content" class="skip-link">Spring til indhold</a>
+    <script>(function (d) { try { var t = localStorage.getItem('theme'), s = localStorage.getItem('fontSize'); if (t === 'light' || t === 'dark') d.setAttribute('data-theme', t); if (s === 'large' || s === 'x-large') d.setAttribute('data-font-size', s); if (localStorage.getItem('contrast') === 'high') d.setAttribute('data-contrast', 'high'); } catch (e) { /* storage is blocked: use the defaults */ } })(document.documentElement);</script>
+    <header class="topbar">
+        <div class="wrap">
+            <div class="logo"><a href="/" aria-label="QR Tool, forside"><svg viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" fill="#ffe14d"/><g fill="#0d0f12"><path d="M4 4h8v8H4zm2 2v4h4V6zM16 4h8v8h-8zm2 2v4h4V6zM4 16h8v8H4zm2 2v4h4v-4z" fill-rule="evenodd"/><path d="M16 16h3v3h-3zM21 16h3v3h-3zM16 21h3v3h-3zM21 21h3v3h-3z"/></g></svg>QR Tool</a></div>
+            <button type="button" id="menuToggle" class="menu-toggle" aria-expanded="false" aria-controls="siteMenu">Menu</button>
+            <div class="site-menu" id="siteMenu">
+                <nav class="site-nav" aria-label="Hovedmenu">
+                    <a href="/">Lav en kode</a>
+                    <a href="/scan-qr-kode">Scan en kode</a>
+                    <a href="/priser">Dynamiske koder</a>
+                    <a href="/guides/">Guides</a>
+                </nav>
+                <div class="site-tools">
+                    <button type="button" id="themeToggle"><span class="to-dark">Mørk</span><span class="to-light">Lys</span><span class="visually-hidden"> baggrund</span></button>
+                    <details class="view-menu" id="viewMenu">
+                        <summary>Visning</summary>
+                        <div class="view-panel">
+                            <div class="view-row" role="group" aria-labelledby="viewSizeLabel">
+                                <span id="viewSizeLabel">Tekststørrelse</span>
+                                <div class="segmented">
+                                    <button type="button" data-font-size-option="" aria-pressed="true">Normal</button>
+                                    <button type="button" data-font-size-option="large" aria-pressed="false">Stor</button>
+                                    <button type="button" data-font-size-option="x-large" aria-pressed="false">Størst</button>
+                                </div>
+                            </div>
+                            <div class="view-row" role="group" aria-labelledby="viewContrastLabel">
+                                <span id="viewContrastLabel">Kontrast</span>
+                                <div class="segmented">
+                                    <button type="button" data-contrast-option="" aria-pressed="true">Normal</button>
+                                    <button type="button" data-contrast-option="high" aria-pressed="false">Høj</button>
+                                </div>
+                            </div>
+                        </div>
+                    </details>
+                    <a id="langSwitcher" href="/en/about" lang="en" hreflang="en">English</a>
+                    <a href="https://konto.qrtool.dk/?lang=da">Log ind</a>
                 </div>
-                    <a id="langSwitcher" class="lang-switcher" href="/en/" aria-label="EN: English version"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>EN</a>
-                <button id="themeToggle" class="theme-toggle" aria-label="Toggle theme">
-                    <svg class="sun-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <circle cx="12" cy="12" r="5"></circle>
-                        <line x1="12" y1="1" x2="12" y2="3"></line>
-                        <line x1="12" y1="21" x2="12" y2="23"></line>
-                        <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-                        <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-                        <line x1="1" y1="12" x2="3" y2="12"></line>
-                        <line x1="21" y1="12" x2="23" y2="12"></line>
-                        <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-                        <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
-                    </svg>
-                    <svg class="moon-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-                    </svg>
-                </button>
             </div>
-            <h1><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg> Om QR Tool</h1>
-            <p>Gratis QR-kode generator uden login</p>
-            <nav class="breadcrumb">
-                <a href="/">Hjem</a> / Om QR Tool
-            </nav>
-            <nav class="breadcrumb" aria-label="Værktøjer"><a href="/scan-qr-kode">Scan QR-kode</a></nav>
-        </header>
-        <main id="main-content">
+        </div>
+    </header>
+    <!-- /shell:header -->
+
+    <main id="main-content" class="wrap reading">
+        <div class="page-head">
+            <nav class="breadcrumb" aria-label="Du er her"><a href="/">Forside</a> / <span aria-current="page">Om QR Tool</span></nav>
+            <h1>Om QR Tool</h1>
+            <p class="lead">Et gratis værktøj, lavet i Danmark af Mads Holst Jensen.</p>
+        </div>
+
         <section class="seo-content">
             <article class="content-block">
-                <h2>Min Mission</h2>
+                <h2>Min mission</h2>
                 <p>QR Tool blev skabt med en simpel vision: At gøre professionel QR-kode generering tilgængelig for alle - helt gratis, uden begrænsninger eller skjulte gebyrer.</p>
 
-                <p>I en verden hvor mange QR-kode generatorer kræver betaling for basale funktioner, ønskede jeg at skabe et værktøj der giver dig <strong>fuld kontrol</strong> og <strong>alle features</strong> uden at skulle betale.</p>
+                <p>I en verden hvor mange QR-kode generatorer kræver betaling for basale funktioner, ønskede jeg at skabe et værktøj der giver dig <strong>fuld kontrol</strong> og <strong>alle funktioner</strong> uden at skulle betale.</p>
             </article>
 
             <article class="content-block">
-                <h2>Hvad Gør QR Tool Specielt?</h2>
+                <h2>Det kan QR Tool</h2>
 
                 <div class="feature-grid">
                     <div class="feature-item">
-                        <h3><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="10.5" r="2.5"/><circle cx="8.5" cy="7.5" r="2.5"/><circle cx="6.5" cy="12.5" r="2.5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.02-.24-.28-.39-.63-.39-1.02 0-.83.67-1.5 1.5-1.5H16c3.31 0 6-2.69 6-6 0-5.5-4.5-9.96-10-9.96z"/></svg> Moderne Design</h3>
+                        <h3>Moderne design</h3>
                         <p>Vælg mellem forskellige QR-stilarter (firkanter, afrundet, prikker) og tilpas farver til dit brand.</p>
                     </div>
                     <div class="feature-item">
-                        <h3><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1"/></svg> WiFi QR-koder</h3>
+                        <h3>WiFi QR-koder</h3>
                         <p>Lad dine gæster forbinde til WiFi med ét scan - perfekt til restauranter, hoteller og events.</p>
                     </div>
                     <div class="feature-item">
-                        <h3><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> Digitale Visitkort</h3>
+                        <h3>Digitale visitkort</h3>
                         <p>Generer vCard QR-koder der automatisk gemmer kontaktinfo i telefonen.</p>
                     </div>
                     <div class="feature-item">
-                        <h3><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg> Batch Generering</h3>
+                        <h3>Mange koder på én gang</h3>
                         <p>Har du brug for mange QR-koder? Generer op til 100 på én gang og download som ZIP.</p>
                     </div>
                     <div class="feature-item">
-                        <h3><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> Privatliv Først</h3>
+                        <h3>Privatliv først</h3>
                         <p>Alle QR-koder genereres lokalt i din browser. Jeg sender aldrig dine data til servere. Kun anonymiseret statistik via Umami, selvhostet af Mahope på vores egen server i EU, uden cookies eller lagring af persondata.</p>
                     </div>
                     <div class="feature-item">
-                        <h3><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg> QR Historik</h3>
+                        <h3>Historik</h3>
                         <p>Historik er valgfri og slået fra som standard: Nye QR-koder gemmes kun lokalt på din enhed, når du aktivt tillader det via afkrydsningsfeltet for dit nuværende besøg (nulstilles ved genindlæsning eller navigation). Når historik er slået til, gemmes de første 200 tegn af op til 20 ikke-favoritter plus favoritter. Fjerner du fluebenet, gemmes nye koder ikke længere - eksisterende poster slettes ikke. <em>Ryd historik</em>-knappen sletter hele historikken.</p>
                     </div>
                 </div>
             </article>
 
             <article class="content-block">
-                <h2>Features i Detaljer</h2>
+                <h2>Funktionerne i detaljer</h2>
 
-                <h3>QR-kode Typer</h3>
+                <h3>Typer</h3>
                 <ul>
-                    <li><strong>Tekst/URL:</strong> Standard QR-koder til websites, landing pages, eller ren tekst</li>
-                    <li><strong>WiFi:</strong> Automatisk WiFi forbindelse med SSID, password og krypteringstype</li>
+                    <li><strong>Tekst/URL:</strong> Standard QR-koder til hjemmesider eller ren tekst</li>
+                    <li><strong>WiFi:</strong> Automatisk WiFi forbindelse med navn, adgangskode og krypteringstype</li>
                     <li><strong>vCard:</strong> Digitale visitkort med navn, telefon, email, website og adresse</li>
-                    <li><strong>Email:</strong> Pre-udfyldte email beskeder med modtager, emne og tekst</li>
-                    <li><strong>SMS:</strong> Pre-written SMS beskeder til specifikke numre</li>
-                    <li><strong>Kalender:</strong> iCalendar events der kan tilføjes direkte til kalenderen</li>
+                    <li><strong>Email:</strong> Udfyldte mails med modtager, emne og tekst</li>
+                    <li><strong>SMS:</strong> Udfyldte sms'er til et bestemt nummer</li>
+                    <li><strong>Kalender:</strong> Begivenheder i iCalendar-format, der kan tilføjes direkte til kalenderen</li>
                 </ul>
 
-                <h3>Design Muligheder</h3>
+                <h3>Udseende</h3>
                 <ul>
                     <li><strong>3 QR Stilarter:</strong> Klassiske firkanter, afrundede hjørner, eller moderne prikker</li>
                     <li><strong>Farvetilpasning:</strong> Vælg hvilken som helst farve til QR-koden og baggrunden</li>
                     <li><strong>Transparent Baggrund:</strong> Perfekt til at placere QR-koder på farvede overflader</li>
-                    <li><strong>Multiple Størrelser:</strong> 256px til 2048px - vælg den rigtige størrelse til dit behov</li>
-                    <li><strong>Fejlkorrektion:</strong> 4 niveauer (L, M, Q, H) for optimal scanbarhed</li>
+                    <li><strong>Størrelser:</strong> 256px til 2048px - vælg den rigtige størrelse til dit behov</li>
+                    <li><strong>Fejlkorrektion:</strong> 4 niveauer (L, M, Q, H) for at koden er let at scanne</li>
                 </ul>
 
-                <h3>Download Formater</h3>
+                <h3>Filformater</h3>
                 <ul>
                     <li><strong>PNG:</strong> Standard format, perfekt til web og print</li>
                     <li><strong>SVG:</strong> Vektorbaseret format der skalerer perfekt til enhver størrelse</li>
@@ -186,41 +203,41 @@
             </article>
 
             <article class="content-block">
-                <h2>Hvorfor er QR Tool Gratis?</h2>
+                <h2>Hvorfor er QR Tool gratis?</h2>
 
                 <p>Det er et legitimt spørgsmål når de fleste konkurrenter kræver betaling. Her er min filosofi:</p>
 
                 <ol class="guide-list">
-                    <li><strong>Open Source Ånd:</strong> Jeg tror på at dele viden og værktøjer med fællesskabet.</li>
-                    <li><strong>Klient-side Teknologi:</strong> Da alt sker i din browser, har jeg næsten ingen server-omkostninger.</li>
-                    <li><strong>Portfolio Projekt:</strong> QR Tool demonstrerer mine evner indenfor webudvikling.</li>
-                    <li><strong>Passion for Kvalitet:</strong> Jeg nyder at skabe værktøjer folk elsker at bruge.</li>
-                    <li><strong>Fællesskabs Bidrag:</strong> Ved at være gratis kan jeg hjælpe små virksomheder, studerende og private.</li>
+                    <li><strong>Lyst til at dele:</strong> Jeg tror på at dele viden og værktøjer med fællesskabet.</li>
+                    <li><strong>Alt sker i browseren:</strong> Da alt sker i din browser, koster serveren næsten ingenting.</li>
+                    <li><strong>Et stykke af min portefølje:</strong> QR Tool demonstrerer mine evner indenfor webudvikling.</li>
+                    <li><strong>Glæde ved håndværket:</strong> Jeg nyder at skabe værktøjer folk elsker at bruge.</li>
+                    <li><strong>Bidrag til fællesskabet:</strong> Ved at være gratis kan jeg hjælpe små virksomheder, studerende og private.</li>
                 </ol>
 
-                <p><strong>Ingen Skjulte Gebyrer:</strong> Generatoren er gratis, uden login og uden begrænsninger, og de koder, du laver, udløber aldrig. Det eneste, der koster penge, er <a href="/priser">dynamiske koder</a>, hvor du kan skifte linket, efter at koden er trykt. De kræver en server, der altid er i drift.</p>
+                <p><strong>Ingen skjulte gebyrer:</strong> Generatoren er gratis, uden login og uden begrænsninger, og de koder, du laver, udløber aldrig. Det eneste, der koster penge, er <a href="/priser">dynamiske koder</a>, hvor du kan skifte linket, efter at koden er trykt. De kræver en server, der altid er i drift.</p>
             </article>
 
             <article class="content-block">
-                <h2>Teknologien Bag QR Tool</h2>
+                <h2>Teknologien bag QR Tool</h2>
 
-                <p>QR Tool er bygget med moderne webtekno logier for optimal performance og sikkerhed:</p>
+                <p>QR Tool er bygget med moderne webteknologier for hastighed og sikkerhed:</p>
 
                 <div class="use-cases">
                     <div class="use-case">
-                        <h3><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg> Frontend</h3>
+                        <h3>Frontend</h3>
                         <ul>
-                            <li>Vanilla JavaScript - Ingen framework overhead</li>
-                            <li>Modern CSS med CSS Variables</li>
-                            <li>Responsive Design - Virker på alle enheder</li>
-                            <li>Dark/Light Mode support</li>
+                            <li>JavaScript uden framework</li>
+                            <li>CSS med variabler</li>
+                            <li>Virker på telefon, tablet og computer</li>
+                            <li>Lyst og mørkt tema</li>
                         </ul>
                     </div>
 
                     <div class="use-case">
-                        <h3><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> Sikkerhed & Privatliv</h3>
+                        <h3>Sikkerhed og privatliv</h3>
                         <ul>
-                            <li>100% klient-side - Ingen QR-kode data sendes til servere</li>
+                            <li>QR-kodens indhold sendes ikke til en server</li>
                             <li>HTTPS kryptering</li>
                             <li>Sikkerhedsheaders (CSP, X-Frame-Options)</li>
                             <li>Anonymiseret statistik (Umami) - ingen cookies</li>
@@ -228,29 +245,29 @@
                     </div>
 
                     <div class="use-case">
-                        <h3><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Performance</h3>
+                        <h3>Hastighed</h3>
                         <ul>
                             <li>Optimeret CSS og JavaScript</li>
                             <li>Gzip compression</li>
                             <li>Browser caching</li>
-                            <li>CDN for eksterne biblioteker</li>
+                            <li>Alle biblioteker ligger på vores egen server</li>
                         </ul>
                     </div>
                 </div>
             </article>
 
             <article class="content-block">
-                <h2>Om Mig</h2>
+                <h2>Om mig</h2>
 
                 <p>QR Tool er udviklet af <strong>Mads Holst Jensen</strong>, en dansk webudvikler specialiseret i at skabe moderne, brugervenlige webløsninger. Læs mere på <a href="https://mahoje.dk" target="_blank" rel="noopener">Mahoje</a>.</p>
 
-                <h3>Min Ekspertise:</h3>
+                <h3>Det arbejder jeg med</h3>
                 <ul>
                     <li>Webudvikling med moderne teknologier</li>
-                    <li>SEO optimering og digital markedsføring</li>
+                    <li>SEO og digital markedsføring</li>
                     <li>Responsivt design til alle enheder</li>
-                    <li>Performance optimering</li>
-                    <li>Sikkerhed og GDPR compliance</li>
+                    <li>Hastighed</li>
+                    <li>Sikkerhed og GDPR</li>
                 </ul>
 
                 <p>QR Tool er et passionsprojekt jeg har skabt for at give tilbage til fællesskabet og gøre professionel QR-kode generering tilgængelig for alle.</p>
@@ -258,66 +275,78 @@
                 <p><strong>Brug for webudvikling?</strong> Besøg <a href="https://mahoje.dk" target="_blank" rel="noopener">Mahoje</a> for at lære mere.</p>
             </article>
 
-
             <article class="content-block">
-                <h2>Kontakt & Support</h2>
+                <h2>Kontakt</h2>
 
                 <p>Har du spørgsmål, feedback eller brug for support?</p>
 
-                <h3>Kontakt Mig:</h3>
+                <h3>Skriv til mig</h3>
                 <ul>
                     <li><strong>Via:</strong> <a href="https://mahoje.dk" target="_blank" rel="noopener">Mahoje</a></li>
-                    <li><strong>Response tid:</strong> 1-2 hverdage</li>
+                    <li><strong>Svartid:</strong> 1-2 hverdage</li>
                 </ul>
 
                 <p><strong>Feedback velkommen:</strong> Jeg sætter stor pris på at høre fra brugere om deres oplevelse med QR Tool. Del gerne ideer eller forslag til forbedringer!</p>
             </article>
 
             <article class="content-block">
-                <h2>Tak for Din Support</h2>
+                <h2>Tak, fordi du bruger QR Tool</h2>
 
                 <p>Ved at bruge QR Tool støtter du open-source udvikling og hjælper med at holde værktøjet gratis for alle.</p>
 
-                <p><strong>Tak fordi du valgte QR Tool!</strong> <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg></p>
+                <p><strong>Tak fordi du valgte QR Tool!</strong></p>
 
                 <p>Jeg håber min QR-kode generator gør din hverdag lidt lettere.</p>
-
-                <div class="hero-benefits">
-                    <div class="benefit"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="10.5" r="2.5"/><circle cx="8.5" cy="7.5" r="2.5"/><circle cx="6.5" cy="12.5" r="2.5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.02-.24-.28-.39-.63-.39-1.02 0-.83.67-1.5 1.5-1.5H16c3.31 0 6-2.69 6-6 0-5.5-4.5-9.96-10-9.96z"/></svg> Altid Gratis</div>
-                    <div class="benefit"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> Privacy Først</div>
-                    <div class="benefit"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Hurtig & Nem</div>
-                    <div class="benefit"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg> Professionel Kvalitet</div>
-                </div>
             </article>
         </section>
+    </main>
 
-        </main>
-
-        <footer class="footer">
-            <p>Lavet med <svg class="icon" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg> af <a href="https://mahoje.dk" target="_blank" rel="noopener">Mahoje</a></p>
-            <p class="footer-links">
-                <a href="/">QRTool.dk</a> |
-                <a href="/scan-qr-kode">Scan QR-kode</a> |
-                <a href="/privatlivspolitik">Privatlivspolitik</a> |
-                <a href="/om-qr-tool">Om QR Tool</a>
-            </p>
-            <div class="footer-tools">
-                <h3><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="M12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg> Andre gratis værktøjer fra Mahoje</h3>
-                <div class="footer-tools-grid">
-                    <a href="https://levetidsberegner.dk" target="_blank" rel="noopener" class="footer-tool-card">
-                        <span class="emoji"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></svg></span>
-                        <h4>Levetidsberegner.dk</h4>
-                        <p>Beregn din forventede levetid</p>
-                    </a>
-                    <a href="https://pakkeliste.com" target="_blank" rel="noopener" class="footer-tool-card">
-                        <span class="emoji"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg></span>
-                        <h4>Pakkeliste.com</h4>
-                        <p>Intelligent rejseværktøj til pakkelister</p>
-                    </a>
+    <!-- shell:footer -->
+    <footer class="footer">
+        <div class="wrap">
+            <div class="footer-links">
+                <div>
+                    <p class="footer-title">Lav en kode</p>
+                    <ul>
+                        <li><a href="/tekst-qr-kode">Link og tekst</a></li>
+                        <li><a href="/wifi-qr-kode">WiFi</a></li>
+                        <li><a href="/vcard-qr-kode">Visitkort</a></li>
+                        <li><a href="/email-qr-kode">E-mail</a></li>
+                        <li><a href="/sms-qr-kode">SMS</a></li>
+                        <li><a href="/kalender-qr-kode">Kalender</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <p class="footer-title">Guides</p>
+                    <ul>
+                        <li><a href="/guides/">Alle guides</a></li>
+                        <li><a href="/guides/qr-koder-til-restauranter">Restauranter</a></li>
+                        <li><a href="/guides/qr-koder-til-events">Events</a></li>
+                        <li><a href="/guides/visitkort-med-qr-kode">Visitkort med QR-kode</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <p class="footer-title">QR Tool</p>
+                    <ul>
+                        <li><a href="/scan-qr-kode">Scan en kode</a></li>
+                        <li><a href="/priser">Dynamiske koder og priser</a></li>
+                        <li><a href="/om-qr-tool">Om QR Tool</a></li>
+                        <li><a href="/privatlivspolitik">Privatlivspolitik</a></li>
+                        <li><a href="/cookiepolitik">Cookiepolitik</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <p class="footer-title">Andre værktøjer</p>
+                    <ul>
+                        <li><a href="https://levetidsberegner.dk" target="_blank" rel="noopener">Levetidsberegner.dk</a></li>
+                        <li><a href="https://pakkeliste.com" target="_blank" rel="noopener">Pakkeliste.com</a></li>
+                    </ul>
                 </div>
             </div>
-        </footer>
-    </div>
+            <p class="footer-note">Lavet i Danmark af <a href="https://mahoje.dk" target="_blank" rel="noopener">Mahoje</a></p>
+        </div>
+    </footer>
+    <!-- /shell:footer -->
 
     <!-- Umami Analytics -->
     <script>
@@ -361,9 +390,7 @@
     })();
     </script>
     <script defer src="https://stats.mahoje.dk/s.js" data-website-id="32b62544-1363-4358-9e37-0acd30296a2a" data-domains="qrtool.dk,www.qrtool.dk" data-before-send="umamiBeforeSend"></script>
-
-    <script src="/lib/qrcode.js"></script>
-    <script src="app.js?v=8"></script>
+    <script src="/lib/site.js?v=8"></script>
     <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js'); }</script>
 </body>
 </html>

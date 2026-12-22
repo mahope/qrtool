@@ -35,7 +35,7 @@
     <link rel="icon" type="image/svg+xml" href="/icon.svg">
     <link rel="apple-touch-icon" href="/icon.svg">
     <link rel="manifest" href="/manifest.json">
-    <meta name="theme-color" content="#eef0f2" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0e1013" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0b0d0f" media="(prefers-color-scheme: dark)">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 
@@ -54,7 +54,7 @@
     {
       "@context": "https://schema.org",
       "@type": "Article",
-      "headline": "QR Codes for Events and Gatherings — Complete Guide",
+      "headline": "QR Codes for Events and Gatherings, Complete Guide",
       "description": "Complete guide to using QR codes for events and gatherings. Tickets, access control, WiFi, feedback and more.",
       "url": "https://qrtool.dk/en/guides/qr-codes-for-events",
       "datePublished": "2025-06-15",
@@ -93,51 +93,63 @@
     </script>
 </head>
 <body>
+    <!-- shell:header -->
     <a href="#main-content" class="skip-link">Skip to content</a>
-    <div class="container">
-        <header>
-            <div class="header-top">
-                <div class="logo">
-                    <a href="/en/" aria-label="QRTool.dk, home">
-                        <svg id="logoQR" width="50" height="50" viewBox="0 0 100 100"></svg>
-                    </a>
+    <script>(function (d) { try { var t = localStorage.getItem('theme'), s = localStorage.getItem('fontSize'); if (t === 'light' || t === 'dark') d.setAttribute('data-theme', t); if (s === 'large' || s === 'x-large') d.setAttribute('data-font-size', s); if (localStorage.getItem('contrast') === 'high') d.setAttribute('data-contrast', 'high'); } catch (e) { /* storage is blocked: use the defaults */ } })(document.documentElement);</script>
+    <header class="topbar">
+        <div class="wrap">
+            <div class="logo"><a href="/en/" aria-label="QR Tool, front page"><svg viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" fill="#ffe14d"/><g fill="#0d0f12"><path d="M4 4h8v8H4zm2 2v4h4V6zM16 4h8v8h-8zm2 2v4h4V6zM4 16h8v8H4zm2 2v4h4v-4z" fill-rule="evenodd"/><path d="M16 16h3v3h-3zM21 16h3v3h-3zM16 21h3v3h-3zM21 21h3v3h-3z"/></g></svg>QR Tool</a></div>
+            <button type="button" id="menuToggle" class="menu-toggle" aria-expanded="false" aria-controls="siteMenu">Menu</button>
+            <div class="site-menu" id="siteMenu">
+                <nav class="site-nav" aria-label="Main menu">
+                    <a href="/en/">Make a code</a>
+                    <a href="/en/scan-qr-code">Scan a code</a>
+                    <a href="/en/pricing">Dynamic codes</a>
+                    <a href="/en/guides/" aria-current="true">Guides</a>
+                </nav>
+                <div class="site-tools">
+                    <button type="button" id="themeToggle"><span class="to-dark">Dark</span><span class="to-light">Light</span><span class="visually-hidden"> background</span></button>
+                    <details class="view-menu" id="viewMenu">
+                        <summary>Display</summary>
+                        <div class="view-panel">
+                            <div class="view-row" role="group" aria-labelledby="viewSizeLabel">
+                                <span id="viewSizeLabel">Text size</span>
+                                <div class="segmented">
+                                    <button type="button" data-font-size-option="" aria-pressed="true">Normal</button>
+                                    <button type="button" data-font-size-option="large" aria-pressed="false">Large</button>
+                                    <button type="button" data-font-size-option="x-large" aria-pressed="false">Largest</button>
+                                </div>
+                            </div>
+                            <div class="view-row" role="group" aria-labelledby="viewContrastLabel">
+                                <span id="viewContrastLabel">Contrast</span>
+                                <div class="segmented">
+                                    <button type="button" data-contrast-option="" aria-pressed="true">Normal</button>
+                                    <button type="button" data-contrast-option="high" aria-pressed="false">High</button>
+                                </div>
+                            </div>
+                        </div>
+                    </details>
+                    <a id="langSwitcher" href="/guides/qr-koder-til-events" lang="da" hreflang="da">Dansk</a>
+                    <a href="https://konto.qrtool.dk/?lang=en">Log in</a>
                 </div>
-                    <a id="langSwitcher" class="lang-switcher" href="/" aria-label="DA: Dansk version"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>DA</a>
-                <button id="themeToggle" class="theme-toggle" aria-label="Toggle theme">
-                    <svg class="sun-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <circle cx="12" cy="12" r="5"></circle>
-                        <line x1="12" y1="1" x2="12" y2="3"></line>
-                        <line x1="12" y1="21" x2="12" y2="23"></line>
-                        <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-                        <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-                        <line x1="1" y1="12" x2="3" y2="12"></line>
-                        <line x1="21" y1="12" x2="23" y2="12"></line>
-                        <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-                        <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
-                    </svg>
-                    <svg class="moon-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-                    </svg>
-                </button>
             </div>
-            <h1>QR Codes for Events and Gatherings</h1>
-            <p>The complete guide to QR codes at events and gatherings</p>
-            <nav class="breadcrumb" aria-label="Breadcrumb">
-                <a href="/en/">Home</a> / <a href="/en/guides/">Guides</a> / QR codes for events
-            </nav>
-            <nav class="breadcrumb" aria-label="Tools"><a href="/en/scan-qr-code">Scan QR Code</a></nav>
-        </header>
-        <main id="main-content">
-        <!-- Hero Section -->
-        <section class="hero-section">
-            <div class="hero-content">
-                <h2>Modernize your event with QR codes</h2>
-                <p class="hero-text">QR codes have become an indispensable tool for event organizers. From ticket sales and access control to WiFi sharing and feedback collection — learn how to use QR codes to create better experiences for your event guests.</p>
-            </div>
-        </section>
+        </div>
+    </header>
+    <!-- /shell:header -->
+
+    <main id="main-content" class="wrap reading">
+        <div class="page-head">
+            <nav class="breadcrumb" aria-label="You are here"><a href="/en/">Front page</a> / <a href="/en/guides/">Guides</a> / <span aria-current="page">Events</span></nav>
+            <h1>QR codes for events and gatherings</h1>
+            <p class="lead">Tickets, calendar, WiFi and feedback: what the codes can do, and where to put them.</p>
+        </div>
 
         <!-- Article Content -->
         <section class="seo-content">
+            <article class="content-block">
+                <h2>What QR codes can be used for</h2>
+                <p>QR codes have become an indispensable tool for event organizers. From ticket sales and access control to WiFi sharing and feedback collection, learn how to use QR codes to create better experiences for your event guests.</p>
+            </article>
 
             <article class="content-block">
                 <h2>Why events use QR codes</h2>
@@ -182,7 +194,7 @@
 
             <article class="content-block">
                 <h2>Calendar QR codes for invitations</h2>
-                <p><strong>Calendar QR codes</strong> are perfect for event invitations. When a guest scans the code, the event is automatically added to their calendar with all relevant details — date, time, location and description. This ensures your guests never forget your event.</p>
+                <p><strong>Calendar QR codes</strong> are perfect for event invitations. When a guest scans the code, the event is automatically added to their calendar with all relevant details, date, time, location and description. This ensures your guests never forget your event.</p>
 
                 <p>QRTool.dk has a built-in <a href="/en/calendar-qr-code">calendar QR code generator</a> where you can easily create a calendar event in iCalendar format. This type of QR code is particularly well suited for:</p>
 
@@ -198,7 +210,7 @@
 
             <article class="content-block">
                 <h2>What a card for attendees looks like</h2>
-                <p>One small card, two codes: the attendee saves the event in their calendar and joins the WiFi straight away. Here is a print-ready example with real QR codes — scan them with your phone and see what happens.</p>
+                <p>One small card, two codes: the attendee saves the event in their calendar and joins the WiFi straight away. Here is a print-ready example with real QR codes, scan them with your phone and see what happens.</p>
 
                 <div class="tent-grid">
                     <div class="tent-card">
@@ -223,7 +235,7 @@
                 <h2>WiFi for event guests</h2>
                 <p>Nothing frustrates event guests more than poor or difficult WiFi access. With a <strong>WiFi QR code</strong> you give your guests instant access to the network without them having to type long passwords. It takes just one scan, and the phone connects automatically.</p>
 
-                <p>Use QRTool.dk's <a href="/en/wifi-qr-code">WiFi QR code generator</a> to create the code. Here are the best placements for your WiFi QR code at events:</p>
+                <p>Use QRTool.dk's <a href="/en/wifi-qr-code">WiFi QR code</a> to create the code. Here are the best placements for your WiFi QR code at events:</p>
 
                 <div class="feature-grid">
                     <div class="feature-item">
@@ -249,7 +261,7 @@
 
             <article class="content-block">
                 <h2>Feedback after events</h2>
-                <p>Feedback is invaluable for any event organizer, but many guests forget to fill out evaluation forms when they get home. The solution is to collect feedback <strong>while guests are still present</strong> — and this is where QR codes truly show their value.</p>
+                <p>Feedback is invaluable for any event organizer, but many guests forget to fill out evaluation forms when they get home. The solution is to collect feedback <strong>while guests are still present</strong>, and this is where QR codes truly show their value.</p>
 
                 <p>Create a QR code that links directly to a feedback form (e.g., Google Forms, Typeform or Microsoft Forms). Place the QR code strategically:</p>
 
@@ -260,7 +272,7 @@
                     <li><strong>On screens:</strong> Display the QR code with the text "Tell us how it was" on the event's screens during the last few minutes.</li>
                 </ul>
 
-                <p>Keep your feedback form short — 3 to 5 questions is ideal. The easier it is to complete, the more responses you'll get. You can optionally offer a small incentive such as a discount code for the next event for those who complete the form.</p>
+                <p>Keep your feedback form short, 3 to 5 questions is ideal. The easier it is to complete, the more responses you'll get. You can optionally offer a small incentive such as a discount code for the next event for those who complete the form.</p>
             </article>
 
             <article class="content-block">
@@ -277,7 +289,7 @@
                     <li><strong>App downloads:</strong> If your event has a dedicated app, make it easy to download with a QR code that links directly to the App Store or Google Play.</li>
                 </ol>
 
-                <p>Make sure QR codes for social media are clear and have a call to action (CTA) like "Follow us" or "Share your experience". Context is crucial — guests need to know what happens when they scan the code.</p>
+                <p>Make sure QR codes for social media are clear and have a call to action (CTA) like "Follow us" or "Share your experience". Context is crucial, guests need to know what happens when they scan the code.</p>
             </article>
 
             <article class="content-block">
@@ -298,14 +310,14 @@
                         <p>Test your QR codes in the actual event venue with the lighting that will be present during the event. Blacklights, spotlights and dark venues can affect scannability.</p>
                     </div>
                     <div class="feature-item">
-                        <h3>Add a CTA</h3>
+                        <h3>Say what the code does</h3>
                         <p>Always place text next to the QR code explaining what it does: "Scan for program", "Scan for WiFi", "Give feedback". Never a QR code without context.</p>
                     </div>
                 </div>
 
                 <p>Additional tips for professional events:</p>
                 <ul>
-                    <li><strong>Choose SVG format for print:</strong> SVG files are vector-based and can be scaled to any size without losing quality — perfect for large banners and posters.</li>
+                    <li><strong>Choose SVG format for print:</strong> SVG files are vector-based and can be scaled to any size without losing quality, perfect for large banners and posters.</li>
                     <li><strong>Use high error correction:</strong> Choose error correction Q (25%) or H (30%) for QR codes printed on materials that may get crumpled, bent or partially covered.</li>
                     <li><strong>Have a central page:</strong> Instead of many individual QR codes, you can create a single QR code that links to a mobile-friendly landing page with all event links gathered.</li>
                     <li><strong>Laminate your QR codes:</strong> Outdoor events and events with drinks nearby require laminated QR codes to ensure durability.</li>
@@ -341,7 +353,7 @@
                 <div class="faq-item" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
                     <h3 itemprop="name">Can I use QR codes for a relay race or a run?</h3>
                     <div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">
-                        <p itemprop="text">Yes, for everything the runners need to know and have: the start list, the route map, the handover points, a way to reach the organiser and guest WiFi on site. The code can sit on the bib number, so one scan gives the runner all of it. For live timing and running stage times you need a timing system with a database behind it — a QR code alone cannot do that.</p>
+                        <p itemprop="text">Yes, for everything the runners need to know and have: the start list, the route map, the handover points, a way to reach the organiser and guest WiFi on site. The code can sit on the bib number, so one scan gives the runner all of it. For live timing and running stage times you need a timing system with a database behind it, a QR code alone cannot do that.</p>
                     </div>
                 </div>
 
@@ -364,8 +376,8 @@
             <article class="content-block">
                 <h2>Get started with QR codes for your next event</h2>
                 <p>QRTool.dk makes it easy to generate professional QR codes for any event. Our free generator supports all the QR types you need: URL, WiFi, vCard, calendar, email and SMS. You can customize colors, add a logo and download in high quality for print.</p>
-                <p style="margin-top: 1.5rem;">
-                    <a href="/en/" class="btn btn-primary" style="display:inline-block;text-decoration:none;padding:0.875rem 2rem;font-size:1.1rem;">Create QR codes for your event - Free</a>
+                <p>
+                    <a href="/en/" class="btn btn-primary">Create QR codes for your event - Free</a>
                 </p>
             </article>
 
@@ -374,53 +386,73 @@
                 <h2>Related tools and guides</h2>
                 <div class="feature-grid">
                     <div class="feature-item">
-                        <h3><a href="/en/calendar-qr-code" style="color:inherit;text-decoration:underline;">Calendar QR Codes</a></h3>
+                        <h3><a href="/en/calendar-qr-code">Calendar QR codes</a></h3>
                         <p>Generate calendar QR codes that automatically add your event to guests' calendars with date, time and location.</p>
                     </div>
                     <div class="feature-item">
-                        <h3><a href="/en/wifi-qr-code" style="color:inherit;text-decoration:underline;">WiFi QR Codes</a></h3>
+                        <h3><a href="/en/wifi-qr-code">WiFi QR codes</a></h3>
                         <p>Let your event guests connect to WiFi with a single scan. No cumbersome passwords.</p>
                     </div>
                     <div class="feature-item">
-                        <h3><a href="/en/vcard-qr-code" style="color:inherit;text-decoration:underline;">vCard QR Codes</a></h3>
-                        <p>Perfect for networking — share contact details digitally via QR code on name badges and business cards.</p>
+                        <h3><a href="/en/vcard-qr-code">vCard QR codes</a></h3>
+                        <p>Perfect for networking, share contact details digitally via QR code on name badges and business cards.</p>
                     </div>
                     <div class="feature-item">
-                        <h3><a href="/en/text-qr-code" style="color:inherit;text-decoration:underline;">Text/URL QR Codes</a></h3>
+                        <h3><a href="/en/text-qr-code">Text/URL QR codes</a></h3>
                         <p>General QR code generator for links, programs, registration pages and everything else your event needs.</p>
                     </div>
                 </div>
             </article>
 
         </section>
+    </main>
 
-        </main>
-
-        <footer class="footer">
-            <p>Made with <svg class="icon" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg> by <a href="https://mahoje.dk" target="_blank" rel="noopener">Mahoje</a></p>
-            <p class="footer-links">
-                <a href="/en/">QRTool.dk</a> |
-                <a href="/en/scan-qr-code">Scan QR Code</a> |
-                <a href="/en/privacy-policy">Privacy Policy</a> |
-                <a href="/en/about">About QR Tool</a>
-            </p>
-            <div class="footer-tools">
-                <h3>Other free tools from Mahoje</h3>
-                <div class="footer-tools-grid">
-                    <a href="https://levetidsberegner.dk" target="_blank" rel="noopener" class="footer-tool-card">
-                        <span class="emoji"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
-                        <h4>Levetidsberegner.dk</h4>
-                        <p>Calculate your expected lifespan</p>
-                    </a>
-                    <a href="https://pakkeliste.com" target="_blank" rel="noopener" class="footer-tool-card">
-                        <span class="emoji"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg></span>
-                        <h4>Pakkeliste.com</h4>
-                        <p>Intelligent travel packing list tool</p>
-                    </a>
+    <!-- shell:footer -->
+    <footer class="footer">
+        <div class="wrap">
+            <div class="footer-links">
+                <div>
+                    <p class="footer-title">Make a code</p>
+                    <ul>
+                        <li><a href="/en/text-qr-code">Link and text</a></li>
+                        <li><a href="/en/wifi-qr-code">WiFi</a></li>
+                        <li><a href="/en/vcard-qr-code">Business card</a></li>
+                        <li><a href="/en/email-qr-code">Email</a></li>
+                        <li><a href="/en/sms-qr-code">SMS</a></li>
+                        <li><a href="/en/calendar-qr-code">Calendar</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <p class="footer-title">Guides</p>
+                    <ul>
+                        <li><a href="/en/guides/">All guides</a></li>
+                        <li><a href="/en/guides/qr-codes-for-restaurants">Restaurants</a></li>
+                        <li><a href="/en/guides/qr-codes-for-events">Events</a></li>
+                        <li><a href="/en/guides/business-cards-with-qr-code">Business cards with a QR code</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <p class="footer-title">QR Tool</p>
+                    <ul>
+                        <li><a href="/en/scan-qr-code">Scan a code</a></li>
+                        <li><a href="/en/pricing">Dynamic codes and pricing</a></li>
+                        <li><a href="/en/about">About QR Tool</a></li>
+                        <li><a href="/en/privacy-policy">Privacy policy</a></li>
+                        <li><a href="/en/cookie-policy">Cookie policy</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <p class="footer-title">Other tools</p>
+                    <ul>
+                        <li><a href="https://levetidsberegner.dk" target="_blank" rel="noopener">Levetidsberegner.dk</a></li>
+                        <li><a href="https://pakkeliste.com" target="_blank" rel="noopener">Pakkeliste.com</a></li>
+                    </ul>
                 </div>
             </div>
-        </footer>
-    </div>
+            <p class="footer-note">Made in Denmark by <a href="https://mahoje.dk" target="_blank" rel="noopener">Mahoje</a></p>
+        </div>
+    </footer>
+    <!-- /shell:footer -->
 
     <!-- Umami Analytics -->
     <script>
@@ -507,60 +539,7 @@
             }
         })();
     </script>
-    <script>
-        // Theme management & Logo QR
-        (function() {
-            var themeToggle = document.getElementById('themeToggle');
-            var html = document.documentElement;
-            var currentTheme = localStorage.getItem('theme');
-            if (currentTheme === 'light' || currentTheme === 'dark') html.setAttribute('data-theme', currentTheme);
-
-            if (themeToggle) {
-                themeToggle.addEventListener('click', function() {
-                    var theme = html.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-                    var newTheme = theme === 'dark' ? 'light' : 'dark';
-                    html.setAttribute('data-theme', newTheme);
-                    localStorage.setItem('theme', newTheme);
-                });
-            }
-
-            function generateLogoQR() {
-                if (typeof qrcode === 'undefined') {
-                    setTimeout(generateLogoQR, 100);
-                    return;
-                }
-                var logoSvg = document.getElementById('logoQR');
-                if (!logoSvg) return;
-
-                var qr = qrcode(0, 'M');
-                qr.addData('https://qrtool.dk');
-                qr.make();
-
-                var cells = qr.getModuleCount();
-                var size = 100;
-                var scale = size / cells;
-
-                var path = '';
-                for (var y = 0; y < cells; y++) {
-                    for (var x = 0; x < cells; x++) {
-                        if (qr.isDark(y, x)) {
-                            var px = x * scale;
-                            var py = y * scale;
-                            path += 'M' + px + ',' + py + 'h' + scale + 'v' + scale + 'h-' + scale + 'z ';
-                        }
-                    }
-                }
-
-                logoSvg.innerHTML = '<path d="' + path + '" fill="var(--ink)"/>';
-            }
-
-            if (document.readyState === 'loading') {
-                document.addEventListener('DOMContentLoaded', generateLogoQR);
-            } else {
-                generateLogoQR();
-            }
-        })();
-    </script>
+    <script src="/lib/site.js?v=8"></script>
     <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js'); }</script>
 </body>
 </html>
