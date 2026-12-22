@@ -6,6 +6,8 @@ Produktionen er `https://qrtool.dk` (`www.qrtool.dk` står også i `dokploy.json
 
 Et push til `master` får Dokploy til at bygge `Dockerfile` og udrulle automatisk. Hver merge er altså en produktionsudrulning.
 
+Bygger en PR på en branch, der ikke er merget endnu, skal den branch være PR'ens base. Med `master` som base udgiver en merge også alt det, PR'en bygger på. `git log --oneline origin/master..HEAD` viser, hvad der kommer med.
+
 1. Kør `npm ci && npm run lint && npm test`.
 2. Er sider ændret, så kør `node scripts/update-sitemap-lastmod.js` efter sidste indholdscommit, og commit `sitemap.xml` for sig.
 3. Merge til `master`.
