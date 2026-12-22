@@ -61,13 +61,15 @@ The code accepts test keys only, unless `STRIPE_LIVE_MODE=1` is set together wit
 - Targets must be public http(s) addresses: no IP addresses, no link shorteners, no other dynamic codes.
 - Each target is checked with Google Web Risk and the local blocklist when it is saved, and again daily.
   (Google's Safe Browsing API is for non-commercial use only; Web Risk is the paid counterpart.)
-- A target that turns bad gets the warning page, and `ABUSE_EMAIL` is notified. The warning is
+- A target that turns bad gets the warning page, and `ABUSE_EMAIL` is notified when the round
+  ends, unless the owner has deleted or corrected the code by then. The warning is
   lifted when the owner saves the code and its target, new or unchanged, was checked and is clean, or when
   the daily check finds the same target clean again. If Web Risk does not answer, the warning stays. One set with `flag` needs `release`.
 - `release` is remembered for the current target, so the daily check does not undo it. It ends when Web Risk
   has found the target clean once, or when its domain is refused with `block-domain`.
-- `block-domain` also covers a save or a daily check that is waiting for Web Risk at that moment: the blocklist
-  and the release are read again in the transaction that stores the outcome.
+- `block-domain` also covers a save or a daily check that is in progress at that moment. The blocklist is read again
+  in the transaction that writes the result, so the command either comes first and is seen, or comes after and has
+  the code checked again within 10 minutes.
 - A blocked code cannot be deleted by its owner, and its exact target cannot be used in another code.
 - Reports from `/anmeld` are mailed to `ABUSE_EMAIL`. A report never stops a code by itself, because
   anyone could then shut down a competitor's code. A person decides:
