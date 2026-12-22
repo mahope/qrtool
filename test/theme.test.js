@@ -15,7 +15,7 @@ function pages(dir = root) {
     });
 }
 
-for (const file of [path.join(root, 'app.js'), ...pages()]) {
+for (const file of [path.join(root, 'lib', 'site.js'), ...pages()]) {
     const source = fs.readFileSync(file, 'utf8');
     const snippet = source.match(/(?:const|var) themeToggle = document\.getElementById\('themeToggle'\);[\s\S]+?localStorage\.setItem\('theme', newTheme\);\s*}\);\s*}/);
     if (!snippet) continue;
@@ -30,6 +30,7 @@ for (const file of [path.join(root, 'app.js'), ...pages()]) {
                     getAttribute: () => attribute
                 };
                 vm.runInNewContext(snippet[0], {
+                    html,
                     document: {
                         documentElement: html,
                         getElementById: () => ({ addEventListener: (name, fn) => { click = fn; } })
