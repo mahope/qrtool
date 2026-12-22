@@ -49,7 +49,9 @@ function createWebRisk({ key, fetch = globalThis.fetch }) {
 
 function createSafety({ db, webRisk, log, now }) {
     const domains = db.prepare('SELECT domain FROM blocked_domains');
+    const refused = host => domains.all().some(row => within(host, row.domain));
     const touch = db.prepare('UPDATE codes SET checked_at = ? WHERE id = ? AND target = ?');
+    const releasedTarget = db.prepare('SELECT released_target FROM codes WHERE id = ?');
     const lift = db.prepare(`UPDATE codes SET state = 'active', state_by = NULL, state_reason = NULL
         WHERE id = ? AND target = ? AND state = 'flagged' AND state_by = 'auto'`);
 
@@ -57,14 +59,18 @@ function createSafety({ db, webRisk, log, now }) {
     // sweep below tries again.
     async function check(target) {
         const host = new URL(target).hostname.replace(/\.$/, '');
-        if (domains.all().some(row => within(host, row.domain))) return { threat: 'BLOCKLIST', checked: true };
+        const blocklisted = { threat: 'BLOCKLIST', checked: true };
+        if (refused(host)) return blocklisted;
         if (!webRisk) return { threat: null, checked: true };
+        let result;
         try {
-            return { threat: await webRisk(target), checked: true };
+            result = { threat: await webRisk(target), checked: true };
         } catch (error) {
             log(`target check failed: ${error.message}`);
-            return { threat: null, checked: false };
+            result = { threat: null, checked: false };
         }
+        // The operator may have refused the domain during the lookup.
+        return refused(host) ? blocklisted : result;
     }
 
     // Sites turn bad after the code is made, so targets are checked again daily.
@@ -72,15 +78,17 @@ function createSafety({ db, webRisk, log, now }) {
     // then the mistake is corrected at Google, and a later hit is news.
     // Returns the slugs that were flagged.
     async function sweep(limit = 200) {
-        const due = db.prepare(`SELECT id, slug, target, released_target FROM codes
+        const due = db.prepare(`SELECT id, slug, target FROM codes
             WHERE (state = 'active' OR (state = 'flagged' AND state_by = 'auto')) AND (checked_at IS NULL OR checked_at < ?)
             ORDER BY checked_at NULLS FIRST LIMIT ?`).all(now() - RECHECK_MS, limit);
         const flagged = [];
         for (const code of due) {
             const { threat, checked } = await check(code.target);
+            // Read after the lookup: block-domain may have ended the release meanwhile.
+            const released = releasedTarget.get(code.id)?.released_target;
             // "AND target = ?": the owner may have changed it during the lookup,
             // and a person may have released it.
-            if (threat && code.target !== code.released_target) {
+            if (threat && code.target !== released) {
                 const { changes } = db.prepare(`UPDATE codes SET state = 'flagged', state_by = 'auto', state_reason = ?, checked_at = ?
                     WHERE id = ? AND target = ? AND state = 'active' AND target IS NOT released_target`).run(threat, now(), code.id, code.target);
                 if (changes) flagged.push(code.slug);

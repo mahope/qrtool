@@ -253,12 +253,14 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
     }
 
     // { name, target, checked } or { error }
-    async function readCode(data, released = null) {
+    async function readCode(data, id = null) {
         const name = String(data.get('name') || '').trim();
         if (!name || name.length > 80) return { error: 'nameMissing' };
         const parsed = parseTarget(data.get('target'), ownHosts);
         if (parsed.error) return parsed;
         const { threat, checked } = await safety.check(parsed.url);
+        // Read after the lookup: block-domain may have ended the release meanwhile.
+        const released = db.prepare('SELECT released_target FROM codes WHERE id = ?').get(id)?.released_target;
         if (parsed.url === released) return { name, target: parsed.url, checked };
         const blocked = db.prepare("SELECT 1 FROM codes WHERE target = ? AND state = 'blocked'").get(parsed.url);
         return threat || blocked ? { error: 'targetThreat' } : { name, target: parsed.url, checked };
@@ -291,7 +293,7 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
         const fail = (error, status = 400) => codePage(res, account, code, { error, form: Object.fromEntries(data) }, status);
         if (!billing.subscriptionOf(account.id)) return fail('needSubscription', 403);
         if (code.state === 'blocked') return codePage(res, account, code, {}, 403);
-        const read = await readCode(data, code.released_target);
+        const read = await readCode(data, code.id);
         if (read.error) return fail(read.error);
         // A destination that was checked and is clean, new or not, lifts an automatic warning;
         // unchecked, the warning waits for the sweep. One set by a person stays until

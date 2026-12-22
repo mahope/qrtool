@@ -171,13 +171,66 @@ test('saving the same target keeps a warning that was set during the lookup', as
     const { id, slug } = await s.createCode(cookie, target);
     s.duringLookup = async () => {
         s.duringLookup = null;
-        await admin(s, 'block-domain', 'example.net');
+        s.threats.set(target, 'MALWARE');
         await s.app.maintain();
+        s.threats.clear();
     };
+    s.time += DAY + 1;
     assert.equal((await s.request(`/konto/koder/${id}`, { cookie, data: { name: 'x', target } })).status, 303);
     assert.equal(s.db.prepare('SELECT state FROM codes WHERE id = ?').get(id).state, 'flagged');
     assert.equal((await s.request(`/k/${slug}`)).status, 200);
 });
+
+// The operator refuses the domain while a lookup is waiting for Web Risk.
+const refuseDuringLookup = s => {
+    s.duringLookup = async () => {
+        s.duringLookup = null;
+        await admin(s, 'block-domain', 'example.net');
+    };
+};
+
+for (const start of ['active', 'flagged', 'released']) {
+    test(`a domain refused while a code is being saved is not opened again: ${start}`, async t => {
+        const s = await startService(t);
+        const cookie = await s.subscriber();
+        const target = 'https://shop.example.net/';
+        const { id, slug } = await s.createCode(cookie, target);
+        if (start !== 'active') {
+            s.threats.set(target, 'MALWARE');
+            s.time += DAY + 1;
+            await s.app.maintain();
+            if (start === 'released') await admin(s, 'release', slug);
+            s.threats.clear();
+        }
+        refuseDuringLookup(s);
+        assert.equal((await s.request(`/konto/koder/${id}`, { cookie, data: { name: 'x', target } })).status, 400);
+        await s.app.maintain();
+        assert.equal((await s.request(`/k/${slug}`)).status, 200, 'warning within one round of the check');
+    });
+}
+
+test('a domain refused while a new code is being checked is refused for that code', async t => {
+    for (const down of [false, true]) {
+        const s = await startService(t);
+        const cookie = await s.subscriber();
+        s.webRiskDown = down;
+        refuseDuringLookup(s);
+        assert.equal((await s.createCode(cookie, 'https://shop.example.net/')).answer.status, 400);
+    }
+});
+
+for (const start of ['active', 'released']) {
+    test(`a domain refused during the daily check gets its warning in that check: ${start}`, async t => {
+        const s = await startService(t);
+        const cookie = await s.subscriber();
+        const { slug } = await s.createCode(cookie, 'https://shop.example.net/');
+        if (start === 'released') await admin(s, 'release', slug);
+        s.time += DAY + 1;
+        refuseDuringLookup(s);
+        await s.app.maintain();
+        assert.equal((await s.request(`/k/${slug}`)).status, 200);
+    });
+}
 
 test('the owner is told to save again only when that can lift the warning', async t => {
     const s = await startService(t);
