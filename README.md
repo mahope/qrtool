@@ -42,7 +42,7 @@ Der er ingen database, ingen migrationer og ingen `.env`-fil. Selve sitet læser
 |---|---|
 | `npm start` | Lokal server på port 8080 |
 | `npm run build` | Sletter og genopbygger `dist/`, minificerer og stempler cache-busting-token |
-| `npm run lint` | oxlint på egen kode (fillisten står i `package.json`; føj nye filer til der) |
+| `npm run lint` | oxlint på egen kode (fillisten står i `package.json`; føj nye filer til der); advarsler får kommandoen til at fejle |
 | `npm test` | Bygger (`pretest`) og kører `node --test` |
 | `npm run quality` | axe, vandret overløb og Lighthouse mod `dist/`. Kør `npm run build` først. Se [docs/quality-ci.md](docs/quality-ci.md) |
 | `node scripts/csp-audit.mjs` | Kører sitet i Chromium med begge CSP'er. Se [docs/csp.md](docs/csp.md) |
