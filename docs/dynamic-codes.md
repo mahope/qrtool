@@ -2,7 +2,7 @@
 
 A dynamic code holds a short address (`https://go.qrtool.dk/k/<slug>`) instead of the real link.
 The service in `service/` sends the visitor on, so the owner can change the link after printing and
-see how many times the code was scanned. DKK 29 per month, or DKK 228 per year (19 per month).
+see how many times the code was scanned. DKK 29 per month, or DKK 199 per year (about 17 per month).
 Setup and deployment are described in [DEPLOYMENT.md](../DEPLOYMENT.md).
 
 ## Why a separate small service

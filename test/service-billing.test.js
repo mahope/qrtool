@@ -100,8 +100,8 @@ test('a cancelled subscription works until its end date and shows it', async t =
 });
 
 const INVOICE = {
-    customer: 'cus_1', amount_paid: 22800, amount_due: 22800, currency: 'dkk', number: 'QR-0001', billing_reason: 'subscription_cycle', attempt_count: 1,
-    total_taxes: [{ amount: 4560 }], hosted_invoice_url: 'https://invoice.stripe.com/i/test', lines: { data: [{ period: { end: Date.UTC(2028, 0, 15, 12) / 1000 } }] }
+    customer: 'cus_1', amount_paid: 19900, amount_due: 19900, currency: 'dkk', number: 'QR-0001', billing_reason: 'subscription_cycle', attempt_count: 1,
+    total_taxes: [{ amount: 3980 }], hosted_invoice_url: 'https://invoice.stripe.com/i/test', lines: { data: [{ period: { end: Date.UTC(2028, 0, 15, 12) / 1000 } }] }
 };
 
 test('receipt: sent once per payment with amount, VAT and invoice link', async t => {
@@ -113,7 +113,7 @@ test('receipt: sent once per payment with amount, VAT and invoice link', async t
     await s.event('invoice.paid', { ...INVOICE, amount_paid: 0 });
     assert.equal(s.mails.length, before + 1);
     const { text, html } = s.mails.at(-1);
-    for (const part of [/228,00/, /45,60/, /QR-0001/, /15\. januar 2028/, /invoice\.stripe\.com\/i\/test/]) {
+    for (const part of [/199,00/, /39,80/, /QR-0001/, /15\. januar 2028/, /invoice\.stripe\.com\/i\/test/]) {
         assert.match(text, part);
         assert.match(html, part);
     }
@@ -181,7 +181,7 @@ test('an account that has paid is kept although the webhook has not arrived', as
     });
     const answer = await s.request('/konto/slet', { cookie, data: { confirm: '1' } });
     assert.equal(answer.status, 409);
-    assert.match(answer.text, /Årligt, 228 kr/, 'the subscription is now known');
+    assert.match(answer.text, /Årligt, 199 kr/, 'the subscription is now known');
 });
 
 test('an account is kept when Stripe cannot confirm that nothing will be charged', async t => {
