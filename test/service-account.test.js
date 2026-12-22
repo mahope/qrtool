@@ -81,7 +81,7 @@ test('login: a mail that was not sent does not count towards the limit', async t
     assert.equal((await ask()).status, 429);
 });
 
-test('login: a refusal does not claim links were sent while they are still on their way', async t => {
+test('login: a refusal does not claim links were sent while they are still on their way', { timeout: 5000 }, async t => {
     const s = await startService(t);
     const ask = (lang = 'da') => s.request('/login', { data: { email: 'owner@example.com', lang } });
     // Starts 5 requests and resolves once all of them wait for the mail server.
