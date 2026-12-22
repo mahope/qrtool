@@ -3,8 +3,8 @@
 // Danish and English must have the same keys (test/service-pages.test.js).
 const strings = {
     da: {
-        localeName: 'Dansk', otherLang: 'English',
-        site: 'Lav en gratis kode', pricing: 'Priser', privacy: 'Privatlivspolitik', report: 'Anmeld en kode', logout: 'Log ud', account: 'Din konto',
+        otherLang: 'English',
+        site: 'Lav en gratis kode', pricing: 'Priser', privacy: 'Privatlivspolitik', report: 'Anmeld en kode', logout: 'Log ud',
         loginTitle: 'Log ind', loginIntro: 'Skriv din e-mail, så sender vi et link, du logger ind med. Har du ingen konto, bliver den oprettet, når du bruger linket.',
         email: 'E-mail', sendLink: 'Send link', emailInvalid: 'Skriv en gyldig e-mailadresse.',
         sentTitle: 'Se i din indbakke', sentText: 'Vi har sendt et link til {email}. Det virker i 15 minutter. Kommer det ikke, så kig i spam eller prøv igen.',
@@ -15,7 +15,7 @@ const strings = {
         notFoundTitle: 'Siden findes ikke', notFoundText: 'Adressen er forkert, eller siden er flyttet.', forbiddenTitle: 'Formularen blev afvist', forbiddenText: 'Gå tilbage til siden på qrtool.dk, og prøv igen derfra.',
         accountTitle: 'Dine dynamiske koder',
         subscription: 'Abonnement', planMonth: 'Månedligt, 29 kr. pr. måned', planYear: 'Årligt, 228 kr. pr. år', planOther: 'Aktivt',
-        renews: 'Fornyes {date}.', ends: 'Opsagt. Koderne virker til og med {date}.', pastDue: 'Den seneste betaling gik ikke igennem. Koderne virker stadig, men opdatér dit kort, så de ikke bliver sat på pause.',
+        renews: 'Fornyes {date}.', ends: 'Opsagt. Koderne virker til {date}.', pastDue: 'Den seneste betaling gik ikke igennem. Koderne virker stadig, men opdatér dit kort, så de ikke bliver sat på pause.',
         manage: 'Betaling, faktura og opsigelse',
         waiting: 'Tak. Stripe er ved at bekræfte betalingen. Genindlæs siden om et øjeblik.',
         choosePlan: 'Vælg betaling', chooseText: 'Med et abonnement kan du lave op til {max} dynamiske koder. Priserne er inkl. moms, og abonnementet fornyes, til du opsiger det.',
@@ -24,7 +24,7 @@ const strings = {
         newCode: 'Ny kode', name: 'Navn', nameHint: 'Kun til dig selv, fx "Menukort, bord 1-12".', target: 'Destination', targetHint: 'Den adresse, koden skal åbne. Du kan ændre den bagefter.',
         create: 'Opret kode', noCodes: 'Du har ingen koder endnu. Opret den første herover.', maxReached: 'Du har {max} koder, og det er det højeste antal. Slet en for at lave en ny.',
         needSubscription: 'Det kræver et aktivt abonnement.',
-        scansTotal: 'Scanninger i alt', scans30: 'Seneste 30 dage', scansOf: '{n} scanninger', open: 'Åbn',
+        scansTotal: 'Scanninger i alt', scans30: 'Seneste 30 dage', scansOf: '{n} scanninger', scansOne: '1 scanning',
         stateActive: 'Virker', statePaused: 'På pause', stateFlagged: 'Viser advarsel', stateBlocked: 'Spærret',
         flaggedNotice: 'Destinationen er markeret som mulig svindel eller skadelig. Den, der scanner, ser først en advarsel. Er det en fejl, så skriv til kontakt@mahope.dk, eller vælg en anden destination.',
         blockedNotice: 'Koden er spærret, fordi vi vurderer, at den bryder vilkårene. Er det en fejl, så skriv til kontakt@mahope.dk.',
@@ -50,8 +50,8 @@ const strings = {
         reportDetails: 'Hvad skete der? (valgfrit)', reportContact: 'Din e-mail, hvis vi må svare (valgfrit)', reportSend: 'Send anmeldelse', reportThanksTitle: 'Tak for din anmeldelse', reportThanksText: 'Vi ser på koden og spærrer den, hvis den misbruges.'
     },
     en: {
-        localeName: 'English', otherLang: 'Dansk',
-        site: 'Make a free code', pricing: 'Pricing', privacy: 'Privacy policy', report: 'Report a code', logout: 'Log out', account: 'Your account',
+        otherLang: 'Dansk',
+        site: 'Make a free code', pricing: 'Pricing', privacy: 'Privacy policy', report: 'Report a code', logout: 'Log out',
         loginTitle: 'Log in', loginIntro: 'Enter your email and we will send you a link to log in with. If you have no account, it is created when you use the link.',
         email: 'Email', sendLink: 'Send link', emailInvalid: 'Enter a valid email address.',
         sentTitle: 'Check your inbox', sentText: 'We have sent a link to {email}. It works for 15 minutes. If it does not arrive, check your spam folder or try again.',
@@ -71,7 +71,7 @@ const strings = {
         newCode: 'New code', name: 'Name', nameHint: 'Only for you, e.g. "Menu, tables 1-12".', target: 'Destination', targetHint: 'The address the code should open. You can change it later.',
         create: 'Create code', noCodes: 'You have no codes yet. Create the first one above.', maxReached: 'You have {max} codes, which is the maximum. Delete one to make a new one.',
         needSubscription: 'This requires an active subscription.',
-        scansTotal: 'Scans in total', scans30: 'Last 30 days', scansOf: '{n} scans', open: 'Open',
+        scansTotal: 'Scans in total', scans30: 'Last 30 days', scansOf: '{n} scans', scansOne: '1 scan',
         stateActive: 'Works', statePaused: 'Paused', stateFlagged: 'Shows a warning', stateBlocked: 'Blocked',
         flaggedNotice: 'The destination is marked as possible fraud or harmful. Anyone who scans sees a warning first. If this is a mistake, write to kontakt@mahope.dk or choose another destination.',
         blockedNotice: 'The code is blocked because we believe it breaks the terms. If this is a mistake, write to kontakt@mahope.dk.',

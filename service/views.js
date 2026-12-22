@@ -152,7 +152,7 @@ ${subscription && html`<section class="sheet"><h2>${t('newCode')}</h2>${create}<
 ${codes.length > 0 ? html`<ul class="codes">${codes.map(code => html`<li><a class="code" href="/konto/koder/${code.id}">
 <img src="/konto/koder/${code.id}/qr.svg" width="88" height="88" alt="" loading="lazy">
 <span class="code-text"><strong>${code.name}</strong><span class="url">${withoutScheme(code.target)}</span>
-<span class="meta">${status(t, code, subscription)}<span>${t('scansOf', { n: number(code.total, lang) })}</span></span></span></a></li>`)}</ul>`
+<span class="meta">${status(t, code, subscription)}<span>${code.total === 1 ? t('scansOne') : t('scansOf', { n: number(code.total, lang) })}</span></span></span></a></li>`)}</ul>`
         : subscription && html`<p class="empty">${t('noCodes')}</p>`}
 <details class="danger"${deleteError && raw(' open')}><summary>${t('deleteAccount')}</summary>
 <p>${t('deleteAccountText')}</p>${errorText(t, deleteError)}

@@ -72,7 +72,7 @@ h2 { font-size: 1.25rem; line-height: 1.3; }
 
 .sheet { background: var(--panel); border: 1px solid var(--rule); border-radius: 4px; padding: 24px; }
 .sheet > * + * { margin-top: 16px; }
-.alarm { border: 2px solid var(--ink); border-top: 16px solid var(--mark); }
+.alarm { padding-top: 40px; border: 2px solid var(--ink); box-shadow: inset 0 16px 0 var(--mark); }
 .host { font-size: 1.25rem; overflow-wrap: anywhere; }
 .owner { padding-top: 16px; border-top: 1px solid var(--rule); }
 
@@ -106,7 +106,7 @@ fieldset { border: 0; padding: 0; }
 .code-text { min-width: 0; display: grid; gap: 4px; }
 .code strong { font-size: 1.125rem; overflow-wrap: anywhere; }
 .code .url { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.meta { display: flex; flex-wrap: wrap; gap: 0 16px; font-size: 0.875rem; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.meta { display: flex; flex-wrap: wrap; gap: 0 16px; font-size: 0.875rem; color: var(--ink-3); }
 .status { font-weight: 600; color: var(--ink-2); }
 .stateActive { color: var(--ok); }
 .statePaused, .stateFlagged { color: var(--warn); }
@@ -125,10 +125,10 @@ fieldset { border: 0; padding: 0; }
 
 .numbers { display: flex; flex-wrap: wrap; gap: 16px 48px; }
 .numbers dt { color: var(--ink-2); font-size: 0.875rem; }
-.numbers dd { margin: 0; font-size: 1.875rem; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; }
-table { width: 100%; max-width: 420px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.numbers dd { margin: 0; font-size: 1.875rem; line-height: 1.2; font-weight: 700; }
+table { width: 100%; max-width: 420px; border-collapse: collapse; }
 th, td { padding: 8px 0; text-align: left; border-bottom: 1px solid var(--rule); }
-th:last-child, td:last-child { text-align: right; }
+th:last-child, td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
 
 .danger { border-top: 1px solid var(--rule); padding-top: 8px; }
 .danger summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--ink-2); text-decoration: underline; }

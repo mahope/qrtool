@@ -125,3 +125,16 @@ test('long Danish subjects are split between characters', () => {
     assert.ok(words.every(word => word.length <= 75));
     assert.equal(words.map(word => Buffer.from(word.slice(10, -2), 'base64').toString('utf8')).join(''), subject);
 });
+
+// Prices are written in three places; Stripe holds the amount actually charged.
+test('the pricing pages and the account show the same prices and limit', () => {
+    const { maxCodes } = loadConfig({ ...ENV, MAX_CODES: '' });
+    const pages = { da: read('priser.html'), en: read('en/pricing.html') };
+    const amounts = { da: [/29 kr\. pr\. måned/, /228 kr\. pr\. år/, /19 kr\. pr\. måned/], en: [/DKK 29 per month/, /DKK 228 per year/, /DKK 19 per month/] };
+    for (const lang of ['da', 'en']) {
+        const { buyMonth, buyYear, yearNote } = strings[lang];
+        [buyMonth, buyYear, yearNote].forEach((text, i) => assert.match(text, amounts[lang][i]));
+        for (const amount of amounts[lang]) assert.match(pages[lang], amount);
+        assert.match(pages[lang], new RegExp(lang === 'da' ? `Op til ${maxCodes} koder` : `Up to ${maxCodes} codes`));
+    }
+});

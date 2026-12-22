@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Priser på QR-koder: gratis eller fra 19 kr. | QRTool.dk</title>
+    <meta name="description" content="Statiske QR-koder er gratis og udløber aldrig. Dynamiske koder, hvor du kan skifte link og tælle scanninger, koster fra 19 kr. om måneden.">
+    <meta name="robots" content="index, follow">
+    <link rel="canonical" href="https://qrtool.dk/priser">
+    <link rel="alternate" hreflang="da" href="https://qrtool.dk/priser">
+    <link rel="alternate" hreflang="en" href="https://qrtool.dk/en/pricing">
+    <link rel="alternate" hreflang="x-default" href="https://qrtool.dk/priser">
+
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://qrtool.dk/priser">
+    <meta property="og:title" content="Priser på QR-koder: gratis eller fra 19 kr. om måneden">
+    <meta property="og:description" content="Statiske QR-koder er gratis og udløber aldrig. Dynamiske koder, hvor du kan skifte link og tælle scanninger, koster fra 19 kr. om måneden.">
+    <meta property="og:image" content="https://qrtool.dk/og-image.png">
+    <meta property="og:locale" content="da_DK">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Priser på QR-koder: gratis eller fra 19 kr. om måneden">
+    <meta name="twitter:description" content="Statiske QR-koder er gratis og udløber aldrig. Dynamiske koder, hvor du kan skifte link og tælle scanninger, koster fra 19 kr. om måneden.">
+    <meta name="twitter:image" content="https://qrtool.dk/og-image.png">
+
+    <link rel="icon" type="image/svg+xml" href="/icon.svg">
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#eef0f2" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0e1013" media="(prefers-color-scheme: dark)">
+    <link rel="dns-prefetch" href="https://stats.mahoje.dk">
+    <link rel="preload" href="/fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/style.css?v=8">
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": "Hjem", "item": "https://qrtool.dk/"},
+        {"@type": "ListItem", "position": 2, "name": "Priser", "item": "https://qrtool.dk/priser"}
+      ]
+    }
+    </script>
+    <style>
+        .price-page { max-width: 960px; margin: 0 auto; }
+        .price-page h2 { font-size: 1.5rem; line-height: 1.3; margin: 3rem 0 0.75rem; }
+        .price-page p, .price-page li { max-width: 68ch; }
+        .price-page p + p { margin-top: 0.75rem; }
+        .price-page ul { padding-left: 1.25rem; }
+        .price-page li + li { margin-top: 0.5rem; }
+        .price-page main a:not(.btn) { color: var(--link); }
+        .price-page header { text-align: left; }
+        .price-page header p { color: var(--ink-2); font-size: 1.125rem; }
+        .prices { display: grid; gap: 1rem; margin-bottom: 1rem; }
+        .price { display: grid; align-content: start; gap: 0.75rem; padding: 1.5rem; background: var(--panel); border: 1px solid var(--rule); border-radius: 4px; }
+        .price h2 { margin: 0; font-size: 1.25rem; }
+        .price .amount { font-size: 2.25rem; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; }
+        .price .amount + p { margin-top: 0; color: var(--ink-2); }
+        .price .btn { flex: none; justify-self: start; min-height: 48px; padding: 0.5rem 1.5rem; text-decoration: none; }
+        .price.dynamic { border: 2px solid var(--ink); }
+        .price mark { justify-self: start; padding: 0.125rem 0.5rem; color: var(--on-mark); background: var(--mark); font-weight: 600; }
+        .compare { width: 100%; border-collapse: collapse; }
+        .compare th, .compare td { padding: 0.75rem 1rem 0.75rem 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
+        @media (min-width: 720px) {
+            .prices { grid-template-columns: 2fr 3fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container price-page">
+        <header>
+            <div class="header-top">
+                <div class="logo">
+                    <a href="/" aria-label="QRTool.dk, forside">
+                        <svg id="logoQR" width="50" height="50" viewBox="0 0 100 100"></svg>
+                    </a>
+                </div>
+                <a id="langSwitcher" class="lang-switcher" href="/en/pricing" aria-label="EN: English version">EN</a>
+                <button id="themeToggle" class="theme-toggle" aria-label="Toggle theme">
+                    <svg class="sun-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="12" r="5"></circle>
+                        <line x1="12" y1="1" x2="12" y2="3"></line>
+                        <line x1="12" y1="21" x2="12" y2="23"></line>
+                        <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+                        <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+                        <line x1="1" y1="12" x2="3" y2="12"></line>
+                        <line x1="21" y1="12" x2="23" y2="12"></line>
+                        <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+                        <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+                    </svg>
+                    <svg class="moon-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                    </svg>
+                </button>
+            </div>
+            <h1>Koder er gratis. At kunne ændre dem koster fra 19 kr. om måneden.</h1>
+            <p>Skal koden bare virke, så lav en gratis. Skal du kunne skifte linket, efter at koden er trykt, så vælg en dynamisk.</p>
+            <nav class="breadcrumb" aria-label="Værktøjer"><a href="/scan-qr-kode">Scan QR-kode</a></nav>
+        </header>
+        <main id="main-content">
+            <div class="prices">
+                <section class="price">
+                    <h2>Statisk kode</h2>
+                    <p class="amount">0 kr.</p>
+                    <p>Uden login. Udløber aldrig.</p>
+                    <p>Linket eller teksten ligger i selve koden. Alle typer, logo, farver, batch og alle filformater er med.</p>
+                    <a class="btn btn-secondary" href="/">Lav en gratis kode</a>
+                </section>
+                <section class="price dynamic">
+                    <h2>Dynamiske koder</h2>
+                    <p class="amount">29 kr. pr. måned</p>
+                    <mark>19 kr. pr. måned ved årsbetaling (228 kr. pr. år)</mark>
+                    <p>Op til 50 koder. Skift destination, når du vil, uden at trykke koden igen, og se hvor mange gange den bliver scannet.</p>
+                    <a class="btn btn-primary" href="https://konto.qrtool.dk/?lang=da">Kom i gang med dynamiske koder</a>
+                </section>
+            </div>
+            <p>Priserne er inkl. moms. Du logger ind med et link på mail og betaler med kort gennem Stripe.</p>
+
+            <h2>Forskellen</h2>
+            <table class="compare">
+                <thead><tr><td></td><th scope="col">Statisk</th><th scope="col">Dynamisk</th></tr></thead>
+                <tbody>
+                    <tr><th scope="row">Skift destination efter tryk</th><td>Nej</td><td>Ja</td></tr>
+                    <tr><th scope="row">Antal scanninger</th><td>Nej</td><td>Ja, pr. dag</td></tr>
+                    <tr><th scope="row">Kræver konto</th><td>Nej</td><td>Ja</td></tr>
+                    <tr><th scope="row">Indhold</th><td>Link, WiFi, visitkort, SMS m.m.</td><td>Link</td></tr>
+                    <tr><th scope="row">Hvor længe virker den?</th><td>Så længe det, den peger på, virker</td><td>Så længe abonnementet er aktivt</td></tr>
+                </tbody>
+            </table>
+
+            <h2>Hvis du stopper abonnementet</h2>
+            <p>Koderne virker perioden ud. Derefter er de på pause: Den, der scanner, får en side om, at ejeren har sat koden på pause. Vi skriver til dig, når det sker.</p>
+            <p>Dine koder og tal bliver gemt, til du selv sletter dem. Starter du abonnementet igen, virker de samme trykte koder med det samme. Dine statiske koder er aldrig berørt.</p>
+
+            <h2>Det tæller vi</h2>
+            <p>Antal scanninger pr. dag for hver kode. Vi gemmer ikke, hvem der scanner, hvorfra eller med hvilken telefon. Læs mere i <a href="/privatlivspolitik#dynamiske-koder">privatlivspolitikken</a>.</p>
+
+            <h2 id="vilkaar">Vilkår for abonnementet</h2>
+            <ul>
+                <li>Sælger er Mahope, CVR 39413892. Skriv til <a href="mailto:kontakt@mahope.dk">kontakt@mahope.dk</a>.</li>
+                <li>Abonnementet fornyes automatisk hver måned eller hvert år, til du opsiger det. Du opsiger på din konto, og det gælder fra udløbet af den periode, du har betalt.</li>
+                <li>Køber du som forbruger, har du 14 dages fortrydelsesret. Skriv til kontakt@mahope.dk for at bruge den.</li>
+                <li>Går en betaling ikke igennem, får du en mail, og koderne virker, mens vi prøver igen.</li>
+                <li>Koder må ikke føre til svindel, skadelige filer eller ulovligt indhold. Vi tjekker destinationerne, viser en advarsel ved mistanke og spærrer koder, der misbruges. Du får en begrundelse og kan bede om en ny vurdering.</li>
+                <li>Har du set en kode, der bliver misbrugt, så <a href="https://konto.qrtool.dk/anmeld?lang=da">anmeld den</a>.</li>
+            </ul>
+        </main>
+
+        <footer class="footer">
+            <p class="footer-links">
+                <a href="/">QRTool.dk</a> |
+                <a href="/scan-qr-kode">Scan QR-kode</a> |
+                <a href="/privatlivspolitik">Privatlivspolitik</a> |
+                <a href="/om-qr-tool">Om QR Tool</a>
+            </p>
+        </footer>
+    </div>
+
+    <!-- Umami Analytics -->
+    <script>
+    (function () {
+        var last = null;
+        var FILE = /\.(7z|avi|csv|dmg|docx?|exe|gz|key|midi?|mov|mp3|mp4|mpe?g|pdf|pkg|pps|pptx?|rar|rtf|txt|wav|wma|wmv|xlsx?|zip)$/i;
+        window.umamiBeforeSend = function (type, payload) {
+            try {
+                var u = new URL(payload.url, location.origin), keep = new URLSearchParams();
+                u.searchParams.forEach(function (v, k) { if (/^utm_/i.test(k) || k.toLowerCase() === 'ref') keep.set(k, v); });
+                var q = keep.toString();
+                payload.url = u.pathname + (q ? '?' + q : '');
+            } catch (e) { return false; }
+            if (payload.referrer) {
+                try {
+                    var r = new URL(payload.referrer, location.origin);
+                    payload.referrer = r.origin === location.origin ? r.pathname : r.origin + r.pathname;
+                } catch (e) { delete payload.referrer; }
+            }
+            if (!payload.name) { if (payload.url === last) return false; last = payload.url; }
+            return payload;
+        };
+        function track(name, props) {
+            var tries = 0;
+            (function send() {
+                try {
+                    if (window.umami && typeof window.umami.track === 'function') { window.umami.track(name, props); return; }
+                } catch (e) { return; }
+                if (++tries < 30) setTimeout(send, 500);
+            })();
+        }
+        document.addEventListener('click', function (e) {
+            try {
+                var a = e.target && e.target.closest && e.target.closest('a[href]');
+                if (!a || !/^https?:$/.test(a.protocol)) return;
+                var file = FILE.test(a.pathname);
+                if (a.hostname === location.hostname && !file) return;
+                track(file ? 'File Download' : 'Outbound Link: Click', { url: a.origin + a.pathname });
+            } catch (err) { /* statistics must never break the page */ }
+        }, true);
+    })();
+    </script>
+    <script defer src="https://stats.mahoje.dk/s.js" data-website-id="32b62544-1363-4358-9e37-0acd30296a2a" data-domains="qrtool.dk,www.qrtool.dk" data-before-send="umamiBeforeSend"></script>
+
+    <script src="/lib/qrcode.js"></script>
+    <script>
+        // Theme management and the header logo.
+        (function () {
+            var themeToggle = document.getElementById('themeToggle');
+            var html = document.documentElement;
+            var currentTheme = localStorage.getItem('theme');
+            if (currentTheme === 'light' || currentTheme === 'dark') html.setAttribute('data-theme', currentTheme);
+
+            if (themeToggle) {
+                themeToggle.addEventListener('click', function () {
+                    var newTheme = (html.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark' ? 'light' : 'dark';
+                    html.setAttribute('data-theme', newTheme);
+                    localStorage.setItem('theme', newTheme);
+                });
+            }
+
+            function generateLogoQR() {
+                if (typeof qrcode === 'undefined') {
+                    setTimeout(generateLogoQR, 100);
+                    return;
+                }
+                var logoSvg = document.getElementById('logoQR');
+                if (!logoSvg) return;
+
+                var qr = qrcode(0, 'M');
+                qr.addData('https://qrtool.dk');
+                qr.make();
+
+                var cells = qr.getModuleCount();
+                var size = 100;
+                var scale = size / cells;
+                var path = '';
+                for (var y = 0; y < cells; y++) {
+                    for (var x = 0; x < cells; x++) {
+                        if (qr.isDark(y, x)) {
+                            path += 'M' + (x * scale) + ',' + (y * scale) + 'h' + scale + 'v' + scale + 'h-' + scale + 'z ';
+                        }
+                    }
+                }
+                logoSvg.innerHTML = '<path d="' + path + '" fill="var(--ink)"/>';
+            }
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', generateLogoQR);
+            } else {
+                generateLogoQR();
+            }
+        })();
+    </script>
+    <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js'); }</script>
+</body>
+</html>

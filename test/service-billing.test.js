@@ -96,7 +96,7 @@ test('a cancelled subscription works until its end date and shows it', async t =
     const { slug } = await s.createCode(cookie);
     await s.setSubscription('active', { cancel_at: Date.UTC(2027, 5, 1, 12) / 1000 });
     assert.equal((await s.request(`/k/${slug}`)).status, 302);
-    assert.match((await s.request('/konto', { cookie })).text, /Opsagt\. Koderne virker til og med 1\. juni 2027/);
+    assert.match((await s.request('/konto', { cookie })).text, /Opsagt\. Koderne virker til 1\. juni 2027/);
 });
 
 const INVOICE = {

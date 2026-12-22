@@ -57,12 +57,12 @@ function layout({ lang, subject, preheader, heading, paragraphs, rows = [], butt
 ${paragraphs.map(p)}
 ${rows.length > 0 && html`<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="margin:0 0 24px">${rows.map(row)}</table>`}
 ${button && html`<table role="presentation" border="0" cellpadding="0" cellspacing="0"><tr>
-<td class="btn" bgcolor="#0d0f12" style="background-color:#0d0f12;border-radius:4px"><a href="${button.url}" style="display:block;padding:14px 24px;${raw(FONT)};font-size:16px;line-height:20px;font-weight:bold;color:#ffffff;text-decoration:none">${button.label}</a></td>
+<td class="btn" bgcolor="#0d0f12" style="background-color:#0d0f12;border-radius:4px"><a href="${button.url}" style="display:block;border-radius:4px;padding:14px 24px;${raw(FONT)};font-size:16px;line-height:20px;font-weight:bold;color:#ffffff;text-decoration:none">${button.label}</a></td>
 </tr></table>`}
 ${note && html`<p class="muted" style="margin:24px 0 0;font-size:14px;line-height:21px;color:#565c65">${note}</p>`}
 </td></tr>
 </table>
-<p class="muted" style="margin:16px 0 0;${raw(FONT)};font-size:13px;line-height:20px;color:#565c65">${COMPANY}</p>
+<p class="muted" align="left" style="margin:16px 0 0;text-align:left;${raw(FONT)};font-size:13px;line-height:20px;color:#565c65">${COMPANY}</p>
 </div>
 <!--[if mso]></td></tr></table><![endif]-->
 </td></tr>
@@ -116,7 +116,7 @@ function receipt({ lang, invoice, url, config }) {
         rows: [
             [da ? 'Betalt' : 'Paid', amount],
             [da ? 'Heraf moms' : 'Of which VAT', money(tax, invoice.currency, lang)],
-            period && [da ? 'Betalt til og med' : 'Paid until', date(period.end * 1000, lang)],
+            period && [da ? 'Betalt til' : 'Paid until', date(period.end * 1000, lang)],
             invoice.number && [da ? 'Fakturanummer' : 'Invoice number', invoice.number]
         ].filter(Boolean),
         button: { url: invoice.hosted_invoice_url || url, label: da ? 'Se fakturaen' : 'View the invoice' },
