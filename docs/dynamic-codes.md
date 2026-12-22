@@ -22,8 +22,11 @@ Setup and deployment are described in [DEPLOYMENT.md](../DEPLOYMENT.md).
 | File | Role |
 |---|---|
 | `server.js` | Starts everything; maintenance every 10 minutes |
-| `app.js` | Routes: scan, login, account, reports, webhook |
-| `billing.js`, `stripe.js` | Checkout, portal, webhooks; plain calls to Stripe's API |
+| `app.js` | The pages: scan, login, account, reports, webhooks |
+| `api.js` | The app's JSON API under `/api/v1` |
+| `accounts.js`, `logins.js` | The rules for codes, accounts and login, shared by the pages and the API |
+| `billing.js` | Subscriptions from both sources, checkout, portal, webhooks |
+| `stripe.js`, `revenuecat.js` | Plain calls to Stripe's and RevenueCat's API |
 | `safety.js` | Which targets are allowed; Web Risk and the blocklist |
 | `mails.js`, `mailer.js` | Mail templates on one shared layout; SMTP |
 | `views.js`, `strings.js`, `static/` | Pages, texts in Danish and English, styles |
@@ -64,12 +67,102 @@ Only a signed webhook gives or removes the owner's access; returning from Checko
 which subscription changed, and the current state is then read from Stripe, so late or repeated events
 do no harm. If a mail cannot be sent, the webhook answers 500 and Stripe's retry sends it.
 
+The mail about an ended subscription is sent when the last source of access ends. If it fails, maintenance
+sends it within 10 minutes.
+
 Before an account is deleted, its open Checkout sessions are closed and Stripe is asked for
 subscriptions; if one can still charge, or Stripe does not answer, the account is kept. If an active
 subscription on our prices has no account anyway, the log says `subscription sub_... is active but has
 no account`. Cancel and refund it in Stripe; the service does not do it by itself.
 
 The code accepts test keys only, unless `STRIPE_LIVE_MODE=1` is set together with a live key.
+
+## Purchases in the app (RevenueCat)
+
+The app sells the subscription through the App Store and Google Play, and RevenueCat keeps track of it. The
+app must log in to RevenueCat with the account's `appUserId` before it shows a price. That id is a random
+UUID, and the only thing RevenueCat gets from this service; never set the email as an attribute.
+
+`POST /revenuecat/webhook` follows the same rule as Stripe: the event only says which accounts changed (a
+`TRANSFER` names both sides), and the state is read from
+`GET /v2/projects/{project}/customers/{appUserId}/subscriptions`. The purchase must have the entitlement in
+`REVENUECAT_ENTITLEMENT` and come from the App Store or Google Play. Access granted by hand in RevenueCat
+("promotional") does not count here.
+
+| RevenueCat says | Status here | Access | Can the account be deleted |
+|---|---|---|---|
+| gives access, `trialing` / `active` | `trialing` / `active` | yes | only when it no longer renews |
+| gives access, `in_grace_period` | `past_due` | yes | only when it no longer renews |
+| no access, still set to renew (billing retry, or refunded but not cancelled) | `unpaid` | no | no |
+| no access, `paused` / `incomplete` | the same | no | only a paused one that no longer renews |
+| no access, no longer renews (expired, refunded) | `canceled` | no | yes |
+| not listed any more (moved to another account) | `canceled` | no | yes |
+
+- **One subscription at a time.** While a store subscription can still charge, the site sells nothing and says
+  where it is managed. RevenueCat is asked right before Checkout opens, because a purchase in the app can be
+  newer than the last event. Only accounts that have used the app are asked about, so an outage at RevenueCat
+  does not stop other customers from buying. In the other direction, the API answers `canSubscribe: false`.
+- **Lost events.** RevenueCat stops trying after about 80 minutes. Every 10 minutes the service therefore reads
+  accounts whose event failed and subscriptions whose period has ended, and every running subscription once a
+  day. During an outage customers keep the access they had.
+- **Deleting the account.** Only the customer can cancel in a store, so the account is kept until the
+  subscription no longer renews. Unlike with Stripe, the rest of a cancelled period does not have to pass. If
+  the customer switches renewal on again afterwards, the log says `which has no account`; the customer must
+  cancel it in the store.
+- **An unknown customer with a running subscription** is treated as an error (a wrong project id looks the same),
+  not as an ended subscription.
+- **Switched off again** after use: known store subscriptions keep their access until the paid period ends.
+
+## The app's API
+
+JSON under `BASE_URL/api/v1`. The token goes in `Authorization: Bearer <token>`. Cookies are never read here,
+and the token does not open the pages. There are no CORS headers, so websites cannot use it. It works without
+the RevenueCat settings, but then `canSubscribe` is false and `/account/refresh` answers 404.
+
+| Method and path | Body or query | Answer |
+|---|---|---|
+| `POST /login` | `{email, lang?}` | 202 `{loginId, expiresIn}`; mails a 6-digit code |
+| `POST /login/verify` | `{loginId, code}` | `{token}` |
+| `POST /logout` | | 204 |
+| `GET /account` | | `{email, lang, appUserId, maxCodes, subscription, canSubscribe, deletion}` |
+| `PATCH /account` | `{lang}` | the account |
+| `POST /account/refresh` | | the account, read again from RevenueCat; call it after a purchase or restore |
+| `DELETE /account?confirm=1` | | 204 |
+| `GET /codes` | | `{codes: [code]}` |
+| `POST /codes` | `{name, target}` | 201 code |
+| `GET /codes/{id}` | | `{id, url, name, target, state, notice, scans, createdAt, updatedAt}` |
+| `PATCH /codes/{id}` | `{name?, target?}` | the code |
+| `DELETE /codes/{id}?confirm=1` | | 204 |
+| `GET /codes/{id}/scans` | | `{total, recent, days: [{day, count}]}`; the last 30 days that had scans |
+
+`subscription` is null or `{active, source, store, status, plan, endsAt, renews, manageUrl}`: `source` is `stripe`
+or `store`, `store` is `app_store`, `play_store` or null, and `plan` is only known for Stripe. It is also shown
+with `active: false` while it gives no access but can still charge. Sell only when `canSubscribe` is true.
+`deletion` is `{allowed, code, message}`. `scans` is null without a subscription.
+
+An error is `{error: {code, message}}` with a real status. `message` is in the account's language, or the phone's
+before login. The codes:
+
+| Status | `code` |
+|---|---|
+| 400 | `bad_request`, `email_invalid`, `code_wrong`, `name_missing`, `target_missing`, `target_invalid`, `target_protocol`, `target_too_long`, `target_loop`, `target_shortener`, `target_threat`, `confirm_missing` |
+| 401 | `unauthorized`: the token is missing, expired or logged out |
+| 403 | `need_subscription`, `blocked_notice`, `delete_blocked` |
+| 404 | `not_found`, also for another account's code |
+| 409 | `max_reached`, `delete_account_first`, `delete_store_first` |
+| 410 | `code_expired` |
+| 413, 500 | `error` |
+| 429 | `too_many`, `too_many_codes`, `already_sent`, `still_sending` |
+
+**Guessing the code.** A code lasts 15 minutes, works once and allows 5 wrong guesses, and only together with the
+`loginId` from the same request, so a stranger's guesses do not use up the owner's code. One IP address gets 30
+wrong guesses per hour. One email address gets 20 per day across all codes, which leaves a guesser a chance of
+1 in 50,000 per day. The price is that somebody can use up those 20 and keep the owner from logging in to the app
+until the day has passed. Phones that are already logged in, and login on the site, are not affected. The
+counters are in memory and start over when the service restarts.
+
+The mails share the login limits above. Each also has a link for the browser, so a mail that a stranger asked for
+still lets the owner in on the site. A token expires 90 days after the app was last used.
 
 ## Abuse
 
@@ -119,6 +212,11 @@ docker exec <container> node service/admin.js block-domain example.com   # toget
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Test keys unless `STRIPE_LIVE_MODE=1` |
 | `STRIPE_PRICE_MONTH`, `STRIPE_PRICE_YEAR` | Price ids. The amounts on the pages are written in `strings.js` and the two pricing pages |
 | `STRIPE_PORTAL_CONFIGURATION` | Optional `bpc_...` for the customer portal. Set it when the Stripe account's default portal belongs to other products |
+| `REVENUECAT_WEBHOOK_SECRET` | The exact value of the webhook's Authorization header in RevenueCat, at least 32 characters. Set all four of these or none; without them purchases in the app are off |
+| `REVENUECAT_API_KEY` | Secret v2 key (`sk_...`) with `customer_information:subscriptions:read` |
+| `REVENUECAT_PROJECT_ID` | The project's id in RevenueCat, used in the API's addresses |
+| `REVENUECAT_ENTITLEMENT` | Identifier (lookup key) of the entitlement that gives access |
+| `REVENUECAT_SANDBOX` | `1` lets sandbox purchases give access. Leave it out in production |
 | `SMTP_URL` | `smtps://user:password@host:465`, URL-encoded |
 | `MAIL_FROM` | e.g. `QR Tool <no-reply@qrtool.dk>` |
 | `ABUSE_EMAIL` | Receives reports and warnings |

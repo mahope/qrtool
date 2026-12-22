@@ -9,6 +9,7 @@ const { DatabaseSync } = require('node:sqlite');
 const { ENV, STORE_ENV, startService, storeSubscription } = require('./helpers/service');
 const { loadConfig } = require('../service/config');
 const { MIGRATIONS, openDatabase } = require('../service/db');
+const { createRevenueCat } = require('../service/revenuecat');
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -187,6 +188,36 @@ for (const order of ['transferred_to first', 'transferred_from first']) {
         assert.equal((await create(s, from.token)).status, 403);
     });
 }
+
+test('a purchase moved to somebody without an account here still ends the access', async t => {
+    const s = await startService(t, STORE_ENV);
+    const { id, token, account } = await appUser(s);
+    await s.setStore(id);
+    await create(s, token);
+    s.customers.set(id, []);
+    assert.equal((await s.storeEvent({ type: 'TRANSFER', transferred_from: [id], transferred_to: ['$RCAnonymousID:1'] })).status, 200);
+    assert.equal((await account()).subscription, null);
+    assert.equal(endedMails(s).length, 1);
+});
+
+test('a refresh that fails is remembered, although no event arrives', async t => {
+    const s = await startService(t, STORE_ENV);
+    const { id, token, account } = await appUser(s);
+    s.customers.set(id, [storeSubscription(s.time)]);
+    s.revenueCatDown = true;
+    assert.equal((await s.api('POST', '/account/refresh', { token })).status, 500);
+    s.revenueCatDown = false;
+    await s.app.maintain();
+    assert.equal((await account()).subscription.active, true);
+});
+
+test('the client leaves sandbox purchases out itself, and refuses a next page on another host', async () => {
+    const answers = body => createRevenueCat({ apiKey: 'sk_x', projectId: 'p', entitlement: 'dynamic', sandbox: false, fetch: async () => Response.json(body) });
+    const items = [storeSubscription(0, { environment: 'sandbox' }), storeSubscription(0, { id: 'real' })];
+    assert.deepEqual((await answers({ items }).subscriptionsOf('u')).map(sub => sub.id), ['rc:real']);
+    await assert.rejects(answers({ items, next_page: 'https://evil.example.net/v2/' }).subscriptionsOf('u'), /next page/);
+    await assert.rejects(answers({ message: 'odd' }).subscriptionsOf('u'), /unexpected answer/);
+});
 
 test('RevenueCat down: the event fails, nothing changes, and maintenance catches up later', async t => {
     const s = await startService(t, STORE_ENV);

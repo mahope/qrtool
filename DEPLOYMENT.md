@@ -51,7 +51,18 @@ En egen Dokploy-app ved siden af sitet: `dynamisk` i samme projekt, på samme se
 8. **Tjek:** `curl -fsS https://konto.qrtool.dk/health` giver `ok`. Lav et testkøb, opret en kode, scan den, skift destination, og scan igen.
 9. **Overvågning:** sundhedstjek på begge domæner. Er tjenesten nede, virker ingen af de trykte koder.
 
-**Tilbagerulning:** udrul det forrige image. Databasens version tælles op ved migrationer, og ældre kode nægter at starte på en nyere database, så tag en backup før en udrulning med en ny migration.
+### Køb i appen (RevenueCat)
+
+Kan slås til senere. Uden `REVENUECAT_`-variablerne svarer webhooket 404, og resten virker som før. API'et til appen (`/api/v1`) kræver ingen opsætning.
+
+1. **Butikkerne:** ét abonnement pr. måned og ét pr. år i App Store Connect (samme subscription group) og i Google Play. Slå henstand ved betalingsfejl (grace period) til begge steder, og lad Family Sharing være slået fra.
+2. **RevenueCat:** ét projekt med begge apps, ét entitlement med alle fire produkter og en offering til appen. Vælg "Transfer to new App User ID" under Restore behavior, og slå server notifications til for både Apple og Google; ellers kommer opsigelser og refunderinger sent.
+3. **API-nøgle:** en hemmelig v2-nøgle, der kun kan læse abonnementer (`customer_information:subscriptions:read`).
+4. **Webhook** (kræver RevenueCats Pro-plan): `https://konto.qrtool.dk/revenuecat/webhook`, kun produktion, alle hændelser. Lav en tilfældig hemmelighed på mindst 32 tegn, og sæt præcis den samme værdi som Authorization-header i RevenueCat og i `REVENUECAT_WEBHOOK_SECRET`.
+5. **Variabler:** sæt alle fire på én gang. Mangler én, starter tjenesten ikke, og så virker de trykte koder heller ikke, så tjek `/health` med det samme.
+6. **Tjek:** loggen siger `purchases in the app on`. Send en testhændelse fra RevenueCat (skal give 200). Afprøv køb i sandkassen på en testinstans med `REVENUECAT_SANDBOX=1`, aldrig i produktion: ellers kan enhver med en testkonto få gratis adgang.
+
+**Tilbagerulning:** udrul det forrige image. Migration 3 (appen og RevenueCat) tilføjer kun kolonner og tabeller. Databasens version tælles op ved migrationer, og ældre kode nægter at starte på en nyere database, så tag en backup før en udrulning med en ny migration.
 
 ## CI (Forgejo Actions)
 

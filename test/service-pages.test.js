@@ -68,7 +68,7 @@ test('mails: both languages have a text version, a hosted logo, dark mode and st
     const invoice = { amount_paid: 2900, amount_due: 2900, currency: 'dkk', total_taxes: [{ amount: 580 }], number: 'QR-1', hosted_invoice_url: 'https://invoice.example.com/', lines: { data: [] } };
     const code = { name: '<b>Menu</b>', target: 'https://example.com/' };
     for (const lang of ['da', 'en']) {
-        const all = [mails.login({ lang, url, config }), mails.receipt({ lang, invoice, url, config }), mails.paymentFailed({ lang, invoice, url, config }),
+        const all = [mails.login({ lang, url, config }), mails.loginCode({ lang, code: '012345', url, config }), mails.receipt({ lang, invoice, url, config }), mails.paymentFailed({ lang, invoice, url, config }),
             mails.ended({ lang, count: 2, url, config }), mails.codeBlocked({ lang, code, reason: 'x', url, config })];
         for (const mail of all) {
             assert.match(mail.html, /<img src="https:\/\/konto\.example\.com\/static\/mail-logo\.png" width="48" height="48" alt="QR Tool"/);
