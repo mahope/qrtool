@@ -232,6 +232,19 @@ for (const start of ['active', 'released']) {
     });
 }
 
+test('refusing a domain happens in full or not at all', async t => {
+    const s = await startService(t);
+    const { id } = await s.createCode(await s.subscriber(), 'https://shop.example.net/');
+    const checkedAt = () => s.db.prepare('SELECT checked_at FROM codes WHERE id = ?').get(id).checked_at;
+    const before = checkedAt();
+    assert.ok(before);
+    // Makes the last step, ending the releases, fail.
+    s.db.prepare("UPDATE codes SET released_target = 'not a url' WHERE id = ?").run(id);
+    await assert.rejects(admin(s, 'block-domain', 'example.net'), /Invalid URL/);
+    assert.equal(await admin(s, 'domains'), '');
+    assert.equal(checkedAt(), before);
+});
+
 test('the owner is told to save again only when that can lift the warning', async t => {
     const s = await startService(t);
     const cookie = await s.subscriber();
