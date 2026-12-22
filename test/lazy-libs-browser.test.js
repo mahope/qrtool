@@ -5,10 +5,11 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
+const { pathToFileURL } = require('url');
 
 // Behavioural check of the lazy loading in a real browser: no request to the
 // heavy libs on load, JSZip only on the first batch download, and a retry after
-// a failed fetch. Skipped when no browser can be launched.
+// a failed fetch. Without a browser it is skipped locally; under CI it fails.
 const DIST = path.join(__dirname, '..', 'dist');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff2': 'font/woff2' };
 
@@ -27,12 +28,13 @@ function serve() {
     return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
 
-async function launch() {
+async function launch(t) {
     try {
-        const { chromium } = require('playwright');
-        const executablePath = process.env.QUALITY_CHROME;
-        return await chromium.launch(executablePath ? { executablePath } : {});
-    } catch {
+        const { launchBrowser } = await import(pathToFileURL(path.join(__dirname, '..', 'scripts', 'quality', 'browser.mjs')));
+        return await launchBrowser();
+    } catch (err) {
+        if (process.env.CI) throw err;
+        t.skip(`no usable browser: ${err.message.split('\n')[0]}`);
         return null;
     }
 }
@@ -40,8 +42,8 @@ async function launch() {
 const LIB = /\/lib\/(jsQR|jszip)\.min\.js/;
 
 test('lazy libs in a browser: not requested on load, JSZip fetched on first ZIP, failure retried', async (t) => {
-    const browser = await launch();
-    if (!browser) return t.skip('no browser available');
+    const browser = await launch(t);
+    if (!browser) return;
     const server = await serve();
     try {
         const base = `http://127.0.0.1:${server.address().port}`;
@@ -78,8 +80,8 @@ test('lazy libs in a browser: not requested on load, JSZip fetched on first ZIP,
 });
 
 test('lazy libs in a browser: generator page does not request jsQR before use', async (t) => {
-    const browser = await launch();
-    if (!browser) return t.skip('no browser available');
+    const browser = await launch(t);
+    if (!browser) return;
     const server = await serve();
     try {
         const page = await (await browser.newContext({ serviceWorkers: 'block' })).newPage();
