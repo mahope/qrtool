@@ -168,6 +168,7 @@ test('config: a live key needs STRIPE_LIVE_MODE, and settings are checked at sta
     assert.equal(loadConfig({ ...ENV, STRIPE_SECRET_KEY: 'sk_live_x', STRIPE_LIVE_MODE: '1' }).stripe.live, true);
     assert.throws(() => loadConfig({ ...ENV, BASE_URL: 'http://konto.example.com' }), /https/);
     assert.throws(() => loadConfig({ ...ENV, STRIPE_PRICE_YEAR: '' }), /STRIPE_PRICE_YEAR/);
+    assert.throws(() => loadConfig({ ...ENV, STRIPE_PORTAL_CONFIGURATION: 'price_year' }), /STRIPE_PORTAL_CONFIGURATION/);
 });
 
 test('deleting the account closes an open checkout, so it cannot be paid afterwards', async t => {

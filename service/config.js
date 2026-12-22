@@ -32,6 +32,10 @@ function loadConfig(env) {
         throw new Error('STRIPE_SECRET_KEY does not match STRIPE_LIVE_MODE (test keys are the default)');
     }
 
+    if (env.STRIPE_PORTAL_CONFIGURATION && !/^bpc_\w+$/.test(env.STRIPE_PORTAL_CONFIGURATION)) {
+        throw new Error('STRIPE_PORTAL_CONFIGURATION is not a portal configuration id (bpc_...)');
+    }
+
     const baseUrl = origin('BASE_URL', env.BASE_URL);
     return {
         baseUrl,
