@@ -80,8 +80,10 @@ function createLogins({ db, config, send, limiter, now }) {
     }
 
     // The account is created on first login, not when the mail is asked for.
+    // One made by the previous version during a deploy has no app_user_id yet.
     function openAccount({ email, lang }) {
-        db.prepare('INSERT INTO accounts (email, lang, app_user_id, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (email) DO NOTHING')
+        db.prepare(`INSERT INTO accounts (email, lang, app_user_id, created_at) VALUES (?, ?, ?, ?)
+            ON CONFLICT (email) DO UPDATE SET app_user_id = excluded.app_user_id WHERE app_user_id IS NULL`)
             .run(email, lang, crypto.randomUUID(), now());
         return db.prepare('SELECT * FROM accounts WHERE email = ?').get(email);
     }

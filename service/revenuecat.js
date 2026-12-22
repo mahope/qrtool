@@ -8,19 +8,22 @@ const MAX_PAGES = 10;
 
 // Our word for the state, in the terms Stripe uses. gives_access decides, as
 // RevenueCat advises: it stays true in a grace period and goes false on a refund.
-function statusOf(sub, renews) {
+function statusOf(sub, renews, running) {
     if (sub.gives_access) return { in_grace_period: 'past_due', trialing: 'trialing' }[sub.status] || 'active';
     if (sub.status === 'incomplete' || sub.status === 'paused') return sub.status;
-    // A refund does not switch renewal off, so a refunded subscription can charge again.
-    return renews ? 'unpaid' : 'canceled';
+    // A refund does not switch renewal off, so a refunded subscription can charge again when
+    // its period ends. After that only a billing retry can: an expired one may keep any
+    // renewal status, as after a change of product or a refused price increase.
+    return renews && (running || sub.status === 'in_billing_retry') ? 'unpaid' : 'canceled';
 }
 
-function read(sub, entitlement) {
+function read(sub, entitlement, time) {
     const renews = sub.auto_renewal_status !== 'will_not_renew';
+    const endsAt = sub.ends_at ?? sub.current_period_ends_at ?? null;
     return {
         id: `rc:${sub.id}`,
-        status: statusOf(sub, renews),
-        endsAt: sub.ends_at ?? sub.current_period_ends_at ?? null,
+        status: statusOf(sub, renews, endsAt > time),
+        endsAt,
         cancels: !renews && sub.status !== 'incomplete',
         store: sub.store === 'mac_app_store' ? 'app_store' : sub.store,
         manageUrl: sub.management_url?.startsWith('https://') ? sub.management_url : null,
@@ -29,7 +32,7 @@ function read(sub, entitlement) {
 }
 
 // RevenueCat's REST API v2. It is asked with the account's random app user id, never an email.
-function createRevenueCat({ apiKey, projectId, entitlement, sandbox, fetch = globalThis.fetch }) {
+function createRevenueCat({ apiKey, projectId, entitlement, sandbox, now = Date.now, fetch = globalThis.fetch }) {
     async function get(path) {
         const response = await fetch(`${ORIGIN}${path}`, {
             headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' }, signal: AbortSignal.timeout(15000)
@@ -58,7 +61,7 @@ function createRevenueCat({ apiKey, projectId, entitlement, sandbox, fetch = glo
         }
         return found
             .filter(sub => (sandbox || sub.environment === 'production') && (STORES.includes(sub.store) || (sandbox && sub.store === 'test_store')))
-            .map(sub => read(sub, entitlement));
+            .map(sub => read(sub, entitlement, now()));
     }
 
     return { subscriptionsOf };

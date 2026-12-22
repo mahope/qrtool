@@ -167,6 +167,18 @@ test('log out ends only that token, and an unused one expires after 90 days', as
     assert.equal(s.db.prepare('SELECT count(*) AS n FROM api_tokens').get().n, 0);
 });
 
+test('an account made by the previous version during a deploy gets its app user id at login', async t => {
+    const s = await startService(t, STORE_ENV);
+    s.db.prepare("INSERT INTO accounts (email, lang, created_at) VALUES ('owner@example.com', 'da', 1)").run();
+    const idAfterLogin = async () => {
+        const token = await s.appLogin();
+        return (await s.api('GET', '/account', { token })).json.appUserId;
+    };
+    const id = await idAfterLogin();
+    assert.match(String(id), /^[0-9a-f-]{36}$/);
+    assert.equal(await idAfterLogin(), id, 'and keeps it');
+});
+
 test('the account: a Stripe subscription is reported so the app does not sell another', async t => {
     const s = await startService(t, STORE_ENV);
     const token = await s.appLogin();

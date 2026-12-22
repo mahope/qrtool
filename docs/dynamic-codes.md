@@ -93,25 +93,32 @@ UUID, and the only thing RevenueCat gets from this service; never set the email 
 |---|---|---|---|
 | gives access, `trialing` / `active` | `trialing` / `active` | yes | only when it no longer renews |
 | gives access, `in_grace_period` | `past_due` | yes | only when it no longer renews |
-| no access, still set to renew (billing retry, or refunded but not cancelled) | `unpaid` | no | no |
+| no access, billing is being retried | `unpaid` | no | only when it no longer renews |
+| no access, `expired` before its period is over and still set to renew (refunded but not cancelled) | `unpaid` | no | when the period is over, or it no longer renews |
 | no access, `paused` / `incomplete` | the same | no | only a paused one that no longer renews |
-| no access, no longer renews (expired, refunded) | `canceled` | no | yes |
+| no access, no longer renews, or `expired` with its period over | `canceled` | no | yes |
 | not listed any more (moved to another account) | `canceled` | no | yes |
 
 - **One subscription at a time.** While a store subscription can still charge, the site sells nothing and says
   where it is managed. RevenueCat is asked right before Checkout opens, because a purchase in the app can be
   newer than the last event. Only accounts that have used the app are asked about, so an outage at RevenueCat
-  does not stop other customers from buying. In the other direction, the API answers `canSubscribe: false`.
+  does not stop other customers from buying. Purchases and Stripe's events wait in the same queue though, so
+  when RevenueCat does not answer at all, each question can delay them by up to 15 seconds. In the
+  other direction, the API answers `canSubscribe: false`.
 - **Lost events.** RevenueCat stops trying after about 80 minutes. Every 10 minutes the service therefore reads
   accounts whose event failed and subscriptions whose period has ended, and every running subscription once a
-  day. During an outage customers keep the access they had.
+  day. A mail about an ended subscription that could not be sent is logged and tried again then too. During an
+  outage customers keep the access they had.
 - **Deleting the account.** Only the customer can cancel in a store, so the account is kept until the
   subscription no longer renews. Unlike with Stripe, the rest of a cancelled period does not have to pass. If
   the customer switches renewal on again afterwards, the log says `which has no account`; the customer must
   cancel it in the store.
 - **An unknown customer with a running subscription** is treated as an error (a wrong project id looks the same),
   not as an ended subscription.
-- **Switched off again** after use: known store subscriptions keep their access until the paid period ends.
+- **Switched off again** after use: known store subscriptions keep their access until the paid period ends. Until then
+  the site sells nothing to the customer, and the account can only be deleted when the subscription was
+  already cancelled. After that they are ignored, because nothing can bring news of them. The store may still be
+  charging, so tell those customers to cancel there.
 
 ## The app's API
 

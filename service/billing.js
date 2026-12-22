@@ -15,24 +15,25 @@ const STARTED = ['INITIAL_PURCHASE', 'RENEWAL', 'UNCANCELLATION'];
 function createBilling({ db, stripe, store = null, config, send, log, now }) {
     // With a store connection the state is the last one read, which also covers a grace
     // period after ends_at. Without one, nothing would ever end it, so ends_at does.
+    const CURRENT = store ? 'TRUE' : "(source = 'stripe' OR ends_at > ?2)";
     const live = db.prepare(`SELECT * FROM subscriptions WHERE account_id = ?1 AND status IN ${LIVE}
-        AND (source = 'stripe' OR ends_at > ?2) AND (?3 IS NULL OR source = ?3) ORDER BY ends_at DESC LIMIT 1`);
-    const unfinished = db.prepare(`SELECT * FROM subscriptions WHERE account_id = ? AND source = ? AND ${UNFINISHED}
-        ORDER BY status IN ${LIVE} DESC, cancels, ends_at DESC LIMIT 1`);
+        AND ${CURRENT} AND (?3 IS NULL OR source = ?3) ORDER BY ends_at DESC LIMIT 1`);
+    const unfinished = db.prepare(`SELECT * FROM subscriptions WHERE account_id = ?1 AND source = ?3 AND ${UNFINISHED} AND ${CURRENT}
+        ORDER BY status IN ${LIVE} DESC, cancels, ends_at DESC`);
     const byCustomer = db.prepare('SELECT * FROM accounts WHERE stripe_customer_id = ?');
     const byId = db.prepare('SELECT * FROM accounts WHERE id = ?');
     const accountUrl = `${config.baseUrl}/konto`;
 
-    const liveIn = (accountId, source) => live.get(accountId, store ? -1 : now(), source) || null;
+    const liveIn = (accountId, source) => live.get(accountId, now(), source) || null;
     const subscriptionOf = accountId => liveIn(accountId, null);
     // One that can still charge, or is still running, also when it gives no access.
-    const unfinishedIn = (accountId, source) => unfinished.get(accountId, source) || null;
+    const unfinishedIn = (accountId, source) => unfinished.get(accountId, now(), source) || null;
 
     // Why the account must be kept, as a key in strings.js, or null. Only the customer can
     // cancel in a store; once that is done nothing is charged, so the account can go.
     function deleteBlocker(accountId) {
         if (unfinishedIn(accountId, 'stripe')) return 'deleteAccountFirst';
-        return unfinishedIn(accountId, 'store')?.cancels === 0 ? 'deleteStoreFirst' : null;
+        return unfinished.all(accountId, now(), 'store').some(row => !row.cancels) ? 'deleteStoreFirst' : null;
     }
 
     // One at a time: Stripe can deliver two events, or the same one twice, at
@@ -152,6 +153,16 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
         db.prepare('UPDATE accounts SET pause_mail_due = 0 WHERE id = ?').run(accountId);
     }
 
+    // For work that must go on although one address refuses its mail. It stays due, and
+    // maintenance tries again.
+    async function trySendEnded(accountId) {
+        try {
+            await sendEnded(accountId);
+        } catch (error) {
+            log(`mail about the ended subscription not sent: ${error.message}`);
+        }
+    }
+
     // ---------------------------------------------------------------- App Store and Google Play
 
     const setSyncDue = db.prepare('UPDATE accounts SET store_sync_due = ? WHERE id = ?');
@@ -196,7 +207,7 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
             const gone = known.filter(row => !subs.some(sub => sub.id === row.id));
             for (const row of gone) db.prepare("UPDATE subscriptions SET status = 'canceled', synced_at = ? WHERE id = ?").run(now(), row.id);
         });
-        for (const id of affected) await sendEnded(id);
+        for (const id of affected) await trySendEnded(id);
     }
 
     // The event only says which accounts changed; a transfer names both sides.
@@ -222,7 +233,7 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
     // RevenueCat gives up on an event after about 80 minutes. This catches up: accounts
     // whose event failed, periods that ended without news, and every subscription daily.
     async function refreshStores() {
-        for (const { id } of db.prepare('SELECT id FROM accounts WHERE pause_mail_due = 1').all()) await inTurn(() => sendEnded(id));
+        for (const { id } of db.prepare('SELECT id FROM accounts WHERE pause_mail_due = 1').all()) await inTurn(() => trySendEnded(id));
         if (!store) return;
         const due = db.prepare(`SELECT id FROM accounts WHERE store_sync_due = 1 OR id IN (
                 SELECT account_id FROM subscriptions WHERE source = 'store' AND ${UNFINISHED}

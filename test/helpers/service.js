@@ -106,7 +106,7 @@ async function startService(t, env = {}) {
     };
     const log = line => s.logs.push(line);
     const { db } = s;
-    const store = config.revenuecat && createRevenueCat({ ...config.revenuecat, fetch: fetchRevenueCat });
+    const store = config.revenuecat && createRevenueCat({ ...config.revenuecat, now, fetch: fetchRevenueCat });
     const billing = createBilling({ db, config, send, log, now, store, stripe: createStripe({ secretKey: 'sk_test_x', fetch: fetchStripe }) });
     const safety = createSafety({ db, log, now, webRisk: createWebRisk({ key: config.webRiskKey, fetch: fetchWebRisk }) });
     const app = createApp({ db, config, billing, safety, send, log, now });

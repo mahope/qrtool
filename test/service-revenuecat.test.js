@@ -121,6 +121,60 @@ test('every state of a store subscription', async t => {
     }
 });
 
+test('an expired store subscription is finished when its period is over, whatever its renewal says', async t => {
+    const s = await startService(t, STORE_ENV);
+    const { id, token, account } = await appUser(s);
+    const allowed = async () => {
+        const { canSubscribe, deletion } = await account();
+        assert.equal(canSubscribe, deletion.allowed);
+        return canSubscribe;
+    };
+    const past = { current_period_ends_at: s.time - 1, ends_at: s.time - 1 };
+    for (const auto_renewal_status of ['will_renew', 'will_not_renew', 'will_change_product', 'will_pause', 'requires_price_increase_consent', 'has_already_renewed']) {
+        const expired = { status: 'expired', gives_access: false, auto_renewal_status };
+        await s.setStore(id);
+        await s.setStore(id, { ...expired, ...past });
+        assert.equal(await allowed(), true, `${auto_renewal_status}, over`);
+        await s.setStore(id, expired); // refunded: the store can renew it at the end of the period
+        assert.equal(await allowed(), auto_renewal_status === 'will_not_renew', `${auto_renewal_status}, still running`);
+        await s.setStore(id, { ...expired, status: 'in_billing_retry', ...past });
+        assert.equal(await allowed(), auto_renewal_status === 'will_not_renew', `${auto_renewal_status}, being retried`);
+    }
+
+    // A refunded one is let go by itself when the period ends, without an event.
+    await s.setStore(id, { status: 'expired', gives_access: false });
+    s.time += 31 * DAY;
+    await s.app.maintain();
+    assert.equal(await allowed(), true);
+    assert.equal((await s.api('DELETE', '/account?confirm=1', { token })).status, 204);
+});
+
+test('after a change of product only the new subscription counts', async t => {
+    const s = await startService(t, STORE_ENV);
+    const { id, account } = await appUser(s);
+    await s.setStore(id);
+    const month = storeSubscription(s.time, {
+        status: 'expired', gives_access: false, auto_renewal_status: 'will_change_product', ends_at: s.time, current_period_ends_at: s.time
+    });
+    const year = changes => storeSubscription(s.time, { id: 'year', ...changes });
+    s.customers.set(id, [month, year()]);
+    await s.storeEvent({ app_user_id: id });
+    assert.equal((await account()).subscription.active, true);
+    assert.equal((await account()).deletion.allowed, false);
+    s.customers.set(id, [month, year({ status: 'expired', gives_access: false, auto_renewal_status: 'will_not_renew' })]);
+    await s.storeEvent({ app_user_id: id });
+    assert.equal((await account()).subscription, null);
+    assert.equal((await account()).canSubscribe, true);
+});
+
+test('a store subscription that gives access without an end date counts', async t => {
+    const s = await startService(t, STORE_ENV);
+    const { id, account } = await appUser(s);
+    await s.setStore(id, { ends_at: null, current_period_ends_at: null });
+    assert.equal((await account()).subscription.active, true);
+    assert.equal((await s.request('/konto', { cookie: await s.login('owner@example.com') })).status, 200);
+});
+
 test('access from either source is enough, and the mail is sent only when the last one ends', async t => {
     const s = await startService(t, STORE_ENV);
     await s.subscriber();
@@ -261,11 +315,30 @@ test('the mail about the ended subscription is sent later when the mail server w
     await s.setStore(id);
     await create(s, token);
     s.mailDown = true;
-    assert.equal((await s.setStore(id, { gives_access: false, status: 'expired', auto_renewal_status: 'will_not_renew' })).status, 500);
+    // The new state is saved, and the mail has its own mark, so the event is done.
+    assert.equal((await s.setStore(id, { gives_access: false, status: 'expired', auto_renewal_status: 'will_not_renew' })).status, 200);
+    assert.match(s.logs.at(-1), /mail about the ended subscription not sent: mail server down/);
     s.mailDown = false;
     await s.app.maintain();
     await s.app.maintain();
     assert.equal(endedMails(s).length, 1);
+});
+
+test('an address that refuses its mail holds up neither the other customers nor its own account', async t => {
+    const s = await startService(t, STORE_ENV);
+    const bad = await appUser(s, 'bad@example.com');
+    const good = await appUser(s, 'good@example.com');
+    await s.setStore(bad.id);
+    await create(s, bad.token);
+    s.mailDown = true; // stays down: every try at this mail fails
+    await s.setStore(bad.id, { gives_access: false, status: 'expired', auto_renewal_status: 'will_not_renew' });
+    s.customers.set(good.id, [storeSubscription(s.time)]);
+    s.revenueCatDown = true;
+    assert.equal((await s.storeEvent({ app_user_id: good.id })).status, 500);
+    s.revenueCatDown = false;
+    await s.app.maintain();
+    assert.equal((await good.account()).subscription.active, true);
+    assert.equal((await s.api('DELETE', '/account?confirm=1', { token: bad.token })).status, 204);
 });
 
 test('a customer RevenueCat does not know does not lose a running subscription', async t => {
@@ -377,6 +450,19 @@ test('deleting the account waits until the store subscription no longer renews',
     assert.match(s.logs.at(-1), /RENEWAL for "[0-9a-f-]+", which has no account/);
 });
 
+test('a cancelled store subscription does not hide another one that can still charge', async t => {
+    const s = await startService(t, STORE_ENV);
+    const { id, token, account } = await appUser(s);
+    const cancelled = storeSubscription(s.time, { auto_renewal_status: 'will_not_renew' });
+    const retried = storeSubscription(s.time, { id: 'play', store: 'play_store', status: 'in_billing_retry', gives_access: false });
+    s.customers.set(id, [cancelled, retried]);
+    await s.storeEvent({ app_user_id: id });
+    assert.equal((await account()).deletion.code, 'delete_store_first');
+    assert.equal((await s.api('DELETE', '/account?confirm=1', { token })).status, 409);
+    s.customers.set(id, [cancelled, { ...retried, auto_renewal_status: 'will_not_renew' }]);
+    assert.equal((await s.api('DELETE', '/account?confirm=1', { token })).status, 204);
+});
+
 test('deleting right after cancelling in the store does not wait for the event', async t => {
     const s = await startService(t, STORE_ENV);
     const { id, token } = await appUser(s);
@@ -393,8 +479,18 @@ test('when the RevenueCat part is switched off, a store subscription ends with i
     const { id, token } = await appUser(on);
     await on.setStore(id);
     const off = await startService(t, { DATABASE_PATH });
-    const active = async () => (await off.api('GET', '/account', { token })).json.subscription?.active;
-    assert.equal(await active(), true);
+    const account = async () => (await off.api('GET', '/account', { token })).json;
+    const buy = async () => {
+        const cookie = await off.login('owner@example.com');
+        return (await off.request('/konto/abonnement', { cookie, data: { plan: 'year' } })).location;
+    };
+    assert.equal((await account()).subscription.active, true);
+    assert.equal((await account()).deletion.code, 'delete_store_first');
+    assert.equal(await buy(), '/konto');
+    // Nothing can bring news of it any more, so it must not hold the account for good.
     off.time += 31 * DAY;
-    assert.equal(await active(), false);
+    assert.equal((await account()).subscription, null);
+    assert.equal((await account()).deletion.allowed, true);
+    assert.equal(await buy(), 'https://checkout.stripe.com/c/test');
+    assert.equal((await off.api('DELETE', '/account?confirm=1', { token })).status, 204);
 });
