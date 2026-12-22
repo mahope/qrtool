@@ -168,7 +168,7 @@ ${canDelete ? html`<form method="post" action="/konto/slet"><label class="check"
         const values = form || item;
         const edit = item.state === 'blocked' ? html`<p class="notice err">${t('blockedNotice')}</p>
 <p class="url">${item.target}</p>`
-            : html`${item.state === 'flagged' && html`<p class="notice warn">${t('flaggedNotice')}</p>`}
+            : html`${item.state === 'flagged' && html`<p class="notice warn">${t('flaggedNotice')}${item.state_by === 'auto' && ` ${t('flaggedRecheck')}`}</p>`}
 ${!subscription && html`<p class="notice warn">${t('pausedNotice')}</p>`}
 <form method="post" action="/konto/koder/${item.id}">
 ${field({ name: 'target', label: t('target'), hint: t('targetHint'), value: values.target, attrs: 'required inputmode="url" maxlength="2000"' })}

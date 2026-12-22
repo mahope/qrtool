@@ -1,6 +1,7 @@
 'use strict';
 
-// Runs the dynamic-code service on a random port with an in-memory database, a
+// Runs the dynamic-code service on a random port with an in-memory database unless
+// DATABASE_PATH says otherwise, a
 // clock the test controls, and stand-ins for Stripe, Web Risk and the mail server.
 const crypto = require('node:crypto');
 const http = require('node:http');
@@ -25,12 +26,15 @@ async function startService(t, env = {}) {
     const config = loadConfig({ ...ENV, BASE_URL: origin, ...env });
 
     const s = {
-        origin, config, db: openDatabase(':memory:'), mails: [], logs: [], time: Date.UTC(2027, 0, 15, 12),
+        origin, config, db: openDatabase(config.databasePath), mails: [], logs: [], time: Date.UTC(2027, 0, 15, 12),
         threats: new Map(), webRiskDown: false, stripeDown: false, mailDown: false, subscriptions: new Map(), checkouts: [], stripeCalls: [],
         beforeStripe: null, // async path => {}: lets a test hold back one of Stripe's answers
         beforeWebRisk: null // async target => {}: the same for Web Risk
     };
-    const now = () => s.time;
+    const now = () => {
+        s.onClock?.();
+        return s.time;
+    };
     function stripeAnswer(method, path) {
         const { pathname, searchParams } = new URL(path, 'https://api.stripe.com/');
         if (pathname === '/customers') return { id: 'cus_1' };
@@ -63,6 +67,7 @@ async function startService(t, env = {}) {
     const fetchWebRisk = async url => {
         const target = new URL(url).searchParams.get('uri');
         if (s.beforeWebRisk) await s.beforeWebRisk(target);
+        await s.duringLookup?.();
         if (s.webRiskDown) return new Response('', { status: 503 });
         const threat = s.threats.get(target);
         return Response.json(threat ? { threat: { threatTypes: [threat] } } : {});
