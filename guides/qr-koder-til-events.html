@@ -35,7 +35,7 @@
     <link rel="icon" type="image/svg+xml" href="/icon.svg">
     <link rel="apple-touch-icon" href="/icon.svg">
     <link rel="manifest" href="/manifest.json">
-    <meta name="theme-color" content="#eef0f2" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0e1013" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0b0d0f" media="(prefers-color-scheme: dark)">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 
@@ -54,7 +54,7 @@
     {
       "@context": "https://schema.org",
       "@type": "Article",
-      "headline": "QR-koder til events og arrangementer — Komplet guide",
+      "headline": "QR-koder til events og arrangementer: komplet guide",
       "description": "Komplet guide til brug af QR-koder til events og arrangementer. Billetter, adgang, WiFi, feedback og mere.",
       "url": "https://qrtool.dk/guides/qr-koder-til-events",
       "datePublished": "2025-06-15",
@@ -92,55 +92,67 @@
     </script>
 </head>
 <body>
+    <!-- shell:header -->
     <a href="#main-content" class="skip-link">Spring til indhold</a>
-    <div class="container">
-        <header>
-            <div class="header-top">
-                <div class="logo">
-                    <a href="/" aria-label="QRTool.dk, forside">
-                        <svg id="logoQR" width="50" height="50" viewBox="0 0 100 100"></svg>
-                    </a>
+    <script>(function (d) { try { var t = localStorage.getItem('theme'), s = localStorage.getItem('fontSize'); if (t === 'light' || t === 'dark') d.setAttribute('data-theme', t); if (s === 'large' || s === 'x-large') d.setAttribute('data-font-size', s); if (localStorage.getItem('contrast') === 'high') d.setAttribute('data-contrast', 'high'); } catch (e) { /* storage is blocked: use the defaults */ } })(document.documentElement);</script>
+    <header class="topbar">
+        <div class="wrap">
+            <div class="logo"><a href="/" aria-label="QR Tool, forside"><svg viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" fill="#ffe14d"/><g fill="#0d0f12"><path d="M4 4h8v8H4zm2 2v4h4V6zM16 4h8v8h-8zm2 2v4h4V6zM4 16h8v8H4zm2 2v4h4v-4z" fill-rule="evenodd"/><path d="M16 16h3v3h-3zM21 16h3v3h-3zM16 21h3v3h-3zM21 21h3v3h-3z"/></g></svg>QR Tool</a></div>
+            <button type="button" id="menuToggle" class="menu-toggle" aria-expanded="false" aria-controls="siteMenu">Menu</button>
+            <div class="site-menu" id="siteMenu">
+                <nav class="site-nav" aria-label="Hovedmenu">
+                    <a href="/">Lav en kode</a>
+                    <a href="/scan-qr-kode">Scan en kode</a>
+                    <a href="/priser">Dynamiske koder</a>
+                    <a href="/guides/" aria-current="true">Guides</a>
+                </nav>
+                <div class="site-tools">
+                    <button type="button" id="themeToggle"><span class="to-dark">Mørk</span><span class="to-light">Lys</span><span class="visually-hidden"> baggrund</span></button>
+                    <details class="view-menu" id="viewMenu">
+                        <summary>Visning</summary>
+                        <div class="view-panel">
+                            <div class="view-row" role="group" aria-labelledby="viewSizeLabel">
+                                <span id="viewSizeLabel">Tekststørrelse</span>
+                                <div class="segmented">
+                                    <button type="button" data-font-size-option="" aria-pressed="true">Normal</button>
+                                    <button type="button" data-font-size-option="large" aria-pressed="false">Stor</button>
+                                    <button type="button" data-font-size-option="x-large" aria-pressed="false">Størst</button>
+                                </div>
+                            </div>
+                            <div class="view-row" role="group" aria-labelledby="viewContrastLabel">
+                                <span id="viewContrastLabel">Kontrast</span>
+                                <div class="segmented">
+                                    <button type="button" data-contrast-option="" aria-pressed="true">Normal</button>
+                                    <button type="button" data-contrast-option="high" aria-pressed="false">Høj</button>
+                                </div>
+                            </div>
+                        </div>
+                    </details>
+                    <a id="langSwitcher" href="/en/guides/qr-codes-for-events" lang="en" hreflang="en">English</a>
+                    <a href="https://konto.qrtool.dk/?lang=da">Log ind</a>
                 </div>
-                    <a id="langSwitcher" class="lang-switcher" href="/en/" aria-label="EN: English version"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>EN</a>
-                <button id="themeToggle" class="theme-toggle" aria-label="Skift mellem lyst og mørkt tema">
-                    <svg class="sun-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <circle cx="12" cy="12" r="5"></circle>
-                        <line x1="12" y1="1" x2="12" y2="3"></line>
-                        <line x1="12" y1="21" x2="12" y2="23"></line>
-                        <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-                        <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-                        <line x1="1" y1="12" x2="3" y2="12"></line>
-                        <line x1="21" y1="12" x2="23" y2="12"></line>
-                        <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-                        <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
-                    </svg>
-                    <svg class="moon-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-                    </svg>
-                </button>
             </div>
+        </div>
+    </header>
+    <!-- /shell:header -->
+
+    <main id="main-content" class="wrap reading">
+        <div class="page-head">
+            <nav class="breadcrumb" aria-label="Du er her"><a href="/">Forside</a> / <a href="/guides/">Guides</a> / <span aria-current="page">Events</span></nav>
             <h1>QR-koder til events og arrangementer</h1>
-            <p>Den komplette guide til QR-koder ved events og arrangementer</p>
-            <nav class="breadcrumb" aria-label="Breadcrumb">
-                <a href="/">Hjem</a> / <a href="/guides/">Guides</a> / QR-koder til events
-            </nav>
-            <nav class="breadcrumb" aria-label="Værktøjer"><a href="/scan-qr-kode">Scan QR-kode</a></nav>
-        </header>
-        <main id="main-content">
-        <!-- Hero Section -->
-        <section class="hero-section">
-            <div class="hero-content">
-                <h2>Moderniser dit event med QR-koder</h2>
-                <p class="hero-text">QR-koder er blevet et uundværligt værktøj for eventarrangører. Fra billetsalg og adgangskontrol til WiFi-deling og feedback-indsamling - lær hvordan du bruger QR-koder til at skabe bedre oplevelser for dine eventgæster.</p>
-            </div>
-        </section>
+            <p class="lead">Billetter, kalender, WiFi og feedback: hvad koderne kan bruges til, og hvor de skal hænge.</p>
+        </div>
 
         <!-- Article Content -->
         <section class="seo-content">
+            <article class="content-block">
+                <h2>Det kan QR-koder bruges til</h2>
+                <p>Koder kan klare billetter, adgang, WiFi og feedback, så gæsterne slipper for kø og papir. Her er, hvad de kan bruges til, og hvor de skal hænge.</p>
+            </article>
 
             <article class="content-block">
                 <h2>Hvorfor events bruger QR-koder</h2>
-                <p>Eventbranchen har gennemgået en digital transformation de seneste år, og <strong>QR-koder</strong> spiller en central rolle i denne udvikling. Uanset om du arrangerer en konference med 500 deltagere, et bryllup med 100 gæster eller en festival med tusindvis af besøgende, kan QR-koder forenkle næsten alle aspekter af dit arrangement.</p>
+                <p>Mange arrangører bruger <strong>QR-koder</strong> til det praktiske. Uanset om du arrangerer en konference med 500 deltagere, et bryllup med 100 gæster eller en festival med tusindvis af besøgende, kan QR-koder forenkle næsten alle aspekter af dit arrangement.</p>
 
                 <p>Den største fordel ved QR-koder til events er, at de bygger bro mellem den fysiske og digitale verden. En gæst kan scanne en kode på en plakat og øjeblikkeligt få adgang til programmet, tilmelde sig en workshop eller dele sine kontaktoplysninger. Det sparer tid for både arrangører og deltagere, reducerer papirforbrug og giver et mere professionelt indtryk.</p>
 
@@ -150,7 +162,7 @@
                         <p>QR-koder på billetter gør indgangen hurtigere og reducerer køer markant. En scanner kan verificere en billet på under ét sekund.</p>
                     </div>
                     <div class="feature-item">
-                        <h3>Reduceret papirforbrug</h3>
+                        <h3>Mindre papir</h3>
                         <p>Digitale billetter, programmer og kort erstatter trykte materialer. Det er både billigere og mere bæredygtigt for dit event.</p>
                     </div>
                     <div class="feature-item">
@@ -173,7 +185,7 @@
                     <li><strong>Test scanningshastighed:</strong> Test din opsætning med flere scannere og simuler realistisk trafik. En god scanner bør kunne håndtere en scanning hvert 2-3 sekund.</li>
                     <li><strong>Hav en backup-plan:</strong> Sørg for at personalet kan slå billetter op manuelt, hvis teknikken svigter. Hav en liste over gyldige billet-numre klar.</li>
                     <li><strong>Brug høj fejlkorrektion:</strong> Vælg fejlkorrektion på niveau Q eller H, da billetter ofte vises på telefonskærme med varierende lysstyrke og skærmkvalitet.</li>
-                    <li><strong>Tilføj visuel information:</strong> Ud over QR-koden bør billetten vise gæstens navn, eventdetaljer og et billettype-mærkat (VIP, standard osv.).</li>
+                    <li><strong>Tilføj visuel information:</strong> Ud over QR-koden bør billetten vise gæstens navn, oplysninger og et billettype-mærkat (VIP, standard osv.).</li>
                 </ol>
 
                 <p>For mindre events, hvor du ikke har brug for et avanceret billetsystem, kan du bruge QR-koder, der linker til en simpel bekræftelsesside eller en Google Form til check-in. Det er hurtigt at opsætte og koster ingenting.</p>
@@ -186,18 +198,18 @@
                 <p>QRTool.dk har en indbygget <a href="/kalender-qr-kode">kalender QR-kode generator</a>, hvor du nemt kan oprette en kalenderbegivenhed i iCalendar-format. Denne type QR-kode er særligt velegnet til:</p>
 
                 <ul>
-                    <li><strong>Bryllupsinvitationer:</strong> Inkluder en QR-kode på invitationen, så gæsterne med ét scan gemmer dato, tid og kirke/festlokale i deres kalender.</li>
+                    <li><strong>Bryllupsinvitationer:</strong> Medtag en QR-kode på invitationen, så gæsterne med ét scan gemmer dato, tid og kirke/festlokale i deres kalender.</li>
                     <li><strong>Konferenceprogrammer:</strong> Lad deltagere scanne QR-koder ved hver session for at tilføje individuelle foredrag til deres personlige program.</li>
                     <li><strong>Firmaarrangementer:</strong> Del QR-koder i interne mails eller på plakater, så kollegaer nemt kan tilmelde sig julefrokosten eller teambuilding-dagen.</li>
                     <li><strong>Kulturelle begivenheder:</strong> Koncerter, teaterforestillinger og udstillinger kan bruge kalender QR-koder i deres markedsføring.</li>
                 </ul>
 
-                <p>Husk at inkludere den fulde adresse i lokationsfeltet, så deltagerne kan navigere direkte dertil via deres GPS. En kort beskrivelse med dresscode, parkering eller andre praktiske oplysninger er også værdifuld.</p>
+                <p>Skriv hele adressen i feltet Sted, så deltagerne kan finde vej med telefonen. En kort beskrivelse med dresscode, parkering eller andre praktiske oplysninger er også værdifuld.</p>
             </article>
 
             <article class="content-block">
                 <h2>Sådan ser et kort til deltagerne ud</h2>
-                <p>Ét lille kort, to koder: deltageren gemmer arrangementet i kalenderen og kommer på WiFi med det samme. Her er et print-klart eksempel med rigtige QR-koder — scan dem med din telefon og se, hvad der sker.</p>
+                <p>Ét lille kort, to koder: deltageren gemmer arrangementet i kalenderen og kommer på WiFi med det samme. Her er et trykklart eksempel med rigtige QR-koder, scan dem med din telefon og se, hvad der sker.</p>
 
                 <div class="tent-grid">
                     <div class="tent-card">
@@ -222,7 +234,7 @@
                 <h2>WiFi til eventgæster</h2>
                 <p>Intet frustrerer eventgæster mere end dårlig eller besværlig WiFi-adgang. Med en <strong>WiFi QR-kode</strong> giver du dine gæster øjeblikkelig adgang til netværket uden at de skal taste lange adgangskoder. Det tager blot ét scan, og telefonen forbinder automatisk.</p>
 
-                <p>Brug QRTool.dk's <a href="/wifi-qr-kode">WiFi QR-kode generator</a> til at oprette koden. Her er de bedste placeringer for din WiFi QR-kode på events:</p>
+                <p>Brug QRTool.dk's <a href="/wifi-qr-kode">WiFi QR-kode</a> til at oprette koden. Her er de bedste placeringer for din WiFi QR-kode på events:</p>
 
                 <div class="feature-grid">
                     <div class="feature-item">
@@ -263,7 +275,7 @@
             </article>
 
             <article class="content-block">
-                <h2>Sociale medier og networking</h2>
+                <h2>Sociale medier og netværk</h2>
                 <p>Events handler om at møde mennesker og skabe forbindelser. QR-koder kan accelerere networking og øge din tilstedeværelse på sociale medier under og efter dit arrangement.</p>
 
                 <p>Her er de mest effektive måder at bruge QR-koder til social networking på events:</p>
@@ -280,7 +292,7 @@
             </article>
 
             <article class="content-block">
-                <h2>Praktiske tips til event QR-koder</h2>
+                <h2>Praktiske råd til koder ved events</h2>
                 <p>For at få mest muligt ud af QR-koder på dit event, er det vigtigt at tage højde for de praktiske forhold. Her er vores bedste råd baseret på erfaring fra mange forskellige typer arrangementer.</p>
 
                 <div class="feature-grid">
@@ -293,11 +305,11 @@
                         <p>Brug altid mørke moduler på lys baggrund. Sort på hvid giver den bedste scanbarhed. Undgå at bruge eventets brandfarver, hvis de har lav kontrast.</p>
                     </div>
                     <div class="feature-item">
-                        <h3>Test i realistiske forhold</h3>
+                        <h3>Test under de rigtige forhold</h3>
                         <p>Test dine QR-koder i det faktiske eventlokale med den belysning, der vil være under arrangementet. Blæklys, spotlights og mørke lokaler kan påvirke scanbarheden.</p>
                     </div>
                     <div class="feature-item">
-                        <h3>Tilføj en CTA</h3>
+                        <h3>Skriv, hvad koden gør</h3>
                         <p>Placer altid tekst ved QR-koden, der forklarer hvad den gør: "Scan for program", "Scan for WiFi", "Giv feedback". Aldrig en QR-kode uden kontekst.</p>
                     </div>
                 </div>
@@ -340,7 +352,7 @@
                 <div class="faq-item" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
                     <h3 itemprop="name">Kan jeg bruge QR-koder til en stafet eller et løb?</h3>
                     <div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">
-                        <p itemprop="text">Ja, til alt det, deltagerne skal vide og have: startliste, rutekort, afleveringspunkter, kontakt til arrangøren og gæste-WiFi på stedet. QR-koden kan ligge på startnummeret, så ét scan giver deltageren det hele. Til live-timing og løbende straktider skal du bruge et tidtagningssystem med en database bag — det kan en QR-kode alene ikke løse.</p>
+                        <p itemprop="text">Ja, til alt det, deltagerne skal vide og have: startliste, rutekort, afleveringspunkter, kontakt til arrangøren og gæste-WiFi på stedet. QR-koden kan ligge på startnummeret, så ét scan giver deltageren det hele. Til live-timing og løbende straktider skal du bruge et tidtagningssystem med en database bag, det kan en QR-kode alene ikke løse.</p>
                     </div>
                 </div>
 
@@ -363,8 +375,8 @@
             <article class="content-block">
                 <h2>Kom i gang med QR-koder til dit næste event</h2>
                 <p>QRTool.dk gør det nemt at generere professionelle QR-koder til ethvert arrangement. Vores gratis generator understøtter alle de QR-typer, du har brug for: URL, WiFi, vCard, kalender, email og SMS. Du kan tilpasse farver, tilføje logo og downloade i høj kvalitet til print.</p>
-                <p style="margin-top: 1.5rem;">
-                    <a href="/" class="btn btn-primary" style="display:inline-block;text-decoration:none;padding:0.875rem 2rem;font-size:1.1rem;">Opret QR-koder til dit event - Gratis</a>
+                <p>
+                    <a href="/" class="btn btn-primary">Opret QR-koder til dit event - Gratis</a>
                 </p>
             </article>
 
@@ -373,53 +385,73 @@
                 <h2>Relaterede værktøjer og guides</h2>
                 <div class="feature-grid">
                     <div class="feature-item">
-                        <h3><a href="/kalender-qr-kode" style="color:inherit;text-decoration:underline;">Kalender QR-koder</a></h3>
+                        <h3><a href="/kalender-qr-kode">Kalender QR-koder</a></h3>
                         <p>Generer kalender QR-koder, der automatisk tilføjer dit event til gæsternes kalender med dato, tid og sted.</p>
                     </div>
                     <div class="feature-item">
-                        <h3><a href="/wifi-qr-kode" style="color:inherit;text-decoration:underline;">WiFi QR-koder</a></h3>
+                        <h3><a href="/wifi-qr-kode">WiFi QR-koder</a></h3>
                         <p>Lad dine eventgæster forbinde til WiFi med ét scan. Ingen besværlige adgangskoder.</p>
                     </div>
                     <div class="feature-item">
-                        <h3><a href="/vcard-qr-kode" style="color:inherit;text-decoration:underline;">vCard QR-koder</a></h3>
+                        <h3><a href="/vcard-qr-kode">vCard QR-koder</a></h3>
                         <p>Perfekt til networking - del kontaktoplysninger digitalt via QR-kode på navneskilte og visitkort.</p>
                     </div>
                     <div class="feature-item">
-                        <h3><a href="/tekst-qr-kode" style="color:inherit;text-decoration:underline;">Tekst/URL QR-koder</a></h3>
+                        <h3><a href="/tekst-qr-kode">QR-koder til tekst og link</a></h3>
                         <p>Generel QR-kode generator til links, programmer, tilmeldingssider og alt andet dit event har brug for.</p>
                     </div>
                 </div>
             </article>
 
         </section>
+    </main>
 
-        </main>
-
-        <footer class="footer">
-            <p>Lavet med <svg class="icon" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg> af <a href="https://mahoje.dk" target="_blank" rel="noopener">Mahoje</a></p>
-            <p class="footer-links">
-                <a href="/">QRTool.dk</a> |
-                <a href="/scan-qr-kode">Scan QR-kode</a> |
-                <a href="/privatlivspolitik">Privatlivspolitik</a> |
-                <a href="/om-qr-tool">Om QR Tool</a>
-            </p>
-            <div class="footer-tools">
-                <h3>Andre gratis værktøjer fra Mahoje</h3>
-                <div class="footer-tools-grid">
-                    <a href="https://levetidsberegner.dk" target="_blank" rel="noopener" class="footer-tool-card">
-                        <span class="emoji"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
-                        <h4>Levetidsberegner.dk</h4>
-                        <p>Beregn din forventede levetid</p>
-                    </a>
-                    <a href="https://pakkeliste.com" target="_blank" rel="noopener" class="footer-tool-card">
-                        <span class="emoji"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg></span>
-                        <h4>Pakkeliste.com</h4>
-                        <p>Intelligent rejseværktøj til pakkelister</p>
-                    </a>
+    <!-- shell:footer -->
+    <footer class="footer">
+        <div class="wrap">
+            <div class="footer-links">
+                <div>
+                    <p class="footer-title">Lav en kode</p>
+                    <ul>
+                        <li><a href="/tekst-qr-kode">Link og tekst</a></li>
+                        <li><a href="/wifi-qr-kode">WiFi</a></li>
+                        <li><a href="/vcard-qr-kode">Visitkort</a></li>
+                        <li><a href="/email-qr-kode">E-mail</a></li>
+                        <li><a href="/sms-qr-kode">SMS</a></li>
+                        <li><a href="/kalender-qr-kode">Kalender</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <p class="footer-title">Guides</p>
+                    <ul>
+                        <li><a href="/guides/">Alle guides</a></li>
+                        <li><a href="/guides/qr-koder-til-restauranter">Restauranter</a></li>
+                        <li><a href="/guides/qr-koder-til-events">Events</a></li>
+                        <li><a href="/guides/visitkort-med-qr-kode">Visitkort med QR-kode</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <p class="footer-title">QR Tool</p>
+                    <ul>
+                        <li><a href="/scan-qr-kode">Scan en kode</a></li>
+                        <li><a href="/priser">Dynamiske koder og priser</a></li>
+                        <li><a href="/om-qr-tool">Om QR Tool</a></li>
+                        <li><a href="/privatlivspolitik">Privatlivspolitik</a></li>
+                        <li><a href="/cookiepolitik">Cookiepolitik</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <p class="footer-title">Andre værktøjer</p>
+                    <ul>
+                        <li><a href="https://levetidsberegner.dk" target="_blank" rel="noopener">Levetidsberegner.dk</a></li>
+                        <li><a href="https://pakkeliste.com" target="_blank" rel="noopener">Pakkeliste.com</a></li>
+                    </ul>
                 </div>
             </div>
-        </footer>
-    </div>
+            <p class="footer-note">Lavet i Danmark af <a href="https://mahoje.dk" target="_blank" rel="noopener">Mahoje</a></p>
+        </div>
+    </footer>
+    <!-- /shell:footer -->
 
     <!-- Umami Analytics -->
     <script>
@@ -506,60 +538,7 @@
             }
         })();
     </script>
-    <script>
-        // Theme management & Logo QR
-        (function() {
-            var themeToggle = document.getElementById('themeToggle');
-            var html = document.documentElement;
-            var currentTheme = localStorage.getItem('theme');
-            if (currentTheme === 'light' || currentTheme === 'dark') html.setAttribute('data-theme', currentTheme);
-
-            if (themeToggle) {
-                themeToggle.addEventListener('click', function() {
-                    var theme = html.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-                    var newTheme = theme === 'dark' ? 'light' : 'dark';
-                    html.setAttribute('data-theme', newTheme);
-                    localStorage.setItem('theme', newTheme);
-                });
-            }
-
-            function generateLogoQR() {
-                if (typeof qrcode === 'undefined') {
-                    setTimeout(generateLogoQR, 100);
-                    return;
-                }
-                var logoSvg = document.getElementById('logoQR');
-                if (!logoSvg) return;
-
-                var qr = qrcode(0, 'M');
-                qr.addData('https://qrtool.dk');
-                qr.make();
-
-                var cells = qr.getModuleCount();
-                var size = 100;
-                var scale = size / cells;
-
-                var path = '';
-                for (var y = 0; y < cells; y++) {
-                    for (var x = 0; x < cells; x++) {
-                        if (qr.isDark(y, x)) {
-                            var px = x * scale;
-                            var py = y * scale;
-                            path += 'M' + px + ',' + py + 'h' + scale + 'v' + scale + 'h-' + scale + 'z ';
-                        }
-                    }
-                }
-
-                logoSvg.innerHTML = '<path d="' + path + '" fill="var(--ink)"/>';
-            }
-
-            if (document.readyState === 'loading') {
-                document.addEventListener('DOMContentLoaded', generateLogoQR);
-            } else {
-                generateLogoQR();
-            }
-        })();
-    </script>
+    <script src="/lib/site.js?v=8"></script>
     <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js'); }</script>
 </body>
 </html>

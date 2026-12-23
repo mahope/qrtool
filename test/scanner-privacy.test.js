@@ -65,11 +65,8 @@ const ALLOWED_LINK_SINKS = [
     // Download buttons: a blob: URL for the file the visitor just made. A blob URL
     // has no host and no file extension, so neither extension reports it.
     "app.js: createElement('a')",
-    'app.js: link.href = url',
-    "lib/qr-page.js: createElement('a')",
-    'lib/qr-page.js: link.href = url',
-    // The language switch points at the same page in the other language.
-    'app.js: langBtn.href = altLink.href'
+    'app.js: link.href = url'
+    // (the language switch is a plain link in the HTML)
 ];
 
 test('privacy claim: no script gives a link an href that holds typed or scanned content', () => {
@@ -175,7 +172,7 @@ for (const rel of SCAN_PAGES) {
     test(`scanner privacy: ${rel} still opens a scanned link in a new tab`, () => {
         const { QRScan, openControl, calls } = loadScanner(openControlTag(rel));
         QRScan.showResult(SCANNED);
-        assert.equal(openControl.style.display, '');
+        assert.equal(openControl.hidden, false);
         openControl.click();
         assert.equal(calls.opened.length, 1);
         const [url, target, features] = calls.opened[0];
@@ -187,7 +184,7 @@ for (const rel of SCAN_PAGES) {
     test(`scanner privacy: ${rel} offers no open button for text that is not a link`, () => {
         const { QRScan, openControl, calls } = loadScanner(openControlTag(rel));
         QRScan.showResult('WIFI:T:WPA;S:Gæstenet;P:hemmelig;;');
-        assert.equal(openControl.style.display, 'none');
+        assert.equal(openControl.hidden, true);
         openControl.click();
         assert.deepEqual(calls.opened, []);
     });

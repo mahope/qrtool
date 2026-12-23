@@ -60,7 +60,7 @@ test('lazy libs in a browser: not requested on load, JSZip fetched on first ZIP,
         assert.deepEqual(requested.filter(u => /jszip/.test(u)), [], 'JSZip must not load with the page');
         assert.equal(await page.evaluate(() => typeof JSZip), 'undefined');
 
-        await page.click('.batch-section summary');
+        await page.click('[aria-controls="batchPanel"]');
         await page.fill('#batchInput', 'https://a.example\nhttps://b.example');
         await page.click('#batchGenerateBtn');
         await page.waitForSelector('.toast-error');

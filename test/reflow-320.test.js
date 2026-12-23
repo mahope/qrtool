@@ -50,8 +50,7 @@ test('vCard example lets its columns shrink and wraps long values', () => {
     assert.match(declarations('.example-block'), /max-width:\s*100%/);
 });
 
-test('guide hero text and feature cards may shrink below their content', () => {
-    assert.match(declarations('.hero-text'), /overflow-wrap:\s*(?:anywhere|break-word)/);
-    assert.match(declarations('.feature-item'), /min-width:\s*0/);
-    assert.match(declarations('.footer-tool-card'), /min-width:\s*0/);
+test('headings and running text break long words instead of widening the page', () => {
+    assert.match(declarations('body'), /overflow-wrap:\s*(?:anywhere|break-word)/);
+    assert.match(declarations('.content-block > *'), /min-width:\s*0/);
 });

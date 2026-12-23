@@ -26,7 +26,6 @@ test('lazy libs: no page references jsQR or JSZip up front', () => {
 test('lazy libs: the scripts load them on use from the same origin', () => {
     assert.match(read('app.js'), /loadLib\('\/lib\/jsQR\.min\.js'/);
     assert.match(read('app.js'), /loadLib\('\/lib\/jszip\.min\.js'/);
-    assert.match(read('lib/qr-page.js'), /script\.src = '\/lib\/jsQR\.min\.js'/);
     assert.match(read('lib/qr-scan.js'), /script\.src = '\/lib\/jsQR\.min\.js'/);
 });
 

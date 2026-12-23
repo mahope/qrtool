@@ -6,8 +6,9 @@ Lavet af [Mahoje](https://mahoje.dk)
 
 ## ✨ Features
 
-- **Typer på forsiden:** Tekst/URL, WiFi, vCard, Email, SMS, Kalender, Lokation, Betaling, Social, App, Telefon og Anmeldelse. Seks af dem (tekst, WiFi, vCard, email, SMS, kalender) har også en selvstændig side.
-- **Design:** farver, transparent baggrund, firkanter/afrundet/prikker, logo, fejlkorrektion L/M/Q/H.
+- **Typer på forsiden:** Link/tekst, WiFi, visitkort, e-mail, SMS, kalender, sted, betaling, sociale medier, app, opkald og anmeldelse. De første seks har også en selvstændig side med samme værktøj.
+- **Live:** koden tegnes, mens man skriver. Før det vises et eksempel, som ikke kan hentes.
+- **Udseende:** farver, transparent baggrund, firkanter/afrundet/prikker, tekst under koden, logo, fejlkorrektion L/M/Q/H.
 - **Download:** PNG, JPG, SVG, WebP og PDF, 256-2048 px eller en valgfri printstørrelse i mm.
 - **Batch:** op til 100 koder som ZIP eller print-ark i PDF, evt. importeret fra CSV.
 - **Scanner:** `/scan-qr-kode` læser koder fra kamera eller billede.
@@ -46,6 +47,7 @@ Sitet har ingen database, ingen migrationer og ingen `.env`-fil, og det læser i
 | `npm run lint` | oxlint på egen kode (fillisten står i `package.json`; føj nye filer til der) |
 | `npm test` | Bygger (`pretest`) og kører `node --test` |
 | `npm run quality` | axe, vandret overløb og Lighthouse mod `dist/`. Kør `npm run build` først. Se [docs/quality-ci.md](docs/quality-ci.md) |
+| `node scripts/site-shell.js` | Skriver menu, værktøj og bund ind i alle HTML-sider (`--check` tjekker kun). Se [docs/design.md](docs/design.md) |
 | `node scripts/csp-audit.mjs` | Kører sitet i Chromium med begge CSP'er. Se [docs/csp.md](docs/csp.md) |
 | `node scripts/update-sitemap-lastmod.js` | Sætter `<lastmod>` i `sitemap.xml` ud fra git-historikken (`--check` tjekker kun) |
 
@@ -67,9 +69,9 @@ index.html, *-qr-kode.html   Forside og en side pr. QR-type
 scan-qr-kode.html            Scanner
 priser.html                  Priser og vilkår for dynamiske koder
 service/                     Tjenesten bag dynamiske koder: login, betaling, omdirigering
-app.js                       Forsidens logik: faner, tegning, logo, batch, historik, tema
+app.js                       Værktøjets logik på forsiden og typesiderne: tegning, logo, batch, historik
 style.css, fonts/            Fælles udseende (se docs/design.md)
-lib/qr-page.js               Fælles logik for QR-type-undersiderne
+lib/site.js                  Alle sider: tema, visning (tekststørrelse, kontrast) og mobilmenu
 lib/qr-scan.js               Scannerens logik
 lib/*.js (øvrige)            Kopierede tredjepartsbiblioteker
 en/                          Engelsk spejl
@@ -84,14 +86,14 @@ nginx.conf, Dockerfile       Produktion
 Dataflow på sitet (intet sendes til en server):
 
 ```
-formular ──> app.js / lib/qr-page.js ──> lib/qrcode.js ──> canvas/SVG ──> download
-                                                             └─> kontrol med lib/jsQR.min.js
+formular ──> app.js ──> lib/qrcode.js ──> canvas/SVG ──> download
+                                              └─> kontrol med lib/jsQR.min.js
 kamera/billede ──> lib/qr-scan.js ──> lib/jsQR.min.js ──> tekst på siden
 ```
 
-`jsQR` og `JSZip` hentes på forsiden først, når de skal bruges. Bibliotekerne i `lib/` er ikke npm-afhængigheder; version, kilde og licens står i [docs/vendored-libraries.md](docs/vendored-libraries.md).
+`jsQR` og `JSZip` hentes først, når de skal bruges. Bibliotekerne i `lib/` er ikke npm-afhængigheder; version, kilde og licens står i [docs/vendored-libraries.md](docs/vendored-libraries.md).
 
-`build.js` kopierer kun filerne i sin `copyItems`-liste. **En ny side eller fil i roden skal føjes til listen**, ellers kommer den ikke med i produktion. Ændrer du UI-tekst, så ret både den danske side og `en/`-udgaven.
+`build.js` kopierer kun filerne i sin `copyItems`-liste. **En ny side eller fil i roden skal føjes til listen**, ellers kommer den ikke med i produktion. Menu, værktøj og bund rettes i `scripts/site-shell.js`, ikke i HTML-filerne. Ændrer du anden tekst, så ret både den danske side og `en/`-udgaven.
 
 ## 🚢 Deploy og drift
 

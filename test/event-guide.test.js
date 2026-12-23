@@ -13,7 +13,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 
-const { qrcode, jsQR, loadQRPage } = require('./helpers/load-qr-page');
+const { qrcode, jsQR, loadApp } = require('./helpers/load-app');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -120,7 +120,7 @@ function scansBack(payload) {
     qr.make();
 
     const canvas = pixelCanvas(512);
-    loadQRPage().api.drawCanvas(qr, 512, canvas, '#000000');
+    loadApp().drawCanvas(qr, 512, canvas, 'square');
     const decoded = jsQR(canvas.data, 512, 512);
     assert.ok(decoded, `the code for "${payload.slice(0, 24)}…" could not be read back`);
     return decoded.data;

@@ -6,7 +6,7 @@ const LANG = document.documentElement.lang || 'da';
 const T = {
     da: {
         // Templates
-        'tpl.loaded': 'Skabelon "{name}" indlæst.',
+        'tpl.loaded': 'Skabelonen "{name}" er valgt. Skriv dit eget indhold.',
         'tpl.restaurant': 'Se vores menu',
         'tpl.wifi': 'Forbind til WiFi',
         'tpl.vcard': 'Scan for kontaktinfo',
@@ -17,109 +17,135 @@ const T = {
         'tpl.socialUrl': 'https://instagram.com/ditbrugernavn',
         'tpl.feedbackUrl': 'https://forms.gle/dit-formular-link',
 
+        // The line under the code
+        'state.example': 'Eksempel: åbner qrtool.dk',
+        'state.notReady': 'Koden mangler noget',
+        'state.ready': 'Klar til brug',
+        'state.readyHint': 'Test den med din telefon, før du trykker den',
+        'state.printHint': '{size} × {size} cm på tryk, kan scannes på ca. {distance} cm afstand',
+        'state.tooLong': 'Der er for meget indhold til én kode',
+        'state.tooLongHint': 'Brug færre tegn, eller vælg lavere fejlkorrektion',
+        'hint.text': 'Skriv et link, så tegnes din egen kode her',
+        'hint.wifi': 'Skriv netværkets navn, så tegnes din egen kode her',
+        'hint.vcard': 'Skriv et navn, så tegnes din egen kode her',
+        'hint.email': 'Skriv en e-mailadresse, så tegnes din egen kode her',
+        'hint.sms': 'Skriv et telefonnummer, så tegnes din egen kode her',
+        'hint.calendar': 'Skriv, hvad der sker og hvornår, så tegnes din egen kode her',
+        'hint.geo': 'Skriv koordinaterne, så tegnes din egen kode her',
+        'hint.payment': 'Skriv, hvem der skal have pengene, så tegnes din egen kode her',
+        'hint.social': 'Skriv dit brugernavn, så tegnes din egen kode her',
+        'hint.app': 'Skriv et app-ID eller et link, så tegnes din egen kode her',
+        'hint.phone': 'Skriv et telefonnummer, så tegnes din egen kode her',
+        'hint.review': 'Skriv et Place-ID eller et link, så tegnes din egen kode her',
+        'btn.download': 'Hent {format}',
+        'format.png': 'PNG',
+        'format.svg': 'SVG',
+        'format.pdf': 'PDF',
+        'format.jpg': 'JPG',
+        'format.webp': 'WebP',
+        'aria.example': 'Eksempel på en QR-kode, der åbner qrtool.dk',
+        'aria.enlarge': 'Din QR-kode. Type: {type}. Vis den stort',
+
         // Error correction hints
-        'ec.L': 'Lav (~7%) — Til rene overflader og digitale skærme',
-        'ec.M': 'Medium (~15%) — Anbefalet til de fleste formål',
-        'ec.Q': 'Høj (~25%) — Til print og overflader med lidt slid',
-        'ec.H': 'Meget høj (~30%) — Til print med logo eller udendørs brug',
+        'ec.L': 'Lav (ca. 7 %): til skærme og rene overflader',
+        'ec.M': 'Medium (ca. 15 %): passer til det meste',
+        'ec.Q': 'Høj (ca. 25 %): til tryk og overflader med lidt slid',
+        'ec.H': 'Meget høj (ca. 30 %): til logo og udendørs brug',
 
         // Compare style labels
-        'style.square': 'Standard',
+        'style.square': 'Firkanter',
         'style.rounded': 'Afrundet',
         'style.dots': 'Prikker',
 
         // Validation errors
-        'err.textRequired': 'Indtast tekst eller en URL.',
-        'err.ssidRequired': 'Netværksnavn er påkrævet.',
-        'err.nameRequired': 'Navn er påkrævet.',
-        'err.invalidEmail': 'Ugyldig e-mail-adresse.',
-        'err.urlHttps': 'URL skal starte med https://',
-        'err.emailRequired': 'E-mail-adresse er påkrævet.',
-        'err.eventNameRequired': 'Begivenhedsnavn er påkrævet.',
-        'err.startDateRequired': 'Startdato er påkrævet.',
-        'err.latRequired': 'Breddegrad er påkrævet.',
+        'err.textRequired': 'Skriv et link eller en tekst.',
+        'err.templateLink': 'Skriv dit eget link i stedet for eksemplet.',
+        'err.endBeforeStart': 'Sluttidspunktet ligger før starten.',
+        'err.ssidRequired': 'Skriv netværkets navn.',
+        'err.nameRequired': 'Skriv et navn.',
+        'err.invalidEmail': 'E-mailadressen ser forkert ud, fx navn@firma.dk.',
+        'err.urlHttps': 'Linket skal starte med https://',
+        'err.emailRequired': 'Skriv en e-mailadresse.',
+        'err.eventNameRequired': 'Skriv, hvad der sker.',
+        'err.startDateRequired': 'Vælg, hvornår det starter.',
+        'err.latRequired': 'Skriv breddegraden.',
         'err.latRange': 'Breddegrad skal være mellem -90 og 90.',
-        'err.lngRequired': 'Længdegrad er påkrævet.',
+        'err.lngRequired': 'Skriv længdegraden.',
         'err.lngRange': 'Længdegrad skal være mellem -180 og 180.',
-        'err.usernameRequired': 'Brugernavn er påkrævet.',
-        'err.paypalRequired': 'PayPal brugernavn er påkrævet.',
-        'err.mobilepayRequired': 'Telefonnummer er påkrævet.',
-        'err.appRequired': 'App-ID eller link er påkrævet.',
-        'err.appInvalid': 'Indtast et app-ID (fx id123456789) eller et link, der starter med https://',
-        'err.phoneRequired': 'Telefonnummer er påkrævet.',
-        'err.phoneInvalid': 'Indtast et telefonnummer med mindst seks cifre (fx +45 12 34 56 78).',
-        'err.whatsappInvalid': 'WhatsApp-koder bruger et telefonnummer — indtast cifrene (fx 4512345678).',
-        'err.reviewRequired': 'Place-ID eller link er påkrævet.',
-        'err.reviewInvalid': 'Indtast et Place-ID, der begynder med ChIJ (fx ChIJN1t_tDeuEmsRUsoyG83frY4), eller indsæt et helt link.',
+        'err.usernameRequired': 'Skriv et brugernavn.',
+        'err.paypalRequired': 'Skriv dit brugernavn på PayPal.me.',
+        'err.mobilepayRequired': 'Skriv et telefonnummer.',
+        'err.appRequired': 'Skriv et app-ID eller et link.',
+        'err.appInvalid': 'Skriv et app-ID (fx id123456789) eller et link, der starter med https://',
+        'err.phoneRequired': 'Skriv et telefonnummer.',
+        'err.phoneInvalid': 'Skriv et telefonnummer med mindst seks cifre (fx +45 12 34 56 78).',
+        'err.whatsappInvalid': 'WhatsApp bruger et telefonnummer. Skriv cifrene (fx 4512345678).',
+        'err.reviewRequired': 'Skriv et Place-ID eller et link.',
+        'err.reviewInvalid': 'Skriv et Place-ID, der begynder med ChIJ (fx ChIJN1t_tDeuEmsRUsoyG83frY4), eller indsæt et helt link.',
 
         // Toast messages
-        'toast.generated': 'QR-kode genereret!',
-        'toast.downloaded': 'QR-kode downloadet!',
-        'toast.printDownloaded': 'QR-kode downloadet i {mm} mm (300 dpi)!',
+        'toast.downloaded': 'Koden er hentet.',
+        'toast.printDownloaded': 'Koden er hentet i {mm} mm (300 dpi).',
+        'print.at': 'ved',
         'print.warn': 'Ved {mm} mm får hvert modul kun {dots} printerpunkter (300 dpi), og det kan gøre koden svær at scanne. Koden har version {version} med {modules} × {rows} moduler. Brug mindst {min} mm, eller kortere indhold, som giver en mindre kode.',
         'print.strong': 'Koden bliver sandsynligvis ikke læsbar: ved {mm} mm får hvert modul kun {dots} printerpunkter (300 dpi). Koden har version {version} med {modules} × {rows} moduler. Brug mindst {min} mm, eller kortere indhold, som giver en mindre kode.',
         'print.batchWarn': 'Den længste linje ({chars} tegn) giver version {version} med {modules} × {rows} moduler, og ved {mm} mm får hvert modul kun {dots} printerpunkter (300 dpi). Det kan gøre koden svær at scanne. Brug mindst {min} mm, eller kortere linjer.',
         'print.batchStrong': 'Den længste linje ({chars} tegn) bliver sandsynligvis ikke læsbar: version {version} med {modules} × {rows} moduler giver kun {dots} printerpunkter pr. modul ved {mm} mm (300 dpi). Brug mindst {min} mm, eller kortere linjer.',
-        'toast.copied': 'Kopieret til udklipsholder!',
-        'toast.shared': 'QR-kode delt!',
-        'toast.generateFirst': 'Generer venligst en QR-kode først!',
-        'toast.generateError': 'Fejl ved generering: ',
-        'toast.downloadError': 'Fejl ved download: ',
-        'toast.copyError': 'Kunne ikke kopiere. Sørg for at siden kører over HTTPS.',
-        'toast.copyUnsupported': 'Din browser understøtter ikke kopiering af billeder. Prøv Chrome eller Edge.',
-        'toast.blobError': 'Kunne ikke oprette billede. Prøv en mindre størrelse.',
-        'toast.shareUnsupported': 'Deling er ikke understøttet i din browser. Prøv at kopiere i stedet.',
-        'toast.shareImageUnsupported': 'Din browser understøtter ikke deling af billeder.',
-        'toast.shareError': 'Kunne ikke dele QR-koden.',
-        'toast.shareImageError': 'Kunne ikke oprette billede til deling.',
-        'toast.webpUnsupported': 'Din browser understøtter ikke WebP. Vælg et andet format.',
-        'toast.logoEcBoosted': 'Fejlkorrektion sat til Meget høj for bedre logo-kompatibilitet.',
-        'toast.logoLoadError': 'Kunne ikke indlæse billedet.',
-        'toast.textCopied': 'Tekst kopieret til udklipsholder!',
+        'toast.copied': 'Koden er kopieret.',
+        'toast.shared': 'Koden er delt.',
+        'toast.downloadError': 'Filen kunne ikke laves: ',
+        'toast.copyError': 'Koden kunne ikke kopieres. Hent den som PNG i stedet.',
+        'toast.copyUnsupported': 'Din browser kan ikke kopiere billeder. Hent koden som PNG i stedet.',
+        'toast.blobError': 'Billedet kunne ikke laves. Prøv en mindre størrelse.',
+        'toast.shareUnsupported': 'Din browser kan ikke dele. Prøv at kopiere i stedet.',
+        'toast.shareImageUnsupported': 'Din browser kan ikke dele billeder. Prøv at kopiere i stedet.',
+        'toast.shareError': 'Koden kunne ikke deles.',
+        'toast.webpUnsupported': 'Din browser kan ikke lave WebP. Vælg et andet format.',
+        'toast.logoEcBoosted': 'Fejlkorrektionen er sat til meget høj, så koden kan læses med logoet.',
+        'toast.logoLoadError': 'Billedet kunne ikke åbnes.',
 
         // Batch
-        'batch.enterText': 'Indtast venligst mindst én URL/tekst!',
-        'batch.max100': 'Maksimalt 100 QR-koder ad gangen!',
+        'batch.enterText': 'Skriv mindst én linje.',
+        'batch.max100': 'Højst 100 koder ad gangen.',
         'batch.jszipMissing': 'ZIP-værktøjet kunne ikke hentes. Tjek forbindelsen og prøv igen.',
-        'batch.generating': 'Genererer...',
-        'batch.loadingZip': 'Henter ZIP-værktøjet...',
-        'batch.downloaded': '{n} QR-koder downloadet som ZIP!',
-        'batch.error': 'Fejl ved batch generering: ',
-        'batch.preview': '{n} QR-koder vist i forhåndsvisning',
-        'batch.sheetDownloaded': 'Print-ark med {n} QR-koder på {pages} sider downloadet som PDF!',
+        'batch.generating': 'Laver koderne …',
+        'batch.loadingZip': 'Henter ZIP-værktøjet …',
+        'batch.downloaded': '{n} koder er hentet som ZIP.',
+        'batch.error': 'Koderne kunne ikke laves: ',
+        'batch.preview': '{n} koder vises nedenfor.',
+        'batch.sheetDownloaded': 'A4-ark med {n} koder er hentet. Antal sider: {pages}.',
 
         // CSV
         'csv.empty': 'CSV-filen er tom.',
         'csv.noData': 'Ingen data fundet i CSV-filen.',
-        'csv.imported': '{n} koder importeret fra CSV.',
+        'csv.imported': '{n} linjer hentet fra filen.',
         'csv.fromColumn': 'Fra kolonne {col} af {cols}.',
-        'csv.truncated': 'Kun de første {max} blev importeret.',
+        'csv.truncated': 'Kun de første {max} er med.',
 
         // History
-        'history.empty': 'Ingen tidligere QR-koder',
-        'history.noResults': 'Ingen resultater',
-        'history.confirmClear': 'Er du sikker på at du vil slette hele historikken?',
+        'history.empty': 'Der er ingen gemte koder.',
+        'history.noResults': 'Ingen koder passer til søgningen.',
+        'history.confirmClear': 'Vil du slette hele historikken?',
         'history.addedFav': 'Tilføjet til favoritter',
         'history.removedFav': 'Fjernet fra favoritter',
         'history.rename': 'Giv QR-koden et navn:',
 
         // Type labels
-        'type.text': 'Tekst/URL',
+        'type.text': 'Link',
         'type.wifi': 'WiFi',
-        'type.vcard': 'vCard',
-        'type.email': 'Email',
+        'type.vcard': 'Visitkort',
+        'type.email': 'E-mail',
         'type.sms': 'SMS',
         'type.calendar': 'Kalender',
-        'type.geo': 'Lokation',
+        'type.geo': 'Sted',
         'type.payment': 'Betaling',
-        'type.social': 'Social',
+        'type.social': 'Sociale medier',
         'type.app': 'App',
-        'type.phone': 'Telefon',
+        'type.phone': 'Opkald',
         'type.review': 'Anmeldelse',
 
         // Aria / Announcements
-        'aria.qrGenerated': 'QR-kode genereret for {type}: {preview}',
-        'aria.enlarge': 'QR-kode. Vis i fuld størrelse',
+        'aria.qrGenerated': 'Din egen kode er tegnet. Type: {type}.',
         'aria.removeFav': 'Fjern fra favoritter',
         'aria.addFav': 'Tilføj til favoritter',
         'aria.rename': 'Giv denne QR-kode et navn',
@@ -135,18 +161,11 @@ const T = {
         'share.title': 'QR-kode fra QRTool.dk',
         'share.filename': 'qr-kode.png',
 
-        // Scanner
-        'scanner.libMissing': 'QR-scanner biblioteket mangler. Genindlæs siden.',
-        'scanner.camDenied': 'Kameraadgang blev afvist. Tillad kameraadgang i din browser.',
-        'scanner.camError': 'Kunne ikke starte kameraet. Har din enhed et kamera?',
-        'scanner.noQR': 'Ingen QR-kode fundet i billedet. Prøv et andet billede.',
-        'scanner.imgError': 'Kunne ikke indlæse billedet.',
-
         // Scan check
-        'scan.ok': 'Kontrol: QR-koden kan scannes og indholdet stemmer.',
-        'scan.mismatch': 'Kontrol: koden kan scannes, men indholdet blev læst forkert. Flyt logoet mindre, eller vælg fejlkorrektion H.',
-        'scan.fail': 'Kontrol: koden kunne ikke læses igen. Brug mere kontrast mellem kode og baggrund, flyt logoet mindre, eller vælg fejlkorrektion H.',
-        'scan.checking': 'Kontrollerer om koden kan scannes...',
+        'scan.ok': 'Kontrolleret: koden kan scannes.',
+        'scan.mismatch': 'Koden læses forkert. Gør logoet mindre, eller vælg fejlkorrektion H.',
+        'scan.fail': 'Koden kan ikke læses. Brug mere kontrast, gør logoet mindre, eller vælg fejlkorrektion H.',
+        'scan.checking': 'Kontrollerer, om koden kan scannes …',
 
         // Kontrast
         'contrast.label': 'Kontrast',
@@ -156,35 +175,31 @@ const T = {
         'contrast.bad': 'kontrasten er for lav',
 
         // Geo
-        'geo.unsupported': 'Geolokation understøttes ikke i denne browser.',
-        'geo.fetching': 'Henter placering...',
+        'geo.unsupported': 'Din browser kan ikke finde din placering.',
+        'geo.fetching': 'Finder din placering …',
         'geo.useMyLocation': 'Brug min placering',
-        'geo.fetched': 'Placering hentet!',
-        'geo.denied': 'Adgang til placering blev nægtet.',
-        'geo.unavailable': 'Placering ikke tilgængelig.',
-        'geo.timeout': 'Anmodning udløb.',
-        'geo.error': 'Kunne ikke hente placering.',
+        'geo.fetched': 'Din placering er sat ind.',
+        'geo.denied': 'Du har ikke givet adgang til din placering.',
+        'geo.unavailable': 'Din placering kunne ikke findes.',
+        'geo.timeout': 'Det tog for lang tid at finde din placering. Prøv igen.',
+        'geo.error': 'Din placering kunne ikke findes.',
 
         // Onboarding
-        'onboard.start': 'Sådan virker det',
         'onboard.step': 'Trin {n} af {total}',
         'onboard.skip': 'Spring over',
         'onboard.next': 'Næste',
         'onboard.done': 'Forstået',
-        'onboard.ariaLabel': 'Introduktionsrundvisning',
-        'onboard.step1': 'Vælg hvilken type QR-kode du vil lave — tekst, WiFi, visitkort og mere.',
-        'onboard.step2': 'Udfyld oplysningerne for din QR-kode her. Felterne ændrer sig med den valgte type.',
-        'onboard.step3': 'Tryk Generer for at se din QR-kode, og Download eller Kopiér den bagefter.',
-
-        // Date locale
-        'locale': 'da-DK',
+        'onboard.ariaLabel': 'Kort introduktion',
+        'onboard.step1': 'Vælg, hvad koden skal indeholde: et link, WiFi, et visitkort eller en af de andre typer.',
+        'onboard.step2': 'Skriv indholdet her. Felterne følger den type, du har valgt.',
+        'onboard.step3': 'Koden tegnes, mens du skriver. Vælg et format, og hent, kopiér eller print den her.',
 
         // History date
         'history.dateLocale': 'da-DK',
     },
     en: {
         // Templates
-        'tpl.loaded': 'Template "{name}" loaded.',
+        'tpl.loaded': 'The template "{name}" is chosen. Enter your own content.',
         'tpl.restaurant': 'See our menu',
         'tpl.wifi': 'Connect to WiFi',
         'tpl.vcard': 'Scan for contact info',
@@ -195,109 +210,135 @@ const T = {
         'tpl.socialUrl': 'https://instagram.com/yourusername',
         'tpl.feedbackUrl': 'https://forms.gle/your-form-link',
 
+        // The line under the code
+        'state.example': 'Example: opens qrtool.dk',
+        'state.notReady': 'Something is missing',
+        'state.ready': 'Ready to use',
+        'state.readyHint': 'Test it with your phone before you print it',
+        'state.printHint': '{size} × {size} cm in print, scans from about {distance} cm away',
+        'state.tooLong': 'There is too much content for one code',
+        'state.tooLongHint': 'Use fewer characters, or choose lower error correction',
+        'hint.text': 'Enter a link, and your own code is drawn here',
+        'hint.wifi': 'Enter the network name, and your own code is drawn here',
+        'hint.vcard': 'Enter a name, and your own code is drawn here',
+        'hint.email': 'Enter an email address, and your own code is drawn here',
+        'hint.sms': 'Enter a phone number, and your own code is drawn here',
+        'hint.calendar': 'Enter what happens and when, and your own code is drawn here',
+        'hint.geo': 'Enter the coordinates, and your own code is drawn here',
+        'hint.payment': 'Enter who gets the money, and your own code is drawn here',
+        'hint.social': 'Enter your username, and your own code is drawn here',
+        'hint.app': 'Enter an app ID or a link, and your own code is drawn here',
+        'hint.phone': 'Enter a phone number, and your own code is drawn here',
+        'hint.review': 'Enter a Place ID or a link, and your own code is drawn here',
+        'btn.download': 'Download {format}',
+        'format.png': 'PNG',
+        'format.svg': 'SVG',
+        'format.pdf': 'PDF',
+        'format.jpg': 'JPG',
+        'format.webp': 'WebP',
+        'aria.example': 'Example of a QR code that opens qrtool.dk',
+        'aria.enlarge': 'Your QR code. Type: {type}. Show it large',
+
         // Error correction hints
-        'ec.L': 'Low (~7%) — For clean surfaces and digital screens',
-        'ec.M': 'Medium (~15%) — Recommended for most purposes',
-        'ec.Q': 'High (~25%) — For print and surfaces with some wear',
-        'ec.H': 'Very high (~30%) — For print with logo or outdoor use',
+        'ec.L': 'Low (about 7%): for screens and clean surfaces',
+        'ec.M': 'Medium (about 15%): fine for most uses',
+        'ec.Q': 'High (about 25%): for print and surfaces with some wear',
+        'ec.H': 'Very high (about 30%): for a logo or outdoor use',
 
         // Compare style labels
-        'style.square': 'Standard',
+        'style.square': 'Squares',
         'style.rounded': 'Rounded',
         'style.dots': 'Dots',
 
         // Validation errors
-        'err.textRequired': 'Please enter text or a URL.',
-        'err.ssidRequired': 'Network name is required.',
-        'err.nameRequired': 'Name is required.',
-        'err.invalidEmail': 'Invalid email address.',
-        'err.urlHttps': 'URL must start with https://',
-        'err.emailRequired': 'Email address is required.',
-        'err.eventNameRequired': 'Event name is required.',
-        'err.startDateRequired': 'Start date is required.',
-        'err.latRequired': 'Latitude is required.',
+        'err.textRequired': 'Enter a link or a text.',
+        'err.templateLink': 'Enter your own link instead of the example.',
+        'err.endBeforeStart': 'The end is before the start.',
+        'err.ssidRequired': 'Enter the network name.',
+        'err.nameRequired': 'Enter a name.',
+        'err.invalidEmail': 'The email address looks wrong. Example: name@company.com.',
+        'err.urlHttps': 'The link must start with https://',
+        'err.emailRequired': 'Enter an email address.',
+        'err.eventNameRequired': 'Enter what is happening.',
+        'err.startDateRequired': 'Choose when it starts.',
+        'err.latRequired': 'Enter the latitude.',
         'err.latRange': 'Latitude must be between -90 and 90.',
-        'err.lngRequired': 'Longitude is required.',
+        'err.lngRequired': 'Enter the longitude.',
         'err.lngRange': 'Longitude must be between -180 and 180.',
-        'err.usernameRequired': 'Username is required.',
-        'err.paypalRequired': 'PayPal username is required.',
-        'err.mobilepayRequired': 'Phone number is required.',
-        'err.appRequired': 'App ID or link is required.',
+        'err.usernameRequired': 'Enter a username.',
+        'err.paypalRequired': 'Enter your PayPal.me username.',
+        'err.mobilepayRequired': 'Enter a phone number.',
+        'err.appRequired': 'Enter an app ID or a link.',
         'err.appInvalid': 'Enter an app ID (e.g. id123456789) or a link starting with https://',
-        'err.phoneRequired': 'Phone number is required.',
+        'err.phoneRequired': 'Enter a phone number.',
         'err.phoneInvalid': 'Enter a phone number with at least six digits (e.g. +45 12 34 56 78).',
-        'err.whatsappInvalid': 'WhatsApp codes use a phone number — enter the digits (e.g. 4512345678).',
-        'err.reviewRequired': 'Place ID or link is required.',
+        'err.whatsappInvalid': 'WhatsApp uses a phone number. Enter the digits (e.g. 4512345678).',
+        'err.reviewRequired': 'Enter a Place ID or a link.',
         'err.reviewInvalid': 'Enter a Place ID starting with ChIJ (e.g. ChIJN1t_tDeuEmsRUsoyG83frY4), or paste a full link.',
 
         // Toast messages
-        'toast.generated': 'QR code generated!',
-        'toast.downloaded': 'QR code downloaded!',
-        'toast.printDownloaded': 'QR code downloaded at {mm} mm (300 dpi)!',
+        'toast.downloaded': 'The code is downloaded.',
+        'toast.printDownloaded': 'The code is downloaded at {mm} mm (300 dpi).',
+        'print.at': 'at',
         'print.warn': 'At {mm} mm each module gets only {dots} printer dots (300 dpi), which can make the code hard to scan. The code is version {version} with {modules} × {rows} modules. Use at least {min} mm, or shorter content, which gives a smaller code.',
         'print.strong': 'The code will probably not be readable: at {mm} mm each module gets only {dots} printer dots (300 dpi). The code is version {version} with {modules} × {rows} modules. Use at least {min} mm, or shorter content, which gives a smaller code.',
         'print.batchWarn': 'The longest line ({chars} characters) gives version {version} with {modules} × {rows} modules, and at {mm} mm each module gets only {dots} printer dots (300 dpi). That can make the code hard to scan. Use at least {min} mm, or shorter lines.',
         'print.batchStrong': 'The longest line ({chars} characters) will probably not be readable: version {version} with {modules} × {rows} modules gives only {dots} printer dots per module at {mm} mm (300 dpi). Use at least {min} mm, or shorter lines.',
-        'toast.copied': 'Copied to clipboard!',
-        'toast.shared': 'QR code shared!',
-        'toast.generateFirst': 'Please generate a QR code first!',
-        'toast.generateError': 'Generation error: ',
-        'toast.downloadError': 'Download error: ',
-        'toast.copyError': 'Could not copy. Make sure the page runs over HTTPS.',
-        'toast.copyUnsupported': 'Your browser does not support image copying. Try Chrome or Edge.',
-        'toast.blobError': 'Could not create image. Try a smaller size.',
-        'toast.shareUnsupported': 'Sharing is not supported in your browser. Try copying instead.',
-        'toast.shareImageUnsupported': 'Your browser does not support sharing images.',
-        'toast.shareError': 'Could not share the QR code.',
-        'toast.shareImageError': 'Could not create image for sharing.',
-        'toast.webpUnsupported': 'Your browser does not support WebP. Choose another format.',
-        'toast.logoEcBoosted': 'Error correction set to Very High for better logo compatibility.',
-        'toast.logoLoadError': 'Could not load the image.',
-        'toast.textCopied': 'Text copied to clipboard!',
+        'toast.copied': 'The code is copied.',
+        'toast.shared': 'The code is shared.',
+        'toast.downloadError': 'The file could not be made: ',
+        'toast.copyError': 'The code could not be copied. Download it as PNG instead.',
+        'toast.copyUnsupported': 'Your browser cannot copy images. Download the code as PNG instead.',
+        'toast.blobError': 'The image could not be made. Try a smaller size.',
+        'toast.shareUnsupported': 'Your browser cannot share. Try copying instead.',
+        'toast.shareImageUnsupported': 'Your browser cannot share images. Try copying instead.',
+        'toast.shareError': 'The code could not be shared.',
+        'toast.webpUnsupported': 'Your browser cannot make WebP. Choose another format.',
+        'toast.logoEcBoosted': 'Error correction is set to very high, so the code can be read with the logo.',
+        'toast.logoLoadError': 'The image could not be opened.',
 
         // Batch
-        'batch.enterText': 'Please enter at least one URL/text!',
-        'batch.max100': 'Maximum 100 QR codes at a time!',
+        'batch.enterText': 'Enter at least one line.',
+        'batch.max100': '100 codes at a time at most.',
         'batch.jszipMissing': 'The ZIP tool could not be loaded. Check your connection and try again.',
-        'batch.generating': 'Generating...',
-        'batch.loadingZip': 'Loading the ZIP tool...',
-        'batch.downloaded': '{n} QR codes downloaded as ZIP!',
-        'batch.error': 'Batch generation error: ',
-        'batch.preview': '{n} QR codes shown in preview',
-        'batch.sheetDownloaded': 'Print sheet with {n} QR codes on {pages} pages downloaded as PDF!',
+        'batch.generating': 'Making the codes …',
+        'batch.loadingZip': 'Loading the ZIP tool …',
+        'batch.downloaded': '{n} codes are downloaded as ZIP.',
+        'batch.error': 'The codes could not be made: ',
+        'batch.preview': '{n} codes are shown below.',
+        'batch.sheetDownloaded': 'A4 sheet with {n} codes is downloaded. Pages: {pages}.',
 
         // CSV
         'csv.empty': 'The CSV file is empty.',
         'csv.noData': 'No data found in the CSV file.',
-        'csv.imported': '{n} codes imported from CSV.',
+        'csv.imported': '{n} lines read from the file.',
         'csv.fromColumn': 'From column {col} of {cols}.',
-        'csv.truncated': 'Only the first {max} were imported.',
+        'csv.truncated': 'Only the first {max} are included.',
 
         // History
-        'history.empty': 'No previous QR codes',
-        'history.noResults': 'No results',
-        'history.confirmClear': 'Are you sure you want to delete the entire history?',
+        'history.empty': 'There are no saved codes.',
+        'history.noResults': 'No codes match the search.',
+        'history.confirmClear': 'Delete the entire history?',
         'history.addedFav': 'Added to favorites',
         'history.removedFav': 'Removed from favorites',
         'history.rename': 'Give the QR code a name:',
 
         // Type labels
-        'type.text': 'Text/URL',
+        'type.text': 'Link',
         'type.wifi': 'WiFi',
-        'type.vcard': 'vCard',
+        'type.vcard': 'Business card',
         'type.email': 'Email',
         'type.sms': 'SMS',
         'type.calendar': 'Calendar',
-        'type.geo': 'Location',
+        'type.geo': 'Place',
         'type.payment': 'Payment',
-        'type.social': 'Social',
+        'type.social': 'Social media',
         'type.app': 'App',
-        'type.phone': 'Phone',
+        'type.phone': 'Phone call',
         'type.review': 'Review',
 
         // Aria / Announcements
-        'aria.qrGenerated': 'QR code generated for {type}: {preview}',
-        'aria.enlarge': 'QR code. Show full size',
+        'aria.qrGenerated': 'Your own code is drawn. Type: {type}.',
         'aria.removeFav': 'Remove from favorites',
         'aria.addFav': 'Add to favorites',
         'aria.rename': 'Give this QR code a name',
@@ -313,18 +354,11 @@ const T = {
         'share.title': 'QR code from QRTool.dk',
         'share.filename': 'qr-code.png',
 
-        // Scanner
-        'scanner.libMissing': 'QR scanner library is missing. Reload the page.',
-        'scanner.camDenied': 'Camera access was denied. Allow camera access in your browser.',
-        'scanner.camError': 'Could not start the camera. Does your device have a camera?',
-        'scanner.noQR': 'No QR code found in the image. Try another image.',
-        'scanner.imgError': 'Could not load the image.',
-
         // Scan check
-        'scan.ok': 'Check: the QR code scans, and the content matches.',
-        'scan.mismatch': 'Check: the code scans, but the content reads back wrong. Make the logo smaller, or set error correction to H.',
-        'scan.fail': 'Check: the code could not be read back. Use more contrast between code and background, make the logo smaller, or set error correction to H.',
-        'scan.checking': 'Checking whether the code scans...',
+        'scan.ok': 'Checked: the code scans.',
+        'scan.mismatch': 'The code reads back wrong. Make the logo smaller, or set error correction to H.',
+        'scan.fail': 'The code cannot be read. Use more contrast, make the logo smaller, or set error correction to H.',
+        'scan.checking': 'Checking whether the code scans …',
 
         // Contrast
         'contrast.label': 'Contrast',
@@ -334,28 +368,24 @@ const T = {
         'contrast.bad': 'contrast is too low',
 
         // Geo
-        'geo.unsupported': 'Geolocation is not supported in this browser.',
-        'geo.fetching': 'Fetching location...',
+        'geo.unsupported': 'Your browser cannot find your location.',
+        'geo.fetching': 'Finding your location …',
         'geo.useMyLocation': 'Use my location',
-        'geo.fetched': 'Location fetched!',
-        'geo.denied': 'Location access was denied.',
-        'geo.unavailable': 'Location not available.',
-        'geo.timeout': 'Request timed out.',
-        'geo.error': 'Could not fetch location.',
+        'geo.fetched': 'Your location is filled in.',
+        'geo.denied': 'You have not given access to your location.',
+        'geo.unavailable': 'Your location could not be found.',
+        'geo.timeout': 'Finding your location took too long. Try again.',
+        'geo.error': 'Your location could not be found.',
 
         // Onboarding
-        'onboard.start': 'How it works',
         'onboard.step': 'Step {n} of {total}',
         'onboard.skip': 'Skip',
         'onboard.next': 'Next',
         'onboard.done': 'Got it',
-        'onboard.ariaLabel': 'Introductory guided tour',
-        'onboard.step1': 'Choose what type of QR code you want to create — text, WiFi, business card and more.',
-        'onboard.step2': 'Fill in the details for your QR code here. The fields change with the selected type.',
-        'onboard.step3': 'Press Generate to see your QR code, then Download or Copy it.',
-
-        // Date locale
-        'locale': 'en-US',
+        'onboard.ariaLabel': 'Short introduction',
+        'onboard.step1': 'Choose what the code should contain: a link, WiFi, a business card or one of the other types.',
+        'onboard.step2': 'Enter the content here. The fields follow the type you have chosen.',
+        'onboard.step3': 'The code is drawn as you type. Choose a format, then download, copy or print it here.',
 
         // History date
         'history.dateLocale': 'en-US',
@@ -366,7 +396,7 @@ function t(key, params) {
     let str = T[LANG]?.[key] || T.da[key] || key;
     if (params) {
         for (const [k, v] of Object.entries(params)) {
-            str = str.replace(`{${k}}`, v);
+            str = str.replaceAll(`{${k}}`, v);
         }
     }
     return str;
@@ -383,243 +413,11 @@ if (typeof qrcode !== 'undefined' && qrcode.stringToBytesFuncs && qrcode.stringT
     qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
 }
 
-// Theme management
-const themeToggle = document.getElementById('themeToggle');
-const html = document.documentElement;
-
-// Leave the system preference to CSS unless the user saved an override.
-const currentTheme = localStorage.getItem('theme');
-if (currentTheme === 'light' || currentTheme === 'dark') html.setAttribute('data-theme', currentTheme);
-
-// Theme toggle handler (with null check)
-if (themeToggle) {
-    themeToggle.addEventListener('click', () => {
-        const theme = html.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-        const newTheme = theme === 'dark' ? 'light' : 'dark';
-
-        if (document.startViewTransition) {
-            document.startViewTransition(() => {
-                html.setAttribute('data-theme', newTheme);
-            });
-        } else {
-            html.setAttribute('data-theme', newTheme);
-        }
-        localStorage.setItem('theme', newTheme);
-    });
-}
-
-// Font size toggle
-const fontSizeToggle = document.getElementById('fontSizeToggle');
-if (fontSizeToggle) {
-    const sizes = [null, 'large', 'x-large'];
-    const labels = ['A', 'A+', 'A++'];
-    let sizeIdx = sizes.indexOf(localStorage.getItem('fontSize'));
-    if (sizeIdx < 0) sizeIdx = 0;
-    if (sizes[sizeIdx]) html.setAttribute('data-font-size', sizes[sizeIdx]);
-    fontSizeToggle.querySelector('span').textContent = labels[sizeIdx];
-
-    fontSizeToggle.addEventListener('click', () => {
-        sizeIdx = (sizeIdx + 1) % sizes.length;
-        if (sizes[sizeIdx]) {
-            html.setAttribute('data-font-size', sizes[sizeIdx]);
-            localStorage.setItem('fontSize', sizes[sizeIdx]);
-        } else {
-            html.removeAttribute('data-font-size');
-            localStorage.removeItem('fontSize');
-        }
-        fontSizeToggle.querySelector('span').textContent = labels[sizeIdx];
-    });
-}
-
-// High contrast toggle
-const contrastToggle = document.getElementById('contrastToggle');
-if (contrastToggle) {
-    const savedContrast = localStorage.getItem('contrast');
-    if (savedContrast === 'high') {
-        html.setAttribute('data-contrast', 'high');
-        contrastToggle.classList.add('active');
-    }
-    contrastToggle.setAttribute('aria-pressed', String(savedContrast === 'high'));
-    contrastToggle.addEventListener('click', () => {
-        const isHigh = html.getAttribute('data-contrast') === 'high';
-        if (isHigh) {
-            html.removeAttribute('data-contrast');
-            localStorage.removeItem('contrast');
-            contrastToggle.classList.remove('active');
-        } else {
-            html.setAttribute('data-contrast', 'high');
-            localStorage.setItem('contrast', 'high');
-            contrastToggle.classList.add('active');
-        }
-        contrastToggle.setAttribute('aria-pressed', String(!isHigh));
-    });
-}
-
 // ===========================================
-// Keyboard and motion helpers
+// Elements
 // ===========================================
 
-// CSS cannot switch off a smooth scroll that a script asks for.
-function scrollBehavior() {
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
-}
-
-// Keeps Tab inside an open dialog or menu.
-function trapTab(container) {
-    container.addEventListener('keydown', (e) => {
-        if (e.key !== 'Tab') return;
-        const stops = [...container.querySelectorAll('a[href], button, input')];
-        const edge = e.shiftKey ? stops[0] : stops[stops.length - 1];
-        if (document.activeElement !== edge) return;
-        e.preventDefault();
-        (e.shiftKey ? stops[stops.length - 1] : stops[0]).focus();
-    });
-}
-
-// Tab management
-const tabButtons = document.querySelectorAll('.tab-button');
-const tabContents = document.querySelectorAll('.tab-content');
-const tabOrder = ['text', 'wifi', 'vcard', 'email', 'sms', 'calendar', 'geo', 'payment', 'social', 'app', 'phone', 'review'];
-let currentTab = 'text';
-
-function switchToTab(tabName, { autoFocus = true } = {}) {
-    tabButtons.forEach(btn => {
-        btn.classList.remove('active');
-        btn.setAttribute('aria-pressed', 'false');
-    });
-    tabContents.forEach(content => content.classList.remove('active'));
-
-    const btn = document.querySelector(`.tab-button[data-tab="${tabName}"]`);
-    if (btn) {
-        btn.classList.add('active');
-        btn.setAttribute('aria-pressed', 'true');
-    }
-    const activeContent = document.querySelector(`[data-content="${tabName}"]`);
-    if (activeContent) {
-        activeContent.classList.add('active');
-        currentTab = tabName;
-        schedulePrintWarning();
-        if (autoFocus) {
-            const firstInput = activeContent.querySelector('input, select, textarea');
-            if (firstInput) firstInput.focus();
-        }
-    }
-}
-
-tabButtons.forEach(button => {
-    button.addEventListener('click', () => switchToTab(button.dataset.tab));
-});
-
-// Swipe between tabs on touch devices
-(() => {
-    const formArea = document.querySelector('.qr-type-tabs')?.parentElement;
-    if (!formArea) return;
-    let startX = 0, startY = 0;
-    const MIN_SWIPE = 50;
-
-    formArea.addEventListener('touchstart', (e) => {
-        startX = e.touches[0].clientX;
-        startY = e.touches[0].clientY;
-    }, { passive: true });
-
-    formArea.addEventListener('touchend', (e) => {
-        const dx = e.changedTouches[0].clientX - startX;
-        const dy = e.changedTouches[0].clientY - startY;
-        // Only trigger if horizontal swipe is dominant
-        if (Math.abs(dx) < MIN_SWIPE || Math.abs(dy) > Math.abs(dx)) return;
-        const idx = tabOrder.indexOf(currentTab);
-        let newTab = null;
-        if (dx < 0 && idx < tabOrder.length - 1) {
-            newTab = tabOrder[idx + 1];
-        } else if (dx > 0 && idx > 0) {
-            newTab = tabOrder[idx - 1];
-        }
-        if (newTab) {
-            if (typeof clearAllErrors === 'function') clearAllErrors();
-            switchToTab(newTab, { autoFocus: false });
-            const content = document.querySelector(`[data-content="${newTab}"]`);
-            if (content) {
-                content.classList.remove('swipe-left', 'swipe-right');
-                content.classList.add(dx < 0 ? 'swipe-right' : 'swipe-left');
-                content.addEventListener('animationend', () => {
-                    content.classList.remove('swipe-left', 'swipe-right');
-                }, { once: true });
-            }
-        }
-    }, { passive: true });
-})();
-
-// ===========================================
-// Quick Templates
-// ===========================================
-
-const templates = {
-    'restaurant-menu': {
-        tab: 'text',
-        fields: { qrText: t('tpl.restaurantUrl') },
-        cta: t('tpl.restaurant')
-    },
-    'wifi-guest': {
-        tab: 'wifi',
-        fields: { wifiSSID: 'GuestWiFi', wifiPassword: '', wifiEncryption: 'WPA' },
-        cta: t('tpl.wifi')
-    },
-    'business-card': {
-        tab: 'vcard',
-        fields: { vcardName: '', vcardOrg: '', vcardTitle: '', vcardPhone: '', vcardEmail: '' },
-        cta: t('tpl.vcard')
-    },
-    'event-invite': {
-        tab: 'calendar',
-        fields: { calTitle: '', calLocation: '' },
-        cta: t('tpl.event')
-    },
-    'social-link': {
-        tab: 'text',
-        fields: { qrText: t('tpl.socialUrl') },
-        cta: t('tpl.social')
-    },
-    'feedback': {
-        tab: 'text',
-        fields: { qrText: t('tpl.feedbackUrl') },
-        cta: t('tpl.feedback')
-    }
-};
-
-document.querySelectorAll('.template-card').forEach(card => {
-    card.addEventListener('click', () => {
-        const key = card.dataset.template;
-        const tmpl = templates[key];
-        if (!tmpl) return;
-
-        // Switch tab
-        const tabBtn = document.querySelector(`[data-tab="${tmpl.tab}"]`);
-        if (tabBtn) tabBtn.click();
-
-        // Fill fields
-        for (const [id, value] of Object.entries(tmpl.fields)) {
-            const el = document.getElementById(id);
-            if (el) {
-                if (el.tagName === 'SELECT') el.value = value;
-                else el.value = value;
-            }
-        }
-
-        // Set CTA text
-        const ctaEl = document.getElementById('ctaText');
-        if (tmpl.cta && ctaEl) {
-            ctaEl.value = tmpl.cta;
-        }
-
-        // Close the details
-        const details = card.closest('details');
-        if (details) details.removeAttribute('open');
-
-        showToast(t('tpl.loaded', { name: card.querySelector('.template-name').textContent }), 'info');
-    });
-});
-
-// DOM elementer
+const tool = document.getElementById('tool');
 const qrText = document.getElementById('qrText');
 const qrColor = document.getElementById('qrColor');
 const bgColor = document.getElementById('bgColor');
@@ -628,13 +426,15 @@ const qrSize = document.getElementById('qrSize');
 const errorCorrection = document.getElementById('errorCorrection');
 const fileFormat = document.getElementById('fileFormat');
 const qrStyle = document.getElementById('qrStyle');
-const generateBtn = document.getElementById('generateBtn');
 const downloadBtn = document.getElementById('downloadBtn');
 const copyBtn = document.getElementById('copyBtn');
 const shareBtn = document.getElementById('shareBtn');
 const printBtn = document.getElementById('printBtn');
 const compareBtn = document.getElementById('compareBtn');
 const qrPreview = document.getElementById('qrPreview');
+const qrState = document.getElementById('qrState');
+const qrStateHint = document.getElementById('qrStateHint');
+const qrStateHintDefault = qrStateHint ? qrStateHint.textContent : '';
 const qrAnnouncement = document.getElementById('qrAnnouncement');
 const ctaText = document.getElementById('ctaText');
 const printSizeMm = document.getElementById('printSizeMm');
@@ -643,92 +443,177 @@ const printSizeHintDefault = printSizeHint ? printSizeHint.textContent : '';
 const printSizeWarning = document.getElementById('printSizeWarning');
 const batchPrintWarning = document.getElementById('batchPrintWarning');
 
-// Batch elements
 const batchInput = document.getElementById('batchInput');
 const batchGenerateBtn = document.getElementById('batchGenerateBtn');
 const batchSheetBtn = document.getElementById('batchSheetBtn');
 
-// History elements
 const historyList = document.getElementById('historyList');
 const clearHistory = document.getElementById('clearHistory');
 
-// Gem den genererede QR-kode canvas
+// The finished code. All three are null while the example is shown, so the
+// example can never be downloaded, copied, shared or printed.
 let currentQRCanvas = null;
 let currentQRSVG = null;
 let lastQR = null;
+let lastText = '';
 
-// Toast notification system
+// ===========================================
+// Messages
+// ===========================================
+
 const toastContainer = document.getElementById('toastContainer');
 
-function showToast(message, type = 'success', duration = 3000) {
+function showToast(message, type = 'success', duration = 4000) {
     if (!toastContainer) return;
-    const icons = { success: '\u2705', error: '\u274C', info: '\u2139\uFE0F' };
     const toast = document.createElement('div');
     toast.className = `toast toast-${type}`;
-    const iconSpan = document.createElement('span');
-    iconSpan.className = 'toast-icon';
-    iconSpan.textContent = icons[type] || icons.info;
-    const msgSpan = document.createElement('span');
-    msgSpan.textContent = message;
-    toast.appendChild(iconSpan);
-    toast.appendChild(msgSpan);
+    toast.textContent = message;
+    // One message at a time: a new one replaces the last
+    [...toastContainer.children].forEach(old => old.remove());
     toastContainer.appendChild(toast);
-    requestAnimationFrame(() => toast.classList.add('show'));
     setTimeout(() => {
-        toast.classList.replace('show', 'hide');
+        toast.classList.add('toast-exit');
         setTimeout(() => toast.remove(), 300);
     }, duration);
 }
 
-// Generer logo QR-kode ved load
-function generateLogoQR() {
-    // Vent til qrcode er loaded
-    if (typeof qrcode === 'undefined') {
-        setTimeout(generateLogoQR, 100);
-        return;
+// ===========================================
+// Types
+// ===========================================
+
+const tabButtons = document.querySelectorAll('.tab-button[data-tab]');
+const tabContents = document.querySelectorAll('.tab-content');
+const tabOrder = ['text', 'wifi', 'vcard', 'email', 'sms', 'calendar', 'geo', 'payment', 'social', 'app', 'phone', 'review'];
+let currentTab = (tool && tool.dataset.tool) || 'text';
+
+const moreTypes = document.getElementById('moreTypes');
+const moreTypesBtn = document.getElementById('moreTypesBtn');
+
+// A button that opens and closes the panel it names in aria-controls.
+function setPanel(button, open) {
+    if (!button) return;
+    const panel = document.getElementById(button.getAttribute('aria-controls'));
+    button.setAttribute('aria-expanded', String(open));
+    if (panel) panel.hidden = !open;
+}
+
+function wirePanel(button, onToggle) {
+    if (!button) return;
+    button.addEventListener('click', () => {
+        const open = button.getAttribute('aria-expanded') !== 'true';
+        setPanel(button, open);
+        if (onToggle) onToggle(open);
+    });
+}
+
+const customColorsBtn = document.getElementById('customColorsBtn');
+const moreSettingsBtn = document.getElementById('moreSettingsBtn');
+const batchToggle = document.getElementById('batchToggle');
+wirePanel(moreTypesBtn);
+wirePanel(customColorsBtn, () => updateContrastDisplay());
+wirePanel(moreSettingsBtn);
+wirePanel(batchToggle);
+
+// On a phone the types are one row that scrolls sideways
+function showInRow(button) {
+    const row = button.parentElement;
+    if (row.scrollWidth > row.clientWidth) row.scrollLeft = button.offsetLeft - (row.clientWidth - button.offsetWidth) / 2;
+}
+const currentType = document.querySelector('.tab-button[aria-current]');
+if (currentType) showInRow(currentType);
+
+function switchToTab(tabName, { focusField = false } = {}) {
+    const content = document.querySelector(`.tab-content[data-content="${tabName}"]`);
+    if (!content) return;
+    clearAllErrors();
+    tabButtons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.tab === tabName)));
+    tabContents.forEach(item => item.classList.toggle('active', item === content));
+    currentTab = tabName;
+
+    const button = document.querySelector(`.tab-button[data-tab="${tabName}"]`);
+    if (button) {
+        if (moreTypes && moreTypes.contains(button)) setPanel(moreTypesBtn, true);
+        showInRow(button);
     }
-
-    const logoSvg = document.getElementById('logoQR');
-    if (!logoSvg) return; // Skip if logo element doesn't exist
-
-    // Brug qrcode generator biblioteket
-    const qr = qrcode(0, 'M');
-    qr.addData('https://qrtool.dk');
-    qr.make();
-
-    const cells = qr.getModuleCount();
-    const size = 100;
-    const scale = size / cells;
-
-    let path = '';
-    for (let y = 0; y < cells; y++) {
-        for (let x = 0; x < cells; x++) {
-            if (qr.isDark(y, x)) {
-                const px = x * scale;
-                const py = y * scale;
-                path += `M${px},${py}h${scale}v${scale}h-${scale}z `;
-            }
-        }
+    schedulePrintWarning();
+    drawCode();
+    if (focusField) {
+        const field = content.querySelector('input, select, textarea');
+        if (field) field.focus();
     }
-
-    logoSvg.innerHTML = `<path d="${path}" fill="var(--ink)"/>`;
 }
 
-// Start logo generation when page loads
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', generateLogoQR);
-} else {
-    generateLogoQR();
+tabButtons.forEach(button => {
+    // A mouse click goes on to the first field. The keyboard stays on the button,
+    // and on a phone the on-screen keyboard would cover the code.
+    button.addEventListener('click', event => {
+        const mouse = event.detail > 0 && matchMedia('(hover: hover)').matches;
+        switchToTab(button.dataset.tab, { focusField: mouse });
+    });
+});
+
+// Swipe between types on touch screens
+(() => {
+    const area = document.querySelector('.input-section');
+    if (!area || !tabButtons.length) return;
+    let start = null;
+    area.addEventListener('touchstart', event => {
+        const inField = event.target.closest('input, select, textarea');
+        start = inField ? null : { x: event.touches[0].clientX, y: event.touches[0].clientY };
+    }, { passive: true });
+    area.addEventListener('touchend', event => {
+        if (!start) return;
+        const dx = event.changedTouches[0].clientX - start.x;
+        const dy = event.changedTouches[0].clientY - start.y;
+        if (Math.abs(dx) < 50 || Math.abs(dy) > Math.abs(dx)) return;
+        const next = tabOrder[tabOrder.indexOf(currentTab) + (dx < 0 ? 1 : -1)];
+        if (next) switchToTab(next);
+    }, { passive: true });
+})();
+
+// The type pages link to the types and tools that only the front page has.
+function openFromHash() {
+    const name = location.hash.slice(1);
+    if (name === 'batch' && batchToggle) {
+        setPanel(batchToggle, true);
+        batchToggle.scrollIntoView({ block: 'start' });
+        batchInput.focus({ preventScroll: true });
+    } else if (tabOrder.includes(name)) {
+        switchToTab(name);
+    }
 }
 
-// Color swatch preview
-const swatchFg = document.querySelector('.swatch-fg');
-const swatchBg = document.querySelector('.swatch-bg');
+// ===========================================
+// Templates
+// ===========================================
 
-function updateColorSwatches() {
-    if (swatchFg) swatchFg.style.background = qrColor.value;
-    if (swatchBg) swatchBg.style.background = bgColor.value;
-}
+const templates = {
+    'restaurant-menu': { tab: 'text', link: t('tpl.restaurantUrl'), cta: t('tpl.restaurant') },
+    'wifi-guest': { tab: 'wifi', cta: t('tpl.wifi') },
+    'business-card': { tab: 'vcard', cta: t('tpl.vcard') },
+    'event-invite': { tab: 'calendar', cta: t('tpl.event') },
+    'social-link': { tab: 'text', link: t('tpl.socialUrl'), cta: t('tpl.social') },
+    'feedback': { tab: 'text', link: t('tpl.feedbackUrl'), cta: t('tpl.feedback') }
+};
+// The links in the templates show the format. They are not the visitor's own.
+const TEMPLATE_LINKS = Object.values(templates).map(item => item.link).filter(Boolean);
+
+document.querySelectorAll('.template-card').forEach(card => {
+    card.addEventListener('click', () => {
+        const template = templates[card.dataset.template];
+        if (!template) return;
+        ctaText.value = template.cta;
+        if (template.link) qrText.value = template.link;
+        switchToTab(template.tab, { focusField: true });
+        if (template.link) qrText.select();
+        tool.scrollIntoView({ block: 'start' });
+        showToast(t('tpl.loaded', { name: card.textContent.trim() }), 'info');
+    });
+});
+
+// ===========================================
+// Colours and contrast
+// ===========================================
 
 // WCAG 2.1-kontrast mellem kode og baggrund. QR-læsere er optiske kameraer:
 // under 3:1 kan de ikke længere skille kode fra baggrund, og under 4,5:1
@@ -779,170 +664,87 @@ function formatContrastRatio(ratio) {
     return LANG === 'da' ? rounded.replace('.', ',') : rounded;
 }
 
-let contrastStatusEl = null;
+const contrastStatusEl = document.getElementById('contrastStatus');
 
-function getContrastStatusElement() {
-    if (!contrastStatusEl) {
-        contrastStatusEl = document.createElement('p');
-        contrastStatusEl.id = 'contrastStatus';
-        contrastStatusEl.className = 'scan-status';
-        contrastStatusEl.setAttribute('role', 'status');
-        contrastStatusEl.hidden = true;
-    }
-    return contrastStatusEl;
-}
-
+// A weak contrast is always shown. A good one only while the visitor is
+// choosing colours, so the row stays quiet the rest of the time.
 function updateContrastDisplay() {
-    const preview = document.getElementById('colorPreview');
-    if (!preview) return;
-    const el = getContrastStatusElement();
-
-    // En transparent baggrund læses på den overflade koden ender på — typisk hvid
-    const bg = (transparentBg && transparentBg.checked) ? '#ffffff' : bgColor.value;
-    const ratio = contrastRatio(qrColor.value, bg);
+    if (!contrastStatusEl) return;
+    // A transparent background is read on the surface the code ends up on, typically white
+    const ratio = contrastRatio(qrColor.value, transparentBg.checked ? '#ffffff' : bgColor.value);
     if (ratio === null) {
-        el.hidden = true;
+        contrastStatusEl.hidden = true;
         return;
     }
-
     const level = contrastLevel(ratio);
-    el.textContent = `${t('contrast.label')}: ${formatContrastRatio(ratio)}:1 — ${t(`contrast.${level}`)}`;
-    el.dataset.state = level === 'low' || level === 'bad' ? 'warn' : 'ok';
-    el.hidden = false;
-
-    const parent = preview.parentElement;
-    if (parent && el.parentElement !== parent) {
-        parent.insertBefore(el, preview.nextElementSibling);
-    } else if (!el.parentElement && preview.appendChild) {
-        preview.appendChild(el);
-    }
+    const weak = level === 'low' || level === 'bad';
+    const text = `${t('contrast.label')}: ${formatContrastRatio(ratio)}:1, ${t(`contrast.${level}`)}`;
+    if (contrastStatusEl.textContent !== text) contrastStatusEl.textContent = text;
+    contrastStatusEl.dataset.state = weak ? 'warn' : 'ok';
+    contrastStatusEl.className = weak ? 'note warn' : 'note';
+    contrastStatusEl.hidden = !weak && customColorsBtn.getAttribute('aria-expanded') !== 'true';
 }
 
-// Opdater farveværdi display
-qrColor.addEventListener('input', (e) => {
-    e.target.nextElementSibling.textContent = e.target.value;
-    updateColorSwatches();
-    updateContrastDisplay();
-});
+function setColors(fg, bg) {
+    qrColor.value = fg;
+    bgColor.value = bg;
+    drawCode();
+}
 
-bgColor.addEventListener('input', (e) => {
-    e.target.nextElementSibling.textContent = e.target.value;
-    updateColorSwatches();
-    updateContrastDisplay();
-});
-
-// Swap colors button
 const swapColorsBtn = document.getElementById('swapColors');
-if (swapColorsBtn) {
-    swapColorsBtn.addEventListener('click', () => {
-        const temp = qrColor.value;
-        qrColor.value = bgColor.value;
-        bgColor.value = temp;
-        qrColor.nextElementSibling.textContent = qrColor.value;
-        bgColor.nextElementSibling.textContent = bgColor.value;
-        updateColorSwatches();
-        updateContrastDisplay();
-        clearPresetActive();
-        if (currentQRCanvas || currentQRSVG) generateQRCode();
-    });
-}
+if (swapColorsBtn) swapColorsBtn.addEventListener('click', () => setColors(bgColor.value, qrColor.value));
 
-// Error Correction segmented control
-const ecOptions = document.querySelectorAll('.ec-option');
-const ecHint = document.getElementById('ecHint');
-const ecHints = {
-    L: t('ec.L'),
-    M: t('ec.M'),
-    Q: t('ec.Q'),
-    H: t('ec.H')
-};
-ecOptions.forEach(opt => {
-    opt.addEventListener('click', () => {
-        const val = opt.dataset.ec;
-        if (errorCorrection) {
-            errorCorrection.value = val;
-            errorCorrection.dispatchEvent(new Event('change'));
-        }
-        ecOptions.forEach(o => {
-            o.classList.remove('active');
-            o.setAttribute('aria-pressed', 'false');
-        });
-        opt.classList.add('active');
-        opt.setAttribute('aria-pressed', 'true');
-        if (ecHint) ecHint.textContent = ecHints[val] || '';
-    });
-});
-
-// QR Style preview cards
-const styleCards = document.querySelectorAll('.style-preview-card');
-styleCards.forEach(card => {
-    card.addEventListener('click', () => {
-        const style = card.dataset.style;
-        if (qrStyle) {
-            qrStyle.value = style;
-            qrStyle.dispatchEvent(new Event('change'));
-        }
-        styleCards.forEach(c => {
-            c.classList.remove('active');
-            c.setAttribute('aria-pressed', 'false');
-        });
-        card.classList.add('active');
-        card.setAttribute('aria-pressed', 'true');
-    });
-});
-
-// Color presets
 const colorPresets = document.querySelectorAll('.color-preset');
-colorPresets.forEach(preset => {
-    preset.addEventListener('click', () => {
-        const fg = preset.dataset.fg;
-        const bg = preset.dataset.bg;
-        qrColor.value = fg;
-        bgColor.value = bg;
-        qrColor.nextElementSibling.textContent = fg;
-        bgColor.nextElementSibling.textContent = bg;
-        updateColorSwatches();
-        updateContrastDisplay();
-        colorPresets.forEach(p => {
-            p.classList.remove('active');
-            p.setAttribute('aria-pressed', 'false');
-        });
-        preset.classList.add('active');
-        preset.setAttribute('aria-pressed', 'true');
-        if (currentQRCanvas || currentQRSVG) generateQRCode();
-    });
-});
-
-// Clear active preset when manually picking a color
-function clearPresetActive() {
-    colorPresets.forEach(p => {
-        p.classList.remove('active');
-        p.setAttribute('aria-pressed', 'false');
-    });
-}
-qrColor.addEventListener('input', clearPresetActive);
-bgColor.addEventListener('input', clearPresetActive);
-updateContrastDisplay();
-
-// Håndter transparent baggrund checkbox
-transparentBg.addEventListener('change', (e) => {
-    if (e.target.checked) {
-        bgColor.disabled = true;
-        bgColor.parentElement.style.opacity = '0.5';
-        clearPresetActive();
-        // Hvis JPG er valgt, skift til PNG
-        if (fileFormat.value === 'jpg') {
-            fileFormat.value = 'png';
-        }
-    } else {
-        bgColor.disabled = false;
-        bgColor.parentElement.style.opacity = '1';
-    }
-    updateContrastDisplay();
-});
+colorPresets.forEach(preset => preset.addEventListener('click', () => {
+    transparentBg.checked = false;
+    setColors(preset.dataset.fg, preset.dataset.bg);
+}));
 
 // ===========================================
-// Logo Upload
+// Choices shown as buttons
+// ===========================================
+
+const styleCards = document.querySelectorAll('.style-preview-card');
+const ecOptions = document.querySelectorAll('.ec-option');
+const formatOptions = document.querySelectorAll('.format-option');
+const printPresets = document.querySelectorAll('.print-preset');
+const printScreenBtn = document.querySelector('.print-screen');
+const ecHint = document.getElementById('ecHint');
+
+function choose(select, value) {
+    select.value = value;
+    schedulePrintWarning();
+    drawCode();
+}
+styleCards.forEach(button => button.addEventListener('click', () => choose(qrStyle, button.dataset.style)));
+ecOptions.forEach(button => button.addEventListener('click', () => choose(errorCorrection, button.dataset.ec)));
+formatOptions.forEach(button => button.addEventListener('click', () => choose(fileFormat, button.dataset.format)));
+
+// The hidden selects and the fields hold the values. The buttons only show
+// them, also when the browser restores the form or a logo raises the correction.
+function syncControls() {
+    const press = (buttons, chosen) => buttons.forEach(button => button.setAttribute('aria-pressed', String(chosen(button))));
+    press(styleCards, button => button.dataset.style === qrStyle.value);
+    press(ecOptions, button => button.dataset.ec === errorCorrection.value);
+    press(formatOptions, button => button.dataset.format === fileFormat.value);
+    press(colorPresets, button => !transparentBg.checked && button.dataset.fg === qrColor.value && button.dataset.bg === bgColor.value);
+    press(printPresets, button => button.dataset.mm === printSizeMm.value);
+    if (printScreenBtn) printScreenBtn.setAttribute('aria-pressed', String(!parsePrintSizeMm()));
+
+    const hint = t(`ec.${errorCorrection.value}`);
+    if (ecHint && ecHint.textContent !== hint) ecHint.textContent = hint;
+    [qrColor, bgColor].forEach(input => {
+        const value = input.parentElement && input.parentElement.querySelector('.color-value');
+        if (value) value.textContent = input.value;
+    });
+    bgColor.disabled = transparentBg.checked;
+    downloadBtn.textContent = t('btn.download', { format: t(`format.${fileFormat.value || 'png'}`) });
+    updateContrastDisplay();
+    updatePrintSizeHint();
+}
+
+// ===========================================
+// Logo
 // ===========================================
 
 const logoDropzone = document.getElementById('logoDropzone');
@@ -950,138 +752,184 @@ const logoFileInput = document.getElementById('logoFileInput');
 const logoDropzoneContent = document.getElementById('logoDropzoneContent');
 const logoPreviewWrap = document.getElementById('logoPreviewWrap');
 const logoPreviewImg = document.getElementById('logoPreviewImg');
+const logoBrowseBtn = document.getElementById('logoBrowseBtn');
 const logoRemoveBtn = document.getElementById('logoRemoveBtn');
 const logoSizeInput = document.getElementById('logoSize');
 const logoSizeValue = document.getElementById('logoSizeValue');
-const logoSizeGroup = document.getElementById('logoSizeGroup');
 
-let currentLogoImage = null; // Stores loaded Image object
+let currentLogoImage = null;
 let currentLogoObjectUrl = null;
 
 if (logoDropzone) {
-    // Click to browse
-    logoDropzone.addEventListener('click', (e) => {
-        if (e.target === logoRemoveBtn || e.target.closest('.logo-remove-btn')) return;
-        logoFileInput.click();
-    });
-
-    // Drag events
-    logoDropzone.addEventListener('dragover', (e) => {
-        e.preventDefault();
+    logoBrowseBtn.addEventListener('click', () => logoFileInput.click());
+    logoDropzone.addEventListener('dragover', event => {
+        event.preventDefault();
         logoDropzone.classList.add('dragover');
     });
-    logoDropzone.addEventListener('dragleave', (e) => {
-        if (!logoDropzone.contains(e.relatedTarget)) {
-            logoDropzone.classList.remove('dragover');
-        }
+    logoDropzone.addEventListener('dragleave', event => {
+        if (!logoDropzone.contains(event.relatedTarget)) logoDropzone.classList.remove('dragover');
     });
-    logoDropzone.addEventListener('drop', (e) => {
-        e.preventDefault();
+    logoDropzone.addEventListener('drop', event => {
+        event.preventDefault();
         logoDropzone.classList.remove('dragover');
-        const file = e.dataTransfer.files[0];
+        const file = event.dataTransfer.files[0];
         if (file && file.type.startsWith('image/')) handleLogoFile(file);
     });
-
-    // File input change
-    logoFileInput.addEventListener('change', (e) => {
-        const file = e.target.files[0];
+    logoFileInput.addEventListener('change', event => {
+        const file = event.target.files[0];
         if (file) handleLogoFile(file);
     });
-
-    // Remove logo
-    logoRemoveBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
+    logoRemoveBtn.addEventListener('click', () => {
         removeLogo();
+        logoBrowseBtn.focus();
     });
+    logoSizeInput.addEventListener('input', () => { logoSizeValue.textContent = logoSizeInput.value; });
+}
 
-    // Logo size slider
-    if (logoSizeInput) {
-        logoSizeInput.addEventListener('input', () => {
-            logoSizeValue.textContent = logoSizeInput.value;
-            if (currentQRCanvas || currentQRSVG) generateQRCode();
-        });
-    }
+function releaseLogoUrl() {
+    if (currentLogoObjectUrl) URL.revokeObjectURL(currentLogoObjectUrl);
+    currentLogoObjectUrl = null;
 }
 
 function handleLogoFile(file) {
-    if (currentLogoObjectUrl) {
-        URL.revokeObjectURL(currentLogoObjectUrl);
-        currentLogoObjectUrl = null;
-    }
     const url = URL.createObjectURL(file);
-    currentLogoObjectUrl = url;
     const img = new Image();
     img.onload = () => {
+        releaseLogoUrl();
+        currentLogoObjectUrl = url;
         currentLogoImage = img;
         logoPreviewImg.src = url;
-        logoDropzoneContent.style.display = 'none';
-        logoPreviewWrap.style.display = '';
-        logoSizeGroup.style.display = '';
+        logoDropzoneContent.hidden = true;
+        logoPreviewWrap.hidden = false;
 
-        // Auto-switch to high error correction for logo QR codes
+        // A logo covers part of the code, so it needs the strongest correction
         if (errorCorrection.value === 'L' || errorCorrection.value === 'M') {
             errorCorrection.value = 'H';
             showToast(t('toast.logoEcBoosted'), 'info');
         }
-
-        if (currentQRCanvas || currentQRSVG) generateQRCode();
+        drawCode();
     };
     img.onerror = () => {
         URL.revokeObjectURL(url);
-        currentLogoObjectUrl = null;
         showToast(t('toast.logoLoadError'), 'error');
     };
     img.src = url;
+    logoFileInput.value = '';
 }
 
 function removeLogo() {
-    if (currentLogoObjectUrl) {
-        URL.revokeObjectURL(currentLogoObjectUrl);
-        currentLogoObjectUrl = null;
-    }
+    releaseLogoUrl();
     currentLogoImage = null;
-    logoPreviewImg.src = '';
-    logoDropzoneContent.style.display = '';
-    logoPreviewWrap.style.display = 'none';
-    logoSizeGroup.style.display = 'none';
+    logoPreviewImg.removeAttribute('src');
+    logoDropzoneContent.hidden = false;
+    logoPreviewWrap.hidden = true;
     logoFileInput.value = '';
-    if (currentQRCanvas || currentQRSVG) generateQRCode();
+    drawCode();
 }
 
-function drawCTAOnCanvas(canvas, qrSize) {
-    const text = ctaText?.value.trim();
-    if (!text) return;
-    const ctx = canvas.getContext('2d');
-    const fontSize = Math.max(16, qrSize * 0.06);
-    ctx.font = `bold ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = qrColor.value;
-    const ctaY = qrSize + (canvas.height - qrSize) / 2;
-    ctx.fillText(text, canvas.width / 2, ctaY);
+// The white plate and the logo in the middle of a code with side `size`. The
+// logo keeps its proportions inside the chosen size. Shared by canvas, SVG and PDF.
+function logoBox(size, logoW, logoH) {
+    const side = size * parseInt(logoSizeInput?.value || 25) / 100;
+    const ratio = logoW > 0 && logoH > 0 ? logoW / logoH : 1;
+    const w = ratio >= 1 ? side : side * ratio;
+    const h = ratio >= 1 ? side / ratio : side;
+    const pad = side * 0.1;
+    return {
+        image: { x: (size - w) / 2, y: (size - h) / 2, w, h },
+        plate: { x: (size - w) / 2 - pad, y: (size - h) / 2 - pad, w: w + pad * 2, h: h + pad * 2, r: side * 0.08 }
+    };
+}
+
+function logoSize() {
+    return [currentLogoImage.naturalWidth || currentLogoImage.width, currentLogoImage.naturalHeight || currentLogoImage.height];
 }
 
 function drawLogoOnCanvas(canvas) {
     if (!currentLogoImage) return;
     const ctx = canvas.getContext('2d');
-    const sizePercent = parseInt(logoSizeInput?.value || 25) / 100;
-    const logoW = canvas.width * sizePercent;
-    const logoH = canvas.height * sizePercent;
-    const x = (canvas.width - logoW) / 2;
-    const y = (canvas.height - logoH) / 2;
-
-    // White background behind logo for readability
-    const padding = logoW * 0.1;
+    const { image, plate } = logoBox(canvas.width, ...logoSize());
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    if (typeof ctx.roundRect === 'function') {
-        ctx.roundRect(x - padding, y - padding, logoW + padding * 2, logoH + padding * 2, logoW * 0.08);
-    } else {
-        ctx.rect(x - padding, y - padding, logoW + padding * 2, logoH + padding * 2);
-    }
+    if (typeof ctx.roundRect === 'function') ctx.roundRect(plate.x, plate.y, plate.w, plate.h, plate.r);
+    else ctx.rect(plate.x, plate.y, plate.w, plate.h);
     ctx.fill();
+    ctx.drawImage(currentLogoImage, image.x, image.y, image.w, image.h);
+}
 
-    ctx.drawImage(currentLogoImage, x, y, logoW, logoH);
+// The logo as a PNG inside the SVG file, so the file works on its own
+function logoDataUrl() {
+    const max = 512;
+    const [w, h] = logoSize().map(value => value || max);
+    const scale = Math.min(1, max / Math.max(w, h));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(w * scale));
+    canvas.height = Math.max(1, Math.round(h * scale));
+    canvas.getContext('2d').drawImage(currentLogoImage, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/png');
+}
+
+// ===========================================
+// Text below the code
+// ===========================================
+
+const CAPTION_FONT = 'Arial, Helvetica, sans-serif';
+
+function captionText() {
+    return ctaText ? ctaText.value.trim() : '';
+}
+
+// Font size for the caption as a share of the code's side: 6 %, or less if the
+// text would run past the edges.
+function captionFontShare(text) {
+    const ctx = document.createElement('canvas').getContext('2d');
+    ctx.font = `bold 100px ${CAPTION_FONT}`;
+    const measured = ctx.measureText(text);
+    const width = measured && measured.width ? measured.width / 100 : 0;
+    return width ? Math.min(0.06, 0.92 / width) : 0.06;
+}
+
+function drawCTAOnCanvas(canvas, size) {
+    const text = captionText();
+    if (!text) return;
+    const ctx = canvas.getContext('2d');
+    ctx.font = `bold ${size * captionFontShare(text)}px ${CAPTION_FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = qrColor.value;
+    ctx.fillText(text, canvas.width / 2, size + (canvas.height - size) / 2);
+}
+
+// ===========================================
+// Content of the code
+// ===========================================
+
+// vCard 3.0. Names and text are escaped, so ; , : and \ do not break the
+// structure. Phone, email and link stay raw, as RFC 2426 says.
+function buildVCard(values) {
+    if (!values.firstName && !values.lastName) return null;
+    const esc = s => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/:/g, '\\:');
+    const lines = ['BEGIN:VCARD', 'VERSION:3.0',
+        `N:${esc(values.lastName)};${esc(values.firstName)};;;`,
+        `FN:${esc([values.firstName, values.lastName].filter(Boolean).join(' '))}`];
+    if (values.org) lines.push(`ORG:${esc(values.org)}`);
+    if (values.title) lines.push(`TITLE:${esc(values.title)}`);
+    if (values.phone) lines.push(`TEL;TYPE=CELL:${values.phone}`);
+    if (values.email) lines.push(`EMAIL:${values.email}`);
+    if (values.website) lines.push(`URL:${values.website}`);
+    if (values.address) lines.push(`ADR;TYPE=WORK:;;${esc(values.address)};;;;`);
+    lines.push('END:VCARD');
+    return lines.join('\n');
+}
+
+// Text values in iCalendar (RFC 5545): escape \ ; , and line breaks
+function escapeICal(text) {
+    return text.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+}
+
+function fieldValue(id) {
+    const field = document.getElementById(id);
+    return field ? field.value.trim() : '';
 }
 
 // Get QR data based on current tab
@@ -1103,31 +951,16 @@ function getQRData() {
             return `WIFI:T:${encryption};S:${escWifi(ssid)};P:${escWifi(password)};H:${hidden};;`;
 
         case 'vcard':
-            const name = document.getElementById('vcardName').value.trim();
-            const org = document.getElementById('vcardOrg').value.trim();
-            const title = document.getElementById('vcardTitle').value.trim();
-            const phone = document.getElementById('vcardPhone').value.trim();
-            const email = document.getElementById('vcardEmail').value.trim();
-            const website = document.getElementById('vcardWebsite').value.trim();
-            const address = document.getElementById('vcardAddress').value.trim();
-
-            if (!name) return null;
-
-            // Escape special chars per vCard spec: \ ; , :
-            const escVcard = s => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/:/g, '\\:');
-
-            // vCard 3.0 format
-            let vcard = 'BEGIN:VCARD\nVERSION:3.0\n';
-            vcard += `FN:${escVcard(name)}\n`;
-            if (org) vcard += `ORG:${escVcard(org)}\n`;
-            if (title) vcard += `TITLE:${escVcard(title)}\n`;
-            if (phone) vcard += `TEL:${phone}\n`;
-            if (email) vcard += `EMAIL:${email}\n`;
-            if (website) vcard += `URL:${website}\n`;
-            if (address) vcard += `ADR:;;${escVcard(address)}\n`;
-            vcard += 'END:VCARD';
-
-            return vcard;
+            return buildVCard({
+                firstName: fieldValue('vcardFirstName'),
+                lastName: fieldValue('vcardLastName'),
+                org: fieldValue('vcardOrg'),
+                title: fieldValue('vcardTitle'),
+                phone: fieldValue('vcardPhone'),
+                email: fieldValue('vcardEmail'),
+                website: fieldValue('vcardWebsite'),
+                address: fieldValue('vcardAddress')
+            });
 
         case 'email':
             const emailTo = document.getElementById('emailTo').value.trim();
@@ -1170,11 +1003,11 @@ function getQRData() {
             };
 
             let ical = 'BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\n';
-            ical += `SUMMARY:${calTitle}\n`;
-            if (calLocation) ical += `LOCATION:${calLocation}\n`;
+            ical += `SUMMARY:${escapeICal(calTitle)}\n`;
+            if (calLocation) ical += `LOCATION:${escapeICal(calLocation)}\n`;
             ical += `DTSTART:${formatDate(calStart)}\n`;
             if (calEnd) ical += `DTEND:${formatDate(calEnd)}\n`;
-            if (calDescription) ical += `DESCRIPTION:${calDescription}\n`;
+            if (calDescription) ical += `DESCRIPTION:${escapeICal(calDescription)}\n`;
             ical += 'END:VEVENT\nEND:VCALENDAR';
 
             return ical;
@@ -1281,323 +1114,294 @@ function getQRData() {
 }
 
 // ===========================================
-// Inline Form Validation
+// What is missing or wrong in the fields
 // ===========================================
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// Problems in the fields of the current type. `missing` is not nagged about
+// while the visitor types, `invalid` is shown when the field is left.
+function formProblems() {
+    const problems = [];
+    const missing = (field, key) => problems.push({ field, message: t(key), kind: 'missing' });
+    const invalid = (field, key) => problems.push({ field, message: t(key), kind: 'invalid' });
+    const need = (field, key) => {
+        const value = fieldValue(field);
+        if (!value) missing(field, key);
+        return value;
+    };
+
+    switch (currentTab) {
+        case 'text': {
+            const value = need('qrText', 'err.textRequired');
+            if (TEMPLATE_LINKS.includes(value)) missing('qrText', 'err.templateLink');
+            break;
+        }
+        case 'wifi':
+            need('wifiSSID', 'err.ssidRequired');
+            break;
+        case 'vcard': {
+            if (!fieldValue('vcardFirstName') && !fieldValue('vcardLastName')) missing('vcardFirstName', 'err.nameRequired');
+            const email = fieldValue('vcardEmail');
+            const website = fieldValue('vcardWebsite');
+            if (email && !EMAIL_PATTERN.test(email)) invalid('vcardEmail', 'err.invalidEmail');
+            if (website && !/^https?:\/\/.+/.test(website)) invalid('vcardWebsite', 'err.urlHttps');
+            break;
+        }
+        case 'email': {
+            const to = need('emailTo', 'err.emailRequired');
+            if (to && !EMAIL_PATTERN.test(to)) invalid('emailTo', 'err.invalidEmail');
+            break;
+        }
+        case 'sms':
+            need('smsPhone', 'err.phoneRequired');
+            break;
+        case 'calendar': {
+            need('calTitle', 'err.eventNameRequired');
+            const start = need('calStart', 'err.startDateRequired');
+            const end = fieldValue('calEnd');
+            // Both are YYYY-MM-DDTHH:MM, so they sort as text
+            if (start && end && end < start) invalid('calEnd', 'err.endBeforeStart');
+            break;
+        }
+        case 'geo': {
+            const lat = need('geoLat', 'err.latRequired');
+            if (lat && !(Math.abs(parseFloat(lat)) <= 90)) invalid('geoLat', 'err.latRange');
+            const lng = need('geoLng', 'err.lngRequired');
+            if (lng && !(Math.abs(parseFloat(lng)) <= 180)) invalid('geoLng', 'err.lngRange');
+            break;
+        }
+        case 'social': {
+            const user = need('socialUsername', 'err.usernameRequired');
+            if (user && fieldValue('socialPlatform') === 'whatsapp' && !/\d/.test(user)) invalid('socialUsername', 'err.whatsappInvalid');
+            break;
+        }
+        case 'payment':
+            if (fieldValue('paymentType') === 'paypal') need('paypalUsername', 'err.paypalRequired');
+            else need('mobilepayPhone', 'err.mobilepayRequired');
+            break;
+        case 'app': {
+            const app = need('appId', 'err.appRequired');
+            const pattern = fieldValue('appPlatform') === 'android' ? /^[A-Za-z][\w]*(\.[\w]+)+$/ : /\d/;
+            if (app && !/^https?:\/\//i.test(app) && !pattern.test(app)) invalid('appId', 'err.appInvalid');
+            break;
+        }
+        case 'phone': {
+            const phone = need('phoneNumber', 'err.phoneRequired');
+            if (phone && phone.replace(/\D/g, '').length < 6) invalid('phoneNumber', 'err.phoneInvalid');
+            break;
+        }
+        case 'review': {
+            const place = need('reviewPlaceId', 'err.reviewRequired');
+            if (place && !/^https?:\/\//i.test(place) && !/^ChIJ[A-Za-z0-9_-]{5,}$/.test(place)) invalid('reviewPlaceId', 'err.reviewInvalid');
+            break;
+        }
+    }
+    return problems;
+}
 
 function setFieldError(fieldId, message) {
     const errorEl = document.getElementById(fieldId + 'Error');
     const field = document.getElementById(fieldId);
     if (!errorEl || !field) return;
-    const group = field.closest('.form-group');
+    errorEl.textContent = message;
     if (message) {
-        errorEl.textContent = message;
-        if (group) group.classList.add('has-error');
         field.setAttribute('aria-invalid', 'true');
         field.setAttribute('aria-describedby', fieldId + 'Error');
     } else {
-        errorEl.textContent = '';
-        if (group) group.classList.remove('has-error');
         field.removeAttribute('aria-invalid');
         field.removeAttribute('aria-describedby');
     }
 }
 
 function clearAllErrors() {
-    document.querySelectorAll('.form-group.has-error').forEach(g => g.classList.remove('has-error'));
-    document.querySelectorAll('.field-error').forEach(e => { e.textContent = ''; });
-    document.querySelectorAll('.tab-content [aria-invalid]').forEach(field => {
-        field.removeAttribute('aria-invalid');
-        field.removeAttribute('aria-describedby');
-    });
+    document.querySelectorAll('.field-error').forEach(error => setFieldError(error.id.replace(/Error$/, ''), ''));
 }
 
+// Shows every problem at its field. Used when the visitor asks for the file.
 function validateForm() {
     clearAllErrors();
-    let valid = true;
-
-    switch (currentTab) {
-        case 'text': {
-            const val = qrText.value.trim();
-            if (!val) {
-                setFieldError('qrText', t('err.textRequired'));
-                valid = false;
-            }
-            break;
-        }
-        case 'wifi': {
-            const ssid = document.getElementById('wifiSSID').value.trim();
-            if (!ssid) {
-                setFieldError('wifiSSID', t('err.ssidRequired'));
-                valid = false;
-            }
-            break;
-        }
-        case 'vcard': {
-            const name = document.getElementById('vcardName').value.trim();
-            const email = document.getElementById('vcardEmail').value.trim();
-            const website = document.getElementById('vcardWebsite').value.trim();
-            if (!name) {
-                setFieldError('vcardName', t('err.nameRequired'));
-                valid = false;
-            }
-            if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-                setFieldError('vcardEmail', t('err.invalidEmail'));
-                valid = false;
-            }
-            if (website && !/^https?:\/\/.+/.test(website)) {
-                setFieldError('vcardWebsite', t('err.urlHttps'));
-                valid = false;
-            }
-            break;
-        }
-        case 'email': {
-            const to = document.getElementById('emailTo').value.trim();
-            if (!to) {
-                setFieldError('emailTo', t('err.emailRequired'));
-                valid = false;
-            } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
-                setFieldError('emailTo', t('err.invalidEmail'));
-                valid = false;
-            }
-            break;
-        }
-        case 'sms': {
-            const phone = document.getElementById('smsPhone').value.trim();
-            if (!phone) {
-                setFieldError('smsPhone', t('err.phoneRequired'));
-                valid = false;
-            }
-            break;
-        }
-        case 'calendar': {
-            const title = document.getElementById('calTitle').value.trim();
-            const start = document.getElementById('calStart').value;
-            if (!title) {
-                setFieldError('calTitle', t('err.eventNameRequired'));
-                valid = false;
-            }
-            if (!start) {
-                setFieldError('calStart', t('err.startDateRequired'));
-                valid = false;
-            }
-            break;
-        }
-        case 'geo': {
-            const latStr = document.getElementById('geoLat').value.trim();
-            const lngStr = document.getElementById('geoLng').value.trim();
-            const latNum = parseFloat(latStr);
-            const lngNum = parseFloat(lngStr);
-            if (!latStr) {
-                setFieldError('geoLat', t('err.latRequired'));
-                valid = false;
-            } else if (isNaN(latNum) || latNum < -90 || latNum > 90) {
-                setFieldError('geoLat', t('err.latRange'));
-                valid = false;
-            }
-            if (!lngStr) {
-                setFieldError('geoLng', t('err.lngRequired'));
-                valid = false;
-            } else if (isNaN(lngNum) || lngNum < -180 || lngNum > 180) {
-                setFieldError('geoLng', t('err.lngRange'));
-                valid = false;
-            }
-            break;
-        }
-        case 'social': {
-            const sUser = document.getElementById('socialUsername').value.trim();
-            const sPlatform = document.getElementById('socialPlatform').value;
-            if (!sUser) {
-                setFieldError('socialUsername', t('err.usernameRequired'));
-                valid = false;
-            } else if (sPlatform === 'whatsapp' && !/\d/.test(sUser)) {
-                setFieldError('socialUsername', t('err.whatsappInvalid'));
-                valid = false;
-            }
-            break;
-        }
-        case 'payment': {
-            const pType = document.getElementById('paymentType').value;
-            if (pType === 'paypal') {
-                const usr = document.getElementById('paypalUsername').value.trim();
-                if (!usr) {
-                    setFieldError('paypalUsername', t('err.paypalRequired'));
-                    valid = false;
-                }
-            } else {
-                const ph = document.getElementById('mobilepayPhone').value.trim();
-                if (!ph) {
-                    setFieldError('mobilepayPhone', t('err.mobilepayRequired'));
-                    valid = false;
-                }
-            }
-            break;
-        }
-        case 'app': {
-            const appInput = document.getElementById('appId').value.trim();
-            const appPlatform = document.getElementById('appPlatform').value;
-            if (!appInput) {
-                setFieldError('appId', t('err.appRequired'));
-                valid = false;
-            } else if (!/^https?:\/\//i.test(appInput)) {
-                const looksValid = appPlatform === 'android'
-                    ? /^[A-Za-z][\w]*(\.[\w]+)+$/.test(appInput)
-                    : /\d/.test(appInput);
-                if (!looksValid) {
-                    setFieldError('appId', t('err.appInvalid'));
-                    valid = false;
-                }
-            }
-            break;
-        }
-        case 'phone': {
-            const phone = document.getElementById('phoneNumber').value.trim();
-            const digits = phone.replace(/[^\d+]/g, '').replace(/(?!^)\+/g, '').replace(/\D/g, '');
-            if (!phone) {
-                setFieldError('phoneNumber', t('err.phoneRequired'));
-                valid = false;
-            } else if (digits.length < 6) {
-                setFieldError('phoneNumber', t('err.phoneInvalid'));
-                valid = false;
-            }
-            break;
-        }
-        case 'review': {
-            const reviewInput = document.getElementById('reviewPlaceId').value.trim();
-            if (!reviewInput) {
-                setFieldError('reviewPlaceId', t('err.reviewRequired'));
-                valid = false;
-            } else if (!/^https?:\/\//i.test(reviewInput) && !/^ChIJ[A-Za-z0-9_-]{5,}$/.test(reviewInput)) {
-                setFieldError('reviewPlaceId', t('err.reviewInvalid'));
-                valid = false;
-            }
-            break;
-        }
-    }
-    return valid;
+    const problems = formProblems();
+    problems.forEach(problem => setFieldError(problem.field, problem.message));
+    return problems.length === 0;
 }
 
-// Clear errors on input/change
 ['input', 'change'].forEach(eventType => {
-    document.addEventListener(eventType, (e) => {
-        const field = e.target;
-        if (field.id && document.getElementById(field.id + 'Error')) {
-            setFieldError(field.id, '');
-        }
+    document.addEventListener(eventType, event => {
+        const field = event.target;
+        if (!field.id || !document.getElementById(field.id + 'Error')) return;
+        const problem = eventType === 'change' && formProblems().find(item => item.field === field.id && item.kind === 'invalid');
+        setFieldError(field.id, problem ? problem.message : '');
     });
 });
 
-// Clear errors on tab switch
-tabButtons.forEach(button => {
-    button.addEventListener('click', clearAllErrors);
-});
+// ===========================================
+// Drawing
+// ===========================================
 
-// Generer QR-kode (with null check for button)
-if (generateBtn) {
-    generateBtn.addEventListener('click', () => generateQRCode({ moveFocus: true }));
+const EXAMPLE_TEXT = 'https://qrtool.dk';
+let drawTimer;
+
+function encodeQR(text) {
+    const qr = qrcode(0, errorCorrection.value);
+    qr.addData(text);
+    qr.make();
+    return qr;
 }
 
-// moveFocus: the user asked for the code, so focus goes to it (or to the first error).
-// Live updates leave focus alone, and typing does not scroll the field away either.
-function generateQRCode({ moveFocus = false, scroll = true } = {}) {
-    if (!validateForm()) {
-        if (moveFocus) document.querySelector('.tab-content.active [aria-invalid="true"]')?.focus();
+function scheduleDraw() {
+    clearTimeout(drawTimer);
+    drawTimer = setTimeout(drawCode, 150);
+}
+
+// Draws the visitor's own code, or the example until the fields hold enough.
+// Runs on every change, so it never moves focus or scrolls.
+function drawCode() {
+    clearTimeout(drawTimer);
+    syncControls();
+    const problems = formProblems();
+    const text = problems.length ? null : getQRData();
+    if (!text) {
+        showExample(problems);
         return;
     }
-    const text = getQRData();
-
-    if (!text) return;
-
+    let qr;
     try {
-        // Fjern eksisterende QR-kode
-        qrPreview.innerHTML = '';
-
-        const size = parseInt(qrSize.value);
-        const format = fileFormat.value;
-        const ecLevel = errorCorrection.value;
-        const style = qrStyle.value;
-
-        // Generer QR-kode med qrcode biblioteket
-        const typeNumber = 0; // Auto-detect
-        const qr = qrcode(typeNumber, ecLevel);
-        qr.addData(text);
-        qr.make();
-        lastQR = qr;
-        schedulePrintWarning();
-
-        const hasCTA = ctaText && ctaText.value.trim();
-        const needsCanvas = currentLogoImage || hasCTA;
-
-        if (format === 'svg' && !needsCanvas) {
-            // Generer SVG (kun uden logo/CTA — de kræver canvas)
-            currentQRSVG = toSvgString(qr, QUIET_ZONE_MODULES, style);
-            qrPreview.innerHTML = currentQRSVG;
-            currentQRCanvas = null;
-            // Scan-kontrollen læser pixels, så lav en usynlig kopi at læse fra
-            qrScanCanvas = document.createElement('canvas');
-            qrScanCanvas.width = size;
-            qrScanCanvas.height = size;
-            drawCanvas(qr, size, qrScanCanvas, style);
-        } else {
-            // Generer Canvas
-            const canvas = renderQRCanvas(qr, size);
-            qrPreview.appendChild(canvas);
-            currentQRCanvas = canvas;
-            currentQRSVG = null;
-            qrScanCanvas = canvas;
-        }
-
-        // Aktiver download, kopiér og del knapper
-        downloadBtn.disabled = false;
-        if (copyBtn) copyBtn.disabled = false;
-        if (shareBtn) shareBtn.disabled = false;
-        if (printBtn) printBtn.disabled = false;
-        if (compareBtn) compareBtn.disabled = false;
-
-        // Save to history
-        saveToHistory(text, currentTab);
-
-        // The code opens in full size on click, so it is a button for the keyboard too
-        qrPreview.setAttribute('role', 'button');
-        qrPreview.setAttribute('aria-label', t('aria.enlarge'));
-        qrPreview.setAttribute('tabindex', '0');
-        if (moveFocus) qrPreview.focus({ preventScroll: true });
-
-        // On phones the result sits below the form; scroll it into view after generating
-        if (scroll && window.matchMedia('(max-width: 968px)').matches) {
-            const previewTop = qrPreview.getBoundingClientRect().top;
-            if (previewTop < 0 || previewTop > window.innerHeight * 0.5) {
-                qrPreview.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
-            }
-        }
-
-        // Announce to screen readers
-        if (qrAnnouncement) {
-            const label = t('type.' + currentTab) || currentTab;
-            const preview = text.length > 80 ? text.substring(0, 80) + '...' : text;
-            qrAnnouncement.textContent = t('aria.qrGenerated', { type: label, preview });
-        }
-
-        showToast(t('toast.generated'), 'success');
-
-        scheduleScanCheck(text);
-
-    } catch (error) {
-        console.error('Fejl ved generering af QR-kode:', error);
-        showToast(t('toast.generateError') + error.message, 'error');
+        qr = encodeQR(text);
+    } catch {
+        // The library throws when the content does not fit in the largest code
+        showExample([{ message: t('state.tooLongHint') }], t('state.tooLong'));
+        return;
     }
+    const firstCode = !lastQR;
+    lastQR = qr;
+    lastText = text;
+    schedulePrintWarning();
+    paintCode(qr);
+
+    const mm = parsePrintSizeMm();
+    setState(t('state.ready'), mm ? t('state.printHint', { size: formatCm(mm), distance: Math.round(mm) }) : t('state.readyHint'));
+    if (firstCode && qrAnnouncement) qrAnnouncement.textContent = t('aria.qrGenerated', { type: t('type.' + currentTab) });
+    scheduleScanCheck(text);
+    redrawCompare();
 }
 
-// Maler QR-koden på en ny canvas i en given pixelstørrelse (inkl. logo og CTA)
+function paintCode(qr) {
+    const size = parseInt(qrSize.value);
+    qrPreview.innerHTML = '';
+    if (fileFormat.value === 'svg') {
+        currentQRSVG = codeSvg(qr);
+        currentQRCanvas = null;
+        qrPreview.innerHTML = currentQRSVG;
+        // The scan check reads pixels, so give it a copy it can read
+        qrScanCanvas = renderQRCanvas(qr, size);
+    } else {
+        currentQRCanvas = renderQRCanvas(qr, size);
+        currentQRSVG = null;
+        qrPreview.appendChild(currentQRCanvas);
+        qrScanCanvas = currentQRCanvas;
+    }
+    qrPreview.classList.toggle('transparent', transparentBg.checked);
+    // The finished code opens in a large view
+    qrPreview.dataset.ready = '';
+    qrPreview.setAttribute('role', 'button');
+    qrPreview.setAttribute('tabindex', '0');
+    qrPreview.setAttribute('aria-label', t('aria.enlarge', { type: t('type.' + currentTab) }));
+}
+
+function lookIsDefault() {
+    return qrStyle.value === 'square' && qrColor.value === '#000000' && bgColor.value === '#ffffff'
+        && !transparentBg.checked && !currentLogoImage && !captionText();
+}
+
+// The example shows the chosen look, but it is never the current code.
+function showExample(problems, title) {
+    const drawn = Boolean(lastQR || currentQRCanvas || currentQRSVG);
+    lastQR = currentQRCanvas = currentQRSVG = qrScanCanvas = null;
+    lastText = '';
+    cancelScanCheck();
+    schedulePrintWarning();
+    // The page comes with the plain example, so there is nothing to draw at first
+    if (drawn || !lookIsDefault() || qrPreview.dataset.painted) {
+        qrPreview.innerHTML = '';
+        qrPreview.appendChild(renderQRCanvas(encodeQR(EXAMPLE_TEXT), 512));
+        qrPreview.dataset.painted = 'true';
+    }
+    qrPreview.classList.toggle('transparent', transparentBg.checked);
+    delete qrPreview.dataset.ready;
+    qrPreview.setAttribute('role', 'img');
+    qrPreview.removeAttribute('tabindex');
+    qrPreview.setAttribute('aria-label', t('aria.example'));
+
+    const invalid = problems.find(problem => problem.kind === 'invalid');
+    const hint = title || invalid || hasContent() ? (invalid || problems[0] || {}).message : '';
+    setState(title || t('state.example'), hint || typeHint());
+    if (drawn && qrAnnouncement) qrAnnouncement.textContent = title || t('state.example');
+    redrawCompare();
+}
+
+function setState(title, hint) {
+    if (qrState && qrState.textContent !== title) qrState.textContent = title;
+    if (qrStateHint && qrStateHint.textContent !== hint) qrStateHint.textContent = hint;
+}
+
+function typeHint() {
+    const key = `hint.${currentTab}`;
+    const text = t(key);
+    return text === key ? qrStateHintDefault : text;
+}
+
+// Has the visitor typed anything in the fields of this type?
+function hasContent() {
+    const content = document.querySelector(`.tab-content[data-content="${currentTab}"]`);
+    return Boolean(content) && [...content.querySelectorAll('textarea, input:not([type="checkbox"])')].some(field => field.value.trim());
+}
+
+function formatCm(mm) {
+    const cm = String(Math.round(mm) / 10);
+    return LANG === 'da' ? cm.replace('.', ',') : cm;
+}
+
+// The code the visitor asked for, or false after saying what is missing.
+function generateQRCode() {
+    const valid = validateForm();
+    drawCode();
+    if (!valid) {
+        const [problem] = formProblems();
+        const field = document.getElementById(problem.field);
+        if (field) {
+            field.focus();
+            if (TEMPLATE_LINKS.includes(field.value)) field.select();
+        }
+        setState(t('state.notReady'), problem.message);
+        return false;
+    }
+    if (!lastQR) showToast(t('state.tooLong'), 'error');
+    return Boolean(lastQR);
+}
+
+// The finished code as SVG, with logo and text below it
+function codeSvg(qr) {
+    return toSvgString(qr, QUIET_ZONE_MODULES, qrStyle.value, { logo: currentLogoImage, caption: captionText() });
+}
+
+// Paints the code on a new canvas, including logo and text below it
 function renderQRCanvas(qr, size) {
-    const hasCTA = ctaText && ctaText.value.trim();
-    const ctaExtra = hasCTA ? Math.max(40, size * 0.1) : 0;
+    const hasCaption = Boolean(captionText());
     const canvas = document.createElement('canvas');
     canvas.width = size;
-    canvas.height = size + ctaExtra;
+    canvas.height = size + (hasCaption ? Math.round(size * 0.1) : 0);
     drawCanvas(qr, size, canvas, qrStyle.value);
     drawLogoOnCanvas(canvas);
-    if (hasCTA) drawCTAOnCanvas(canvas, size);
+    if (hasCaption) drawCTAOnCanvas(canvas, size);
     return canvas;
+}
+
+if (tool) {
+    // A history search or a batch list does not change the code
+    const redraws = target => !target.closest || !target.closest('.batch-section');
+    tool.addEventListener('input', event => { if (redraws(event.target)) scheduleDraw(); });
+    tool.addEventListener('change', event => { if (redraws(event.target)) scheduleDraw(); });
 }
 
 // Printstørrelse: omregner millimeter til pixels ved et givet dpi
@@ -1619,12 +1423,13 @@ function parsePrintSizeMm() {
 function updatePrintSizeHint() {
     if (!printSizeHint) return;
     const mm = parsePrintSizeMm();
+    printSizeHint.hidden = !mm;
     if (!mm) {
         printSizeHint.textContent = printSizeHintDefault;
         return;
     }
     const px = mmToPixels(mm);
-    printSizeHint.textContent = `${mm} mm = ${px}×${px} px ved 300 dpi`;
+    printSizeHint.textContent = `${mm} mm = ${px} × ${px} px ${t('print.at')} 300 dpi`;
 }
 
 // Printadvarsel: Denso Wave anbefaler mindst 4 printerpunkter pr. modul for stabil
@@ -1670,10 +1475,7 @@ function printWarningText(moduleCount, mm, kind, chars) {
 // Antal moduler for et indhold i det valgte korrektionsniveau; null hvis det ikke kan kodes
 function moduleCountFor(text) {
     try {
-        const qr = qrcode(0, errorCorrection.value);
-        qr.addData(text);
-        qr.make();
-        return qr.getModuleCount();
+        return encodeQR(text).getModuleCount();
     } catch {
         return null;
     }
@@ -1720,18 +1522,16 @@ function renderPrintCanvas(mm) {
     return renderQRCanvas(lastQR, mmToPixels(mm));
 }
 
-// Printstørrelse: felt og præsatknapper
+// Print size: the field and the buttons with common sizes
 if (printSizeMm) {
-    printSizeMm.addEventListener('input', updatePrintSizeHint);
-    updatePrintSizeHint();
-    document.querySelectorAll('.print-preset').forEach(btn => {
-        btn.addEventListener('click', () => {
-            printSizeMm.value = btn.dataset.mm;
-            updatePrintSizeHint();
-            updatePrintWarning();
-        });
-    });
-    // Indholdet, korrektionsniveauet, formatet og printstørrelsen ændrer alle kodens størrelse
+    const setPrintSize = value => {
+        printSizeMm.value = value;
+        updatePrintWarning();
+        drawCode();
+    };
+    printPresets.forEach(button => button.addEventListener('click', () => setPrintSize(button.dataset.mm)));
+    if (printScreenBtn) printScreenBtn.addEventListener('click', () => setPrintSize(''));
+    // The content, the correction, the format and the size all change how fine the code gets
     document.addEventListener('input', schedulePrintWarning);
     document.addEventListener('change', schedulePrintWarning);
 }
@@ -1741,35 +1541,21 @@ if (printSizeMm) {
 // ===========================================
 
 let qrScanCanvas = null;
-let scanStatusEl = null;
+const scanStatusEl = document.getElementById('scanStatus');
 let scanCheckTimer;
 
-function getScanStatusElement() {
-    if (!scanStatusEl) {
-        scanStatusEl = document.createElement('p');
-        scanStatusEl.id = 'scanStatus';
-        scanStatusEl.className = 'scan-status';
-        scanStatusEl.setAttribute('role', 'status');
-        scanStatusEl.hidden = true;
-    }
-    return scanStatusEl;
+function setScanStatus(message, state) {
+    if (!scanStatusEl) return;
+    scanStatusEl.textContent = message;
+    scanStatusEl.dataset.state = state;
+    scanStatusEl.className = state === 'warn' ? 'scan-status warn' : 'scan-status';
+    scanStatusEl.hidden = !message;
 }
 
-function setScanStatus(message, state) {
-    if (!qrPreview) return;
-    const el = getScanStatusElement();
-    el.textContent = message;
-    el.dataset.state = state;
-    el.hidden = !message;
-
-    // Sidder teksten allerede under QR-koden, skal den ikke flyttes igen
-    const parent = qrPreview.parentElement;
-    const sibling = qrPreview.nextElementSibling;
-    if (parent && el.parentElement !== parent) {
-        parent.insertBefore(el, sibling);
-    } else if (!el.parentElement && qrPreview.appendChild) {
-        qrPreview.appendChild(el);
-    }
+function cancelScanCheck() {
+    clearTimeout(scanCheckTimer);
+    scanCheckRun++;
+    setScanStatus('', 'ok');
 }
 
 // jsQR (257 KB) og JSZip (98 KB) hentes først, når de bruges, så de ikke
@@ -1825,9 +1611,10 @@ function scheduleScanCheck(text) {
         });
         return;
     }
-    setScanStatus(t('scan.checking'), 'checking');
-    // Dekodning koster op mod 100 ms på 2048 px, så den må ikke stå i vejen
-    scanCheckTimer = setTimeout(() => updateScanStatus(text), 250);
+    // Dekodning koster op mod 100 ms på 2048 px, så den venter, til der er ro på
+    // felterne. Et tidligere resultat bliver stående så længe, så linjen ikke blinker.
+    if (scanStatusEl && scanStatusEl.hidden) setScanStatus(t('scan.checking'), 'checking');
+    scanCheckTimer = setTimeout(() => updateScanStatus(text), 400);
 }
 
 // Læser pixels fra et canvas tilbage med jsQR og returnerer indholdet
@@ -1911,6 +1698,15 @@ function alignmentPatternCells(qr) {
     return solid;
 }
 
+// Is the module part of a locator or alignment pattern? They stay solid in every
+// style, so scanners can find codes with dots and rounded modules.
+function solidCells(qr, style) {
+    if (style !== 'dots' && style !== 'rounded') return () => true;
+    const cells = qr.getModuleCount();
+    const alignment = alignmentPatternCells(qr);
+    return (x, y) => (x < 7 && y < 7) || (x >= cells - 7 && y < 7) || (x < 7 && y >= cells - 7) || alignment.has(y * cells + x);
+}
+
 function drawCanvas(qr, size, canvas, style = 'square') {
     const cells = qr.getModuleCount();
     // Kanten tæller med i størrelsen, så en kode aldrig fylder mere end preview
@@ -1930,7 +1726,7 @@ function drawCanvas(qr, size, canvas, style = 'square') {
 
     // Tegn QR-kode baseret på stil
     ctx.fillStyle = qrColor.value;
-    const alignment = style === 'square' ? new Set() : alignmentPatternCells(qr);
+    const solid = solidCells(qr, style);
 
     for (let y = 0; y < cells; y++) {
         for (let x = 0; x < cells; x++) {
@@ -1942,9 +1738,7 @@ function drawCanvas(qr, size, canvas, style = 'square') {
                 const width = column.size;
                 const height = row.size;
 
-                // Keep the locator patterns solid so scanners can find curved styles.
-                const finder = (x < 7 && y < 7) || (x >= cells - 7 && y < 7) || (x < 7 && y >= cells - 7);
-                if (finder || alignment.has(y * cells + x)) {
+                if (solid(x, y)) {
                     ctx.fillRect(px, py, width, height);
                 } else if (style === 'dots') {
                     // Tegn cirkler
@@ -1970,176 +1764,218 @@ function drawCanvas(qr, size, canvas, style = 'square') {
     }
 }
 
-// Hjælpefunktion til at generere SVG
-function toSvgString(qr, border, style = 'square') {
+function escapeXml(text) {
+    return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+// The code as SVG in module units. `extras` can hold a logo, a text below the
+// code and fixed colours instead of the chosen ones.
+function toSvgString(qr, border, style = 'square', extras = {}) {
     const cells = qr.getModuleCount();
     const size = cells + border * 2;
-
-    let parts = [];
-    parts.push(`<?xml version="1.0" encoding="UTF-8"?>`);
-    parts.push(`<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">`);
-    parts.push(`<svg xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 ${size} ${size}" stroke="none">`);
-
-    // Baggrund (kun hvis ikke transparent)
-    if (!transparentBg.checked) {
-        parts.push(`<rect width="100%" height="100%" fill="${bgColor.value}"/>`);
+    const height = extras.caption ? size * 1.1 : size;
+    const fg = extras.fg || qrColor.value;
+    const num = value => String(Math.round(value * 1000) / 1000);
+    const solid = solidCells(qr, style);
+    const parts = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">',
+        `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" viewBox="0 0 ${size} ${num(height)}" stroke="none">`
+    ];
+    if (extras.bg || !transparentBg.checked) {
+        parts.push(`<rect width="100%" height="100%" fill="${extras.bg || bgColor.value}"/>`);
     }
 
-    if (style === 'dots') {
-        // Circles for dots style
-        for (let y = 0; y < cells; y++) {
-            for (let x = 0; x < cells; x++) {
-                if (qr.isDark(y, x)) {
-                    const cx = x + border + 0.5;
-                    const cy = y + border + 0.5;
-                    parts.push(`<circle cx="${cx}" cy="${cy}" r="0.5" fill="${qrColor.value}"/>`);
-                }
-            }
+    let path = '';
+    for (let y = 0; y < cells; y++) {
+        for (let x = 0; x < cells; x++) {
+            if (!qr.isDark(y, x)) continue;
+            const px = x + border;
+            const py = y + border;
+            if (solid(x, y)) path += `M${px},${py}h1v1h-1z`;
+            else if (style === 'dots') parts.push(`<circle cx="${px + 0.5}" cy="${py + 0.5}" r="0.5" fill="${fg}"/>`);
+            else parts.push(`<rect x="${px}" y="${py}" width="1" height="1" rx="0.3" fill="${fg}"/>`);
         }
-    } else if (style === 'rounded') {
-        // Rounded rectangles
-        for (let y = 0; y < cells; y++) {
-            for (let x = 0; x < cells; x++) {
-                if (qr.isDark(y, x)) {
-                    const px = x + border;
-                    const py = y + border;
-                    parts.push(`<rect x="${px}" y="${py}" width="1" height="1" rx="0.3" fill="${qrColor.value}"/>`);
-                }
-            }
-        }
-    } else {
-        // Standard squares
-        parts.push(`<path d="`);
-        for (let y = 0; y < cells; y++) {
-            for (let x = 0; x < cells; x++) {
-                if (qr.isDark(y, x)) {
-                    const px = x + border;
-                    const py = y + border;
-                    parts.push(`M${px},${py}h1v1h-1z`);
-                }
-            }
-        }
-        parts.push(`" fill="${qrColor.value}"/>`);
     }
+    parts.push(`<path d="${path}" fill="${fg}"/>`);
 
-    parts.push(`</svg>`);
-
+    if (extras.logo) {
+        const { image, plate } = logoBox(size, ...logoSize());
+        const box = r => `x="${num(r.x)}" y="${num(r.y)}" width="${num(r.w)}" height="${num(r.h)}"`;
+        parts.push(`<rect ${box(plate)} rx="${num(plate.r)}" fill="#ffffff"/>`);
+        parts.push(`<image ${box(image)} preserveAspectRatio="none" xlink:href="${logoDataUrl()}"/>`);
+    }
+    if (extras.caption) {
+        const fontSize = size * captionFontShare(extras.caption);
+        parts.push(`<text x="${size / 2}" y="${num(size * 1.05 + fontSize * 0.35)}" text-anchor="middle" font-family="${CAPTION_FONT}" font-weight="bold" font-size="${num(fontSize)}" fill="${fg}">${escapeXml(extras.caption)}</text>`);
+    }
+    parts.push('</svg>');
     return parts.join('\n');
 }
 
-// Download QR-kode (with null check)
-if (downloadBtn) {
-    downloadBtn.addEventListener('click', downloadQRCode);
+// ===========================================
+// Download, copy, share and print
+// ===========================================
+
+if (downloadBtn) downloadBtn.addEventListener('click', downloadQRCode);
+
+function canvasBlob(canvas, type, quality) {
+    return new Promise((resolve, reject) => {
+        canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error(t('toast.blobError')))), type, quality);
+    });
 }
 
-function downloadQRCode() {
-    const format = fileFormat.value;
-    const filename = `qr-code-${Date.now()}.${format}`;
-    const mm = parsePrintSizeMm();
+// The canvas for the file: the print size at 300 dpi, or the chosen pixel size
+function exportCanvas(mm) {
+    return mm ? renderPrintCanvas(mm) : currentQRCanvas || renderQRCanvas(lastQR, parseInt(qrSize.value));
+}
 
-    try {
-        if (format === 'svg') {
-            // Download SVG
-            if (!currentQRSVG) {
-                showToast(t('toast.generateFirst'), 'info');
-                return;
-            }
+// JPG has no transparency, so a transparent code is laid on white
+function flatten(canvas) {
+    if (!transparentBg.checked) return canvas;
+    const flat = document.createElement('canvas');
+    flat.width = canvas.width;
+    flat.height = canvas.height;
+    const ctx = flat.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, flat.width, flat.height);
+    ctx.drawImage(canvas, 0, 0);
+    return flat;
+}
 
-            const blob = new Blob([currentQRSVG], { type: 'image/svg+xml;charset=utf-8' });
-            downloadBlob(blob, filename);
-
-        } else if (format === 'png') {
-            // Download PNG
-            const canvas = mm ? renderPrintCanvas(mm) : currentQRCanvas;
-            if (!canvas) {
-                showToast(t('toast.generateFirst'), 'info');
-                return;
-            }
-
-            canvas.toBlob((blob) => {
-                downloadBlob(blob, filename);
-            }, 'image/png');
-
-        } else if (format === 'jpg') {
-            // Download JPG
-            const canvas = mm ? renderPrintCanvas(mm) : currentQRCanvas;
-            if (!canvas) {
-                showToast(t('toast.generateFirst'), 'info');
-                return;
-            }
-
-            // For JPG skal vi sørge for hvid baggrund hvis transparent er valgt
-            if (transparentBg.checked) {
-                const tempCanvas = document.createElement('canvas');
-                tempCanvas.width = canvas.width;
-                tempCanvas.height = canvas.height;
-                const ctx = tempCanvas.getContext('2d');
-
-                // Fyld med hvid baggrund
-                ctx.fillStyle = '#ffffff';
-                ctx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
-
-                // Tegn QR-kode ovenpå
-                ctx.drawImage(canvas, 0, 0);
-
-                tempCanvas.toBlob((blob) => {
-                    downloadBlob(blob, filename);
-                }, 'image/jpeg', 0.95);
-            } else {
-                canvas.toBlob((blob) => {
-                    downloadBlob(blob, filename);
-                }, 'image/jpeg', 0.95);
-            }
-
-        } else if (format === 'webp') {
-            // Download WebP
-            const canvas = mm ? renderPrintCanvas(mm) : currentQRCanvas;
-            if (!canvas) {
-                showToast(t('toast.generateFirst'), 'info');
-                return;
-            }
-
-            canvas.toBlob((blob) => {
-                if (!blob) {
-                    showToast(t('toast.webpUnsupported'), 'error');
-                    return;
-                }
-                downloadBlob(blob, filename);
-            }, 'image/webp', 0.95);
-
-        } else if (format === 'pdf' && lastQR && !(ctaText && ctaText.value.trim())) {
-            // Download PDF som vektor — i printstørrelsen hvis den er sat, ellers A4.
-            // En CTA-tekst under koden er systemskrift, så den går via rasterbanen.
-            logoJpegForPdf()
-                .then(logo => downloadBlob(buildQRVectorPDF(lastQR, mm, qrStyle.value, logo), `qr-code-${Date.now()}.pdf`))
-                .catch(error => showToast(t('toast.downloadError') + error.message, 'error'));
-
-        } else if (format === 'pdf') {
-            // Reserve: rasterbanen (JPEG) når koden ikke kan tegnes som vektor
-            const canvas = mm ? renderPrintCanvas(mm) : currentQRCanvas;
-            if (!canvas) {
-                showToast(t('toast.generateFirst'), 'info');
-                return;
-            }
-
-            canvas.toBlob((blob) => {
-                if (!blob) return;
-                blob.arrayBuffer().then(buf => {
-                    const jpeg = new Uint8Array(buf);
-                    const pdfBlob = mm
-                        ? buildPrintPDF(jpeg, canvas.width, canvas.height, mm)
-                        : buildPDF(jpeg, canvas.width, canvas.height);
-                    downloadBlob(pdfBlob, `qr-code-${Date.now()}.pdf`);
-                });
-            }, 'image/jpeg', 0.95);
+async function codeFile(format, mm) {
+    switch (format) {
+        case 'svg':
+            return new Blob([codeSvg(lastQR)], { type: 'image/svg+xml;charset=utf-8' });
+        case 'pdf':
+            // The text below the code uses a system font, so that PDF holds an image
+            if (captionText()) return canvasToPdfBlob(flatten(exportCanvas(mm)), mm);
+            return buildQRVectorPDF(lastQR, mm, qrStyle.value, await logoJpegForPdf());
+        case 'jpg':
+            return canvasBlob(flatten(exportCanvas(mm)), 'image/jpeg', 0.95);
+        case 'webp': {
+            const blob = await canvasBlob(exportCanvas(mm), 'image/webp', 0.95);
+            // Browsers without WebP hand back a PNG
+            if (blob.type && blob.type !== 'image/webp') throw new Error(t('toast.webpUnsupported'));
+            return blob;
         }
+        default:
+            return canvasBlob(exportCanvas(mm), 'image/png');
+    }
+}
 
-        showToast(mm ? t('toast.printDownloaded', { mm }) : t('toast.downloaded'), 'success');
-
+async function downloadQRCode() {
+    if (!generateQRCode()) return;
+    const format = fileFormat.value || 'png';
+    const mm = parsePrintSizeMm();
+    try {
+        const blob = await codeFile(format, mm);
+        downloadBlob(blob, `qr-code-${Date.now()}.${format}`);
+        rememberCode();
+        // Only the raster files have a resolution
+        const raster = mm && !['svg', 'pdf'].includes(format);
+        showToast(raster ? t('toast.printDownloaded', { mm }) : t('toast.downloaded'), 'success');
     } catch (error) {
-        console.error('Fejl ved download:', error);
+        console.error('Download failed:', error);
         showToast(t('toast.downloadError') + error.message, 'error');
     }
+}
+
+// The history gets a code when it is used, not on every keystroke
+function rememberCode() {
+    const [latest] = getHistory();
+    if (latest && latest.type === currentTab && latest.text === lastText.substring(0, 200)) return;
+    saveToHistory(lastText, currentTab);
+}
+
+if (copyBtn) copyBtn.addEventListener('click', copyQRCode);
+
+async function copyQRCode() {
+    if (!generateQRCode()) return;
+    if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
+        showToast(t('toast.copyUnsupported'), 'error');
+        return;
+    }
+    try {
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': await canvasBlob(exportCanvas(null), 'image/png') })]);
+        rememberCode();
+        showToast(t('toast.copied'), 'success');
+    } catch (error) {
+        console.error('Copy failed:', error);
+        showToast(t('toast.copyError'), 'error');
+    }
+}
+
+if (shareBtn) shareBtn.addEventListener('click', shareQRCode);
+
+async function shareQRCode() {
+    if (!generateQRCode()) return;
+    if (!navigator.share) {
+        showToast(t('toast.shareUnsupported'), 'info');
+        return;
+    }
+    try {
+        const file = new File([await canvasBlob(exportCanvas(null), 'image/png')], t('share.filename'), { type: 'image/png' });
+        if (navigator.canShare && !navigator.canShare({ files: [file] })) {
+            showToast(t('toast.shareImageUnsupported'), 'info');
+            return;
+        }
+        await navigator.share({ title: t('share.title'), files: [file] });
+        rememberCode();
+        showToast(t('toast.shared'), 'success');
+    } catch (error) {
+        // The visitor closed the share sheet
+        if (error.name === 'AbortError') return;
+        console.error('Share failed:', error);
+        showToast(t('toast.shareError'), 'error');
+    }
+}
+
+if (printBtn) {
+    printBtn.addEventListener('click', () => {
+        if (!generateQRCode()) return;
+        rememberCode();
+        window.print();
+    });
+}
+
+// With a finished code only the code is printed, as vector and in the chosen
+// size. Without one the page prints as text (see @media print in style.css).
+window.addEventListener('beforeprint', () => {
+    if (!lastQR) return;
+    qrPreview.innerHTML = codeSvg(lastQR);
+    document.documentElement.setAttribute('data-print-code', '');
+    document.documentElement.style.setProperty('--print-width', `${parsePrintSizeMm() || 80}mm`);
+});
+window.addEventListener('afterprint', () => {
+    if (!document.documentElement.hasAttribute('data-print-code')) return;
+    document.documentElement.removeAttribute('data-print-code');
+    drawCode();
+});
+
+// ===========================================
+// The three shapes side by side
+// ===========================================
+
+const compareGrid = document.getElementById('compareGrid');
+wirePanel(compareBtn, () => redrawCompare());
+
+function redrawCompare() {
+    if (!compareGrid || !compareBtn || compareBtn.getAttribute('aria-expanded') !== 'true') return;
+    const qr = lastQR || encodeQR(EXAMPLE_TEXT);
+    compareGrid.innerHTML = '';
+    ['square', 'rounded', 'dots'].forEach(style => {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 256;
+        drawCanvas(qr, 256, canvas, style);
+        const item = document.createElement('div');
+        item.className = 'compare-item';
+        const label = document.createElement('div');
+        label.textContent = t(`style.${style}`);
+        item.appendChild(canvas);
+        item.appendChild(label);
+        compareGrid.appendChild(item);
+    });
 }
 
 // Build a minimal PDF with one JPEG image placed by `place` ({w,h,x,y})
@@ -2198,10 +2034,12 @@ function buildPDF(jpegBytes, imgW, imgH) {
     });
 }
 
-// Print-PDF: page i præcis den fysiske størrelse (mm), koden fylder siden
+// Print-PDF: siden har præcis kodens bredde (mm), og en tekst under koden gør den højere
 function buildPrintPDF(jpegBytes, imgW, imgH, mm) {
-    const pt = Math.round(((mm * 72) / 25.4) * 100) / 100;
-    return buildPDFDocument(jpegBytes, imgW, imgH, pt, pt, { w: pt, h: pt, x: 0, y: 0 });
+    const toPt = value => Math.round(((value * 72) / 25.4) * 100) / 100;
+    const w = toPt(mm);
+    const h = toPt(mm * (imgH / imgW));
+    return buildPDFDocument(jpegBytes, imgW, imgH, w, h, { w, h, x: 0, y: 0 });
 }
 
 // ===========================================
@@ -2269,27 +2107,26 @@ function pdfModuleFormContent(style) {
 // sammenhængende mørke moduler i en række sammen til ét rektangel.
 function pdfCodeBody(qr, style, border) {
     const cells = qr.getModuleCount();
-    const out = [];
-    if (style === 'dots' || style === 'rounded') {
-        for (let y = 0; y < cells; y++) {
-            for (let x = 0; x < cells; x++) {
-                if (qr.isDark(y, x)) out.push(`q 1 0 0 1 ${x + border} ${y + border} cm /M Do Q`);
-            }
-        }
-        return out.join('\n');
-    }
+    const solid = solidCells(qr, style);
+    const isSolid = (x, y) => qr.isDark(y, x) && solid(x, y);
+    const rects = [];
+    const shapes = [];
     for (let y = 0; y < cells; y++) {
         let x = 0;
         while (x < cells) {
-            if (!qr.isDark(y, x)) { x++; continue; }
+            if (!isSolid(x, y)) {
+                if (qr.isDark(y, x)) shapes.push(`q 1 0 0 1 ${x + border} ${y + border} cm /M Do Q`);
+                x++;
+                continue;
+            }
             let end = x;
-            while (end < cells && qr.isDark(y, end)) end++;
-            out.push(`${x + border} ${y + border} ${end - x} 1 re`);
+            while (end < cells && isSolid(end, y)) end++;
+            rects.push(`${x + border} ${y + border} ${end - x} 1 re`);
             x = end;
         }
     }
-    if (out.length) out.push('f');
-    return out.join('\n');
+    if (rects.length) rects.push('f');
+    return [...rects, ...shapes].join('\n');
 }
 
 // Koden (baggrund, moduler og evt. logo) med øverste venstre hjørne i (x, y) i et
@@ -2310,15 +2147,11 @@ function pdfCodeOps(qr, style, x, y, size, logo) {
 
     if (logo) {
         // Samme mål som rasterbanen: hvid afrundet plade og logoet i midten
-        const pct = parseInt(logoSizeInput?.value || 25) / 100;
-        const lw = size * pct;
-        const lx = x + (size - lw) / 2;
-        const ly = y + (size - lw) / 2;
-        const pad = lw * 0.1;
+        const { image, plate } = logoBox(size, logo.w, logo.h);
         ops.push('1 1 1 rg');
-        ops.push(pdfRoundRectPath(lx - pad, ly - pad, lw + pad * 2, lw + pad * 2, lw * 0.08));
+        ops.push(pdfRoundRectPath(x + plate.x, y + plate.y, plate.w, plate.h, plate.r));
         // Y-ned-rummet vender billedet, så vend det tilbage
-        ops.push(`q ${pdfNum(lw, 4)} 0 0 ${pdfNum(-lw, 4)} ${pdfNum(lx, 4)} ${pdfNum(ly + lw, 4)} cm /Im0 Do Q`);
+        ops.push(`q ${pdfNum(image.w, 4)} 0 0 ${pdfNum(-image.h, 4)} ${pdfNum(x + image.x, 4)} ${pdfNum(y + image.y + image.h, 4)} cm /Im0 Do Q`);
     }
     ops.push('Q');
     return ops.join('\n');
@@ -2484,191 +2317,8 @@ function downloadBlob(blob, filename) {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-}
-
-// Kopiér QR-kode til clipboard
-if (copyBtn) {
-    copyBtn.addEventListener('click', copyQRCode);
-}
-
-async function copyQRCode() {
-    // Tjek om Clipboard API er tilgængelig
-    if (!navigator.clipboard?.write) {
-        showToast(t('toast.copyUnsupported'), 'error');
-        return;
-    }
-
-    try {
-        let canvas = currentQRCanvas;
-
-        // Hvis SVG: render til et midlertidigt canvas
-        if (!canvas && currentQRSVG) {
-            canvas = await svgToCanvas(currentQRSVG);
-        }
-
-        if (!canvas) {
-            showToast(t('toast.generateFirst'), 'info');
-            return;
-        }
-
-        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-        if (!blob) {
-            showToast(t('toast.blobError'), 'error');
-            return;
-        }
-
-        await navigator.clipboard.write([
-            new ClipboardItem({ 'image/png': blob })
-        ]);
-
-        showToast(t('toast.copied'), 'success');
-
-    } catch (error) {
-        console.error('Fejl ved kopiering:', error);
-        showToast(t('toast.copyError'), 'error');
-    }
-}
-
-// Print QR-kode
-if (printBtn) {
-    printBtn.addEventListener('click', () => {
-        if (!currentQRCanvas && !currentQRSVG) {
-            showToast(t('toast.generateFirst'), 'info');
-            return;
-        }
-        window.print();
-    });
-}
-
-// Compare QR styles
-if (compareBtn) {
-    compareBtn.addEventListener('click', () => {
-        const text = getQRData();
-        if (!text) {
-            showToast(t('toast.generateFirst'), 'info');
-            return;
-        }
-
-        const compareSection = document.getElementById('compareSection');
-        const compareGrid = document.getElementById('compareGrid');
-        if (!compareSection || !compareGrid) return;
-
-        const ecLevel = errorCorrection.value;
-        const styles = [
-            { key: 'square', label: t('style.square') },
-            { key: 'rounded', label: t('style.rounded') },
-            { key: 'dots', label: t('style.dots') }
-        ];
-
-        compareGrid.innerHTML = '';
-        const compSize = 200;
-
-        styles.forEach(({ key, label }) => {
-            const qr = qrcode(0, ecLevel);
-            qr.addData(text);
-            qr.make();
-
-            const canvas = document.createElement('canvas');
-            canvas.width = compSize;
-            canvas.height = compSize;
-            drawCanvas(qr, compSize, canvas, key);
-
-            const item = document.createElement('div');
-            item.className = 'compare-item';
-            item.appendChild(canvas);
-
-            const labelEl = document.createElement('div');
-            labelEl.className = 'compare-item-label';
-            labelEl.textContent = label;
-            item.appendChild(labelEl);
-
-            compareGrid.appendChild(item);
-        });
-
-        compareSection.style.display = '';
-        compareSection.scrollIntoView({ behavior: scrollBehavior(), block: 'nearest' });
-    });
-}
-
-// Del QR-kode via Web Share API
-if (shareBtn) {
-    shareBtn.addEventListener('click', shareQRCode);
-}
-
-async function shareQRCode() {
-    if (!navigator.share) {
-        showToast(t('toast.shareUnsupported'), 'info');
-        return;
-    }
-
-    try {
-        let canvas = currentQRCanvas;
-        if (!canvas && currentQRSVG) {
-            canvas = await svgToCanvas(currentQRSVG);
-        }
-        if (!canvas) {
-            showToast(t('toast.generateFirst'), 'info');
-            return;
-        }
-
-        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-        if (!blob) {
-            showToast(t('toast.shareImageError'), 'error');
-            return;
-        }
-
-        const file = new File([blob], t('share.filename'), { type: 'image/png' });
-
-        if (navigator.canShare && !navigator.canShare({ files: [file] })) {
-            showToast(t('toast.shareImageUnsupported'), 'info');
-            return;
-        }
-
-        await navigator.share({
-            title: t('share.title'),
-            files: [file]
-        });
-
-        showToast(t('toast.shared'), 'success');
-    } catch (error) {
-        // User cancelled the share dialog — not an error
-        if (error.name !== 'AbortError') {
-            console.error('Fejl ved deling:', error);
-            showToast(t('toast.shareError'), 'error');
-        }
-    }
-}
-
-// Hjælpefunktion: konverter SVG-streng til canvas
-function svgToCanvas(svgString) {
-    return new Promise((resolve, reject) => {
-        const size = parseInt(qrSize.value);
-        const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext('2d');
-        const img = new Image();
-
-        // Tilføj eksplicit width/height til SVG for korrekt rasterisering
-        const sizedSvg = svgString.replace(
-            /<svg([^>]*)>/,
-            `<svg$1 width="${size}" height="${size}">`
-        );
-        const blob = new Blob([sizedSvg], { type: 'image/svg+xml;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-
-        img.onload = () => {
-            ctx.drawImage(img, 0, 0, size, size);
-            URL.revokeObjectURL(url);
-            resolve(canvas);
-        };
-        img.onerror = () => {
-            URL.revokeObjectURL(url);
-            reject(new Error('SVG-billede kunne ikke indlæses'));
-        };
-        img.src = url;
-    });
+    // Safari needs a moment to start the download
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 // Batch generation
@@ -2685,14 +2335,14 @@ function getBatchLines() {
 
 function updateBatchProgress(current, total) {
     if (!batchProgress) return;
-    batchProgress.style.display = 'flex';
+    batchProgress.hidden = false;
     const pct = Math.round((current / total) * 100);
     if (batchProgressFill) batchProgressFill.style.width = pct + '%';
     if (batchProgressText) batchProgressText.textContent = `${current}/${total}`;
 }
 
 function hideBatchProgress() {
-    if (batchProgress) batchProgress.style.display = 'none';
+    if (batchProgress) batchProgress.hidden = true;
     if (batchProgressFill) batchProgressFill.style.width = '0%';
 }
 
@@ -2753,6 +2403,11 @@ function sheetPages(lines) {
     return pages;
 }
 
+// The library throws a plain string when a line does not fit in the largest code
+function batchErrorText(error) {
+    return t('batch.error') + (error.message || t('state.tooLong'));
+}
+
 // Preview batch QR codes
 if (batchPreviewBtn && batchInput) {
     batchPreviewBtn.addEventListener('click', () => {
@@ -2766,21 +2421,26 @@ if (batchPreviewBtn && batchInput) {
             return;
         }
 
-        const ecLevel = errorCorrection.value;
         const style = qrStyle.value;
         if (batchPreviewGrid) batchPreviewGrid.innerHTML = '';
 
-        lines.forEach((text, i) => {
-            const qr = qrcode(0, ecLevel);
-            qr.addData(text);
-            qr.make();
+        let codes;
+        try {
+            codes = lines.map(encodeQR);
+        } catch (error) {
+            showToast(batchErrorText(error), 'error');
+            return;
+        }
 
+        lines.forEach((text, i) => {
+            const qr = codes[i];
             const item = document.createElement('div');
             item.className = 'batch-preview-item';
             item.title = text;
 
             const previewCanvas = document.createElement('canvas');
-            drawCanvas(qr, 128, previewCanvas, style);
+            previewCanvas.width = previewCanvas.height = 256;
+            drawCanvas(qr, 256, previewCanvas, style);
             item.appendChild(previewCanvas);
 
             const label = document.createElement('div');
@@ -2872,7 +2532,7 @@ if (batchGenerateBtn && batchInput) {
 
         } catch (error) {
             console.error('Fejl ved batch generering:', error);
-            showToast(t('batch.error') + error.message, 'error');
+            showToast(batchErrorText(error), 'error');
             batchGenerateBtn.textContent = originalText;
             batchGenerateBtn.disabled = false;
             hideBatchProgress();
@@ -2909,7 +2569,7 @@ if (batchSheetBtn && batchInput) {
             showToast(t('batch.sheetDownloaded', { n: lines.length, pages: pageCount }), 'success');
         } catch (error) {
             console.error('Fejl ved print-ark:', error);
-            showToast(t('batch.error') + error.message, 'error');
+            showToast(batchErrorText(error), 'error');
         } finally {
             batchSheetBtn.textContent = originalText;
             batchSheetBtn.disabled = false;
@@ -3138,13 +2798,13 @@ function renderHistory() {
 
     if (history.length === 0) {
         historyList.innerHTML = '<p class="history-empty">' + t('history.empty') + '</p>';
-        clearHistory.style.display = 'none';
-        if (historyControls) historyControls.style.display = 'none';
+        clearHistory.hidden = true;
+        if (historyControls) historyControls.hidden = true;
         return;
     }
 
-    clearHistory.style.display = 'block';
-    if (historyControls) historyControls.style.display = 'flex';
+    clearHistory.hidden = false;
+    if (historyControls) historyControls.hidden = false;
 
     // Filter and search
     const filtered = history
@@ -3171,7 +2831,6 @@ function renderHistory() {
 
         const item = document.createElement('div');
         item.className = 'history-item' + (entry.favorite ? ' history-item-favorite' : '');
-        item.dataset.index = entry.originalIndex;
 
         const info = document.createElement('div');
         info.className = 'history-item-info';
@@ -3181,10 +2840,10 @@ function renderHistory() {
 
         // Type badge
         const badge = document.createElement('span');
-        badge.className = `history-type-badge badge-${entry.type}`;
+        badge.className = 'history-type-badge';
         badge.textContent = typeLabels[entry.type] || entry.type;
-        textDiv.appendChild(badge);
         textDiv.appendChild(document.createTextNode(entry.text));
+        textDiv.appendChild(badge);
 
         // Label (editable name)
         if (entry.label) {
@@ -3207,39 +2866,39 @@ function renderHistory() {
 
         // Favorite toggle
         const favBtn = document.createElement('button');
+        favBtn.type = 'button';
         favBtn.className = 'btn-history-action';
         favBtn.title = entry.favorite ? t('aria.removeFavTitle') : t('aria.addFavTitle');
         favBtn.innerHTML = entry.favorite
-            ? '<svg class="icon" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>'
-            : '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
+            ? '<svg class="icon" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>'
+            : '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
         favBtn.setAttribute('aria-label', entry.favorite ? t('aria.removeFav') : t('aria.addFav'));
         favBtn.addEventListener('click', () => toggleFavorite(entry.originalIndex));
 
         // Rename button
         const renameBtn = document.createElement('button');
+        renameBtn.type = 'button';
         renameBtn.className = 'btn-history-action';
         renameBtn.title = t('aria.renameTitle');
-        renameBtn.innerHTML = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>';
+        renameBtn.innerHTML = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>';
         renameBtn.setAttribute('aria-label', t('aria.rename'));
         renameBtn.addEventListener('click', () => renameHistoryEntry(entry.originalIndex));
 
         const loadBtn = document.createElement('button');
+        loadBtn.type = 'button';
         loadBtn.className = 'btn-history-action';
         loadBtn.title = t('aria.reloadTitle');
-        loadBtn.innerHTML = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>';
+        loadBtn.innerHTML = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>';
         loadBtn.setAttribute('aria-label', t('aria.reload'));
         loadBtn.addEventListener('click', () => loadFromHistory(entry.originalIndex));
 
         const deleteBtn = document.createElement('button');
+        deleteBtn.type = 'button';
         deleteBtn.className = 'btn-history-action';
         deleteBtn.title = t('aria.deleteTitle');
-        deleteBtn.innerHTML = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
+        deleteBtn.innerHTML = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
         deleteBtn.setAttribute('aria-label', t('aria.delete'));
         deleteBtn.addEventListener('click', () => deleteFromHistory(entry.originalIndex));
-
-        favBtn.dataset.action = 'favorite';
-        renameBtn.dataset.action = 'rename';
-        deleteBtn.dataset.action = 'delete';
 
         actions.appendChild(favBtn);
         actions.appendChild(renameBtn);
@@ -3252,41 +2911,26 @@ function renderHistory() {
     });
 }
 
-// The list is rebuilt after each action; put focus back on the same button, or on
-// the nearest thing left when the entry is gone.
-function focusHistory(index, action) {
-    const target = historyList.querySelector(`[data-index="${index}"] [data-action="${action}"]`)
-        || historyList.querySelector('button')
-        || document.getElementById('historyOptIn');
-    if (target) target.focus();
-}
-
 function loadFromHistory(index) {
     const history = getHistory();
     const entry = history[index];
 
     if (!entry) return;
 
-    // Switch to correct tab
-    const targetTab = entry.type;
-    const tabButton = document.querySelector(`[data-tab="${targetTab}"]`);
-    if (tabButton) {
-        tabButton.click();
-    }
-
-    // Restore field values based on tab type
-    if (targetTab === 'text' && qrText) {
+    // Only links, texts and places can be put back in the fields. The rest are
+    // stored as finished content, so there the type opens with its fields.
+    const targetTab = entry.type || 'text';
+    if (targetTab === 'text') {
         qrText.value = entry.text;
     } else if (targetTab === 'geo') {
-        const geoMatch = entry.text.match(/geo:(?:0,0\?q=)?([-\d.]+),([-\d.]+)/);
-        if (geoMatch) {
-            document.getElementById('geoLat').value = geoMatch[1];
-            document.getElementById('geoLng').value = geoMatch[2];
+        const place = entry.text.match(/geo:(?:0,0\?q=)?([-\d.]+),([-\d.]+)/);
+        if (place) {
+            document.getElementById('geoLat').value = place[1];
+            document.getElementById('geoLng').value = place[2];
         }
     }
-
-    // Generate QR code
-    setTimeout(() => generateQRCode({ moveFocus: true }), 100);
+    switchToTab(targetTab);
+    tool.scrollIntoView({ block: 'start' });
 }
 
 function toggleFavorite(index) {
@@ -3296,7 +2940,6 @@ function toggleFavorite(index) {
     entry.favorite = !entry.favorite;
     localStorage.setItem('qr-history', JSON.stringify(history));
     renderHistory();
-    focusHistory(index, 'favorite');
     showToast(entry.favorite ? t('history.addedFav') : t('history.removedFav'), 'success');
 }
 
@@ -3305,7 +2948,6 @@ function deleteFromHistory(index) {
     history.splice(index, 1);
     localStorage.setItem('qr-history', JSON.stringify(history));
     renderHistory();
-    focusHistory(index, 'delete');
 }
 
 function renameHistoryEntry(index) {
@@ -3317,7 +2959,6 @@ function renameHistoryEntry(index) {
     entry.label = name.trim();
     localStorage.setItem('qr-history', JSON.stringify(history));
     renderHistory();
-    focusHistory(index, 'rename');
 }
 
 // Search and filter listeners
@@ -3338,7 +2979,6 @@ if (clearHistory) {
         if (confirm(t('history.confirmClear'))) {
             localStorage.removeItem('qr-history');
             renderHistory();
-            focusHistory();
         }
     });
 }
@@ -3346,47 +2986,6 @@ if (clearHistory) {
 // Load history on page load (with null check)
 if (historyList) {
     renderHistory();
-}
-
-// Generer automatisk når der indtastes (med debounce)
-let debounceTimer;
-if (qrText) {
-    qrText.addEventListener('input', () => {
-        clearTimeout(debounceTimer);
-        if (qrText.value.trim()) {
-            debounceTimer = setTimeout(() => {
-                generateQRCode({ scroll: false });
-            }, 1000);
-        }
-    });
-
-    // Keyboard shortcut: Enter til at generere
-    qrText.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault();
-            clearTimeout(debounceTimer);
-            generateQRCode({ moveFocus: true });
-        }
-    });
-}
-
-// Generer automatisk ved ændring af indstillinger
-[qrColor, bgColor, qrSize, errorCorrection, fileFormat, qrStyle, ctaText].forEach(element => {
-    if (element) {
-        element.addEventListener('change', () => {
-            if (currentQRCanvas || currentQRSVG) {
-                generateQRCode();
-            }
-        });
-    }
-});
-
-if (transparentBg) {
-    transparentBg.addEventListener('change', () => {
-        if (currentQRCanvas || currentQRSVG) {
-            generateQRCode();
-        }
-    });
 }
 
 // ===========================================
@@ -3400,18 +2999,19 @@ if (geoLocateBtn) {
             return;
         }
         geoLocateBtn.disabled = true;
-        geoLocateBtn.innerHTML = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg> ' + t('geo.fetching');
+        geoLocateBtn.textContent = t('geo.fetching');
         navigator.geolocation.getCurrentPosition(
             (pos) => {
                 document.getElementById('geoLat').value = pos.coords.latitude.toFixed(6);
                 document.getElementById('geoLng').value = pos.coords.longitude.toFixed(6);
                 geoLocateBtn.disabled = false;
-                geoLocateBtn.innerHTML = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg> ' + t('geo.useMyLocation');
+                geoLocateBtn.textContent = t('geo.useMyLocation');
+                drawCode();
                 showToast(t('geo.fetched'), 'success');
             },
             (err) => {
                 geoLocateBtn.disabled = false;
-                geoLocateBtn.innerHTML = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg> ' + t('geo.useMyLocation');
+                geoLocateBtn.textContent = t('geo.useMyLocation');
                 const msgs = { 1: t('geo.denied'), 2: t('geo.unavailable'), 3: t('geo.timeout') };
                 showToast(msgs[err.code] || t('geo.error'), 'error');
             },
@@ -3510,623 +3110,200 @@ function updateReviewPreview() {
 if (reviewPlaceInput) reviewPlaceInput.addEventListener('input', updateReviewPreview);
 
 // ===========================================
-// Payment type toggle (PayPal / MobilePay)
+// Payment service (PayPal or MobilePay)
 // ===========================================
 const paymentTypeSelect = document.getElementById('paymentType');
+
+function showPaymentFields() {
+    const paypal = paymentTypeSelect.value === 'paypal';
+    document.getElementById('paypalFields').hidden = !paypal;
+    document.getElementById('mobilepayFields').hidden = paypal;
+}
+
 if (paymentTypeSelect) {
     paymentTypeSelect.addEventListener('change', () => {
-        const paypalFields = document.getElementById('paypalFields');
-        const mobilepayFields = document.getElementById('mobilepayFields');
-        if (paymentTypeSelect.value === 'paypal') {
-            if (paypalFields) paypalFields.style.display = '';
-            if (mobilepayFields) mobilepayFields.style.display = 'none';
-        } else {
-            if (paypalFields) paypalFields.style.display = 'none';
-            if (mobilepayFields) mobilepayFields.style.display = '';
-        }
+        showPaymentFields();
         clearAllErrors();
     });
 }
 
 // ===========================================
-// QR Scanner
+// The filled-in business card on the vCard page
 // ===========================================
 
-const startScanBtn = document.getElementById('startScanBtn');
-const stopScanBtn = document.getElementById('stopScanBtn');
-const scannerVideo = document.getElementById('scannerVideo');
-const scannerCanvas = document.getElementById('scannerCanvas');
-const scannerViewport = document.getElementById('scannerViewport');
-const scanResult = document.getElementById('scanResult');
-const scanResultText = document.getElementById('scanResultText');
-const scanCopyBtn = document.getElementById('scanCopyBtn');
-const scanOpenLink = document.getElementById('scanOpenLink');
-const scanFileInput = document.getElementById('scanFileInput');
+const VCARD_EXAMPLE = LANG === 'en'
+    ? { firstName: 'Emma', lastName: 'Clark', org: 'Nordic Home ApS', title: 'Interior Consultant', phone: '+45 20 45 67 89', email: 'emma@nordichome.dk', website: 'https://nordichome.dk', address: 'Strandvejen 12, 2900 Hellerup' }
+    : { firstName: 'Maria', lastName: 'Jensen', org: 'Nordisk Sofa A/S', title: 'Indretningsrådgiver', phone: '+45 20 45 67 89', email: 'maria@nordisksofa.dk', website: 'https://nordisksofa.dk', address: 'Strandvejen 12, 2900 Hellerup' };
+const VCARD_FIELDS = { firstName: 'vcardFirstName', lastName: 'vcardLastName', org: 'vcardOrg', title: 'vcardTitle', phone: 'vcardPhone', email: 'vcardEmail', website: 'vcardWebsite', address: 'vcardAddress' };
 
-let scannerStream = null;
-let scannerAnimationId = null;
-let scanOpenUrl = '';
-
-// Start kamera-scanning
-if (startScanBtn) {
-    startScanBtn.addEventListener('click', startScanner);
-}
-
-async function startScanner() {
-    if (!(await loadJsQR())) {
-        showToast(t('scanner.libMissing'), 'error');
-        return;
-    }
-
-    try {
-        scannerStream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: 'environment' }
-        });
-        scannerVideo.srcObject = scannerStream;
-        await scannerVideo.play();
-        scannerViewport.style.display = 'block';
-        startScanBtn.style.display = 'none';
-        scanResult.style.display = 'none';
-        scanFrame();
-    } catch (error) {
-        console.error('Kamera fejl:', error);
-        if (error.name === 'NotAllowedError') {
-            showToast(t('scanner.camDenied'), 'error');
-        } else {
-            showToast(t('scanner.camError'), 'error');
-        }
-    }
-}
-
-function scanFrame() {
-    if (!scannerStream) return;
-
-    const video = scannerVideo;
-    if (video.readyState !== video.HAVE_ENOUGH_DATA) {
-        scannerAnimationId = requestAnimationFrame(scanFrame);
-        return;
-    }
-
-    const canvas = scannerCanvas;
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    const ctx = canvas.getContext('2d');
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const code = jsQR(imageData.data, imageData.width, imageData.height, {
-        inversionAttempts: 'dontInvert'
+const vcardExampleBtn = document.getElementById('vcardExampleBtn');
+if (vcardExampleBtn) {
+    vcardExampleBtn.addEventListener('click', () => {
+        for (const [key, id] of Object.entries(VCARD_FIELDS)) document.getElementById(id).value = VCARD_EXAMPLE[key];
+        clearAllErrors();
+        drawCode();
+        tool.scrollIntoView({ block: 'start' });
     });
 
-    if (code) {
-        stopScanner();
-        showScanResult(code.data);
-        return;
-    }
-
-    scannerAnimationId = requestAnimationFrame(scanFrame);
-}
-
-// Stop kamera
-if (stopScanBtn) {
-    stopScanBtn.addEventListener('click', stopScanner);
-}
-
-function stopScanner() {
-    if (scannerAnimationId) {
-        cancelAnimationFrame(scannerAnimationId);
-        scannerAnimationId = null;
-    }
-    if (scannerStream) {
-        scannerStream.getTracks().forEach(track => track.stop());
-        scannerStream = null;
-    }
-    scannerVideo.srcObject = null;
-    scannerViewport.style.display = 'none';
-    if (startScanBtn) startScanBtn.style.display = '';
-}
-
-// Upload billede til scanning
-if (scanFileInput) {
-    scanFileInput.addEventListener('change', (e) => {
-        const file = e.target.files[0];
-        if (!file) return;
-
-        loadJsQR().then((ok) => {
-            if (!ok) {
-                showToast(t('scanner.libMissing'), 'error');
-                scanFileInput.value = '';
-                return;
-            }
-            decodeScanFile(file);
-        });
-    });
-}
-
-function decodeScanFile(file) {
-    const img = new Image();
-    const url = URL.createObjectURL(file);
-
-    img.onload = () => {
-        const canvas = document.createElement('canvas');
-        canvas.width = img.width;
-        canvas.height = img.height;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0);
-        URL.revokeObjectURL(url);
-
-        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        const code = jsQR(imageData.data, imageData.width, imageData.height, {
-            inversionAttempts: 'attemptBoth'
-        });
-
-        if (code) {
-            showScanResult(code.data);
-        } else {
-            showToast(t('scanner.noQR'), 'info');
-        }
-
-        // Reset file input
-        scanFileInput.value = '';
-    };
-
-    img.onerror = () => {
-        URL.revokeObjectURL(url);
-        showToast(t('scanner.imgError'), 'error');
-        scanFileInput.value = '';
-    };
-
-    img.src = url;
-}
-
-// Vis scanningsresultat
-function showScanResult(data) {
-    scanResult.style.display = 'block';
-    scanResultText.textContent = data;
-
-    // Vis "Åbn link" knap hvis resultatet er en URL. Linket åbnes fra en knap og
-    // ikke fra et <a href>, for analytics-scriptet melder selv klik på links til
-    // andre sider, og så ville indholdet af koden følge med (se lib/qr-scan.js).
-    scanOpenUrl = '';
-    try {
-        const url = new URL(data);
-        if (url.protocol === 'http:' || url.protocol === 'https:') scanOpenUrl = data;
-    } catch {
-        // ikke et link
-    }
-    scanOpenLink.style.display = scanOpenUrl ? '' : 'none';
-
-    // Scroll til resultatet
-    scanResult.scrollIntoView({ behavior: scrollBehavior(), block: 'nearest' });
-}
-
-if (scanOpenLink) {
-    scanOpenLink.addEventListener('click', () => {
-        if (scanOpenUrl) window.open(scanOpenUrl, '_blank', 'noopener');
-    });
-}
-
-// Kopiér scanningsresultat
-if (scanCopyBtn) {
-    scanCopyBtn.addEventListener('click', async () => {
-        const text = scanResultText.textContent;
-        try {
-            await navigator.clipboard.writeText(text);
-            showToast(t('toast.textCopied'), 'success');
-        } catch {
-            // Fallback for ældre browsere
-            const textarea = document.createElement('textarea');
-            textarea.value = text;
-            textarea.style.position = 'fixed';
-            textarea.style.opacity = '0';
-            document.body.appendChild(textarea);
-            textarea.select();
-            document.execCommand('copy');
-            document.body.removeChild(textarea);
-            showToast(t('toast.textCopied'), 'success');
-        }
-    });
+    // A real code, so it can be scanned right away. Always black on white.
+    const qr = qrcode(0, 'M');
+    qr.addData(buildVCard(VCARD_EXAMPLE));
+    qr.make();
+    document.getElementById('vcardExampleQR').innerHTML = toSvgString(qr, QUIET_ZONE_MODULES, 'square', { fg: '#000000', bg: '#ffffff' });
 }
 
 // ===========================================
-// Onboarding Tooltip Tour
+// Guided tour
 // ===========================================
 
-(function initOnboarding() {
-    if (!generateBtn) return;
-
-    const tourButton = document.createElement('button');
-    tourButton.type = 'button';
-    tourButton.className = 'onboarding-trigger';
-    tourButton.textContent = t('onboard.start');
-    generateBtn.after(tourButton);
+(() => {
+    const tourButton = document.getElementById('tourBtn');
+    if (!tourButton) return;
     tourButton.addEventListener('click', start);
 
     const steps = [
-        {
-            target: '.qr-type-tabs',
-            text: t('onboard.step1')
-        },
-        {
-            target: '.tab-content.active',
-            text: t('onboard.step2')
-        },
-        {
-            target: '.button-group',
-            text: t('onboard.step3')
-        }
+        { target: '.qr-type-tabs', text: t('onboard.step1') },
+        { target: '.input-section', text: t('onboard.step2') },
+        { target: '.preview-section', text: t('onboard.step3') }
     ];
-
-    let current = 0;
     let overlay = null;
-    let tooltip = null;
-    let stepTimer = null;
-
-    function handleKey(e) {
-        if (e.key === 'Escape') dismiss();
-    }
+    let box = null;
 
     function start() {
         if (overlay) return;
         overlay = document.createElement('div');
         overlay.className = 'onboarding-overlay';
+        overlay.addEventListener('click', stop);
         document.body.appendChild(overlay);
 
-        tooltip = document.createElement('div');
-        tooltip.className = 'onboarding-tooltip';
-        tooltip.setAttribute('role', 'dialog');
-        tooltip.setAttribute('aria-label', t('onboard.ariaLabel'));
-        trapTab(tooltip);
-        document.body.appendChild(tooltip);
-
-        document.addEventListener('keydown', handleKey);
-        overlay.addEventListener('click', dismiss);
-
-        requestAnimationFrame(() => {
-            if (!overlay) return;
-            overlay.classList.add('active');
-            showStep(0);
-        });
+        box = document.createElement('div');
+        box.className = 'onboarding-tooltip';
+        box.setAttribute('role', 'dialog');
+        box.setAttribute('aria-modal', 'true');
+        box.setAttribute('aria-label', t('onboard.ariaLabel'));
+        document.body.appendChild(box);
+        document.addEventListener('keydown', onKey);
+        show(0);
     }
 
-    function showStep(index) {
-        current = index;
-        if (!tooltip) return;
-        if (index >= steps.length) { dismiss(); return; }
-        const step = steps[index];
-        const targetEl = document.querySelector(step.target);
-        if (!targetEl || !targetEl.getClientRects().length) {
-            showStep(index + 1);
-            return;
-        }
-
-        // Remove previous highlight
+    function clearHighlight() {
         document.querySelectorAll('.onboarding-highlight').forEach(el => el.classList.remove('onboarding-highlight'));
-
-        // Highlight current target
-        targetEl.classList.add('onboarding-highlight');
-
-        // Build tooltip content
-        tooltip.innerHTML = `
-            <div class="onboarding-step">${t('onboard.step', { n: index + 1, total: steps.length })}</div>
-            <div class="onboarding-text" id="onboardingText">${step.text}</div>
-            <div class="onboarding-actions">
-                <div class="onboarding-dots">
-                    ${steps.map((_, i) => `<div class="onboarding-dot${i === index ? ' active' : ''}"></div>`).join('')}
-                </div>
-                <div class="onboarding-btns">
-                    <button class="onboarding-btn onboarding-btn-skip">${t('onboard.skip')}</button>
-                    <button class="onboarding-btn onboarding-btn-next" aria-describedby="onboardingText">${index === steps.length - 1 ? t('onboard.done') : t('onboard.next')}</button>
-                </div>
-            </div>
-        `;
-
-        // Position tooltip below target
-        const rect = targetEl.getBoundingClientRect();
-        const tooltipWidth = Math.min(320, window.innerWidth - 32);
-        const margin = 16;
-        const maxLeft = window.scrollX + window.innerWidth - tooltipWidth - margin;
-        const tooltipTop = rect.bottom + window.scrollY + 12;
-        const tooltipLeft = Math.max(margin + window.scrollX, Math.min(rect.left + window.scrollX, maxLeft));
-
-        tooltip.style.top = tooltipTop + 'px';
-        tooltip.style.left = tooltipLeft + 'px';
-
-        tooltip.className = 'onboarding-tooltip';
-
-        // Scroll target into view if needed
-        targetEl.scrollIntoView({ behavior: scrollBehavior(), block: 'nearest' });
-
-        requestAnimationFrame(() => {
-            if (!tooltip) return;
-            tooltip.classList.add('active');
-            // Move focus to next button for keyboard accessibility
-            const nextBtn = tooltip.querySelector('.onboarding-btn-next');
-            if (nextBtn) nextBtn.focus();
-        });
-
-        // Bind buttons
-        tooltip.querySelector('.onboarding-btn-skip').addEventListener('click', dismiss);
-        tooltip.querySelector('.onboarding-btn-next').addEventListener('click', next);
     }
 
-    function next() {
-        if (stepTimer) return;
-        if (current < steps.length - 1) {
-            tooltip.classList.remove('active');
-            stepTimer = setTimeout(() => {
-                stepTimer = null;
-                showStep(current + 1);
-            }, 200);
-        } else {
-            dismiss();
-        }
+    function show(index) {
+        clearHighlight();
+        if (index >= steps.length) { stop(); return; }
+        const target = document.querySelector(steps[index].target);
+        if (!target || !target.getClientRects().length) { show(index + 1); return; }
+        target.classList.add('onboarding-highlight');
+        target.scrollIntoView({ block: 'center' });
+
+        const last = index === steps.length - 1;
+        box.innerHTML = `
+            <p class="onboarding-step">${t('onboard.step', { n: index + 1, total: steps.length })}</p>
+            <p class="onboarding-text">${steps[index].text}</p>
+            <div class="onboarding-btns">
+                <button type="button" class="btn btn-secondary onboarding-btn-skip">${t('onboard.skip')}</button>
+                <button type="button" class="btn btn-secondary onboarding-btn-next">${last ? t('onboard.done') : t('onboard.next')}</button>
+            </div>`;
+        const skip = box.querySelector('.onboarding-btn-skip');
+        const next = box.querySelector('.onboarding-btn-next');
+        skip.hidden = last;
+        skip.addEventListener('click', stop);
+        next.addEventListener('click', () => show(index + 1));
+        place(target);
+        next.focus();
     }
 
-    function dismiss() {
-        localStorage.setItem('onboarding-done', '1');
-        document.removeEventListener('keydown', handleKey);
-        if (stepTimer) { clearTimeout(stepTimer); stepTimer = null; }
-        document.querySelectorAll('.onboarding-highlight').forEach(el => el.classList.remove('onboarding-highlight'));
-        const oldOverlay = overlay;
-        const oldTooltip = tooltip;
-        overlay = null;
-        tooltip = null;
-        if (oldOverlay) { oldOverlay.classList.remove('active'); setTimeout(() => oldOverlay.remove(), 300); }
-        if (oldTooltip) { oldTooltip.classList.remove('active'); setTimeout(() => oldTooltip.remove(), 300); }
+    // Below the target if there is room, otherwise above it, always on screen
+    function place(target) {
+        const rect = target.getBoundingClientRect();
+        const size = box.getBoundingClientRect();
+        const gap = 16;
+        let top = rect.bottom + gap;
+        if (top + size.height > window.innerHeight - gap) top = rect.top - size.height - gap;
+        top = Math.max(gap, Math.min(top, window.innerHeight - size.height - gap));
+        const left = Math.max(gap, Math.min(rect.left, window.innerWidth - size.width - gap));
+        box.style.top = `${top}px`;
+        box.style.left = `${left}px`;
+    }
+
+    function onKey(event) {
+        if (event.key === 'Escape') { stop(); return; }
+        if (event.key !== 'Tab') return;
+        // Keep the focus on the two buttons
+        const buttons = [...box.querySelectorAll('button')].filter(button => !button.hidden);
+        const i = buttons.indexOf(document.activeElement);
+        event.preventDefault();
+        buttons[(i + (event.shiftKey ? buttons.length - 1 : 1)) % buttons.length].focus();
+    }
+
+    function stop() {
+        try { localStorage.setItem('onboarding-done', '1'); } catch { /* storage is blocked */ }
+        document.removeEventListener('keydown', onKey);
+        clearHighlight();
+        if (overlay) overlay.remove();
+        if (box) box.remove();
+        overlay = box = null;
         tourButton.focus();
     }
 })();
 
 // ===========================================
-// QR Lightbox
+// Large view, shortcut list and shortcuts
 // ===========================================
 
-(function initLightbox() {
-    const lightbox = document.getElementById('qrLightbox');
-    if (!lightbox) return;
-    const content = lightbox.querySelector('.lightbox-content');
-    const closeBtn = lightbox.querySelector('.lightbox-close');
+const lightbox = document.getElementById('qrLightbox');
+const shortcutsDialog = document.getElementById('shortcutsOverlay');
 
-    function open() {
-        if (!currentQRCanvas && !currentQRSVG) return;
-        content.innerHTML = '';
-        if (currentQRCanvas) {
-            const clone = document.createElement('canvas');
-            clone.width = currentQRCanvas.width;
-            clone.height = currentQRCanvas.height;
-            clone.getContext('2d').drawImage(currentQRCanvas, 0, 0);
-            content.appendChild(clone);
-        } else if (currentQRSVG) {
-            content.innerHTML = currentQRSVG;
-        }
-        lightbox.classList.add('active');
-        closeBtn.focus();
-    }
-
-    function close() {
-        lightbox.classList.remove('active');
-        qrPreview.focus({ preventScroll: true });
-    }
-
-    trapTab(lightbox);
-    qrPreview.addEventListener('click', open);
-    qrPreview.addEventListener('keydown', (e) => {
-        if (e.key !== 'Enter' && e.key !== ' ') return;
-        e.preventDefault();
-        open();
+[lightbox, shortcutsDialog].forEach(dialog => {
+    if (!dialog) return;
+    dialog.addEventListener('click', event => {
+        if (event.target === dialog || event.target.closest('[data-close]')) dialog.close();
     });
-    closeBtn.addEventListener('click', close);
-    lightbox.addEventListener('click', (e) => {
-        if (e.target === lightbox) close();
-    });
-    document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && lightbox.classList.contains('active')) close();
-    });
-})();
+});
 
-// ===========================================
-// Scroll to Top Button
-// ===========================================
+function openLightbox() {
+    if (!lightbox || !lastQR) return;
+    lightbox.querySelector('.lightbox-content').innerHTML = codeSvg(lastQR);
+    lightbox.showModal();
+}
 
-(function initScrollToTop() {
-    const btn = document.getElementById('scrollToTop');
-    if (!btn) return;
+qrPreview.addEventListener('click', openLightbox);
+qrPreview.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    openLightbox();
+});
 
-    window.addEventListener('scroll', () => {
-        btn.classList.toggle('visible', window.scrollY > 400);
-    }, { passive: true });
+const shortcutsBtn = document.getElementById('shortcutsBtn');
+if (shortcutsBtn) shortcutsBtn.addEventListener('click', () => shortcutsDialog.showModal());
 
-    btn.addEventListener('click', () => {
-        window.scrollTo({ top: 0, behavior: scrollBehavior() });
-    });
-})();
+document.addEventListener('keydown', event => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.target.closest('input, textarea, select, [contenteditable], dialog, .onboarding-tooltip')) return;
 
-// ===========================================
-// Lazy-load below-fold sections
-// ===========================================
-
-(() => {
-    const lazySections = document.querySelectorAll('.lazy-section');
-    if (!lazySections.length || !('IntersectionObserver' in window)) {
-        lazySections.forEach(s => s.classList.add('visible'));
-        return;
-    }
-    const observer = new IntersectionObserver((entries) => {
-        entries.forEach(entry => {
-            if (entry.isIntersecting) {
-                entry.target.classList.add('visible');
-                observer.unobserve(entry.target);
-            }
-        });
-    }, { threshold: 0.05 });
-    lazySections.forEach(s => observer.observe(s));
-})();
-
-// ===========================================
-// Button Ripple Effect
-// ===========================================
-
-document.addEventListener('click', (e) => {
-    const btn = e.target.closest('.btn');
-    if (!btn) return;
-    const ripple = document.createElement('span');
-    ripple.className = 'ripple';
-    const rect = btn.getBoundingClientRect();
-    const size = Math.max(rect.width, rect.height);
-    ripple.style.width = ripple.style.height = size + 'px';
-    ripple.style.left = (e.clientX - rect.left - size / 2) + 'px';
-    ripple.style.top = (e.clientY - rect.top - size / 2) + 'px';
-    btn.appendChild(ripple);
-    ripple.addEventListener('animationend', () => ripple.remove());
+    const key = event.key.toLowerCase();
+    const actions = {
+        '?': () => shortcutsDialog.showModal(),
+        g: () => { if (generateQRCode()) qrPreview.focus(); },
+        d: () => downloadBtn.click(),
+        c: () => copyBtn.click(),
+        t: () => document.getElementById('themeToggle').click()
+    };
+    const type = tabButtons.length && /^[1-9]$/.test(key) ? tabOrder[key - 1] : null;
+    if (type) actions[key] = () => switchToTab(type);
+    if (!actions[key]) return;
+    event.preventDefault();
+    actions[key]();
 });
 
 // ===========================================
-// Mobile Navigation
+// Start
 // ===========================================
 
-(() => {
-    const menuToggle = document.getElementById('menuToggle');
-    const mobileNav = document.getElementById('mobileNav');
-    const mobileNavOverlay = document.getElementById('mobileNavOverlay');
-    const menuClose = document.getElementById('menuClose');
-    if (!menuToggle || !mobileNav) return;
-
-    function openMenu() {
-        mobileNav.classList.add('active');
-        if (mobileNavOverlay) mobileNavOverlay.classList.add('active');
-        menuToggle.setAttribute('aria-expanded', 'true');
-        document.body.style.overflow = 'hidden';
-        if (menuClose) menuClose.focus();
-    }
-
-    trapTab(mobileNav);
-
-    function closeMenu() {
-        mobileNav.classList.remove('active');
-        if (mobileNavOverlay) mobileNavOverlay.classList.remove('active');
-        menuToggle.setAttribute('aria-expanded', 'false');
-        document.body.style.overflow = '';
-        menuToggle.focus();
-    }
-
-    menuToggle.addEventListener('click', openMenu);
-    if (menuClose) menuClose.addEventListener('click', closeMenu);
-    if (mobileNavOverlay) mobileNavOverlay.addEventListener('click', closeMenu);
-
-    // Close on Escape
-    document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && mobileNav.classList.contains('active')) {
-            closeMenu();
-        }
-    });
-
-    // Close when clicking a nav link
-    mobileNav.querySelectorAll('a').forEach(link => {
-        link.addEventListener('click', (e) => {
-            const tab = link.dataset.navTab;
-            closeMenu();
-            if (tab) {
-                e.preventDefault();
-                switchToTab(tab);
-                document.querySelector('.input-section')?.scrollIntoView({ behavior: scrollBehavior() });
-            }
-        });
-    });
-})();
-
-// ===========================================
-// Keyboard Shortcuts
-// ===========================================
-
-(() => {
-    const overlay = document.getElementById('shortcutsOverlay');
-    if (!overlay) return;
-    const closeBtn = overlay.querySelector('.shortcuts-close');
-    const openBtn = document.getElementById('shortcutsOpen');
-    const enabled = document.getElementById('shortcutsEnabled');
-    let opener = null;
-
-    function openShortcuts() {
-        opener = document.activeElement;
-        overlay.classList.add('active');
-        closeBtn.focus();
-    }
-
-    function closeShortcuts() {
-        if (!overlay.classList.contains('active')) return;
-        overlay.classList.remove('active');
-        if (opener) opener.focus();
-    }
-
-    trapTab(overlay);
-    openBtn.addEventListener('click', openShortcuts);
-    closeBtn.addEventListener('click', closeShortcuts);
-
-    // WCAG 2.1.4: single-key shortcuts can be turned off (speech input, stray keys).
-    enabled.checked = localStorage.getItem('shortcuts') !== 'off';
-    enabled.addEventListener('change', () => {
-        if (enabled.checked) localStorage.removeItem('shortcuts');
-        else localStorage.setItem('shortcuts', 'off');
-    });
-    overlay.addEventListener('click', (e) => {
-        if (e.target === overlay) closeShortcuts();
-    });
-
-    document.addEventListener('keydown', (e) => {
-        // Don't trigger shortcuts when typing in form fields
-        const tag = e.target.tagName;
-        const isInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target.isContentEditable;
-
-        if (e.key === 'Escape') {
-            closeShortcuts();
-            return;
-        }
-
-        if (isInput || !enabled.checked) return;
-        if (e.ctrlKey || e.metaKey || e.altKey) return;
-
-        switch (e.key) {
-            case '?':
-                e.preventDefault();
-                if (overlay.classList.contains('active')) closeShortcuts();
-                else openShortcuts();
-                break;
-            case 'g':
-                e.preventDefault();
-                generateQRCode({ moveFocus: true });
-                break;
-            case 'd':
-                e.preventDefault();
-                if (downloadBtn && !downloadBtn.disabled) downloadBtn.click();
-                break;
-            case 'c':
-                e.preventDefault();
-                if (copyBtn && !copyBtn.disabled) copyBtn.click();
-                break;
-            case 't':
-                e.preventDefault();
-                if (themeToggle) themeToggle.click();
-                break;
-            case '1': case '2': case '3': case '4': case '5': case '6': case '7': case '8': case '9':
-                e.preventDefault();
-                switchToTab(tabOrder[parseInt(e.key) - 1]);
-                break;
-        }
-    });
-})();
-
-// ===========================================
-// Language Switcher
-// ===========================================
-
-(() => {
-    const langBtn = document.getElementById('langSwitcher');
-    if (!langBtn) return;
-
-    const altLang = LANG === 'da' ? 'en' : 'da';
-    const altLink = document.querySelector(`link[hreflang="${altLang}"]`);
-    if (altLink) {
-        langBtn.href = altLink.href;
-    }
-})();
+if (paymentTypeSelect) showPaymentFields();
+window.addEventListener('hashchange', openFromHash);
+// The browser may have restored what was typed before a reload
+drawCode();
+openFromHash();
