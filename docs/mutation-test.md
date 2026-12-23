@@ -9,7 +9,7 @@ node scripts/mutate-service.js             # this checkout
 node scripts/mutate-service.js <checkout>  # another one, e.g. a worktree of an older commit
 ```
 
-The other checkout needs `node_modules` (a symlink will do). The script takes a few minutes, uses
+The other checkout needs `node_modules` (a symlink will do). The script takes two to four minutes, uses
 four processes and never changes the checkout. It is a measurement, not a gate: it is not part of
 `npm test` or CI.
 
