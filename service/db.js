@@ -113,10 +113,11 @@ function transaction(db, fn) {
     }
 }
 
-// For writes that may be lost in a power failure, such as a scan count: they skip the
-// wait for the disk, which costs far more than the write. The file cannot be damaged
-// by it (WAL), and every other commit still waits. fn must be synchronous and must
-// not run inside a transaction, where SQLite does not allow the change.
+// For writes that may be lost if the whole server stops hard (power failure, kernel
+// crash, forced reset), such as a scan count: they skip the wait for the disk, which
+// costs far more than the write. The file cannot be damaged by it (WAL), and every
+// other commit still waits. fn must be synchronous and must not run inside a
+// transaction, where SQLite does not allow the change.
 function withoutSync(db, fn) {
     db.exec('PRAGMA synchronous = NORMAL');
     try {
