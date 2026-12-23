@@ -19,7 +19,8 @@ const run = async (t, googleStub, page = '/privatlivspolitik') => {
     try {
         return await verifyCmp({ page, timeout: 8000, googleStub, log: () => {} });
     } catch (err) {
-        if (process.env.CI) throw err;
+        // Only a missing browser may skip; a fault in the script must fail.
+        if (process.env.CI || !/browserType\.launch/.test(err.message)) throw err;
         t.skip(`no usable browser: ${err.message.split('\n')[0]}`);
         return null;
     }

@@ -6,8 +6,10 @@
 // browser (Playwright routing, no deploy, nothing leaves this machine for
 // qrtool.dk). The ad script, the withdrawal button and the extra CSP hosts from
 // adsense-prepared.mjs are added to the pages and to both CSP headers from
-// nginx.conf in that browser only. Every Google request goes to the real network. Google therefore sees the real site domain and
-// answers as it would in production. With --live the real https://qrtool.dk is
+// nginx.conf in that browser only. Every Google request goes to the real network,
+// so Google sees the real site domain and answers as it would in production. The
+// statistics are left out, so a check is never counted as a visit. With --live
+// the real https://qrtool.dk is
 // used as it is, so the first step fails for as long as ads are off.
 //
 // Steps: the consent dialog appears in a fresh profile -> "Consent" is saved ->
@@ -25,6 +27,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { chromeExecutable, chromeFlags } from './quality/browser.mjs';
+import { resolveFile } from './quality/server.mjs';
+import { readPolicy } from './csp-audit.mjs';
 import { withAdHosts, withAdsense } from './adsense-prepared.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -38,25 +42,14 @@ const DIALOG = '.fc-consent-root';
 const CONSENT = '.fc-cta-consent';
 const DO_NOT_CONSENT = '.fc-cta-do-not-consent';
 
-export function nginxHeaders(nginxFile = path.join(root, 'nginx.conf')) {
-  const conf = fs.readFileSync(nginxFile, 'utf8');
-  const headers = {};
-  for (const name of ['Content-Security-Policy', 'Content-Security-Policy-Report-Only', 'Reporting-Endpoints']) {
-    const value = (conf.match(new RegExp(`add_header\\s+${name}\\s+(["'])([^]*?)\\1`)) || [])[2];
-    if (!value) throw new Error(`nginx.conf has no ${name} header`);
-    headers[name.toLowerCase()] = name.startsWith('Content-Security-Policy') ? withAdHosts(value) : value;
-  }
-  return headers;
-}
-
-function distFile(distDir, pathname) {
-  const rel = decodeURIComponent(pathname).replace(/^\/+/, '');
-  const base = path.resolve(distDir, rel);
-  if (base !== distDir && !base.startsWith(distDir + path.sep)) return null;
-  for (const c of [base, `${base}.html`, path.join(base, 'index.html')]) {
-    if (fs.existsSync(c) && fs.statSync(c).isFile()) return c;
-  }
-  return null;
+// Both CSP headers from nginx.conf, with the ad hosts added.
+function cspHeaders() {
+  const { policy, enforced, endpoints } = readPolicy();
+  return {
+    'content-security-policy': withAdHosts(enforced),
+    'content-security-policy-report-only': withAdHosts(policy),
+    'reporting-endpoints': endpoints,
+  };
 }
 
 function parseArgs(argv) {
@@ -116,7 +109,7 @@ async function dialogVisible(page, timeout) {
 export async function verifyCmp(opts) {
   const distDir = path.join(root, 'dist');
   if (!opts.live && !fs.existsSync(path.join(distDir, 'index.html'))) throw new Error('dist/ is missing: run npm run build first');
-  const headers = opts.live ? null : nginxHeaders();
+  const headers = opts.live ? null : cspHeaders();
   const steps = [];
   const log = opts.log || console.log;
   const step = (name, ok, detail = '') => { steps.push({ name, ok, detail }); log(`${ok ? 'OK  ' : 'FAIL'} ${name}${detail ? ` - ${detail}` : ''}`); return ok; };
@@ -132,14 +125,15 @@ export async function verifyCmp(opts) {
       await context.route(`${SITE}/**`, (route) => {
         const url = new URL(route.request().url());
         if (url.pathname.startsWith('/csp-report')) return route.fulfill({ status: 204 });
-        let file = distFile(distDir, url.pathname);
+        let file = resolveFile(distDir, url.pathname);
         let status = 200;
         if (!file) { file = path.join(distDir, '404.html'); status = 404; }
         const body = file.endsWith('.html') ? withAdsense(fs.readFileSync(file, 'utf8')) : fs.readFileSync(file);
         return route.fulfill({ status, body, headers: { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store', ...headers } });
       });
     }
-    // Tests only: replace Google with a fake CMP to prove the steps above can pass and fail.
+    await context.route('https://stats.mahoje.dk/**', (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
+    // Tests only: replace Google with a fake CMP to prove that the steps can pass and fail.
     if (opts.googleStub) {
       await context.route('https://*.googlesyndication.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' }, body: opts.googleStub }));
       await context.route('https://*.adtrafficquality.google/**', (route) => route.fulfill({ status: 204 }));
