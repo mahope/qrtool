@@ -6,7 +6,7 @@ Produktionen er `https://qrtool.dk` (`www.qrtool.dk` står også i `dokploy.json
 
 Automatisk udrulning er slået fra i Dokploy (tjekket 23/12-2026). Efter en merge til `master` udrulles appen `web` manuelt, og Dokploy bygger da `Dockerfile`. En merge alene ændrer altså ikke produktionen.
 
-Bygger en PR på en branch, der ikke er merget endnu, skal den branch være PR'ens base. Med `master` som base udgiver en merge også alt det, PR'en bygger på. `git fetch origin && git log --oneline origin/master..HEAD` viser, hvad der kommer med.
+Bygger en PR på en branch, der ikke er merget endnu, skal den branch være PR'ens base. Med `master` som base kommer alt det, PR'en bygger på, også med i `master` og dermed i næste udrulning. Merge den underliggende branch først. `git fetch origin && git log --oneline origin/master..HEAD` viser, hvad der kommer med.
 
 1. Kør `npm ci && npm run lint && npm test`.
 2. Er sider ændret, så kør `node scripts/update-sitemap-lastmod.js` efter sidste indholdscommit, og commit `sitemap.xml` for sig.
@@ -38,7 +38,7 @@ docker run --rm -p 127.0.0.1::80 qrtool   # find porten med `docker ps`
 
 En egen Dokploy-app ved siden af sitet: `dynamisk` i samme projekt, på samme server som sitet. Den har været i drift siden 22/12-2026 med Stripe i live-tilstand, og den udrulles manuelt fra `master`. Byggekonteksten skal være `.`, så `service/Dockerfile` kan se `lib/`, `fonts/` og `icon.svg`. Begge domæner går gennem Cloudflares proxy, derfor `CLIENT_IP_HEADER=cf-connecting-ip`, og Cloudflares e-mail-omskrivning er slået fra for de to værter. Ellers vises kundens egen adresse som "[email protected]".
 
-**Rækkefølge.** `priser.html` linker til `konto.qrtool.dk`, og et push til `master` udgiver sitet med det samme. Tjenesten skal derfor køre, før ændringen merges.
+**Rækkefølge.** `priser.html` og `en/pricing.html` linker til `konto.qrtool.dk`. Bruger sitet noget nyt i tjenesten, skal `dynamisk` derfor udrulles og tjekkes på `/health`, før `web` udrulles.
 
 1. **DNS:** `konto.qrtool.dk` (konto og betaling) og `go.qrtool.dk` (adressen i de trykte koder) peger på Dokploy-serveren. Adressen i trykte koder kan aldrig ændres bagefter.
 2. **App:** byg `service/Dockerfile` med repoets rod som kontekst, port 3000, begge domæner, sundhedstjek på `/health` og et volume på `/data`. Kør præcis én instans: SQLite og kald-grænserne hører til én proces.
