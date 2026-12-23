@@ -11,7 +11,7 @@ const ASSETS = [
     '/style.css?v=8',
     '/app.js?v=8',
     '/lib/qrcode.js',
-    '/lib/qr-page.js',
+    '/lib/site.js?v=8',
     '/lib/qr-scan.js?v=8',
     '/icon.svg',
     '/fonts/schibsted-grotesk-latin.woff2',

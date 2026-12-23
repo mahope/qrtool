@@ -10,6 +10,7 @@ const { ENV, startService } = require('./helpers/service');
 const { loadConfig } = require('../service/config');
 const { createMailer, encodeHeader } = require('../service/mailer');
 const mails = require('../service/mails');
+const { PATHS } = require('../service/shell');
 const { strings } = require('../service/strings');
 const { qrSvg } = require('../service/views');
 
@@ -29,6 +30,22 @@ test('the service uses the same color tokens as the site', () => {
     const light = tokens(service, ':root {');
     assert.deepEqual(light, tokens(site, ':root {'));
     assert.deepEqual({ ...light, ...tokens(service, '@media (prefers-color-scheme: dark)') }, tokens(site, '[data-theme="dark"] {'));
+});
+
+test('the menu and footer only link to pages the site has', () => {
+    for (const address of Object.values(PATHS).flatMap(Object.values)) {
+        const file = address.endsWith('/') ? `${address}index.html` : `${address}.html`;
+        assert.ok(fs.existsSync(path.join(ROOT, file)), address);
+    }
+});
+
+test('yellow is kept to the logo and the one main button', () => {
+    const css = read('service/static/service.css').replace(/\/\*[\s\S]*?\*\//g, '');
+    const selectors = [...css.matchAll(/([^{}]+)\{[^{}]*var\(--mark\)[^{}]*\}/g)].flatMap(rule => rule[1].split(','));
+    assert.ok(selectors.length > 0);
+    for (const selector of selectors) assert.match(selector.trim(), /^\.btn-primary(?::[\w-]+)*$/);
+    const [, yellow] = /--mark:\s*(#[0-9a-f]{6});/.exec(css);
+    assert.ok(!css.replace(/--mark:[^;]*;/g, '').toLowerCase().includes(yellow), 'use var(--mark), not the raw color');
 });
 
 test('visitors get a refusal in their own language', async t => {
@@ -68,7 +85,7 @@ test('mails: both languages have a text version, a hosted logo, dark mode and st
     const invoice = { amount_paid: 2900, amount_due: 2900, currency: 'dkk', total_taxes: [{ amount: 580 }], number: 'QR-1', hosted_invoice_url: 'https://invoice.example.com/', lines: { data: [] } };
     const code = { name: '<b>Menu</b>', target: 'https://example.com/' };
     for (const lang of ['da', 'en']) {
-        const all = [mails.login({ lang, url, config }), mails.receipt({ lang, invoice, url, config }), mails.paymentFailed({ lang, invoice, url, config }),
+        const all = [mails.login({ lang, url, config }), mails.loginCode({ lang, code: '012345', url, config }), mails.receipt({ lang, invoice, url, config }), mails.paymentFailed({ lang, invoice, url, config }),
             mails.ended({ lang, count: 2, url, config }), mails.codeBlocked({ lang, code, reason: 'x', url, config })];
         for (const mail of all) {
             assert.match(mail.html, /<img src="https:\/\/konto\.example\.com\/static\/mail-logo\.png" width="48" height="48" alt="QR Tool"/);

@@ -20,8 +20,8 @@ function htmlFiles(dir = '') {
 test('manifest: colours follow the design tokens, not the old indigo/navy', () => {
     const raw = JSON.stringify(manifest).toLowerCase();
     assert.ok(!raw.includes('#6366f1') && !raw.includes('#0f172a'));
-    assert.equal(manifest.theme_color, '#eef0f2');
-    assert.equal(manifest.background_color, '#eef0f2');
+    assert.equal(manifest.theme_color, '#ffffff');
+    assert.equal(manifest.background_color, '#ffffff');
 });
 
 test('manifest: any and maskable icons are separate entries that exist', () => {
@@ -43,8 +43,8 @@ test('theme-color: every page has a light and a dark tag with token colours', ()
     for (const rel of htmlFiles()) {
         const tags = fs.readFileSync(path.join(root, rel), 'utf8').match(/<meta name="theme-color"[^>]*>/g) || [];
         const ok = tags.length === 2
-            && tags.some((t) => t.includes('#eef0f2') && t.includes('(prefers-color-scheme: light)'))
-            && tags.some((t) => t.includes('#0e1013') && t.includes('(prefers-color-scheme: dark)'));
+            && tags.some((t) => t.includes('#ffffff') && t.includes('(prefers-color-scheme: light)'))
+            && tags.some((t) => t.includes('#0b0d0f') && t.includes('(prefers-color-scheme: dark)'));
         if (!ok) bad.push(rel);
     }
     assert.deepEqual(bad, []);

@@ -36,6 +36,14 @@ function loadConfig(env) {
         throw new Error('STRIPE_PORTAL_CONFIGURATION is not a portal configuration id (bpc_...)');
     }
 
+    // Purchases in the app: all of it or nothing, so half a setup is found at start.
+    const names = ['REVENUECAT_WEBHOOK_SECRET', 'REVENUECAT_API_KEY', 'REVENUECAT_ENTITLEMENT', 'REVENUECAT_PROJECT_ID'];
+    const absent = names.filter(name => !env[name]);
+    const storeOn = absent.length < names.length;
+    if (storeOn && absent.length) throw new Error(`Missing environment variables: ${absent.join(', ')} (set all REVENUECAT_ settings or none)`);
+    if (storeOn && env.REVENUECAT_WEBHOOK_SECRET.length < 32) throw new Error('REVENUECAT_WEBHOOK_SECRET must be at least 32 characters');
+    if (storeOn && !env.REVENUECAT_API_KEY.startsWith('sk_')) throw new Error('REVENUECAT_API_KEY is not a secret key (sk_...)');
+
     const baseUrl = origin('BASE_URL', env.BASE_URL);
     return {
         baseUrl,
@@ -53,6 +61,13 @@ function loadConfig(env) {
             // The account's default portal belongs to other products; ours allows switching plans.
             portalConfiguration: env.STRIPE_PORTAL_CONFIGURATION || null
         },
+        revenuecat: storeOn ? {
+            webhookSecret: env.REVENUECAT_WEBHOOK_SECRET,
+            apiKey: env.REVENUECAT_API_KEY,
+            entitlement: env.REVENUECAT_ENTITLEMENT,
+            projectId: env.REVENUECAT_PROJECT_ID,
+            sandbox: env.REVENUECAT_SANDBOX === '1'
+        } : null,
         mail: { smtpUrl: env.SMTP_URL || null, dir: env.MAIL_DIR || null, from: env.MAIL_FROM, abuse: env.ABUSE_EMAIL },
         webRiskKey: env.WEB_RISK_API_KEY || null
     };

@@ -187,28 +187,28 @@ test('renderPrintCanvas: CTA under koden medtages i højden', () => {
 
     const canvas = api.renderPrintCanvas(30);
     assert.equal(canvas.width, 354);
-    assert.equal(canvas.height, 354 + 40, 'CTA\'en giver 40 px ekstra ved lave opløsninger');
+    assert.equal(canvas.height, 354 + 35, 'teksten får en tiendedel af kodens højde');
 });
 
-test('downloadQRCode: printstørrelsen bruges og nævnes i beskeden', () => {
+test('downloadQRCode: printstørrelsen bruges og nævnes i beskeden', async () => {
     const api = loadApp();
     generate(api);
 
     api.field('printSizeMm').value = '30';
     api.field('fileFormat').value = 'png';
-    api.downloadQRCode();
+    await api.downloadQRCode();
 
-    const toast = api.field('toastContainer').children.at(-1).children[1].textContent;
+    const toast = api.toastText();
     assert.ok(toast.includes('30 mm'), `beskeden skal nævne størrelsen: ${toast}`);
 });
 
-test('downloadQRCode: PDF uden printstørrelse giver A4 som før', () => {
+test('downloadQRCode: PDF uden printstørrelse giver A4 som før', async () => {
     const api = loadApp();
     generate(api);
 
     api.field('fileFormat').value = 'pdf';
-    api.downloadQRCode();
+    await api.downloadQRCode();
 
-    const toast = api.field('toastContainer').children.at(-1).children[1].textContent;
-    assert.ok(toast.includes('QR-kode downloadet!'), `beskeden skal være den normale: ${toast}`);
+    const toast = api.toastText();
+    assert.ok(toast.includes('Koden er hentet.'), `beskeden skal være den normale: ${toast}`);
 });

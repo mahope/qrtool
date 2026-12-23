@@ -48,10 +48,10 @@ test('the web font never swaps in late, and the fallback face has matched metric
     assert.match(css, /font-family:[^;]*'Schibsted Fallback'/);
 });
 
-test('the inline critical CSS of the home pages uses the same font-display', () => {
+test('the home pages take the font from style.css, with no second definition of their own', () => {
     for (const file of ['index.html', 'en/index.html']) {
         const html = read(file);
-        assert.doesNotMatch(html, /font-display:\s*swap/);
-        assert.match(html, /font-display:\s*optional/);
+        assert.doesNotMatch(html, /@font-face|font-display/);
+        assert.match(html, /<link rel="preload" href="\/fonts\/schibsted-grotesk-latin\.woff2" as="font"/);
     }
 });

@@ -6,11 +6,12 @@ const { html, raw } = require('./html');
 const FONT = "font-family:'Schibsted Grotesk',Arial,Helvetica,sans-serif";
 const COMPANY = 'QR Tool, Mahope, CVR 39413892';
 
-function layout({ lang, subject, preheader, heading, paragraphs, rows = [], button, note, config }) {
+// `quiet` gives an outlined button, for a mail where something else is the main thing.
+function layout({ lang, subject, preheader, heading, paragraphs, code, rows = [], button, quiet = false, note, config }) {
     const p = text => html`<p class="fg" style="margin:0 0 16px;color:#0d0f12">${text}</p>`;
     const row = ([label, value]) => html`<tr>
-<td class="muted rule" style="padding:10px 16px 10px 0;border-bottom:1px solid #c9ced4;color:#565c65;${raw(FONT)};font-size:14px;line-height:20px">${label}</td>
-<td class="fg rule" align="right" style="padding:10px 0;border-bottom:1px solid #c9ced4;color:#0d0f12;${raw(FONT)};font-size:14px;line-height:20px;font-weight:bold">${value}</td>
+<td class="muted rule" width="130" valign="top" style="width:130px;padding:10px 16px 10px 0;border-bottom:1px solid #e4e7ea;color:#5f656e;${raw(FONT)};font-size:14px;line-height:20px">${label}</td>
+<td class="fg rule" align="left" valign="top" style="padding:10px 0;word-break:break-word;overflow-wrap:anywhere;border-bottom:1px solid #e4e7ea;color:#0d0f12;${raw(FONT)};font-size:14px;line-height:20px">${value}</td>
 </tr>`;
     const document = html`<!DOCTYPE html>
 <html lang="${lang}" dir="ltr" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
@@ -29,40 +30,41 @@ function layout({ lang, subject, preheader, heading, paragraphs, rows = [], butt
 <style>
 @media (max-width:620px){.px{padding-left:20px!important;padding-right:20px!important}}
 @media (prefers-color-scheme:dark){
-.bench{background-color:#0e1013!important}.panel{background-color:#171a1e!important;border-color:#2e343b!important}
-.fg{color:#f2f3f5!important}.muted{color:#9aa1ab!important}.rule{border-color:#2e343b!important}
-.btn{background-color:#f2f3f5!important}.btn a{background-color:#f2f3f5!important;color:#171a1e!important}
+.bench{background-color:#0b0d0f!important}
+.fg{color:#f2f3f5!important}.muted{color:#979ea8!important}.rule{border-color:#22272c!important}
+.quiet{border-color:#6d747e!important}.quiet a{color:#f2f3f5!important}
 }
 [data-ogsc] .fg{color:#f2f3f5!important}
-[data-ogsc] .muted{color:#9aa1ab!important}
-[data-ogsb] .bench{background-color:#0e1013!important}
-[data-ogsb] .panel{background-color:#171a1e!important}
+[data-ogsc] .muted{color:#979ea8!important}
+[data-ogsb] .bench{background-color:#0b0d0f!important}
+[data-ogsc] .quiet a{color:#f2f3f5!important}
 </style>
 </head>
-<body class="bench" bgcolor="#eef0f2" style="margin:0;padding:0;background-color:#eef0f2">
+<body class="bench" bgcolor="#ffffff" style="margin:0;padding:0;background-color:#ffffff">
 <div style="display:none;max-height:0;overflow:hidden;mso-hide:all" aria-hidden="true">${preheader}</div>
 <div role="article" aria-roledescription="email" aria-label="${subject}" lang="${lang}" dir="ltr">
-<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" bgcolor="#eef0f2" class="bench" style="background-color:#eef0f2">
-<tr><td align="center" style="padding:32px 12px">
+<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" bgcolor="#ffffff" class="bench" style="background-color:#ffffff">
+<tr><td class="px" align="center" style="padding:40px 32px">
 <!--[if mso]><table role="presentation" width="560" border="0" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
 <div style="max-width:560px;margin:0 auto">
 <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0">
-<tr><td align="left" style="padding:0 0 16px">
+<tr><td class="rule" align="left" style="padding:0 0 20px;border-bottom:1px solid #e4e7ea">
 <a href="${config.siteUrl}" style="text-decoration:none"><img src="${config.baseUrl}/static/mail-logo.png" width="48" height="48" alt="QR Tool" style="display:block;border:0;width:48px;height:48px"></a>
 </td></tr>
 </table>
-<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" bgcolor="#ffffff" class="panel" style="background-color:#ffffff;border:1px solid #c9ced4;border-radius:4px">
-<tr><td class="px" align="left" style="padding:32px;${raw(FONT)};font-size:16px;line-height:25px">
-<h1 class="fg" style="margin:0 0 16px;${raw(FONT)};font-size:24px;line-height:30px;font-weight:bold;color:#0d0f12">${heading}</h1>
+<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr><td class="rule" align="left" style="padding:32px 0;border-bottom:1px solid #e4e7ea;${raw(FONT)};font-size:16px;line-height:25px">
+<h1 class="fg" style="margin:0 0 16px;${raw(FONT)};font-size:26px;line-height:32px;font-weight:600;letter-spacing:-0.5px;color:#0d0f12">${heading}</h1>
 ${paragraphs.map(p)}
+${code && html`<p class="fg" style="margin:0 0 24px;${raw(FONT)};font-size:36px;line-height:44px;font-weight:bold;letter-spacing:6px;color:#0d0f12">${code}</p>`}
 ${rows.length > 0 && html`<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="margin:0 0 24px">${rows.map(row)}</table>`}
 ${button && html`<table role="presentation" border="0" cellpadding="0" cellspacing="0"><tr>
-<td class="btn" bgcolor="#0d0f12" style="background-color:#0d0f12;border-radius:4px"><a href="${button.url}" style="display:block;border-radius:4px;padding:14px 24px;${raw(FONT)};font-size:16px;line-height:20px;font-weight:bold;color:#ffffff;text-decoration:none">${button.label}</a></td>
+<td${quiet ? raw(' class="quiet" style="border:1px solid #868d96;border-radius:8px;mso-padding-alt:12px 20px"') : raw(' bgcolor="#ffe14d" style="background-color:#ffe14d;border-radius:8px;mso-padding-alt:12px 20px"')}><a href="${button.url}" style="display:block;border-radius:8px;padding:12px 20px;${raw(FONT)};font-size:16px;line-height:20px;font-weight:600;color:#0d0f12;text-decoration:none">${button.label}</a></td>
 </tr></table>`}
-${note && html`<p class="muted" style="margin:24px 0 0;font-size:14px;line-height:21px;color:#565c65">${note}</p>`}
+${note && html`<p class="muted" style="margin:24px 0 0;font-size:14px;line-height:21px;color:#5f656e">${note}</p>`}
 </td></tr>
 </table>
-<p class="muted" align="left" style="margin:16px 0 0;text-align:left;${raw(FONT)};font-size:13px;line-height:20px;color:#565c65">${COMPANY}</p>
+<p class="muted" align="left" style="margin:16px 0 0;text-align:left;${raw(FONT)};font-size:13px;line-height:20px;color:#5f656e">${COMPANY}</p>
 </div>
 <!--[if mso]></td></tr></table><![endif]-->
 </td></tr>
@@ -71,7 +73,7 @@ ${note && html`<p class="muted" style="margin:24px 0 0;font-size:14px;line-heigh
 </body>
 </html>`;
     const text = [
-        heading, ...paragraphs,
+        heading, ...paragraphs, code,
         rows.length > 0 && rows.map(([label, value]) => `${label}: ${value}`).join('\n'),
         button && `${button.label}:\n${button.url}`,
         note, `--\n${COMPANY}`
@@ -99,6 +101,23 @@ function login({ lang, url, config }) {
         button: { url, label: da ? 'Log ind' : 'Log in' },
         note: da ? 'Har du ikke bedt om at logge ind, kan du se bort fra mailen. Ingen kan bruge linket uden adgang til din indbakke.'
             : 'If you did not ask to log in, you can ignore this email. Nobody can use the link without access to your inbox.'
+    });
+}
+
+// The code is for the app. The button is for the browser, so a mail asked for in the
+// app by somebody else still lets the owner in on the pages.
+function loginCode({ lang, code, url, config }) {
+    const da = lang === 'da';
+    return layout({
+        lang, config, code, quiet: true,
+        subject: da ? 'Din kode til QR Tool-appen' : 'Your code for the QR Tool app',
+        preheader: da ? 'Koden virker i 15 minutter og kan bruges én gang.' : 'The code works for 15 minutes and can be used once.',
+        heading: da ? 'Log ind i appen' : 'Log in to the app',
+        paragraphs: [da ? 'Skriv koden i appen. Den virker i 15 minutter og kan bruges én gang.'
+            : 'Enter the code in the app. It works for 15 minutes and can be used once.'],
+        button: { url, label: da ? 'Log ind i browseren i stedet' : 'Log in in the browser instead' },
+        note: da ? 'Giv aldrig koden til andre. Har du ikke bedt om at logge ind, kan du se bort fra mailen.'
+            : 'Never give the code to anyone. If you did not ask to log in, you can ignore this email.'
     });
 }
 
@@ -188,4 +207,4 @@ function abuseNotice({ heading, rows, config }) {
     });
 }
 
-module.exports = { abuseNotice, codeBlocked, login, ended, paymentFailed, receipt };
+module.exports = { abuseNotice, codeBlocked, login, loginCode, ended, paymentFailed, receipt };

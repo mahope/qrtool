@@ -16,20 +16,21 @@ The Forgejo workflow also supports manual runs and checks out the full git histo
 
 - `npm start` — serve locally with http-server on port 8080 (`npx http-server -p 8080 -o`).
 - `npm run build` — run `build.js`: clean `dist/`, copy site assets, minify CSS/JS with esbuild. Output in `dist/`.
-- `npm run lint` — runs oxlint (no config file) on the first-party sources only: `app.js`, `lib/qr-page.js`, `lib/qr-scan.js`, `build.js`, `build-version.js`, `sw.js`, `og-images.js`, `scripts/` and `service/`. The file list is explicit in `package.json` because `lib/` holds vendored libraries; add new first-party files there. Must give 0 errors and 0 warnings.
+- `npm run lint` — runs oxlint (no config file) on the first-party sources only: `app.js`, `lib/site.js`, `lib/qr-scan.js`, `build.js`, `build-version.js`, `sw.js`, `og-images.js`, `scripts/` and `service/`. The file list is explicit in `package.json` because `lib/` holds vendored libraries; add new first-party files there. Must give 0 errors and 0 warnings.
 - `npm test` — builds first (`pretest`), then runs the `node --test` suite in `test/`. On Windows four older site-wide tests in `test/site.test.js` fail because they build file names with backslashes; they pass when `path.join` returns forward slashes.
 - `npm run quality` — after `npm run build`: serves `dist/` locally and runs axe, a horizontal-overflow check at 320/390 px and Lighthouse (mobile) against the budgets in `scripts/quality/budgets.json`. Needs Chrome (`QUALITY_CHROME`). Runs in CI via `.forgejo/workflows/quality.yml` on pull requests; see `docs/quality-ci.md`.
 - `node --test test/service-*.test.js` — only the tests of the dynamic-code service (no build needed).
+- `node scripts/site-shell.js` — writes the shared menu, generator tool and footer into every HTML page, between the `<!-- shell:… -->` comments (`--check` only reports). Edit those parts in the script, never in the pages; a test fails when a page is out of date.
 - `node scripts/update-sitemap-lastmod.js` — sets each `<lastmod>` in `sitemap.xml` from the last commit that changed the page. Run it after the last content commit and commit `sitemap.xml` on its own (`--check` only reports). It needs full git history and is not part of `build.js`.
 
 ## Architecture
 
 - `index.html` and the `*-qr-kode.html` pages — one page per QR type (wifi, vcard, email, sms, kalender, tekst); each is a standalone HTML page.
-- `app.js` — main client logic (QR generation, customization, batch, history via localStorage, live preview, theme toggle).
+- `app.js` — the generator on the front page and the six type pages (live drawing, customization, batch, history via localStorage). `lib/site.js` — every page: theme, display choices, mobile menu.
 - `style.css` — site styles. `sw.js` — service worker (PWA, also `manifest.json`).
 - `lib/` — third-party libs: `qrcode.js`, `jsQR.min.js`, `jszip.min.js`.
 - `en/` — full English mirror of the site (about, policies, guides, per-type pages).
-- `service/` — dynamic QR codes: Node without npm packages, SQLite via `node:sqlite`, server-rendered pages, Stripe, mail. Own `Dockerfile`. See `docs/dynamic-codes.md`. `priser.html` and `en/pricing.html` describe it on the site.
+- `service/` — dynamic QR codes: Node without npm packages, SQLite via `node:sqlite`, server-rendered pages, Stripe, mail. Also the JSON API for the iOS/Android app (`api.js`, token only, never cookies) and subscriptions bought there via RevenueCat (`revenuecat.js`). The pages and the API share their rules through `accounts.js` and `logins.js`. Own `Dockerfile`. See `docs/dynamic-codes.md`. `priser.html` and `en/pricing.html` describe it on the site.
 - `guides/` — content/SEO guide pages (Danish).
 - `build.js` — build script; copies a fixed list of assets to `dist/` then minifies.
 - `Dockerfile` + `nginx.conf` — multi-stage build (node build → nginx serve `dist/`). `dokploy.json` declares the Dokploy static deployment and domains.
@@ -37,9 +38,9 @@ The Forgejo workflow also supports manual runs and checks out the full git histo
 
 ## Deploy
 
-Production host is `qrtool.dk` (https), hosted on Dokploy with auto-deploy enabled. Pushing to the `master` branch triggers Dokploy to build the Docker image (`npm run build` → nginx) and deploy automatically. Steps:
+Production host is `qrtool.dk` (https), hosted on Dokploy with auto-deploy turned off (checked 2026-12-23). After a merge to `master`, deploy the Dokploy app `web` by hand; it builds the Docker image (`npm run build` → nginx). The service in `service/` is its own app, `dynamisk`, also deployed by hand. Steps:
 1. Stage only the specific files you changed (never `git add .`).
-2. Commit with an English imperative message; push to `master`. Dokploy auto-deploys on push.
+2. Commit with an English imperative message; push to `master`, then start the deploy in Dokploy.
 3. Watch the Dokploy build/deploy log to completion.
 4. Verify: `curl -fsI https://qrtool.dk/` must return 200 (static site — verify the root path, there is no `/api/health` route). A deploy is not done until verified on production.
 
@@ -67,6 +68,6 @@ These have real, hard-to-reverse effects. Get an explicit "yes" before doing any
 - Editing `nginx.conf`, `.htaccess`, or the `Dockerfile` in ways that affect routing, caching, or security headers in production.
 - Changing the redirect address (`REDIRECT_BASE_URL`, `/k/<slug>`), reusing slugs, or editing an existing entry in `MIGRATIONS` in `service/db.js`: printed codes depend on them for good.
 - Creating live Stripe products, or setting live keys or `STRIPE_LIVE_MODE`.
-- Triggering a production deploy (pushing to `master` auto-deploys to qrtool.dk via Dokploy).
+- Triggering a production deploy (by hand in Dokploy, for `web` and `dynamisk`).
 
-GDPR note: QR content (including WiFi passwords, vCard contact details, emails, SMS) is processed entirely client-side and is not sent to a server. Keep it that way for the site — do not add any tracking, logging, or backend transmission of user-entered QR data without an explicit decision and privacy-policy update. The one decided exception is `service/`: a customer's email, codes (name, destination) and scan counts per day are stored there. It must not store anything about the person scanning (`test/service-codes.test.js` guards that), and no code on qrtool.dk may send data to it; the site only links to it. The front page tells visitors that what they type never leaves their browser; `test/privacy-claim.test.js` guards that sentence, so if it fails, remove the sentence or the network call.
+GDPR note: QR content (including WiFi passwords, vCard contact details, emails, SMS) is processed entirely client-side and is not sent to a server. Keep it that way for the site — do not add any tracking, logging, or backend transmission of user-entered QR data without an explicit decision and privacy-policy update. The one decided exception is `service/`: a customer's email, codes (name, destination) and scan counts per day are stored there. RevenueCat only gets the account's random `app_user_id`, never the email. It must not store anything about the person scanning (`test/service-codes.test.js` guards that), and no code on qrtool.dk may send data to it; the site only links to it. The front page tells visitors that what they type never leaves their browser; `test/privacy-claim.test.js` guards that sentence, so if it fails, remove the sentence or the network call.

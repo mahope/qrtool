@@ -7,6 +7,7 @@ const { createBilling } = require('./billing');
 const { loadConfig } = require('./config');
 const { openDatabase } = require('./db');
 const { createMailer } = require('./mailer');
+const { createRevenueCat } = require('./revenuecat');
 const { createSafety, createWebRisk } = require('./safety');
 const { createStripe } = require('./stripe');
 
@@ -17,7 +18,8 @@ const db = openDatabase(config.databasePath);
 const now = Date.now;
 const log = message => console.error(`${new Date().toISOString()} ${message}`);
 const send = createMailer({ smtpUrl: config.mail.smtpUrl, dir: config.mail.dir, from: config.mail.from });
-const billing = createBilling({ db, config, send, log, now, stripe: createStripe(config.stripe) });
+const store = config.revenuecat && createRevenueCat(config.revenuecat);
+const billing = createBilling({ db, config, send, log, now, store, stripe: createStripe(config.stripe) });
 const safety = createSafety({ db, log, now, webRisk: createWebRisk({ key: config.webRiskKey }) });
 const app = createApp({ db, config, billing, safety, send, log, now });
 
@@ -37,7 +39,7 @@ async function maintain() {
 }
 
 const server = http.createServer(app.handle);
-server.listen(config.port, () => log(`listening on ${config.port}, Stripe ${config.stripe.live ? 'live' : 'test'} mode`));
+server.listen(config.port, () => log(`listening on ${config.port}, Stripe ${config.stripe.live ? 'live' : 'test'} mode, purchases in the app ${store ? `on${config.revenuecat.sandbox ? ' with sandbox' : ''}` : 'off'}`));
 const timer = setInterval(maintain, MAINTENANCE_MS);
 maintain();
 

@@ -86,7 +86,7 @@ test('Google review QR: validation rejects a missing id', () => {
     const { api, field } = setup();
     field('reviewPlaceId').value = '';
     assert.equal(api.validateForm(), false);
-    assert.equal(field('reviewPlaceIdError').textContent, 'Place-ID eller link er påkrævet.');
+    assert.equal(field('reviewPlaceIdError').textContent, 'Skriv et Place-ID eller et link.');
 });
 
 test('Google review QR: validation rejects a malformed id', () => {
@@ -95,7 +95,7 @@ test('Google review QR: validation rejects a malformed id', () => {
     assert.equal(api.validateForm(), false);
     assert.equal(
         field('reviewPlaceIdError').textContent,
-        'Indtast et Place-ID, der begynder med ChIJ (fx ChIJN1t_tDeuEmsRUsoyG83frY4), eller indsæt et helt link.'
+        'Skriv et Place-ID, der begynder med ChIJ (fx ChIJN1t_tDeuEmsRUsoyG83frY4), eller indsæt et helt link.'
     );
 });
 

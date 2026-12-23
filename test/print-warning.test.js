@@ -71,7 +71,7 @@ test('the warning region is a polite live region in every page that has the fiel
         const html = fs.readFileSync(path.join(root, page), 'utf8');
         if (!html.includes('id="printSizeHint"')) continue;
         withField++;
-        assert.match(html, /<p class="print-warning" id="printSizeWarning" aria-live="polite"><\/p>/, page);
+        assert.match(html, /<p class="[^"]*\bprint-warning\b[^"]*" id="printSizeWarning" aria-live="polite"><\/p>/, page);
     }
     assert.equal(withField, 14);
 });
@@ -166,7 +166,7 @@ test('the warning is refreshed when the tab changes and when a code is generated
         return source.slice(start, next < 0 ? undefined : next);
     };
     assert.match(body('switchToTab'), /schedulePrintWarning\(\)/, 'tab switch');
-    assert.match(body('generateQRCode'), /schedulePrintWarning\(\)/, 'generate (also used by history)');
+    assert.match(body('drawCode'), /schedulePrintWarning\(\)/, 'every drawing (also used by history)');
 });
 
 test('scheduled refresh updates the field after the content changed without an input event', async () => {
