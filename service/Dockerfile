@@ -2,6 +2,8 @@
 FROM node:24-alpine
 WORKDIR /app
 COPY service/ service/
+# The legacy builder ignores Dockerfile.dockerignore and copies an empty service/ without failing.
+RUN test -f service/server.js || { echo 'service/ is missing from the build context: build with BuildKit' >&2; exit 1; }
 COPY lib/qrcode.js lib/qrcode.js
 COPY fonts/schibsted-grotesk-latin.woff2 fonts/schibsted-grotesk-latin.woff2
 COPY icon.svg icon.svg
