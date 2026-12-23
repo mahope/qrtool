@@ -192,7 +192,7 @@ still lets the owner in on the site. A token expires 90 days after the app was l
   back and the daily check finds the target clean, or until you run `release`. Without the key, nothing stops the
   owner from making a new code with the bad target, unless its domain is refused with `block-domain`.
   Without the key, `release` on a moved code forgets the warning about the original target, and the owner can then
-  change back to it. Only release it if you are sure that the mail to `ABUSE_EMAIL` names the only bad host, and that
+  change back to it. Only run `release` if you are sure that the mail to `ABUSE_EMAIL` names the only bad host, and that
   host is not one that many people share; otherwise leave the warning until the key is back. The mail only names the
   host that first gave the warning. If the owner then saved another address while Web Risk did not answer or its key
   was missing, and a later daily check found that one bad too, no mail was sent about it, and after `release` the
