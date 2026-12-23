@@ -259,6 +259,22 @@
         <priority>0.5</priority>
     </url>
     <url>
+        <loc>https://qrtool.dk/vilkaar</loc>
+        <xhtml:link rel="alternate" hreflang="da" href="https://qrtool.dk/vilkaar"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://qrtool.dk/en/terms"/>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>yearly</changefreq>
+        <priority>0.5</priority>
+    </url>
+    <url>
+        <loc>https://qrtool.dk/en/terms</loc>
+        <xhtml:link rel="alternate" hreflang="da" href="https://qrtool.dk/vilkaar"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://qrtool.dk/en/terms"/>
+        <lastmod>2026-12-23</lastmod>
+        <changefreq>yearly</changefreq>
+        <priority>0.5</priority>
+    </url>
+    <url>
         <loc>https://qrtool.dk/cookiepolitik</loc>
         <xhtml:link rel="alternate" hreflang="da" href="https://qrtool.dk/cookiepolitik"/>
         <xhtml:link rel="alternate" hreflang="en" href="https://qrtool.dk/en/cookie-policy"/>

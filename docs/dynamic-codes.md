@@ -4,6 +4,8 @@ A dynamic code holds a short address (`https://go.qrtool.dk/k/<slug>`) instead o
 The service in `service/` sends the visitor on, so the owner can change the link after printing and
 see how many times the code was scanned. DKK 29 per month, or DKK 199 per year (about 17 per month).
 Setup and deployment are described in [DEPLOYMENT.md](../DEPLOYMENT.md).
+The subscription terms are in `vilkaar.html` and `en/terms.html`; the app links to them, and they hold no prices.
+The pricing pages repeat the seller, renewal, cancellation and withdrawal points, so change both.
 
 ## Why a separate small service
 

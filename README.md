@@ -67,7 +67,8 @@ Historik gemmes kun, når brugeren slår det til, og valget nulstilles ved hver 
 ```
 index.html, *-qr-kode.html   Forside og en side pr. QR-type
 scan-qr-kode.html            Scanner
-priser.html                  Priser og vilkår for dynamiske koder
+priser.html                  Priser for dynamiske koder og de vigtigste vilkår
+vilkaar.html                 Vilkår for abonnementet (engelsk: en/terms.html)
 service/                     Tjenesten bag dynamiske koder: login, betaling, omdirigering
 app.js                       Værktøjets logik på forsiden og typesiderne: tegning, logo, batch, historik
 style.css, fonts/            Fælles udseende (se docs/design.md)

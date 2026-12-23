@@ -15,7 +15,7 @@ const copyItems = [
     'index.html', 'offline.html', 'wifi-qr-kode.html', 'om-qr-tool.html', 'privatlivspolitik.html',
     'cookiepolitik.html', '404.html', 'vcard-qr-kode.html', 'email-qr-kode.html',
     'sms-qr-kode.html', 'kalender-qr-kode.html', 'tekst-qr-kode.html',
-    'scan-qr-kode.html', 'priser.html',
+    'scan-qr-kode.html', 'priser.html', 'vilkaar.html',
     'style.css', 'app.js', 'sw.js',
     'sitemap.xml', 'robots.txt', 'manifest.json', 'icon.svg', 'icon-maskable.svg', 'ads.txt',
     '.htaccess',
