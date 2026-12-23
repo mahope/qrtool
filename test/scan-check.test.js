@@ -193,6 +193,7 @@ test('scan check: generating a code runs the check on the rendered canvas', () =
 
     const status = api.scanStatus();
     assert.equal(status.hidden, false);
-    assert.equal(status.getAttribute('role'), 'status');
+    const html = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8');
+    assert.match(html, /<p[^>]*id="scanStatus"[^>]*(?:role="status"|aria-live="polite")/);
     assert.ok(status.textContent.length > 0, 'the status must carry a message');
 });

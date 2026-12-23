@@ -11,6 +11,24 @@ const JSQR_LIB = path.join(__dirname, '..', '..', 'lib', 'jsQR.min.js');
 const qrcode = require(QRCODE_LIB);
 const jsQR = require(JSQR_LIB);
 
+// The fields start with the values the page gives them, as in a browser: the
+// marked (or first) option of a select and the value attribute of an input.
+function seedFields(document, page) {
+    const html = fs.readFileSync(path.join(__dirname, '..', '..', page), 'utf8');
+    for (const [, attrs, body] of html.matchAll(/<select\b([^>]*)>([\s\S]*?)<\/select>/g)) {
+        const options = [...body.matchAll(/<option\b([^>]*)>/g)].map(m => m[1]);
+        const chosen = options.find(o => /\bselected\b/.test(o)) || options[0] || '';
+        document.getElementById(/\bid="([^"]+)"/.exec(attrs)[1]).value = (/\bvalue="([^"]*)"/.exec(chosen) || [, ''])[1];
+    }
+    for (const [tag] of html.matchAll(/<input\b[^>]*>/g)) {
+        const id = /\bid="([^"]+)"/.exec(tag);
+        const value = /\bvalue="([^"]*)"/.exec(tag);
+        if (id && value) document.getElementById(id[1]).value = value[1];
+    }
+    const tool = /id="tool"[^>]*data-tool="([^"]+)"/.exec(html);
+    if (tool) document.getElementById('tool').dataset.tool = tool[1];
+}
+
 // app.js is a classic browser script: every declaration lives at the top level.
 // Wrapping the source in a function body gives us a scope where those `const`
 // and `let` declarations can be reached through closures, without touching a
@@ -18,6 +36,8 @@ const jsQR = require(JSQR_LIB);
 function loadApp(options = {}) {
     const source = fs.readFileSync(APP_FILE, 'utf8');
     const env = createBrowserEnv();
+    const document = (options.globals && options.globals.document) || env.document;
+    seedFields(document, options.page || 'index.html');
 
     const injected = Object.assign({}, env.globals, { qrcode, jsQR }, options.globals || {});
     injected.__testApi = {};
@@ -42,7 +62,7 @@ function loadApp(options = {}) {
     scanStatus: () => scanStatusEl,
     setScanCanvas: canvas => { qrScanCanvas = canvas; },
     drawCanvas: (qr, size, canvas, style) => drawCanvas(qr, size, canvas, style),
-    toSvgString: (qr, border, style) => toSvgString(qr, border, style),
+    toSvgString: (qr, border, style, extras) => toSvgString(qr, border, style, extras),
     qrSvg: () => currentQRSVG,
     qrCanvas: () => currentQRCanvas,
     mmToPixels: (mm, dpi) => mmToPixels(mm, dpi),
@@ -65,6 +85,14 @@ function loadApp(options = {}) {
     sheetPages: lines => sheetPages(lines),
     buildQRVectorPDF: (qr, mm, style, logo) => buildQRVectorPDF(qr, mm, style, logo),
     buildBatchSheetVectorPDF: (lines, style, ecLevel) => buildBatchSheetVectorPDF(lines, style, ecLevel),
+    renderQRCanvas: (qr, size) => renderQRCanvas(qr, size),
+    codeFile: (format, mm) => codeFile(format, mm),
+    formProblems: () => formProblems(),
+    buildVCard: values => buildVCard(values),
+    vcardExample: () => VCARD_EXAMPLE,
+    updatePrintSizeHint: () => updatePrintSizeHint(),
+    scheduleScanCheck: text => scheduleScanCheck(text),
+    drawCode: () => drawCode(),
     printWarning: (...args) => printWarning(...args),
     printWarningText: (...args) => printWarningText(...args),
     updatePrintWarning: () => updatePrintWarning(),
@@ -77,7 +105,7 @@ function loadApp(options = {}) {
 
     const api = {
         env,
-        field: id => env.getElementById(id),
+        field: id => document.getElementById(id),
         storage: env.localStorage,
         getQRData: () => bind.getQRData(),
         tab: () => bind.getTab(),
@@ -95,7 +123,7 @@ function loadApp(options = {}) {
         scanStatus: () => bind.scanStatus(),
         setScanCanvas: canvas => bind.setScanCanvas(canvas),
         drawCanvas: (qr, size, canvas, style) => bind.drawCanvas(qr, size, canvas, style),
-        toSvgString: (qr, border, style) => bind.toSvgString(qr, border, style),
+        toSvgString: (qr, border, style, extras) => bind.toSvgString(qr, border, style, extras),
         qrSvg: () => bind.qrSvg(),
         qrCanvas: () => bind.qrCanvas(),
         mmToPixels: (mm, dpi) => bind.mmToPixels(mm, dpi),
@@ -118,6 +146,15 @@ function loadApp(options = {}) {
         sheetPages: lines => bind.sheetPages(lines),
         buildQRVectorPDF: (qr, mm, style, logo) => bind.buildQRVectorPDF(qr, mm, style, logo),
         buildBatchSheetVectorPDF: (lines, style, ecLevel) => bind.buildBatchSheetVectorPDF(lines, style, ecLevel),
+        renderQRCanvas: (qr, size) => bind.renderQRCanvas(qr, size),
+        codeFile: (format, mm) => bind.codeFile(format, mm),
+        formProblems: () => bind.formProblems(),
+        buildVCard: values => bind.buildVCard(values),
+        vcardExample: () => bind.vcardExample(),
+        updatePrintSizeHint: () => bind.updatePrintSizeHint(),
+        scheduleScanCheck: text => bind.scheduleScanCheck(text),
+        drawCode: () => bind.drawCode(),
+        toastText: () => (document.getElementById('toastContainer').children.at(-1) || {}).textContent || '',
         printWarning: (...args) => bind.printWarning(...args),
         printWarningText: (...args) => bind.printWarningText(...args),
         updatePrintWarning: () => bind.updatePrintWarning(),

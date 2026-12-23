@@ -35,7 +35,7 @@
     <link rel="icon" type="image/svg+xml" href="/icon.svg">
     <link rel="apple-touch-icon" href="/icon.svg">
     <link rel="manifest" href="/manifest.json">
-    <meta name="theme-color" content="#eef0f2" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0e1013" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0b0d0f" media="(prefers-color-scheme: dark)">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 
@@ -51,7 +51,7 @@
     {
       "@context": "https://schema.org",
       "@type": "Article",
-      "headline": "QR-koder til restauranter — Komplet guide",
+      "headline": "QR-koder til restauranter: komplet guide",
       "description": "Komplet guide til QR-koder i restauranter: digitale menukort, WiFi til gæster, bestilling og betaling via QR. Praktiske tips og step-by-step guide.",
       "url": "https://qrtool.dk/guides/qr-koder-til-restauranter",
       "datePublished": "2025-06-01",
@@ -93,57 +93,70 @@
     </script>
 </head>
 <body>
+    <!-- shell:header -->
     <a href="#main-content" class="skip-link">Spring til indhold</a>
-    <div class="container">
-        <header>
-            <div class="header-top">
-                <div class="logo">
-                    <a href="/" aria-label="QRTool.dk, forside">
-                        <svg id="logoQR" width="50" height="50" viewBox="0 0 100 100"></svg>
-                    </a>
+    <script>(function (d) { try { var t = localStorage.getItem('theme'), s = localStorage.getItem('fontSize'); if (t === 'light' || t === 'dark') d.setAttribute('data-theme', t); if (s === 'large' || s === 'x-large') d.setAttribute('data-font-size', s); if (localStorage.getItem('contrast') === 'high') d.setAttribute('data-contrast', 'high'); } catch (e) { /* storage is blocked: use the defaults */ } })(document.documentElement);</script>
+    <header class="topbar">
+        <div class="wrap">
+            <div class="logo"><a href="/" aria-label="QR Tool, forside"><svg viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" fill="#ffe14d"/><g fill="#0d0f12"><path d="M4 4h8v8H4zm2 2v4h4V6zM16 4h8v8h-8zm2 2v4h4V6zM4 16h8v8H4zm2 2v4h4v-4z" fill-rule="evenodd"/><path d="M16 16h3v3h-3zM21 16h3v3h-3zM16 21h3v3h-3zM21 21h3v3h-3z"/></g></svg>QR Tool</a></div>
+            <button type="button" id="menuToggle" class="menu-toggle" aria-expanded="false" aria-controls="siteMenu">Menu</button>
+            <div class="site-menu" id="siteMenu">
+                <nav class="site-nav" aria-label="Hovedmenu">
+                    <a href="/">Lav en kode</a>
+                    <a href="/scan-qr-kode">Scan en kode</a>
+                    <a href="/priser">Dynamiske koder</a>
+                    <a href="/guides/" aria-current="true">Guides</a>
+                </nav>
+                <div class="site-tools">
+                    <button type="button" id="themeToggle"><span class="to-dark">Mørk</span><span class="to-light">Lys</span><span class="visually-hidden"> baggrund</span></button>
+                    <details class="view-menu" id="viewMenu">
+                        <summary>Visning</summary>
+                        <div class="view-panel">
+                            <div class="view-row" role="group" aria-labelledby="viewSizeLabel">
+                                <span id="viewSizeLabel">Tekststørrelse</span>
+                                <div class="segmented">
+                                    <button type="button" data-font-size-option="" aria-pressed="true">Normal</button>
+                                    <button type="button" data-font-size-option="large" aria-pressed="false">Stor</button>
+                                    <button type="button" data-font-size-option="x-large" aria-pressed="false">Størst</button>
+                                </div>
+                            </div>
+                            <div class="view-row" role="group" aria-labelledby="viewContrastLabel">
+                                <span id="viewContrastLabel">Kontrast</span>
+                                <div class="segmented">
+                                    <button type="button" data-contrast-option="" aria-pressed="true">Normal</button>
+                                    <button type="button" data-contrast-option="high" aria-pressed="false">Høj</button>
+                                </div>
+                            </div>
+                        </div>
+                    </details>
+                    <a id="langSwitcher" href="/en/guides/qr-codes-for-restaurants" lang="en" hreflang="en">English</a>
+                    <a href="https://konto.qrtool.dk/?lang=da">Log ind</a>
                 </div>
-                    <a id="langSwitcher" class="lang-switcher" href="/en/" aria-label="EN: English version"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>EN</a>
-                <button id="themeToggle" class="theme-toggle" aria-label="Toggle theme">
-                    <svg class="sun-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <circle cx="12" cy="12" r="5"></circle>
-                        <line x1="12" y1="1" x2="12" y2="3"></line>
-                        <line x1="12" y1="21" x2="12" y2="23"></line>
-                        <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-                        <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-                        <line x1="1" y1="12" x2="3" y2="12"></line>
-                        <line x1="21" y1="12" x2="23" y2="12"></line>
-                        <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-                        <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
-                    </svg>
-                    <svg class="moon-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-                    </svg>
-                </button>
             </div>
+        </div>
+    </header>
+    <!-- /shell:header -->
+
+    <main id="main-content" class="wrap reading">
+        <div class="page-head">
+            <nav class="breadcrumb" aria-label="Du er her"><a href="/">Forside</a> / <a href="/guides/">Guides</a> / <span aria-current="page">Restauranter</span></nav>
             <h1>QR-koder til restauranter</h1>
-            <p>Den komplette guide til at bruge QR-koder i din restaurant</p>
-            <nav class="breadcrumb" aria-label="Breadcrumb">
-                <a href="/">Hjem</a> / <a href="/guides/">Guides</a> / QR-koder til restauranter
-            </nav>
-            <nav class="breadcrumb" aria-label="Værktøjer"><a href="/scan-qr-kode">Scan QR-kode</a></nav>
-        </header>
-        <main id="main-content">
-        <!-- Hero Section -->
-        <section class="hero-section">
-            <div class="hero-content">
-                <h2>Moderniser din restaurant med QR-koder</h2>
-                <p class="hero-text">QR-koder har forandret restaurationsbranchen grundlæggende. Fra digitale menukort og kontaktfri betaling til WiFi-adgang og kundeanmeldelser - QR-teknologien giver din restaurant nye muligheder for bedre service og effektiv drift. Denne guide viser dig præcis, hvordan du kommer i gang.</p>
-                <div class="hero-benefits">
-                    <div class="benefit">Digitale menukort</div>
-                    <div class="benefit">WiFi til gæster</div>
-                    <div class="benefit">Hurtigere bestilling</div>
-                    <div class="benefit">Flere anmeldelser</div>
-                </div>
-            </div>
-        </section>
+            <p class="lead">Menukort, WiFi, bestilling og anmeldelser: hvad koderne kan bruges til, og hvordan du kommer i gang.</p>
+        </div>
 
         <!-- Article Content -->
         <section class="seo-content">
+            <article class="content-block">
+                <h2>Det kan QR-koder bruges til</h2>
+                <p>QR-koder kan give gæsterne menukortet, WiFi og betaling på deres egen telefon, og de gør det nemt at skrive en anmeldelse. Her er, hvad koderne kan bruges til, og hvordan du kommer i gang.</p>
+                <ul>
+                    <li>Digitale menukort</li>
+                    <li>WiFi til gæster</li>
+                    <li>Hurtigere bestilling</li>
+                    <li>Flere anmeldelser</li>
+                </ul>
+            </article>
+
             <article class="content-block">
                 <h2>Hvorfor restauranter bruger QR-koder</h2>
                 <p>Siden 2020 er QR-koder blevet en fast del af restaurantoplevelsen i Danmark. Det, der startede som en hygiejneforanstaltning under pandemien, har vist sig at have varige fordele for både restauratører og gæster. I dag bruger størstedelen af danske restauranter, caféer og barer QR-koder til mindst ét formål i deres daglige drift.</p>
@@ -183,12 +196,12 @@
                     <li><strong>Flersprogede menuer:</strong> Med en digital menu kan du nemt tilbyde menuen på flere sprog. Perfekt til turistområder og internationale restauranter.</li>
                 </ul>
 
-                <p>Uanset hvilken løsning du vælger, bør menukortet altid være mobilvenligt. Over 90% af gæster vil åbne linket på en smartphone, så teksten skal være læsbar uden at zoome, og navigation skal fungere med touch.</p>
+                <p>Uanset hvilken løsning du vælger, bør menukortet altid være mobilvenligt. Over 90% af gæster vil åbne linket på en telefon, så teksten skal være læsbar uden at zoome, og navigation skal fungere med touch.</p>
             </article>
 
             <article class="content-block">
                 <h2>Sådan ser en bordopstiller ud</h2>
-                <p>To koder på én opstiller giver gæsten både menukortet og WiFi-adgangen. Her er et print-klart eksempel med rigtige QR-koder — scan dem med din telefon og se, hvad der sker.</p>
+                <p>To koder på én opstiller giver gæsten både menukortet og WiFi-adgangen. Her er et trykklart eksempel med rigtige QR-koder, scan dem med din telefon og se, hvad der sker.</p>
 
                 <div class="tent-grid">
                     <div class="tent-card">
@@ -205,7 +218,7 @@
                     </div>
                 </div>
 
-                <p>Når du printer: download koden som <strong>SVG</strong> eller <strong>PDF med størrelsen i mm</strong>, og lav den mindst 4 × 4 cm. QR-koderne får automatisk en hvid kant, og den skal være med — uden den kan telefonens kamera have svært ved at finde koden. Laminér opstillerne, hvis de skal holde til spild og rengøring.</p>
+                <p>Når du printer: download koden som <strong>SVG</strong> eller <strong>PDF med størrelsen i mm</strong>, og lav den mindst 4 × 4 cm. QR-koderne får automatisk en hvid kant, og den skal være med, uden den kan telefonens kamera have svært ved at finde koden. Laminér opstillerne, hvis de skal holde til spild og rengøring.</p>
                 <p><a href="/">Åbn QR Tool</a> og lav dine egne koder. Det tager under ét minut, og der er hverken registrering eller betaling.</p>
             </article>
 
@@ -213,7 +226,7 @@
                 <h2>WiFi QR-koder til gæster</h2>
                 <p>Gratis WiFi er en af de mest efterspurgte services blandt restaurantgæster. En <a href="/wifi-qr-kode">WiFi QR-kode</a> gør det ubesværet for gæsterne at komme online, uden at personalet skal diktere lange adgangskoder.</p>
 
-                <p>Sådan fungerer det i praksis: Du genererer en QR-kode, der indeholder dit WiFi-netværksnavn og adgangskode. Når gæsten scanner koden med sin smartphone, forbinder telefonen automatisk til netværket. Ingen manuelle indtastninger, ingen fejl, ingen spørgsmål til tjeneren.</p>
+                <p>Sådan gør du i praksis: Du genererer en QR-kode, der indeholder dit WiFi-netværksnavn og adgangskode. Når gæsten scanner koden med sin telefon, forbinder telefonen automatisk til netværket. Ingen manuelle indtastninger, ingen fejl, ingen spørgsmål til tjeneren.</p>
 
                 <p>Tips til WiFi i restauranter:</p>
                 <ul>
@@ -226,13 +239,13 @@
 
             <article class="content-block">
                 <h2>Bestilling og betaling via QR</h2>
-                <p>QR-baseret bestilling og betaling er den næste evolution i restaurantdrift. Gæsten scanner en QR-kode på bordet, gennemser menukortet, afgiver sin bestilling og betaler - alt sammen fra sin telefon.</p>
+                <p>Bestilling og betaling kan også ligge i koden. Gæsten scanner en QR-kode på bordet, gennemser menukortet, afgiver sin bestilling og betaler - alt sammen fra sin telefon.</p>
 
                 <p>Denne model har flere fordele for restaurantdriften:</p>
 
                 <div class="feature-grid">
                     <div class="feature-item">
-                        <h3>Reduceret ventetid</h3>
+                        <h3>Kortere ventetid</h3>
                         <p>Gæster behøver ikke vente på en tjener for at bestille. De kan afgive ordrer når som helst, hvilket forbedrer den samlede oplevelse og øger bordomsætningen.</p>
                     </div>
                     <div class="feature-item">
@@ -240,7 +253,7 @@
                         <p>Når gæsten selv indtaster sin bestilling, minimeres risikoen for misforståelser. Ordren sendes direkte til køkkenet i korrekt format.</p>
                     </div>
                     <div class="feature-item">
-                        <h3>Mersalg</h3>
+                        <h3>Højere ordreværdi</h3>
                         <p>Digitale menuer kan foreslå tilbehør, desserter eller drikkevarer automatisk. Restauranter med QR-bestilling oplever ofte 10-15% højere gennemsnitlig ordreværdi.</p>
                     </div>
                     <div class="feature-item">
@@ -267,7 +280,7 @@
             </article>
 
             <article class="content-block">
-                <h2>Praktiske tips til implementering</h2>
+                <h2>Praktiske råd til at komme i gang</h2>
                 <p>En vellykket implementering af QR-koder i din restaurant kræver mere end bare at printe en kode og sætte den på bordet. Her er de vigtigste overvejelser:</p>
 
                 <ul>
@@ -277,12 +290,12 @@
                     <li><strong>Konteksttekst:</strong> Skriv altid hvad QR-koden gør. "Scan for menukort", "Scan for WiFi" eller "Bestil her" er korte, klare instruktioner.</li>
                     <li><strong>Backup-plan:</strong> Hav altid fysiske menukort tilgængelige for gæster, der ikke kan eller vil bruge QR-koder. Ikke alle er komfortable med teknologien.</li>
                     <li><strong>Regelmæssig test:</strong> Tjek dine QR-koder ugentligt. Links kan ændre sig, menusider kan gå ned, og fysiske koder kan blive beskadigede.</li>
-                    <li><strong>Branding:</strong> Tilpas QR-kodens farver til din restaurants visuelle identitet. Med QR Tool kan du vælge farver, der matcher dit brand.</li>
+                    <li><strong>Branding:</strong> Tilpas QR-kodens farver til din restaurants visuelle identitet. I QR Tool kan du vælge farverne selv.</li>
                 </ul>
             </article>
 
             <article class="content-block">
-                <h2>Step-by-step: Kom i gang med QR-koder i din restaurant</h2>
+                <h2>Trin for trin: kom i gang med QR-koder i din restaurant</h2>
                 <p>Følg disse trin for at implementere QR-koder i din restaurant fra bunden:</p>
 
                 <ol class="guide-list">
@@ -317,21 +330,21 @@
                 <div class="faq-item" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
                     <h3 itemprop="name">Virker QR-koder for alle gæster?</h3>
                     <div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">
-                        <p itemprop="text">De fleste smartphones fra 2018 og fremefter kan scanne QR-koder direkte med kamera-appen. Dog er det vigtigt at have fysiske menukort som backup for gæster, der foretrækker dem, eller som har ældre telefoner.</p>
+                        <p itemprop="text">De fleste telefoner fra 2018 og fremefter kan scanne QR-koder direkte med kamera-appen. Dog er det vigtigt at have fysiske menukort som backup for gæster, der foretrækker dem, eller som har ældre telefoner.</p>
                     </div>
                 </div>
 
                 <div class="faq-item" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
                     <h3 itemprop="name">Hvor stor skal QR-koden være på bordet?</h3>
                     <div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">
-                        <p itemprop="text">En QR-kode på et restaurantbord bør være mindst 4x4 cm for nem scanning. Husk at medregne en hvid kant (quiet zone) omkring koden. Hvis gæsterne scanner fra stående position, bør koden være endnu større - mindst 6x6 cm.</p>
+                        <p itemprop="text">En QR-kode på et restaurantbord bør være mindst 4x4 cm for nem scanning. Husk at medregne en hvid kant omkring koden. Hvis gæsterne scanner fra stående position, bør koden være endnu større - mindst 6x6 cm.</p>
                     </div>
                 </div>
 
                 <div class="faq-item" itemscope itemprop="mainEntity" itemtype="https://schema.org/Question">
                     <h3 itemprop="name">Hvilke systemer skal jeg bruge til QR-bestilling ved bordet?</h3>
                     <div itemscope itemprop="acceptedAnswer" itemtype="https://schema.org/Answer">
-                        <p itemprop="text">Til selve bestillingen og betalingen skal du bruge et kassesystem med bord-QR, for eksempel Lightspeed, iZettle, Trivec eller et tilsvarende system med mobilvenligt menukort og MobilePay-betaling. QR Tool laver QR-koderne — ikke bestillingsflowet. Ønsker du først menukort, WiFi og anmeldelser, kan du starte der med det samme: de tre ting kræver ikke andet end en QR-kode.</p>
+                        <p itemprop="text">Til selve bestillingen og betalingen skal du bruge et kassesystem med bord-QR, for eksempel Lightspeed, iZettle, Trivec eller et tilsvarende system med mobilvenligt menukort og MobilePay-betaling. QR Tool laver QR-koderne, ikke bestillingsflowet. Ønsker du først menukort, WiFi og anmeldelser, kan du starte der med det samme: de tre ting kræver ikke andet end en QR-kode.</p>
                     </div>
                 </div>
 
@@ -344,13 +357,12 @@
             </article>
 
             <!-- CTA Section -->
-            <article class="content-block" style="text-align: center;">
-                <h2>Opret din restaurant QR-kode nu</h2>
-                <p>Kom i gang på under et minut. Ingen registrering, ingen skjulte omkostninger - bare professionelle QR-koder klar til din restaurant.</p>
-                <p style="margin-top: 1.5rem;">
-                    <a href="/" class="btn btn-primary" style="text-decoration: none; font-size: 1.1rem; padding: 0.875rem 2rem;">Opret gratis QR-kode</a>
+            <article class="content-block">
+                <h2>Lav koden til din restaurant</h2>
+                <p>Kom i gang på under et minut. Ingen registrering, ingen skjulte omkostninger - bare koder, der er klar til din restaurant.</p>
+                <p>
+                    <a href="/" class="btn btn-primary">Lav en kode</a>
                 </p>
-                <span class="cta-hint">Gratis for evigt - Ingen registrering</span>
             </article>
 
             <!-- Related links -->
@@ -358,52 +370,72 @@
                 <h2>Relaterede guides og værktøjer</h2>
                 <div class="feature-grid">
                     <div class="feature-item">
-                        <h3><a href="/wifi-qr-kode" style="color: inherit; text-decoration: none;">WiFi QR-Kode Generator</a></h3>
+                        <h3><a href="/wifi-qr-kode">WiFi QR-kode</a></h3>
                         <p>Opret en WiFi QR-kode til din restaurant, så gæster kan forbinde med ét scan. Gratis og uden registrering.</p>
                     </div>
                     <div class="feature-item">
-                        <h3><a href="/vcard-qr-kode" style="color: inherit; text-decoration: none;">vCard QR-Kode Generator</a></h3>
+                        <h3><a href="/vcard-qr-kode">vCard QR-kode</a></h3>
                         <p>Lav et digitalt visitkort med QR-kode til din restaurants kontaktoplysninger.</p>
                     </div>
                     <div class="feature-item">
-                        <h3><a href="/email-qr-kode" style="color: inherit; text-decoration: none;">Email QR-Kode Generator</a></h3>
+                        <h3><a href="/email-qr-kode">Email QR-kode</a></h3>
                         <p>Gør det nemt for gæster at sende en email til din restaurant med en QR-kode for reservationer eller forespørgsler.</p>
                     </div>
                     <div class="feature-item">
-                        <h3><a href="/" style="color: inherit; text-decoration: none;">QR Tool - Alle QR-typer</a></h3>
+                        <h3><a href="/">Alle typer i QR Tool</a></h3>
                         <p>Udforsk alle QR-kodetyper: URL, tekst, WiFi, vCard, email, SMS og kalender. Alt gratis og i professionel kvalitet.</p>
                     </div>
                 </div>
             </article>
         </section>
+    </main>
 
-        </main>
-
-        <footer class="footer">
-            <p>Lavet med <svg class="icon" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg> af <a href="https://mahoje.dk" target="_blank" rel="noopener">Mahoje</a></p>
-            <p class="footer-links">
-                <a href="/">QRTool.dk</a> |
-                <a href="/scan-qr-kode">Scan QR-kode</a> |
-                <a href="/privatlivspolitik">Privatlivspolitik</a> |
-                <a href="/om-qr-tool">Om QR Tool</a>
-            </p>
-            <div class="footer-tools">
-                <h3>Andre gratis værktøjer fra Mahoje</h3>
-                <div class="footer-tools-grid">
-                    <a href="https://levetidsberegner.dk" target="_blank" rel="noopener" class="footer-tool-card">
-                        <span class="emoji"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
-                        <h4>Levetidsberegner.dk</h4>
-                        <p>Beregn din forventede levetid</p>
-                    </a>
-                    <a href="https://pakkeliste.com" target="_blank" rel="noopener" class="footer-tool-card">
-                        <span class="emoji"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg></span>
-                        <h4>Pakkeliste.com</h4>
-                        <p>Intelligent rejseværktøj til pakkelister</p>
-                    </a>
+    <!-- shell:footer -->
+    <footer class="footer">
+        <div class="wrap">
+            <div class="footer-links">
+                <div>
+                    <p class="footer-title">Lav en kode</p>
+                    <ul>
+                        <li><a href="/tekst-qr-kode">Link og tekst</a></li>
+                        <li><a href="/wifi-qr-kode">WiFi</a></li>
+                        <li><a href="/vcard-qr-kode">Visitkort</a></li>
+                        <li><a href="/email-qr-kode">E-mail</a></li>
+                        <li><a href="/sms-qr-kode">SMS</a></li>
+                        <li><a href="/kalender-qr-kode">Kalender</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <p class="footer-title">Guides</p>
+                    <ul>
+                        <li><a href="/guides/">Alle guides</a></li>
+                        <li><a href="/guides/qr-koder-til-restauranter">Restauranter</a></li>
+                        <li><a href="/guides/qr-koder-til-events">Events</a></li>
+                        <li><a href="/guides/visitkort-med-qr-kode">Visitkort med QR-kode</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <p class="footer-title">QR Tool</p>
+                    <ul>
+                        <li><a href="/scan-qr-kode">Scan en kode</a></li>
+                        <li><a href="/priser">Dynamiske koder og priser</a></li>
+                        <li><a href="/om-qr-tool">Om QR Tool</a></li>
+                        <li><a href="/privatlivspolitik">Privatlivspolitik</a></li>
+                        <li><a href="/cookiepolitik">Cookiepolitik</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <p class="footer-title">Andre værktøjer</p>
+                    <ul>
+                        <li><a href="https://levetidsberegner.dk" target="_blank" rel="noopener">Levetidsberegner.dk</a></li>
+                        <li><a href="https://pakkeliste.com" target="_blank" rel="noopener">Pakkeliste.com</a></li>
+                    </ul>
                 </div>
             </div>
-        </footer>
-    </div>
+            <p class="footer-note">Lavet i Danmark af <a href="https://mahoje.dk" target="_blank" rel="noopener">Mahoje</a></p>
+        </div>
+    </footer>
+    <!-- /shell:footer -->
 
     <!-- Umami Analytics -->
     <script>
@@ -490,60 +522,7 @@
             }
         })();
     </script>
-    <script>
-        // Theme management & Logo QR
-        (function() {
-            const themeToggle = document.getElementById('themeToggle');
-            const html = document.documentElement;
-            const currentTheme = localStorage.getItem('theme');
-            if (currentTheme === 'light' || currentTheme === 'dark') html.setAttribute('data-theme', currentTheme);
-
-            if (themeToggle) {
-                themeToggle.addEventListener('click', () => {
-                    const theme = html.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-                    const newTheme = theme === 'dark' ? 'light' : 'dark';
-                    html.setAttribute('data-theme', newTheme);
-                    localStorage.setItem('theme', newTheme);
-                });
-            }
-
-            function generateLogoQR() {
-                if (typeof qrcode === 'undefined') {
-                    setTimeout(generateLogoQR, 100);
-                    return;
-                }
-                const logoSvg = document.getElementById('logoQR');
-                if (!logoSvg) return;
-
-                const qr = qrcode(0, 'M');
-                qr.addData('https://qrtool.dk');
-                qr.make();
-
-                const cells = qr.getModuleCount();
-                const size = 100;
-                const scale = size / cells;
-
-                let path = '';
-                for (let y = 0; y < cells; y++) {
-                    for (let x = 0; x < cells; x++) {
-                        if (qr.isDark(y, x)) {
-                            const px = x * scale;
-                            const py = y * scale;
-                            path += `M${px},${py}h${scale}v${scale}h-${scale}z `;
-                        }
-                    }
-                }
-
-                logoSvg.innerHTML = `<path d="${path}" fill="var(--ink)"/>`;
-            }
-
-            if (document.readyState === 'loading') {
-                document.addEventListener('DOMContentLoaded', generateLogoQR);
-            } else {
-                generateLogoQR();
-            }
-        })();
-    </script>
+    <script src="/lib/site.js?v=8"></script>
     <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js'); }</script>
 </body>
 </html>

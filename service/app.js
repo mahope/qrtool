@@ -93,7 +93,7 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
     function scan(req, res, { slug }, lang) {
         const code = statements.codeBySlug.get(slug);
         const t = translator(lang);
-        const refuse = (status, key) => reply(res, status, views.message(lang, { title: t(`${key}Title`), text: t(`${key}Text`) }));
+        const refuse = (status, key) => reply(res, status, views.message(lang, { title: t(`${key}Title`), text: t(`${key}Text`), tone: key === 'blocked' && 'err' }));
         const retired = !code && statements.retired.get(slug);
         if (code ? code.state === 'blocked' : retired?.blocked) return refuse(403, 'blocked');
         if (!code) return retired ? refuse(410, 'deleted') : refuse(404, 'unknown');
@@ -136,7 +136,7 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
     function expired(res, lang) {
         const t = translator(lang);
         return reply(res, 410, views.message(lang, {
-            title: t('expiredTitle'), text: t('expiredText'), extra: html`<p><a class="btn" href="/?lang=${lang}">${t('newLink')}</a></p>`
+            title: t('expiredTitle'), text: t('expiredText'), extra: html`<p><a class="btn btn-primary" href="/?lang=${lang}">${t('newLink')}</a></p>`
         }));
     }
 
