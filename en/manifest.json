@@ -4,8 +4,8 @@
   "description": "Generate and scan QR codes for free with advanced customization options",
   "start_url": "/en/",
   "display": "standalone",
-  "background_color": "#eef0f2",
-  "theme_color": "#eef0f2",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
   "lang": "en",
   "icons": [
     {

@@ -10,6 +10,7 @@ const { ENV, startService } = require('./helpers/service');
 const { loadConfig } = require('../service/config');
 const { createMailer, encodeHeader } = require('../service/mailer');
 const mails = require('../service/mails');
+const { PATHS } = require('../service/shell');
 const { strings } = require('../service/strings');
 const { qrSvg } = require('../service/views');
 
@@ -29,6 +30,22 @@ test('the service uses the same color tokens as the site', () => {
     const light = tokens(service, ':root {');
     assert.deepEqual(light, tokens(site, ':root {'));
     assert.deepEqual({ ...light, ...tokens(service, '@media (prefers-color-scheme: dark)') }, tokens(site, '[data-theme="dark"] {'));
+});
+
+test('the menu and footer only link to pages the site has', () => {
+    for (const address of Object.values(PATHS).flatMap(Object.values)) {
+        const file = address.endsWith('/') ? `${address}index.html` : `${address}.html`;
+        assert.ok(fs.existsSync(path.join(ROOT, file)), address);
+    }
+});
+
+test('yellow is kept to the logo and the one main button', () => {
+    const css = read('service/static/service.css').replace(/\/\*[\s\S]*?\*\//g, '');
+    const selectors = [...css.matchAll(/([^{}]+)\{[^{}]*var\(--mark\)[^{}]*\}/g)].flatMap(rule => rule[1].split(','));
+    assert.ok(selectors.length > 0);
+    for (const selector of selectors) assert.match(selector.trim(), /^\.btn-primary(?::[\w-]+)*$/);
+    const [, yellow] = /--mark:\s*(#[0-9a-f]{6});/.exec(css);
+    assert.ok(!css.replace(/--mark:[^;]*;/g, '').toLowerCase().includes(yellow), 'use var(--mark), not the raw color');
 });
 
 test('visitors get a refusal in their own language', async t => {
