@@ -62,6 +62,8 @@ function createSafety({ db, webRisk, log, now }) {
     const lift = db.prepare(`UPDATE codes SET state = 'active', state_by = NULL, state_reason = NULL
         WHERE id = ? AND target = ? AND state = 'flagged' AND state_by = 'auto'
         AND (state_reason = 'BLOCKLIST' OR ?)`);
+    const renewReason = db.prepare(`UPDATE codes SET state_reason = ?
+        WHERE id = ? AND target = ? AND state = 'flagged' AND state_by = 'auto'`);
 
     // { threat, checked }: checked is false when Web Risk is unreachable, so the
     // sweep below tries again. The answer can be old when it arrives: pass it
@@ -81,8 +83,8 @@ function createSafety({ db, webRisk, log, now }) {
     // seen here, or it waits and then has the written code checked again.
     const recheck = (target, result) => refused(target) ? BLOCKLISTED : result;
 
-    // Whether a clean answer from check() can clear a warning on the same target.
-    const canClear = reason => Boolean(webRisk) || reason === 'BLOCKLIST';
+    // Whether the owner can lift the warning by saving a clean target, the same or a new one.
+    const canClear = code => code.state === 'flagged' && code.state_by === 'auto' && (Boolean(webRisk) || code.state_reason === 'BLOCKLIST');
 
     // Returns whether the code was flagged.
     function record(code, result) {
@@ -94,6 +96,8 @@ function createSafety({ db, webRisk, log, now }) {
             const { changes } = db.prepare(`UPDATE codes SET state = 'flagged', state_by = 'auto', state_reason = ?, checked_at = ?
                 WHERE id = ? AND target = ? AND state = 'active' AND target IS NOT released_target`).run(threat, now(), code.id, code.target);
             if (changes) return true;
+            // BLOCKLIST does not replace what Web Risk said: Web Risk was not asked.
+            if (threat !== 'BLOCKLIST') renewReason.run(threat, code.id, code.target);
             touch.run(now(), code.id, code.target);
         } else if (checked) {
             touch.run(now(), code.id, code.target);
