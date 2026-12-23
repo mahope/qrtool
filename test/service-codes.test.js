@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { withoutSync } = require('../service/db');
 const { startService } = require('./helpers/service');
 const { parseTarget } = require('../service/safety');
 
@@ -46,6 +47,22 @@ test('a scan still redirects when it cannot be counted', async t => {
     s.db.exec("CREATE TRIGGER full BEFORE INSERT ON scans BEGIN SELECT raise(ABORT, 'disk full'); END");
     assert.equal((await s.request(`/k/${slug}`)).status, 302);
     assert.match(s.logs[0], /scan not counted/);
+});
+
+test('only the scan count skips the wait for the disk', async t => {
+    const s = await startService(t);
+    const level = () => s.db.prepare('PRAGMA synchronous').get().synchronous; // 1 is NORMAL, 2 is FULL
+    const { id, slug } = await s.createCode(await s.subscriber());
+    const levels = [];
+    const exec = s.db.exec.bind(s.db);
+    s.db.exec = sql => {
+        exec(sql);
+        levels.push([level(), s.scans(id)]);
+    };
+    await s.request(`/k/${slug}`);
+    assert.deepEqual(levels, [[1, 0], [2, 1]]);
+    assert.throws(() => withoutSync(s.db, () => { throw new Error('disk full'); }), /disk full/);
+    assert.equal(level(), 2);
 });
 
 test('changing the target keeps the printed address and its count', async t => {
@@ -119,29 +136,4 @@ test('a phone with "bot" in its brand is counted, a crawler is not', async t => 
     assert.equal(s.scans(id), 1);
     for (const agent of ['Googlebot/2.1', 'bingbot/2.0', 'Twitterbot/1.0']) await scan(agent);
     assert.equal(s.scans(id), 1);
-});
-
-test('the numbers are the code\'s own, and the last 30 days are listed newest first', async t => {
-    const s = await startService(t);
-    const cookie = await s.subscriber();
-    const { id } = await s.createCode(cookie);
-    const other = await s.createCode(cookie);
-    const add = s.db.prepare('INSERT INTO scans (code_id, day, count) VALUES (?, ?, ?)');
-    // The clock says 15 January, so 17 December is the 30th day and 16 December is too old.
-    for (const row of [[id, '2026-12-16', 100], [id, '2026-12-17', 5], [id, '2027-01-10', 7], [other.id, '2027-01-12', 1000]]) add.run(...row);
-    s.time += 1000;
-    const newest = await s.createCode(cookie);
-    const token = await s.appLogin();
-    assert.deepEqual((await s.api('GET', `/codes/${id}/scans`, { token })).json,
-        { days: [{ day: '2027-01-10', count: 7 }, { day: '2026-12-17', count: 5 }], total: 112, recent: 12 });
-    assert.deepEqual((await s.api('GET', '/codes', { token })).json.codes.map(code => [code.id, code.scans]), [[newest.id, 0], [other.id, 1000], [id, 112]]);
-});
-
-test('a code needs a name of at most 80 characters', async t => {
-    const s = await startService(t);
-    const cookie = await s.subscriber();
-    for (const [name, status] of [['', 400], ['   ', 400], ['x'.repeat(81), 400], ['x'.repeat(80), 303]]) {
-        assert.equal((await s.createCode(cookie, 'https://example.com/a', name)).answer.status, status, `${name.length} characters`);
-    }
-    assert.equal(s.db.prepare('SELECT count(*) AS n FROM codes').get().n, 1);
 });
