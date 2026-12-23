@@ -46,10 +46,14 @@ Sitet har ingen database, ingen migrationer og ingen `.env`-fil, og det læser i
 | `npm run build` | Sletter og genopbygger `dist/`, minificerer og stempler cache-busting-token |
 | `npm run lint` | oxlint på egen kode (fillisten står i `package.json`; føj nye filer til der) |
 | `npm test` | Bygger (`pretest`) og kører `node --test` |
+| `node --test test/service-*.test.js` | Kun testene, hvis filnavn begynder med `service-` (kræver ikke build) |
+| `node --test $(ls test/*.test.js \| grep -v /service-)` | Resten af testene. Kør `npm run build` først |
 | `npm run quality` | axe, vandret overløb og Lighthouse mod `dist/`. Kør `npm run build` først. Se [docs/quality-ci.md](docs/quality-ci.md) |
 | `node scripts/site-shell.js` | Skriver menu, værktøj og bund ind i alle HTML-sider (`--check` tjekker kun). Se [docs/design.md](docs/design.md) |
 | `node scripts/csp-audit.mjs` | Kører sitet i Chromium med begge CSP'er. Se [docs/csp.md](docs/csp.md) |
 | `node scripts/update-sitemap-lastmod.js` | Sætter `<lastmod>` i `sitemap.xml` ud fra git-historikken (`--check` tjekker kun) |
+
+De to deltests giver tilsammen 4 færre tests end `npm test`, fordi `node --test` uden filnavne også tæller de 4 hjælpefiler i `test/helpers/` med. Skriv den præcise kommando sammen med resultatet, når du angiver testtal i en PR eller rapport.
 
 Der er intet typecheck; koden er ren JavaScript.
 
