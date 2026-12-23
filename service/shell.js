@@ -94,4 +94,4 @@ ${footer(lang)}
     return { page, siteUrl };
 }
 
-module.exports = { MARK, PATHS, createShell };
+module.exports = { PATHS, createShell };
