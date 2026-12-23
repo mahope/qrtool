@@ -7,9 +7,10 @@ const { once } = require('node:events');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { DatabaseSync } = require('node:sqlite');
 const { startService } = require('./helpers/service');
 const { run } = require('../service/admin');
-const { openDatabase } = require('../service/db');
+const { MIGRATIONS, openDatabase } = require('../service/db');
 const { createSafety } = require('../service/safety');
 
 const DAY = 86400 * 1000;
@@ -553,6 +554,53 @@ test('without a Web Risk key a new address does not lift what Web Risk said', as
     flag('BLOCKLIST');
     assert.equal((await save('https://example.com/ren')).status, 303);
     assert.equal((await s.request(`/k/${slug}`)).location, 'https://example.com/ren', 'the local list is known');
+});
+
+test("the warning page links to Google's advisory only for the target Google warned about", async t => {
+    const s = await startService(t, { WEB_RISK_API_KEY: '' });
+    const cookie = await s.subscriber();
+    const [bad, moved] = ['https://shop.example.net/', 'https://example.com/ren'];
+    const { id, slug } = await s.createCode(cookie, bad);
+    const save = target => s.request(`/konto/koder/${id}`, { cookie, data: { name: 'x', target } });
+    const sweepWithKey = async webRisk => {
+        s.time += DAY + 1;
+        await createSafety({ db: s.db, webRisk, log: () => {}, now: s.now }).sweep();
+    };
+    const linked = async () => {
+        const page = await s.request(`/k/${slug}`);
+        assert.equal(page.status, 200, 'the warning is still there');
+        return page.text.includes('Advarsel fra Google');
+    };
+    await sweepWithKey(async () => 'MALWARE');
+    assert.equal(await linked(), true);
+    assert.equal((await save(moved)).status, 303);
+    assert.equal(await linked(), false, 'Google has not assessed the new target');
+    await sweepWithKey(async () => { throw new Error('unreachable'); });
+    assert.equal(await linked(), false, 'and still has not');
+    assert.equal((await save(bad)).status, 303);
+    assert.equal(await linked(), true, 'back at the target Google warned about');
+    assert.equal((await save(moved)).status, 303);
+    await sweepWithKey(async () => 'SOCIAL_ENGINEERING');
+    assert.equal(await linked(), true, 'now Google has warned about the new target too');
+});
+
+test('automatic warnings from before flagged_target keep the link to the advisory', t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qrtool-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const file = path.join(dir, 'old.db');
+    const old = new DatabaseSync(file);
+    for (const sql of MIGRATIONS.slice(0, 3)) old.exec(sql);
+    old.exec(`PRAGMA user_version = 3;
+        INSERT INTO accounts (id, email, lang, created_at) VALUES (1, 'a@example.com', 'da', 0);
+        INSERT INTO codes (slug, account_id, name, target, state, state_by, state_reason, created_at, updated_at) VALUES
+            ('auto', 1, 'x', 'https://a.example/', 'flagged', 'auto', 'MALWARE', 0, 0),
+            ('admin', 1, 'x', 'https://b.example/', 'flagged', 'admin', 'Under vurdering', 0, 0),
+            ('active', 1, 'x', 'https://c.example/', 'active', NULL, NULL, 0, 0);`);
+    old.close();
+    const db = openDatabase(file);
+    const rows = db.prepare('SELECT slug, flagged_target FROM codes ORDER BY id').all().map(row => [row.slug, row.flagged_target]);
+    db.close();
+    assert.deepEqual(rows, [['auto', 'https://a.example/'], ['admin', null], ['active', null]]);
 });
 
 test('a code with a warning gets the newest reason from Web Risk', async t => {

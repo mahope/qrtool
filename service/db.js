@@ -95,6 +95,10 @@ CREATE TABLE api_tokens (
     account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
     expires_at INTEGER NOT NULL
 ) STRICT;
+`, `
+-- The target an automatic warning was given for. The warning can outlive a change of target.
+ALTER TABLE codes ADD COLUMN flagged_target TEXT;
+UPDATE codes SET flagged_target = target WHERE state = 'flagged' AND state_by = 'auto';
 `];
 
 function transaction(db, fn) {

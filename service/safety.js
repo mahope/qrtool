@@ -62,7 +62,7 @@ function createSafety({ db, webRisk, log, now }) {
     const lift = db.prepare(`UPDATE codes SET state = 'active', state_by = NULL, state_reason = NULL
         WHERE id = ? AND target = ? AND state = 'flagged' AND state_by = 'auto'
         AND (state_reason = 'BLOCKLIST' OR ?)`);
-    const renewReason = db.prepare(`UPDATE codes SET state_reason = ?
+    const renewReason = db.prepare(`UPDATE codes SET state_reason = ?, flagged_target = target
         WHERE id = ? AND target = ? AND state = 'flagged' AND state_by = 'auto'`);
 
     // { threat, checked }: checked is false when Web Risk is unreachable, so the
@@ -93,7 +93,7 @@ function createSafety({ db, webRisk, log, now }) {
         // "AND target = ?": the owner may have changed it during the lookup,
         // and a person may have released it.
         if (threat && code.target !== released) {
-            const { changes } = db.prepare(`UPDATE codes SET state = 'flagged', state_by = 'auto', state_reason = ?, checked_at = ?
+            const { changes } = db.prepare(`UPDATE codes SET state = 'flagged', state_by = 'auto', state_reason = ?, flagged_target = target, checked_at = ?
                 WHERE id = ? AND target = ? AND state = 'active' AND target IS NOT released_target`).run(threat, now(), code.id, code.target);
             if (changes) return true;
             // BLOCKLIST does not replace what Web Risk said: Web Risk was not asked.

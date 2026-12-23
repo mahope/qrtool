@@ -208,7 +208,7 @@ ${subscription && scansSection(t, lang, { days, total, recent })}
 <div class="wrap after-alarm"><p>${t('warningTarget')}<br><strong class="host">${new URL(item.target).hostname}</strong></p><p>${t('warningAdvice')}</p>
 <div class="actions"><a class="btn btn-secondary" href="${config.baseUrl}/anmeld?kode=${item.slug}&amp;lang=${lang}">${t('reportCode')}</a>
 <a class="continue" href="${item.target}" rel="noreferrer nofollow">${t('warningContinue')}</a></div>
-${item.state_by === 'auto' && item.state_reason !== 'BLOCKLIST' && html`<p class="hint"><a href="https://cloud.google.com/web-risk/docs/advisory" rel="noreferrer">${t('googleAdvisory')}</a></p>`}</div>`
+${item.state_by === 'auto' && item.state_reason !== 'BLOCKLIST' && item.flagged_target === item.target && html`<p class="hint"><a href="https://cloud.google.com/web-risk/docs/advisory" rel="noreferrer">${t('googleAdvisory')}</a></p>`}</div>`
         });
     }
 
