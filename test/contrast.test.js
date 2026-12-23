@@ -71,7 +71,7 @@ test('contrast readout: black on white reads as strong contrast', () => {
     const el = api.contrastStatus();
     assert.ok(el, 'the readout element is created');
     assert.equal(el.dataset.state, 'ok');
-    assert.equal(el.textContent, 'Kontrast: 21,0:1 — stærk kontrast');
+    assert.equal(el.textContent, 'Kontrast: 21,0:1, stærk kontrast');
 });
 
 test('contrast readout: near-identical colors raise a warning', () => {

@@ -73,12 +73,16 @@ test('square style: filled area equals the dark modules of the matrix', async ()
     assert.ok(rects.length < darkCount(qr), 'runs are merged');
 });
 
-test('rounded and dots: one module shape per dark module, drawn as Bezier curves', async () => {
+test('rounded and dots: every dark module is drawn once, as a curve or in a solid pattern', async () => {
     for (const style of ['rounded', 'dots']) {
         const { api, qr } = setup(style);
         const text = await pdfOf(api.buildQRVectorPDF(qr, 30, style, null));
         const content = contentOf(text);
-        assert.equal((content.match(/\/M Do/g) || []).length, darkCount(qr), style);
+        // The three corner patterns (33 modules each) and the alignment pattern are
+        // solid, as on the screen: scanners look for them first
+        const solid = [...content.matchAll(/^(\d+) (\d+) (\d+) 1 re$/gm)].reduce((sum, m) => sum + Number(m[3]), 0);
+        assert.ok(solid >= 3 * 33, `${style}: the corner patterns are solid`);
+        assert.equal((content.match(/\/M Do/g) || []).length + solid, darkCount(qr), style);
         const form = text.match(/\/Subtype \/Form[^>]*>>\nstream\n([\s\S]*?)\nendstream/)[1];
         assert.match(form, / c\n/, `${style}: curves`);
     }

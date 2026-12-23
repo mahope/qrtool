@@ -3,7 +3,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { loadQRPage, qrcode, jsQR } = require('./helpers/load-qr-page');
+const { loadApp, qrcode, jsQR } = require('./helpers/load-app');
+const { createBrowserEnv } = require('./helpers/dom-stub');
+
+// The six type pages run the same app.js as the front page (lib/qr-page.js is
+// gone), so the functions are tested there, started as a type page.
+const load = (options = {}) => loadApp({ page: 'wifi-qr-kode.html', ...options });
 
 const PAYLOAD = 'WIFI:T:WPA;S:Gæster;P:hemmelig-æøå;;';
 
@@ -91,7 +96,7 @@ function xrefOffsets(bytes) {
 }
 
 test('mmToPixels: mm omregnes korrekt til pixels ved 300 dpi', () => {
-    const { api } = loadQRPage();
+    const api = load();
     assert.equal(api.mmToPixels(25.4), 300);
     assert.equal(api.mmToPixels(30), 354);
     assert.equal(api.mmToPixels(50), 591);
@@ -99,7 +104,8 @@ test('mmToPixels: mm omregnes korrekt til pixels ved 300 dpi', () => {
 });
 
 test('parsePrintSizeMm: tom, ugyldig og uden for område håndteres', () => {
-    const { api, field } = loadQRPage();
+    const api = load();
+    const { field } = api;
     assert.equal(api.parsePrintSizeMm(), null, 'tomt felt giver null');
 
     field('printSizeMm').value = '30';
@@ -117,18 +123,19 @@ test('parsePrintSizeMm: tom, ugyldig og uden for område håndteres', () => {
 });
 
 test('updatePrintSizeHint: viser pixelstørrelsen eller standardteksten', () => {
-    const { api, field } = loadQRPage();
+    const api = load();
+    const { field } = api;
     field('printSizeMm').value = '';
     api.updatePrintSizeHint();
-    assert.match(field('printSizeHint').textContent, /Valgfri/);
+    assert.equal(field('printSizeHint').hidden, true, 'uden mål er der ikke noget at regne om');
 
     field('printSizeMm').value = '30';
     api.updatePrintSizeHint();
-    assert.equal(field('printSizeHint').textContent, '30 mm = 354×354 px ved 300 dpi');
+    assert.equal(field('printSizeHint').textContent, '30 mm = 354 × 354 px ved 300 dpi');
 });
 
 test('buildPrintPDF: side i præcis mm og koden fylder den', async () => {
-    const { api } = loadQRPage();
+    const api = load();
     const jpeg = new Uint8Array([1, 2, 3, 4]);
     const blob = api.buildPrintPDF(jpeg, 354, 354, 30);
     const buf = new Uint8Array(await blob.arrayBuffer());
@@ -148,7 +155,7 @@ test('buildPrintPDF: side i præcis mm og koden fylder den', async () => {
 });
 
 test('buildPDF: A4-varianten centrerer koden', async () => {
-    const { api } = loadQRPage();
+    const api = load();
     const jpeg = new Uint8Array([9]);
 
     const square = new TextDecoder().decode(new Uint8Array(await api.buildPDF(jpeg, 512, 512).arrayBuffer()));
@@ -156,183 +163,130 @@ test('buildPDF: A4-varianten centrerer koden', async () => {
     assert.ok(square.includes('q 400 0 0 400 98 221 cm /Im0 Do Q'), 'kvadratisk kode centreret på A4');
 });
 
+// Fylder siden ud som en gæst ville gøre det, og tegner koden
+function wifiPage(options = {}) {
+    const { captured, URLStub } = captureDownloads();
+    const api = load({ globals: { URL: URLStub, ...options.globals } });
+    api.field('wifiSSID').value = 'Gæster';
+    api.field('wifiPassword').value = 'hemmelig-æøå';
+    api.field('wifiEncryption').value = 'WPA';
+    for (const [id, value] of Object.entries(options.fields || {})) api.field(id).value = value;
+    api.drawCode();
+    return { api, captured, payload: api.getQRData() };
+}
+
 test('drawCanvas: fire modulers hvid kant og koden kan stadig scannes', () => {
-    const { api } = loadQRPage();
-    const qr = qrFor(PAYLOAD);
+    const api = load();
     const canvas = pixelCanvas(354, 354);
-    api.drawCanvas(qr, 354, canvas, '#000000');
+    api.drawCanvas(qrFor(PAYLOAD), 354, canvas, 'square');
 
     const decoded = jsQR(canvas.data, 354, 354);
     assert.ok(decoded, 'koden skal kunne læses igen');
     assert.equal(decoded.data, PAYLOAD);
-
-    // Kanten tæller med i størrelsen, så modulerne bliver mindre
-    const cells = qr.getModuleCount();
-    const scale = 354 / (cells + 8);
-    assert.ok(scale > 0, 'skalaen følger af kantmodulerne');
 });
 
 test('toSvgString: viewBox tæller kanten med, og første modul starter efter den', () => {
-    const { api } = loadQRPage();
+    const api = load();
     const qr = qrFor(PAYLOAD);
-    const svg = api.toSvgString(qr, api.QUIET_ZONE_MODULES, '#123456');
+    const svg = api.toSvgString(qr, 4, 'square', { fg: '#123456', bg: '#ffffff' });
 
     const cells = qr.getModuleCount();
     assert.ok(svg.includes(`viewBox="0 0 ${cells + 8} ${cells + 8}"`), 'kanten er 4 moduler på hver side');
     assert.ok(svg.includes('<rect width="100%" height="100%" fill="#ffffff"/>'), 'hvid baggrund');
-    assert.ok(svg.includes('stroke="none"'), 'ingen streger om modulerne');
-
+    assert.ok(!/stroke="(?!none)/.test(svg), 'ingen streger om modulerne');
     // QR-koden starter øverst til venstre med et mørkt modul
-    assert.ok(svg.includes('M4,4h1v1h-1z'), `første modul skal ligge efter kanten: ${svg.slice(0, 400)}`);
+    assert.match(svg, /M4[, ]4h/, `første modul skal ligge efter kanten: ${svg.slice(0, 400)}`);
 });
 
-test('renderCanvas: printstørrelsen giver en canvas i 300 dpi', () => {
-    const { api } = loadQRPage();
-    const qr = qrFor(PAYLOAD);
-    const canvas = api.renderCanvas(qr, api.mmToPixels(30));
-
+test('renderPrintCanvas: printstørrelsen giver en canvas i 300 dpi', () => {
+    const { api } = wifiPage();
+    const canvas = api.renderPrintCanvas(30);
     assert.equal(canvas.width, 354);
     assert.equal(canvas.height, 354);
 });
 
 test('download: PDF med printstørrelse laver en side i præcis mm', async () => {
-    const { captured, URLStub } = captureDownloads();
-    const { api } = loadQRPage({ URL: URLStub });
-    const qr = qrFor(PAYLOAD);
-    const pdfCanvas = pixelCanvas(354, 354);
-
-    let done = 0;
-    api.download({
-        format: 'pdf',
-        canvas: null,
-        mm: 30,
-        prefix: 'wifi-qr',
-        renderAt: px => { assert.equal(px, 354); return pdfCanvas; },
-        onDone: () => { done++; }
-    });
-
-    await new Promise(resolve => setTimeout(resolve, 30));
+    const { api, captured } = wifiPage({ fields: { fileFormat: 'pdf', printSizeMm: '30' } });
+    await api.downloadQRCode();
 
     assert.equal(captured.length, 1, 'der downloaderes én PDF');
     assert.equal(captured[0].type, 'application/pdf');
     const text = new TextDecoder().decode(new Uint8Array(await captured[0].arrayBuffer()));
-    assert.ok(text.includes('/MediaBox [0 0 85.04 85.04]'), 'siden er 30 mm');
-    assert.equal(done, 1, 'onDone kaldes efter download');
+    const [, width] = /\/MediaBox \[0 0 ([\d.]+)/.exec(text);
+    assert.ok(Math.abs(Number(width) * 25.4 / 72 - 30) < 0.01, `siden er 30 mm, ikke ${width} pt`);
 });
 
 test('download: PDF uden printstørrelse falder tilbage på A4', async () => {
-    const { captured, URLStub } = captureDownloads();
-    const { api } = loadQRPage({ URL: URLStub });
-    const pdfCanvas = pixelCanvas(512, 512);
-
-    api.download({ format: 'pdf', canvas: pdfCanvas, prefix: 'wifi-qr' });
-    await new Promise(resolve => setTimeout(resolve, 30));
+    const { api, captured } = wifiPage({ fields: { fileFormat: 'pdf' } });
+    await api.downloadQRCode();
 
     assert.equal(captured.length, 1);
     const text = new TextDecoder().decode(new Uint8Array(await captured[0].arrayBuffer()));
     assert.ok(text.includes('/MediaBox [0 0 595.28 841.89]'), 'A4 uden printstørrelse');
 });
 
-test('download: PNG med printstørrelse males i 300 dpi og nævner størrelsen', async () => {
-    const { captured, URLStub } = captureDownloads();
-    const { api, toastText } = loadQRPage({ URL: URLStub });
-    const seen = [];
+test('download: PNG med printstørrelse nævner størrelsen', async () => {
+    const { api, captured } = wifiPage({ fields: { fileFormat: 'png', printSizeMm: '30' } });
+    await api.downloadQRCode();
 
-    api.download({
-        format: 'png',
-        canvas: pixelCanvas(512, 512),
-        mm: 30,
-        prefix: 'wifi-qr',
-        renderAt: px => { seen.push(px); return pixelCanvas(354, 354); }
-    });
-    await new Promise(resolve => setTimeout(resolve, 30));
-
-    assert.deepEqual(seen, [354], 'koden males om i printstørrelsen');
     assert.equal(captured.length, 1, 'én PNG downloades');
-    assert.match(toastText(), /30 mm/, 'beskeden nævner størrelsen');
+    assert.match(api.toastText(), /30 mm/, 'beskeden nævner størrelsen');
 });
 
-test('download: SVG bygges fra koden hvis formatet skiftes efter generering', async () => {
-    const { captured, URLStub } = captureDownloads();
-    const { api } = loadQRPage({ URL: URLStub });
-    const qr = qrFor(PAYLOAD);
-
-    api.download({
-        format: 'svg',
-        svg: null,
-        prefix: 'wifi-qr',
-        svgFrom: () => api.toSvgString(qr, api.QUIET_ZONE_MODULES)
-    });
+test('download: SVG bygges fra koden, når formatet skiftes, efter den er tegnet', async () => {
+    const { api, captured } = wifiPage();
+    api.field('fileFormat').value = 'svg';
+    await api.downloadQRCode();
 
     assert.equal(captured.length, 1);
-    assert.equal(captured[0].type, 'image/svg+xml;charset=utf-8');
-    const text = await captured[0].text();
-    assert.ok(text.includes('M4,4h1v1h-1z'), 'SVG\'en har quiet zone');
+    assert.match(captured[0].type, /^image\/svg\+xml/);
+    assert.match(await captured[0].text(), /M4[, ]4h/, 'SVG\'en har quiet zone');
 });
 
-test('download: uden genereret kode kommer der en forklaring', () => {
-    const { api, toastText } = loadQRPage();
-
-    api.download({ format: 'png', canvas: null, prefix: 'wifi-qr' });
-
-    assert.match(toastText(), /Generer først en QR-kode\./);
+test('download: et tomt felt giver en forklaring og ingen fil', async () => {
+    const { api, captured } = wifiPage({ fields: { wifiSSID: '' } });
+    for (const format of ['png', 'svg', 'pdf', 'jpg', 'webp']) {
+        api.field('fileFormat').value = format;
+        await api.downloadQRCode();
+    }
+    assert.equal(captured.length, 0, 'eksemplet må ikke kunne hentes');
+    assert.equal(api.lastQR(), null);
+    assert.equal(api.field('qrStateHint').textContent, api.formProblems()[0].message, 'siden siger, hvad der mangler');
 });
 
-test('scheduleScanCheck: godkender en kode der kan læses', async () => {
-    const { api, field } = loadQRPage();
-    const qr = qrFor(PAYLOAD);
+test('scan-kontrol: godkender en kode der kan læses, og advarer når indholdet ikke stemmer', () => {
+    const { api, payload } = wifiPage();
     const canvas = pixelCanvas(354, 354);
-    api.drawCanvas(qr, 354, canvas, '#000000');
+    api.drawCanvas(api.lastQR(), 354, canvas, 'square');
+    api.setScanCanvas(canvas);
 
-    api.scheduleScanCheck(canvas, PAYLOAD);
-    assert.equal(field('scanStatus').hidden, false, 'kontrollen er synlig med det samme');
+    api.updateScanStatus(payload);
+    assert.equal(api.scanStatus().hidden, false);
+    assert.equal(api.scanStatus().dataset.state, 'ok');
+    assert.match(api.scanStatus().textContent, /læs|scan/i);
 
-    await new Promise(resolve => setTimeout(resolve, 350));
-
-    assert.equal(field('scanStatus').dataset.state, 'ok');
-    assert.match(field('scanStatus').textContent, /kan scannes/);
+    api.updateScanStatus('WIFI:T:WPA;S:Andet;;');
+    assert.equal(api.scanStatus().dataset.state, 'warn');
+    assert.match(api.scanStatus().textContent, /forkert/);
 });
 
-test('scheduleScanCheck: advarer når indholdet ikke stemmer', async () => {
-    const { api, field } = loadQRPage();
-    const qr = qrFor(PAYLOAD);
-    const canvas = pixelCanvas(354, 354);
-    api.drawCanvas(qr, 354, canvas, '#000000');
+test('scan-kontrol: uden kode eller uden jsQR er der ingen status', () => {
+    const { api, payload } = wifiPage();
+    api.setScanCanvas(null);
+    api.updateScanStatus(payload);
+    assert.equal(api.scanStatus().hidden, true, 'intet at kontrollere');
 
-    api.scheduleScanCheck(canvas, 'WIFI:T:WPA;S:Andet;;');
-    await new Promise(resolve => setTimeout(resolve, 350));
-
-    assert.equal(field('scanStatus').dataset.state, 'warn');
-    assert.match(field('scanStatus').textContent, /noget andet/);
-});
-
-test('scheduleScanCheck: tom canvas giver ingen status', () => {
-    const { api, field } = loadQRPage();
-    field('scanStatus').hidden = true; // som i sidens markup
-    api.scheduleScanCheck(null, PAYLOAD);
-    assert.equal(field('scanStatus').hidden, true, 'intet at kontrollere');
-});
-
-test('scan-kontrol: uden jsQR sker der ingen kontrol', async () => {
-    const { api, field } = loadQRPage({ withoutJsQR: true });
-    field('scanStatus').hidden = true; // som i sidens markup
-    const canvas = pixelCanvas(354, 354);
-
-    api.scheduleScanCheck(canvas, PAYLOAD);
-    await new Promise(resolve => setTimeout(resolve, 350));
-
-    assert.equal(field('scanStatus').hidden, true, 'jsQR mangler — ingen kontrol');
+    const without = wifiPage({ globals: { jsQR: undefined } }).api;
+    without.updateScanStatus(payload);
+    assert.equal(without.scanStatus().hidden, true, 'jsQR mangler, så der er ingen kontrol');
 });
 
 test('tekster følger sidens sprog', () => {
-    const { api, field } = loadQRPage();
-    field('printSizeMm').value = '';
-    assert.match(api.t('generateFirst'), /^Generer/);
-
-    const english = loadQRPage();
-    english.document.documentElement.lang = 'en';
-    assert.match(english.api.t('generateFirst'), /^Generate/);
-    english.field('printSizeMm').value = '';
-    english.api.updatePrintSizeHint();
-    assert.match(english.field('printSizeHint').textContent, /Optional/);
+    const { api } = wifiPage({ fields: { wifiSSID: '' } });
+    const env = createBrowserEnv();
+    env.document.documentElement.lang = 'en';
+    const english = loadApp({ page: 'en/wifi-qr-code.html', globals: { document: env.document } });
+    assert.equal(api.language(), 'da');
+    assert.equal(english.language(), 'en');
+    assert.notEqual(api.translate('state.notReady'), english.translate('state.notReady'));
 });

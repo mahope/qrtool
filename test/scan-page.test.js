@@ -11,7 +11,7 @@ global.jsQR = require('../lib/jsQR.min.js');
 const QRScan = require('../lib/qr-scan.js');
 const qrcode = require('../lib/qrcode.js');
 
-// The site generates QR codes as UTF-8 (see lib/qr-page.js), so æøå survives a
+// The site generates QR codes as UTF-8 (see app.js), so æøå survives a
 // scan. The qrcode library defaults to Latin-1, so mirror the site here.
 if (qrcode.stringToBytesFuncs && qrcode.stringToBytesFuncs['UTF-8']) {
     qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
@@ -84,7 +84,7 @@ test('scan page: the Danish scanner page has the camera, the upload and the read
     assert.match(html, /id="scanResult"/);
     assert.doesNotMatch(html, /jsQR\.min\.js/, 'jsQR is loaded by lib/qr-scan.js when the camera or an image is used');
     assert.match(html, /\/lib\/qr-scan\.js/);
-    assert.match(html, /<h1[^>]*>[\s\S]*Scan QR-Kode Online/);
+    assert.match(html, /<h1[^>]*>[\s\S]*Scan QR-kode online/);
     assert.match(html, /<h2>QR-kode scanner til iPhone og Android<\/h2>/);
 });
 
