@@ -616,6 +616,13 @@ kbd { font: inherit; font-weight: 600; }
     th, td { padding-right: 0.5rem; }
 }
 
+/* Larger text on the narrowest screens: one column of links, and long words may break, so the page
+   never scrolls sideways. */
+@media (max-width: 360px) {
+    [data-font-size="x-large"] :is(th, td) { overflow-wrap: anywhere; hyphens: auto; }
+    [data-font-size] .footer-links { grid-template-columns: minmax(0, 1fr); }
+}
+
 @media (prefers-reduced-motion: reduce) {
     *, ::before, ::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
