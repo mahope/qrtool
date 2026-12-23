@@ -166,7 +166,7 @@ ${days.length > 0 ? html`<table class="days"><thead><tr><th scope="col">${t('day
         : html`<p class="empty">${t('noScans')}</p>`}</section>`;
     }
 
-    function code(user, { code: item, subscription, days, total, recent, saved, error, form }) {
+    function code(user, { code: item, subscription, canClear, days, total, recent, saved, error, form }) {
         const { lang } = user;
         const t = translator(lang);
         const url = shortUrl(item.slug);
@@ -174,9 +174,9 @@ ${days.length > 0 ? html`<table class="days"><thead><tr><th scope="col">${t('day
         const opens = html`<div class="fact"><h2>${t('opens')}</h2><p class="url">${item.target}</p></div>`;
         let edit;
         if (item.state === 'blocked') edit = html`${notice('err', t('blockedNotice'))}${opens}`;
-        else if (!subscription) edit = html`${notice('warn', t(item.state === 'flagged' ? 'flaggedEnded' : 'endedNotice'))}${opens}<p><a class="btn btn-secondary" href="/konto">${t('restart')}</a></p>`;
+        else if (!subscription) edit = html`${notice('warn', t(item.state !== 'flagged' ? 'endedNotice' : canClear ? 'flaggedEnded' : 'flaggedStays'))}${opens}<p><a class="btn btn-secondary" href="/konto">${t('restart')}</a></p>`;
         else {
-            edit = html`${item.state === 'flagged' && notice('warn', html`${t('flaggedNotice')}${item.state_by === 'auto' && ` ${t('flaggedRecheck')}`}`)}
+            edit = html`${item.state === 'flagged' && notice('warn', canClear ? `${t('flaggedNotice')} ${t('flaggedRecheck')}` : t('flaggedStays'))}
 <form class="stack" method="post" action="/konto/koder/${item.id}">
 ${field({ name: 'target', label: t('target'), hint: t('targetHint'), value: values.target, invalid: error?.startsWith('target'), attrs: 'required inputmode="url" maxlength="2000"' })}
 ${field({ name: 'name', label: t('name'), value: values.name, invalid: error?.startsWith('name'), attrs: 'required maxlength="80"' })}

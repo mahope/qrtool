@@ -292,6 +292,33 @@ test('the API has the same abuse checks and limits as the pages', async t => {
     assert.equal((await s.api('DELETE', `/codes/${id}?confirm=1`, { token })).json.error.code, 'delete_blocked');
 });
 
+test('without a Web Risk key a PATCH lifts only a blocklist warning, and the notice says so', async t => {
+    const s = await startService(t, { WEB_RISK_API_KEY: '' });
+    const { token } = await appSubscriber(s);
+    const target = 'https://shop.example.net/';
+    const { id } = (await s.api('POST', '/codes', { token, body: { name: 'x', target } })).json;
+    const flag = reason => s.db.prepare("UPDATE codes SET state = 'flagged', state_by = 'auto', state_reason = ? WHERE id = ?").run(reason, id);
+    const patch = async body => {
+        const answer = await s.api('PATCH', `/codes/${id}`, { token, body });
+        assert.equal(answer.status, 200);
+        return answer.json;
+    };
+    flag('MALWARE');
+    for (const body of [{ name: 'y' }, { target }, { target: 'https://example.com/ren' }, { target }]) {
+        const code = await patch(body);
+        assert.equal(code.state, 'flagged', JSON.stringify(body));
+        assert.match(code.notice, /Advarslen bliver stående/);
+        assert.doesNotMatch(code.notice, /gem den samme adresse igen|eller vælg en anden destination/);
+    }
+    for (const body of [{ target }, { target: 'https://example.com/ren' }]) {
+        flag('BLOCKLIST');
+        assert.match((await s.api('GET', `/codes/${id}`, { token })).json.notice, /gem den samme adresse igen/);
+        const code = await patch(body);
+        assert.equal(code.state, 'active', JSON.stringify(body));
+        assert.equal(code.notice, null);
+    }
+});
+
 test('errors have a status, a fixed code and a text in the user\'s language', async t => {
     const s = await startService(t);
     const english = { 'Accept-Language': 'en-GB' };
