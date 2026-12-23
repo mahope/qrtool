@@ -224,7 +224,7 @@ function typeFields(type, lang) {
             field('vcardPhone', x('Telefon', 'Phone'), `type="tel" placeholder="${phone}" autocomplete="tel" inputmode="tel" enterkeyhint="next"`, { half: true }),
             field('vcardEmail', x('E-mail', 'Email'), `${mail} placeholder="${x('anders@firma.dk', 'john@company.com')}" autocomplete="email" enterkeyhint="next"`, { half: true, error: true }),
             field('vcardWebsite', x('Hjemmeside', 'Website'), `type="url" placeholder="${x('https://firma.dk', 'https://company.com')}" autocomplete="url" ${RAW} inputmode="url" enterkeyhint="next"`, { half: true, error: true }),
-            field('vcardAddress', x('Adresse', 'Address'), `type="text" placeholder="${x('Eksempelvej 1, 1234 Byen', '123 Main Street, New York')}" autocomplete="street-address" enterkeyhint="done"`, { half: true })
+            field('vcardAddress', x('Adresse', 'Address'), `type="text" placeholder="${x('Eksempelvej 1, 1234 Byen', '123 Main Street, New York')}" autocomplete="address-line1" enterkeyhint="done"`, { half: true })
         ];
         case 'email': return [
             field('emailTo', x('Modtagerens e-mail', 'Recipient’s email'), `${mail} placeholder="${x('modtager@example.com', 'recipient@example.com')}" enterkeyhint="next"`, { half: true, error: true }),

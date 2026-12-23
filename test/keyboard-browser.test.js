@@ -163,6 +163,37 @@ describe('keyboard and focus', { concurrency: 4 }, () => {
             await waitForFocus(page, '#historyOptIn');
         });
 
+        check('deleting from a longer history moves focus to the row that takes its place', url, async page => {
+            // Entries 0, 2 and 4 are links and 1 and 3 are WiFi, so a row's place in the list and in storage differ.
+            await page.evaluate(() => localStorage.setItem('qr-history', JSON.stringify([0, 1, 2, 3, 4].map(n => (
+                { text: `entry ${n}`, type: n % 2 ? 'wifi' : 'text', timestamp: 1, favorite: n === 1 })))));
+            await page.reload({ waitUntil: 'load' });
+            await page.click('#history > summary');
+            const press = async (row, n) => {
+                await page.focus(`.history-item:nth-child(${row}) button:nth-child(${n})`);
+                await page.keyboard.press('Enter');
+            };
+            const focused = () => page.evaluate(() => {
+                const button = document.activeElement;
+                const row = button.closest('.history-item');
+                return row ? [row.querySelector('.history-item-text').firstChild.data, [...button.parentNode.children].indexOf(button) + 1] : button.id;
+            });
+
+            await page.selectOption('#historyFilter', 'text');
+            await press(2, 4);
+            assert.deepEqual(await focused(), ['entry 4', 4], 'the next shown row');
+            await press(2, 4);
+            assert.deepEqual(await focused(), ['entry 0', 4], 'the last shown row');
+
+            await page.selectOption('#historyFilter', 'favorites');
+            await press(1, 1);
+            assert.equal(await focused(), 'historyFilter', 'the filter that hides the rest');
+
+            await page.selectOption('#historyFilter', 'all');
+            await press(3, 4);
+            assert.deepEqual(await focused(), ['entry 1', 4], 'the last row without a filter');
+        });
+
         check('focus follows the logo controls when a logo is chosen', url, async page => {
             await page.focus('#logoBrowseBtn');
             await page.setInputFiles('#logoFileInput', { name: 'logo.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(qrSvg('x')) });
@@ -192,6 +223,24 @@ describe('keyboard and focus', { concurrency: 4 }, () => {
             assert.ok(message, 'the message is at the field');
             assert.equal(await page.textContent('#qrAnnouncement'), message);
         });
+
+        // The example is drawn 150 ms after the last key, by then with the mistake already announced.
+        check('the example does not talk over a mistake in a field left quickly', url, async page => {
+            await page.click('[data-tab="email"]');
+            await page.fill('#emailTo', 'name@example.com');
+            await page.waitForSelector('#qrPreview[data-ready]');
+            // Edit and leave in one go, so a slow machine cannot draw in between.
+            await page.evaluate(() => {
+                const field = document.getElementById('emailTo');
+                field.select();
+                document.execCommand('insertText', false, 'name@');
+                field.blur();
+            });
+            await page.waitForSelector('#qrPreview:not([data-ready])');
+            const message = await page.textContent('#emailToError');
+            assert.ok(message, 'the message is at the field');
+            assert.equal(await page.textContent('#qrAnnouncement'), message);
+        });
     }
 
     for (const url of SCANNERS) {
@@ -216,11 +265,23 @@ describe('keyboard and focus', { concurrency: 4 }, () => {
             await page.keyboard.press('Enter');
             await waitForFocus(page, '#startScanBtn');
         });
+
+        check('focus returns to the start button when the camera picture cannot play', url, async page => {
+            await page.evaluate(() => {
+                navigator.mediaDevices.getUserMedia = async () => document.createElement('canvas').captureStream();
+                HTMLMediaElement.prototype.play = () => Promise.reject(new Error('no picture'));
+                document.getElementById('stopScanBtn').addEventListener('focus', () => { window.stopHadFocus = true; });
+            });
+            await page.focus('#startScanBtn');
+            await page.keyboard.press('Enter');
+            await page.waitForFunction(() => window.stopHadFocus);
+            await waitForFocus(page, '#startScanBtn');
+        });
     }
 
     // 1.3.5: the business card asks for the visitor's own details.
     check('the business card fields can be filled in by the browser', '/vcard-qr-kode', async page => {
         const tokens = await page.$$eval('[data-content="vcard"] input', all => all.map(el => el.autocomplete));
-        assert.deepEqual(tokens, ['given-name', 'family-name', 'organization', 'organization-title', 'tel', 'email', 'url', 'street-address']);
+        assert.deepEqual(tokens, ['given-name', 'family-name', 'organization', 'organization-title', 'tel', 'email', 'url', 'address-line1']);
     });
 });

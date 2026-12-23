@@ -1341,7 +1341,11 @@ function showExample(problems, title) {
     const invalid = problems.find(problem => problem.kind === 'invalid');
     const hint = title || invalid || hasContent() ? (invalid || problems[0] || {}).message : '';
     setState(title || t('state.example'), hint || typeHint());
-    if (drawn && qrAnnouncement) qrAnnouncement.textContent = title || t('state.example');
+    // A mistake already shown at its field matters more than the example: leaving
+    // the field quickly must not replace the message before it is read.
+    const shown = problems.find(problem => problem.kind === 'invalid' && document.getElementById(problem.field)?.getAttribute('aria-invalid') === 'true');
+    const message = title || (shown ? shown.message : t('state.example'));
+    if (drawn && qrAnnouncement && qrAnnouncement.textContent !== message) qrAnnouncement.textContent = message;
     redrawCompare();
 }
 
@@ -2939,12 +2943,17 @@ function loadFromHistory(index) {
     tool.scrollIntoView({ block: 'start' });
 }
 
-// Every action draws the list again. Focus goes back to the same button, or to
-// the nearest control left when the entry is gone.
-function focusHistory(index, button) {
-    const actions = historyList.querySelectorAll(`[data-index="${index}"] button`);
-    const target = actions[button] || historyList.querySelector('button') || historyOptIn;
-    if (target) target.focus();
+// Saves and draws the list again. Focus stays on the same button in the same row
+// of the shown list, or the last row when the entry was at the end. With no rows
+// left it goes to the filter or search that hides the rest, or to the opt-in.
+function updateHistory(history, index, button) {
+    const position = [...historyList.children].findIndex(row => row.dataset.index === String(index));
+    localStorage.setItem('qr-history', JSON.stringify(history));
+    renderHistory();
+    const rows = historyList.querySelectorAll('.history-item');
+    const row = rows[Math.min(position, rows.length - 1)];
+    const control = history.length === 0 ? historyOptIn : historyFilter.value !== 'all' ? historyFilter : historySearch;
+    (row ? row.querySelectorAll('button')[button] : control).focus();
 }
 
 function toggleFavorite(index) {
@@ -2952,18 +2961,14 @@ function toggleFavorite(index) {
     const entry = history[index];
     if (!entry) return;
     entry.favorite = !entry.favorite;
-    localStorage.setItem('qr-history', JSON.stringify(history));
-    renderHistory();
-    focusHistory(index, 0);
+    updateHistory(history, index, 0);
     showToast(entry.favorite ? t('history.addedFav') : t('history.removedFav'), 'success');
 }
 
 function deleteFromHistory(index) {
     const history = getHistory();
     history.splice(index, 1);
-    localStorage.setItem('qr-history', JSON.stringify(history));
-    renderHistory();
-    focusHistory(index, 3);
+    updateHistory(history, index, 3);
 }
 
 function renameHistoryEntry(index) {
@@ -2973,9 +2978,7 @@ function renameHistoryEntry(index) {
     const name = prompt(t('history.rename'), entry.label || '');
     if (name === null) return; // Cancelled
     entry.label = name.trim();
-    localStorage.setItem('qr-history', JSON.stringify(history));
-    renderHistory();
-    focusHistory(index, 1);
+    updateHistory(history, index, 1);
 }
 
 // Search and filter listeners
