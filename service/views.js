@@ -180,7 +180,7 @@ ${field({ name: 'name', label: t('name'), value: values.name, invalid: error?.st
             lang, title: item.name, account: true,
             body: html`<div class="page-head"><p class="breadcrumb"><a href="/konto">${t('backToCodes')}</a></p><h1>${item.name}</h1>
 <p class="lead">${status(t, item)}</p>${saved && notice('ok', t('saved'), 'status')}${errorText(t, error)}</div>
-<div class="tool"><section class="stage" aria-label="${t('qrAlt', { url })}"><img id="qr" src="/konto/koder/${item.id}/qr.svg" width="280" height="280" alt="${t('qrAlt', { url })}">
+<div class="tool"><section class="stage"><img id="qr" src="/konto/koder/${item.id}/qr.svg" width="280" height="280" alt="${t('qrAlt', { url })}">
 <div class="downloads"><a class="btn ${item.state === 'blocked' ? 'btn-secondary' : 'btn-primary'}" href="/konto/koder/${item.id}/qr.svg" download="qr-${item.slug}.svg">${t('downloadSvg')}</a>
 <button class="btn btn-secondary" id="png" type="button" data-name="qr-${item.slug}.png" hidden>${t('downloadPng')}</button></div></section>
 <section class="edit">${edit}

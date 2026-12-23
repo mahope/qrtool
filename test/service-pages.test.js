@@ -40,9 +40,12 @@ test('the menu and footer only link to pages the site has', () => {
 });
 
 test('yellow is kept to the logo and the one main button', () => {
-    const rules = [...read('service/static/service.css').matchAll(/([^{}]+)\{([^{}]*var\(--mark\)[^{}]*)\}/g)];
-    assert.ok(rules.length > 0);
-    for (const [, selector] of rules) assert.match(selector, /\.btn-primary/);
+    const css = read('service/static/service.css').replace(/\/\*[\s\S]*?\*\//g, '');
+    const selectors = [...css.matchAll(/([^{}]+)\{[^{}]*var\(--mark\)[^{}]*\}/g)].flatMap(rule => rule[1].split(','));
+    assert.ok(selectors.length > 0);
+    for (const selector of selectors) assert.match(selector.trim(), /^\.btn-primary(?::[\w-]+)*$/);
+    const [, yellow] = /--mark:\s*(#[0-9a-f]{6});/.exec(css);
+    assert.ok(!css.replace(/--mark:[^;]*;/g, '').toLowerCase().includes(yellow), 'use var(--mark), not the raw color');
 });
 
 test('visitors get a refusal in their own language', async t => {
