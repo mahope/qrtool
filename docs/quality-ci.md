@@ -1,6 +1,6 @@
 # Kvalitetsjobbet i CI (axe, vandret overløb og Lighthouse)
 
-Workflowen `.forgejo/workflows/quality.yml` kører på pull requests (og manuelt) i en egen fil, så et rødt budget ikke blokerer de almindelige tests i `ci.yml`. Den bygger `dist/`, serverer den lokalt med samme routing og gzip som nginx og kører tre målinger. Lokalt: `npm run build && npm run quality` (kræver Chrome; sæt `QUALITY_CHROME` til stien, hvis Playwright ikke selv finder en).
+Workflowen `.forgejo/workflows/quality.yml` kører på pull requests (og manuelt) i en egen fil, så et rødt budget ikke blokerer de almindelige tests i `ci.yml`. Den springes over, når en pull request kun rører `service/`, `docs/`, `test/` eller Markdown-filer i roden, for de når hverken `dist/` eller målescriptene. Den bygger `dist/`, serverer den lokalt med samme routing og gzip som nginx og kører tre målinger. Lokalt: `npm run build && npm run quality` (kræver Chrome; sæt `QUALITY_CHROME` til stien, hvis Playwright ikke selv finder en).
 
 ## Hvad der måles
 
@@ -35,13 +35,13 @@ Uden bruddet gav samme kørsel exit 0 ("All quality budgets met"). De rene budge
 
 ## Kørselstid
 
-Lokalt på agent-worker (belastet af andre job): 108 til 177 sekunder for `npm run quality` alene (axe og overløb sammen ca. 55 til 70 s, Lighthouse ca. 50 til 80 s). På runneren kommer `npm ci`, `npx playwright install --with-deps chromium` (apt-get og download) og `npm run build` oveni. Workflowen har derfor `timeout-minutes: 15`, et bevidst løst loft, som ikke er målt på runneren. Den bruger heller ikke `cache: npm` i setup-node, med vilje: runneren kan ikke nå sin cache-server, og gendannelsen brugte ca. 4,5 minutter på at time ud, før jobbet fejlede (issue #130). Den lange `npm ci` er altså forventet.
+Lokalt på agent-worker (belastet af andre job): 108 til 177 sekunder for `npm run quality` alene (axe og overløb sammen ca. 55 til 70 s, Lighthouse ca. 50 til 80 s). På runneren kommer `npm ci`, `npx playwright install --with-deps --no-shell chromium` (apt-get og download) og `npm run build` oveni. Workflowen har derfor `timeout-minutes: 15`, et bevidst løst loft, som ikke er målt på runneren. Den bruger heller ikke `cache: npm` i setup-node, med vilje: runneren kan ikke nå sin cache-server, og gendannelsen brugte ca. 4,5 minutter på at time ud, før jobbet fejlede (issue #130). Den lange `npm ci` er altså forventet.
 
 Opfølgning (spores i issue #151, som skal blive åbent, til den er udført): aflæs den samlede tid i Forgejos kørselslog for de første kørsler på runneren, ret `timeout-minutes` til et loft over den målte tid, og ret denne sektion til målte tal. Kørselstiden på Forgejo-runneren er endnu ikke målt.
 
 ## Chrome
 
-Runner-imaget har ingen Chrome. Workflowen installerer derfor Chromium med `npx playwright install --with-deps chromium` (trinnet "Install Chromium"), og trinnet "Locate Chrome" henter stien fra `chromium.executablePath()` i Playwright, tjekker at filen er kørbar, skriver sti og version i loggen og sætter `QUALITY_CHROME`. Findes filen ikke, fejler jobbet. Installationen er en del af kørselstiden ovenfor. Som root starter Lighthouse Chrome med `--no-sandbox`; på agent-worker, hvor scriptet ikke kører som root, bruges sandbox.
+Runner-imaget har ingen Chrome. Workflowen installerer derfor Chromium med `npx playwright install --with-deps --no-shell chromium` (trinnet "Install Chromium"), og trinnet "Locate Chrome" henter stien fra `chromium.executablePath()` i Playwright, tjekker at filen er kørbar, skriver sti og version i loggen og sætter `QUALITY_CHROME`. Findes filen ikke, fejler jobbet. `--no-shell` springer Playwrights separate headless shell over (132 MB), fordi alle målinger bruger den fulde Chromium via `QUALITY_CHROME`. Installationen er en del af kørselstiden ovenfor. Som root starter Lighthouse Chrome med `--no-sandbox`; på agent-worker, hvor scriptet ikke kører som root, bruges sandbox.
 
 ## Kendte bivirkninger
 
@@ -50,4 +50,4 @@ Runner-imaget har ingen Chrome. Workflowen installerer derfor Chromium med `npx 
 
 ## Afhængigheder
 
-Kvalitetsjobbet bruger devDependencies `playwright`, `@axe-core/playwright` og `lighthouse`; versionerne står i `package.json`. Chromium hentes i workflowen med `npx playwright install --with-deps chromium`, fordi runneren ikke har en Chrome.
+Kvalitetsjobbet bruger devDependencies `playwright`, `@axe-core/playwright` og `lighthouse`; versionerne står i `package.json`. Chromium hentes i workflowen med `npx playwright install --with-deps --no-shell chromium`, fordi runneren ikke har en Chrome.
