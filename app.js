@@ -468,6 +468,8 @@ function showToast(message, type = 'success', duration = 4000) {
     const toast = document.createElement('div');
     toast.className = `toast toast-${type}`;
     toast.textContent = message;
+    // One message at a time: a new one replaces the last
+    [...toastContainer.children].forEach(old => old.remove());
     toastContainer.appendChild(toast);
     setTimeout(() => {
         toast.classList.add('toast-exit');
@@ -512,6 +514,14 @@ wirePanel(customColorsBtn, () => updateContrastDisplay());
 wirePanel(moreSettingsBtn);
 wirePanel(batchToggle);
 
+// On a phone the types are one row that scrolls sideways
+function showInRow(button) {
+    const row = button.parentElement;
+    if (row.scrollWidth > row.clientWidth) row.scrollLeft = button.offsetLeft - (row.clientWidth - button.offsetWidth) / 2;
+}
+const currentType = document.querySelector('.tab-button[aria-current]');
+if (currentType) showInRow(currentType);
+
 function switchToTab(tabName, { focusField = false } = {}) {
     const content = document.querySelector(`.tab-content[data-content="${tabName}"]`);
     if (!content) return;
@@ -523,9 +533,7 @@ function switchToTab(tabName, { focusField = false } = {}) {
     const button = document.querySelector(`.tab-button[data-tab="${tabName}"]`);
     if (button) {
         if (moreTypes && moreTypes.contains(button)) setPanel(moreTypesBtn, true);
-        // On a phone the types are one row that scrolls sideways
-        const row = button.parentElement;
-        if (row.scrollWidth > row.clientWidth) row.scrollLeft = button.offsetLeft - (row.clientWidth - button.offsetWidth) / 2;
+        showInRow(button);
     }
     schedulePrintWarning();
     drawCode();
@@ -2425,7 +2433,8 @@ if (batchPreviewBtn && batchInput) {
             item.title = text;
 
             const previewCanvas = document.createElement('canvas');
-            drawCanvas(qr, 128, previewCanvas, style);
+            previewCanvas.width = previewCanvas.height = 256;
+            drawCanvas(qr, 256, previewCanvas, style);
             item.appendChild(previewCanvas);
 
             const label = document.createElement('div');

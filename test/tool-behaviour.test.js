@@ -44,7 +44,7 @@ test('example: an empty field cannot be downloaded, and the page says what is mi
 
 test('example: a link that a template filled in counts as missing until it is changed', async () => {
     const source = read('app.js');
-    const [, link] = /link: '(https?:\/\/[^']+)'/.exec(source);
+    const [, link] = /'tpl.restaurantUrl': '(https?:\/\/[^']+)'/.exec(source);
     const { api, files } = toolWithDownloads({ qrText: link });
     await api.downloadQRCode();
     assert.deepEqual(files, [], `${link} is an example, not the visitor's link`);

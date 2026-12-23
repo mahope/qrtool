@@ -579,7 +579,8 @@ kbd { font: inherit; font-weight: 600; }
     /* All types on one line that scrolls sideways. */
     .qr-type-tabs { padding: 6px var(--gutter); }
     .type-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--gutter)); padding: 2px var(--gutter); }
-    .tab-button { flex: none; }
+    /* Narrower buttons, so the next type is cut off and shows that the row goes on */
+    .tab-button { flex: none; padding-inline: 0.5rem; }
 
     .row { grid-template-columns: minmax(0, 1fr); gap: 0.375rem; padding: 0.875rem 0; }
     .more-row { padding: 0.25rem 0; }
