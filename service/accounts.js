@@ -92,14 +92,16 @@ function createAccounts({ db, config, billing, safety, now }) {
             if (verdict.error) return verdict;
             // A destination that was checked and is clean, new or not, lifts an automatic warning;
             // unchecked, the warning waits for the sweep. One set by a person stays until
-            // a person lifts it, and so does a block made meanwhile, or a warning set
-            // meanwhile on the same target, or one from Web Risk when it cannot be asked.
-            db.prepare(`UPDATE codes SET name = ?1, target = ?2, checked_at = ?3, updated_at = ?4,
-                    state_reason = CASE WHEN state = 'flagged' AND state_by = 'auto' AND ?3 IS NOT NULL AND (?6 OR target <> ?2) THEN NULL ELSE state_reason END,
-                    state_by = CASE WHEN state = 'flagged' AND state_by = 'auto' AND ?3 IS NOT NULL AND (?6 OR target <> ?2) THEN NULL ELSE state_by END,
-                    state = CASE WHEN state = 'flagged' AND state_by = 'auto' AND ?3 IS NOT NULL AND (?6 OR target <> ?2) THEN 'active' ELSE state END
-                WHERE id = ?5 AND state <> 'blocked'`).run(read.name, read.target, verdict.checkedAt, now(), code.id,
-                Number(code.state === 'flagged' && safety.canClear(code.state_reason)));
+            // a person lifts it, and so does a block made meanwhile, or a warning set or
+            // given a new reason meanwhile on the same target. One from Web Risk also stays
+            // when there is no key, or the owner could change the target and change it back.
+            const current = db.prepare('SELECT * FROM codes WHERE id = ?').get(code.id);
+            const seen = code.state === 'flagged' && code.state_reason === current?.state_reason;
+            if (current && verdict.checkedAt !== null && safety.canClear(current) && (seen || current.target !== read.target)) {
+                db.prepare("UPDATE codes SET state = 'active', state_by = NULL, state_reason = NULL WHERE id = ?").run(code.id);
+            }
+            db.prepare("UPDATE codes SET name = ?, target = ?, checked_at = ?, updated_at = ? WHERE id = ? AND state <> 'blocked'")
+                .run(read.name, read.target, verdict.checkedAt, now(), code.id);
             return {};
         });
     }

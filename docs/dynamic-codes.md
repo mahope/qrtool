@@ -181,7 +181,13 @@ still lets the owner in on the site. A token expires 90 days after the app was l
   ends, unless the owner has deleted or corrected the code by then. The warning is
   lifted when the owner saves the code and its target, new or unchanged, was checked and is clean, or when
   the daily check finds the same target clean again. If Web Risk does not answer, the warning stays.
-  If its key is missing, a warning from Web Risk stays as long as the target is the same. One set with `flag` needs `release`.
+  If its key is missing, a warning from Web Risk stays, also when the owner changes the target. Otherwise the owner
+  could change it and change it back. A code moved to a harmless target therefore keeps the warning until the key is
+  back and the daily check finds the target clean, or until you run `release`. Without the key, nothing stops the
+  owner from making a new code with the bad target, unless its domain is refused with `block-domain`.
+  A warning set with `flag` needs `release`. The owner is only told that a save can lift the warning when it can.
+- If Web Risk gives another reason for a target that already has an automatic warning, the reason is updated
+  without a new mail. The blocklist never replaces a reason from Web Risk.
 - `release` is remembered for the current target, so the daily check does not undo it. It ends when Web Risk
   has found the target clean once, or when its domain is refused with `block-domain`.
 - `block-domain` also covers a save or a daily check that is in progress at that moment. The blocklist is read again
