@@ -192,14 +192,14 @@ still lets the owner in on the site. A token expires 90 days after the app was l
   back and the daily check finds the target clean, or until you run `release`. Without the key, nothing stops the
   owner from making a new code with the bad target, unless its domain is refused with `block-domain`.
   Without the key, `release` on a moved code forgets the warning about the original target, and the owner can then
-  change back to it. First refuse the original host with `block-domain`; its address is in the mail to `ABUSE_EMAIL`,
-  because `show` only prints the current target. The mail only names the host that first gave the warning. If the
-  owner then saved another address while Web Risk did not answer or its key was missing, and a later daily check
-  found that one bad too, no mail was sent about it, and after `release` the owner can change back to it. A reason in
-  `show` other than the one in the mail can be a sign of this, but the reason can also be the same. If you are not
-  sure that the mail names the only bad host, or if many people share it, do not run `release`: leave the warning
-  until the key is back. Do not refuse a host that many people share. The warning page shows the current host name
-  and links to Google's advisory, although Google has not assessed the new target.
+  change back to it. Only release it if you are sure that the mail to `ABUSE_EMAIL` names the only bad host, and that
+  host is not one that many people share; otherwise leave the warning until the key is back. The mail only names the
+  host that first gave the warning. If the owner then saved another address while Web Risk did not answer or its key
+  was missing, and a later daily check found that one bad too, no mail was sent about it, and after `release` the
+  owner can change back to it. A reason in `show` other than the one in the mail can be a sign of this, but the reason
+  can also be the same. If both conditions hold, refuse the original host with `block-domain` first, and then run
+  `release`. The host's address is in the mail, because `show` only prints the current target. The warning page shows
+  the current host name and links to Google's advisory, although Google has not assessed the new target.
   A warning set with `flag` needs `release`. The owner is only told that a save can lift the warning when it can.
 - If Web Risk gives another reason for a target that already has an automatic warning, the reason is updated
   without a new mail, also when the owner has changed the target since the warning was set. The blocklist never
