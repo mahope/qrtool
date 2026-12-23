@@ -45,7 +45,6 @@ Runner-imaget har ingen Chrome. Workflowen installerer derfor Chromium med `npx 
 
 ## Kendte bivirkninger
 
-- **Dockerfile:** produktions-imaget bygges med `npm ci --omit=dev`, så kvalitetsværktøjerne ikke installeres ved udrulning. De skal derfor blive i `devDependencies`.
 - **`engines.node`:** `package.json` siger `>=14.0.0`, men `lighthouse` kræver Node 22.19 eller nyere. Kvalitetsjobbet kører på Node 24 i workflowen.
 
 ## Afhængigheder
