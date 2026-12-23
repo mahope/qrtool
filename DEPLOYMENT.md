@@ -25,7 +25,7 @@ En fejlet udgivelse rettes med en revert-commit på `master`, som udrulles på s
 | build | `node:26-alpine` | `npm ci --production=false`, `npm run build` |
 | produktion | `nginx:alpine` | `dist/` og `nginx.conf`, port 80 |
 
-`.dockerignore` holder bl.a. `README.md`, `.htaccess` og `.git` ude af build-konteksten.
+`.dockerignore` holder bl.a. `README.md`, `.htaccess`, `.git` og `service/` ude af build-konteksten, så en ændring i tjenesten ikke bygger sitet igen. Tjenestens image bruger i stedet `service/Dockerfile.dockerignore`, som kun lukker de filer ind, `service/Dockerfile` kopierer. Det kræver BuildKit (standard i Docker 23 og nyere); den gamle builder læser kun `.dockerignore` og fejler på `COPY service/`.
 
 Afprøv lokalt:
 

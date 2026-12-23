@@ -21,3 +21,6 @@ dist/
 
 # Apache config (not needed for nginx)
 .htaccess
+
+# Own image with its own context, see service/Dockerfile.dockerignore
+service/

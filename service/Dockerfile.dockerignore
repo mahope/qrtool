@@ -1,0 +1,8 @@
+# BuildKit reads this instead of the root .dockerignore when building service/Dockerfile.
+# Allowlist: a new COPY source in service/Dockerfile must be added here too.
+*
+!service/
+!lib/qrcode.js
+!fonts/schibsted-grotesk-latin.woff2
+!icon.svg
+service/Dockerfile*
