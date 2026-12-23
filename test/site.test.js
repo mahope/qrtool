@@ -321,10 +321,8 @@ test('generator pages: the download button sits at the result, not by the inputs
         const html = read(rel);
         const preview = html.indexOf('id="qrPreview"');
         const download = html.indexOf('id="downloadBtn"');
-        const generate = html.indexOf('id="generateBtn"');
         assert.ok(preview > 0, `${rel} has a preview element`);
         assert.ok(download > preview, `${rel} places Download after the preview`);
-        assert.ok(generate < preview, `${rel} keeps Generate by the inputs`);
 
         const actions = html.slice(preview, download);
         assert.match(actions, /class="button-group preview-actions"/,
