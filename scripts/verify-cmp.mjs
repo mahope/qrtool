@@ -9,8 +9,8 @@
 // nginx.conf in that browser only. Every Google request goes to the real network,
 // so Google sees the real site domain and answers as it would in production. The
 // statistics are left out, so a check is never counted as a visit. With --live
-// the real https://qrtool.dk is
-// used as it is, so the first step fails for as long as ads are off.
+// the real https://qrtool.dk is used as it is, so the first step fails for as
+// long as ads are off.
 //
 // Steps: the consent dialog appears in a fresh profile -> "Consent" is saved ->
 // after a reload the dialog stays closed and the choice is kept -> the policy
