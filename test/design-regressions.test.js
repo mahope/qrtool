@@ -8,14 +8,27 @@ const css = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');
 
 test('shared typography scales with the root text-size preference', () => {
     assert.doesNotMatch(css, /font-size:\s*\d+(?:\.\d+)?px/);
-    assert.match(css, /body\s*\{\s*font-size: 1rem;/);
+    assert.match(css, /body\s*\{\s*font-size: 0\.9375rem;/);
 });
 
-test('mobile and desktop headings keep the design scale', () => {
-    const headings = [...css.matchAll(/header h1\s*\{([^}]+)\}/g)];
-    assert.ok(headings.length >= 3);
-    for (const heading of headings) {
-        assert.match(heading[1], /font-size: (?:2\.25|3)rem;/);
+test('there is one page heading size, and it scales between phone and desktop', () => {
+    const headings = [...css.matchAll(/^\s*h1\s*\{([^}]+)\}/gm)].filter(m => /font-size/.test(m[1]));
+    assert.equal(headings.length, 1);
+    assert.match(headings[0][1], /font-size: clamp\([\d.]+rem, [^)]*vw[^)]*, [\d.]+rem\);/);
+});
+
+test('yellow is kept to the logo and the one main button', () => {
+    const users = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+        .filter(([, , body]) => /var\(--mark\)/.test(body)).map(([, selectors]) => selectors.trim());
+    assert.ok(users.length > 0);
+    for (const selectors of users) assert.match(selectors, /btn-primary|logo/, `${selectors} uses --mark`);
+});
+
+test('no shadows, gradients or uppercase labels', () => {
+    assert.doesNotMatch(css, /box-shadow:\s*(?!\s|none|(?:inset )?0 0 0 )|text-shadow|text-transform:\s*uppercase/);
+    for (const [, body] of css.matchAll(/background[^:;{}]*:([^;}]*gradient[^;}]*)/g)) {
+        // Transparency is shown as a checkerboard
+        assert.match(body, /conic-gradient/, body);
     }
 });
 
@@ -33,7 +46,7 @@ test('transition timing is defined without a custom-property cycle', () => {
     assert.match(css, /transition: transform var\(--transition\), opacity var\(--transition\);/);
 });
 
-test('lightbox close icon uses the always-white paper token', () => {
-    const close = css.match(/\.lightbox-close\s*\{([^}]+)\}/)[1];
-    assert.match(close, /color: var\(--paper\);/);
+test('the enlarged code always lies on white paper, also in the dark theme', () => {
+    const code = css.match(/\.lightbox-content svg[^{]*\{([^}]+)\}/)[1];
+    assert.match(code, /background: var\(--paper\);/);
 });

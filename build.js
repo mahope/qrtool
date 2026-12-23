@@ -65,9 +65,9 @@ execSync(`npx esbuild "${path.join(DIST, 'sw.js')}" --minify --outfile="${path.j
 console.log('Minifying lib/qrcode.js...');
 execSync(`npx esbuild "${path.join(DIST, 'lib', 'qrcode.js')}" --minify --outfile="${path.join(DIST, 'lib', 'qrcode.js')}" --allow-overwrite`, { stdio: 'inherit' });
 
-// Minify lib/qr-page.js — the shared helpers for the QR-type subpages
-console.log('Minifying lib/qr-page.js...');
-execSync(`npx esbuild "${path.join(DIST, 'lib', 'qr-page.js')}" --minify --outfile="${path.join(DIST, 'lib', 'qr-page.js')}" --allow-overwrite`, { stdio: 'inherit' });
+// Minify lib/site.js: the shared menu, theme and display choices
+console.log('Minifying lib/site.js...');
+execSync(`npx esbuild "${path.join(DIST, 'lib', 'site.js')}" --minify --outfile="${path.join(DIST, 'lib', 'site.js')}" --allow-overwrite`, { stdio: 'inherit' });
 
 // Minify lib/qr-scan.js — the QR reader for /scan-qr-kode
 console.log('Minifying lib/qr-scan.js...');
