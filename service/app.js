@@ -79,7 +79,7 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
 
     // The proxy appends the address it saw last, so earlier entries can be forged.
     const clientIp = req => String(req.headers[config.clientIpHeader] || '').split(',').at(-1).trim() || req.socket.remoteAddress;
-    const api = createApi({ config, billing, accounts, logins, limiter, clientIp, reply, log });
+    const api = createApi({ config, billing, safety, accounts, logins, limiter, clientIp, reply, log });
 
     async function form(req) {
         const { origin } = req.headers;
@@ -179,8 +179,9 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
 
     function codePage(res, account, code, extra = {}, status = 200) {
         const subscription = billing.subscriptionOf(account.id);
-        if (!subscription) return reply(res, status, views.code(account, { code, subscription, ...extra }));
-        return reply(res, status, views.code(account, { code, subscription, ...accounts.scansOf(code), ...extra }));
+        const canClear = safety.canClear(code);
+        if (!subscription) return reply(res, status, views.code(account, { code, subscription, canClear, ...extra }));
+        return reply(res, status, views.code(account, { code, subscription, canClear, ...accounts.scansOf(code), ...extra }));
     }
 
     async function createCode(account, data, res) {
