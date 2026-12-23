@@ -35,7 +35,8 @@ async function startService(t, env = {}) {
     const server = http.createServer((req, res) => app.handle(req, res));
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
-    const origin = `http://localhost:${server.address().port}`;
+    // Not localhost: that is tried as ::1 first, where another process can have the same port.
+    const origin = `http://127.0.0.1:${server.address().port}`;
     const config = loadConfig({ ...ENV, BASE_URL: origin, ...env });
 
     const s = {
