@@ -248,38 +248,38 @@
                     <div class="tab-content fields" data-content="vcard">
                         <div class="form-group half">
                             <label for="vcardFirstName">Fornavn</label>
-                            <input id="vcardFirstName" type="text" placeholder="Anders" enterkeyhint="next">
+                            <input id="vcardFirstName" type="text" placeholder="Anders" autocomplete="given-name" enterkeyhint="next">
                             <span class="field-error" id="vcardFirstNameError"></span>
                         </div>
                         <div class="form-group half">
                             <label for="vcardLastName">Efternavn</label>
-                            <input id="vcardLastName" type="text" placeholder="Andersen" enterkeyhint="next">
+                            <input id="vcardLastName" type="text" placeholder="Andersen" autocomplete="family-name" enterkeyhint="next">
                         </div>
                         <div class="form-group half">
                             <label for="vcardOrg">Virksomhed</label>
-                            <input id="vcardOrg" type="text" placeholder="Firma A/S" enterkeyhint="next">
+                            <input id="vcardOrg" type="text" placeholder="Firma A/S" autocomplete="organization" enterkeyhint="next">
                         </div>
                         <div class="form-group half">
                             <label for="vcardTitle">Titel</label>
-                            <input id="vcardTitle" type="text" placeholder="Marketingchef" enterkeyhint="next">
+                            <input id="vcardTitle" type="text" placeholder="Marketingchef" autocomplete="organization-title" enterkeyhint="next">
                         </div>
                         <div class="form-group half">
                             <label for="vcardPhone">Telefon</label>
-                            <input id="vcardPhone" type="tel" placeholder="+45 12 34 56 78" inputmode="tel" enterkeyhint="next">
+                            <input id="vcardPhone" type="tel" placeholder="+45 12 34 56 78" autocomplete="tel" inputmode="tel" enterkeyhint="next">
                         </div>
                         <div class="form-group half">
                             <label for="vcardEmail">E-mail</label>
-                            <input id="vcardEmail" type="email" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" placeholder="anders@firma.dk" enterkeyhint="next">
+                            <input id="vcardEmail" type="email" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" placeholder="anders@firma.dk" autocomplete="email" enterkeyhint="next">
                             <span class="field-error" id="vcardEmailError"></span>
                         </div>
                         <div class="form-group half">
                             <label for="vcardWebsite">Hjemmeside</label>
-                            <input id="vcardWebsite" type="url" placeholder="https://firma.dk" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="url" enterkeyhint="next">
+                            <input id="vcardWebsite" type="url" placeholder="https://firma.dk" autocomplete="url" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="url" enterkeyhint="next">
                             <span class="field-error" id="vcardWebsiteError"></span>
                         </div>
                         <div class="form-group half">
                             <label for="vcardAddress">Adresse</label>
-                            <input id="vcardAddress" type="text" placeholder="Eksempelvej 1, 1234 Byen" enterkeyhint="done">
+                            <input id="vcardAddress" type="text" placeholder="Eksempelvej 1, 1234 Byen" autocomplete="street-address" enterkeyhint="done">
                         </div>
                     </div>
                     <div class="tab-content fields" data-content="email">
@@ -958,6 +958,7 @@
             <div><dt><kbd>1–9</kbd></dt><dd>Skift type</dd></div>
             <div><dt><kbd>Esc</kbd></dt><dd>Luk vinduet</dd></div>
         </dl>
+        <label class="check"><input type="checkbox" id="shortcutsEnabled" autocomplete="off" checked> <span>Brug genveje med én tast</span></label>
     </dialog>
     <!-- /shell:overlays -->
 

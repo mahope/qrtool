@@ -186,8 +186,8 @@
                 <button type="button" id="stopScanBtn" class="btn btn-secondary scanner-stop-btn">Stop kamera</button>
             </div>
             <p class="scan-status" id="scanStatus" role="status" hidden></p>
-            <div id="scanResult" class="scan-result" hidden>
-                <h3>Resultat</h3>
+            <div id="scanResult" class="scan-result" role="group" tabindex="-1" aria-labelledby="scanResultTitle" aria-describedby="scanResultText" hidden>
+                <h3 id="scanResultTitle">Resultat</h3>
                 <p id="scanResultText"></p>
                 <div class="scan-result-actions">
                     <button type="button" id="scanCopyBtn" class="btn btn-secondary">Kopiér tekst</button>

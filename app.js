@@ -799,8 +799,10 @@ function handleLogoFile(file) {
         currentLogoObjectUrl = url;
         currentLogoImage = img;
         logoPreviewImg.src = url;
+        const hadFocus = document.activeElement === logoBrowseBtn;
         logoDropzoneContent.hidden = true;
         logoPreviewWrap.hidden = false;
+        if (hadFocus) logoRemoveBtn.focus();
 
         // A logo covers part of the code, so it needs the strongest correction
         if (errorCorrection.value === 'L' || errorCorrection.value === 'M') {
@@ -1231,7 +1233,10 @@ function validateForm() {
         const field = event.target;
         if (!field.id || !document.getElementById(field.id + 'Error')) return;
         const problem = eventType === 'change' && formProblems().find(item => item.field === field.id && item.kind === 'invalid');
+        const hadError = field.getAttribute('aria-invalid') === 'true';
         setFieldError(field.id, problem ? problem.message : '');
+        // Focus has left the field by now, so say the message too. Emptied on the next edit, so the same one can be said again.
+        if (qrAnnouncement && (problem || hadError)) qrAnnouncement.textContent = problem ? problem.message : '';
     });
 });
 
@@ -2831,6 +2836,7 @@ function renderHistory() {
 
         const item = document.createElement('div');
         item.className = 'history-item' + (entry.favorite ? ' history-item-favorite' : '');
+        item.dataset.index = entry.originalIndex;
 
         const info = document.createElement('div');
         info.className = 'history-item-info';
@@ -2933,6 +2939,14 @@ function loadFromHistory(index) {
     tool.scrollIntoView({ block: 'start' });
 }
 
+// Every action draws the list again. Focus goes back to the same button, or to
+// the nearest control left when the entry is gone.
+function focusHistory(index, button) {
+    const actions = historyList.querySelectorAll(`[data-index="${index}"] button`);
+    const target = actions[button] || historyList.querySelector('button') || historyOptIn;
+    if (target) target.focus();
+}
+
 function toggleFavorite(index) {
     const history = getHistory();
     const entry = history[index];
@@ -2940,6 +2954,7 @@ function toggleFavorite(index) {
     entry.favorite = !entry.favorite;
     localStorage.setItem('qr-history', JSON.stringify(history));
     renderHistory();
+    focusHistory(index, 0);
     showToast(entry.favorite ? t('history.addedFav') : t('history.removedFav'), 'success');
 }
 
@@ -2948,6 +2963,7 @@ function deleteFromHistory(index) {
     history.splice(index, 1);
     localStorage.setItem('qr-history', JSON.stringify(history));
     renderHistory();
+    focusHistory(index, 3);
 }
 
 function renameHistoryEntry(index) {
@@ -2959,6 +2975,7 @@ function renameHistoryEntry(index) {
     entry.label = name.trim();
     localStorage.setItem('qr-history', JSON.stringify(history));
     renderHistory();
+    focusHistory(index, 1);
 }
 
 // Search and filter listeners
@@ -2979,6 +2996,7 @@ if (clearHistory) {
         if (confirm(t('history.confirmClear'))) {
             localStorage.removeItem('qr-history');
             renderHistory();
+            historyOptIn.focus();
         }
     });
 }
@@ -3201,10 +3219,10 @@ if (vcardExampleBtn) {
         const last = index === steps.length - 1;
         box.innerHTML = `
             <p class="onboarding-step">${t('onboard.step', { n: index + 1, total: steps.length })}</p>
-            <p class="onboarding-text">${steps[index].text}</p>
+            <p class="onboarding-text" id="onboardingText">${steps[index].text}</p>
             <div class="onboarding-btns">
                 <button type="button" class="btn btn-secondary onboarding-btn-skip">${t('onboard.skip')}</button>
-                <button type="button" class="btn btn-secondary onboarding-btn-next">${last ? t('onboard.done') : t('onboard.next')}</button>
+                <button type="button" class="btn btn-secondary onboarding-btn-next" aria-describedby="onboardingText">${last ? t('onboard.done') : t('onboard.next')}</button>
             </div>`;
         const skip = box.querySelector('.onboarding-btn-skip');
         const next = box.querySelector('.onboarding-btn-next');
@@ -3279,8 +3297,21 @@ qrPreview.addEventListener('keydown', event => {
 const shortcutsBtn = document.getElementById('shortcutsBtn');
 if (shortcutsBtn) shortcutsBtn.addEventListener('click', () => shortcutsDialog.showModal());
 
+// WCAG 2.1.4: single keys can be turned off, for speech input and stray keys.
+const shortcutsEnabled = document.getElementById('shortcutsEnabled');
+if (shortcutsEnabled) {
+    try { shortcutsEnabled.checked = localStorage.getItem('shortcuts') !== 'off'; } catch { /* storage is blocked */ }
+    shortcutsEnabled.addEventListener('change', () => {
+        try {
+            if (shortcutsEnabled.checked) localStorage.removeItem('shortcuts');
+            else localStorage.setItem('shortcuts', 'off');
+        } catch { /* storage is blocked: the choice lasts until the next page */ }
+    });
+}
+
 document.addEventListener('keydown', event => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (shortcutsEnabled && !shortcutsEnabled.checked) return;
     if (event.target.closest('input, textarea, select, [contenteditable], dialog, .onboarding-tooltip')) return;
 
     const key = event.key.toLowerCase();

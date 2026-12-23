@@ -39,7 +39,7 @@ Se [README](../README.md#-historik). Historikken ligger under "Tidligere koder".
 
 ## Tastaturgenveje
 
-Esc lukker oversigten over genveje, QR-koden i fuld størrelse og mobilmenuen (og introduktionen, se ovenfor). Uden for felter: `g` går til koden, `d` henter den, `c` kopiér, `t` tema, `?` viser og skjuler oversigten over genveje, og `1`-`9` skifter til en af de første ni QR-typer i fanernes rækkefølge: link, WiFi, visitkort, e-mail, SMS, kalender, sted, betaling og sociale medier. App, opkald og anmeldelse har ingen genvej.
+Esc lukker oversigten over genveje, QR-koden i fuld størrelse og mobilmenuen (og introduktionen, se ovenfor). Uden for felter: `g` går til koden, `d` henter den, `c` kopiér, `t` tema, `?` viser og skjuler oversigten over genveje, og `1`-`9` skifter til en af de første ni QR-typer i fanernes rækkefølge: link, WiFi, visitkort, e-mail, SMS, kalender, sted, betaling og sociale medier. App, opkald og anmeldelse har ingen genvej. Genvejene kan slås fra i oversigten ("Brug genveje med én tast", WCAG 2.1.4); valget gemmes i `localStorage` under `shortcuts`.
 
 ## Tips
 
