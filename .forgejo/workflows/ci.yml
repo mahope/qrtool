@@ -1,7 +1,10 @@
 name: CI
 
 on:
+  # Branches are tested through their pull request. With push on every branch,
+  # each push to an open pull request ran the whole job twice.
   push:
+    branches: [master]
   pull_request:
   workflow_dispatch:
 
@@ -27,11 +30,14 @@ jobs:
           node-version: 24
           # No `cache: npm`: the runner cannot reach its cache server (#130).
       - run: npm ci
-      - name: Install Chromium for the real-canvas raster test
+      - run: npm run lint
+      - name: Install Chromium for the browser tests
+        # --no-shell skips the separate headless shell (132 MB): every test gets
+        # the full Chromium through CHROME_BIN or QUALITY_CHROME.
         run: |
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps --no-shell chromium
           p=$(node -e "console.log(require('playwright').chromium.executablePath())")
           test -x "$p"
           echo "CHROME_BIN=$p" >> "$GITHUB_ENV"
-      - run: npm run lint
+          echo "QUALITY_CHROME=$p" >> "$GITHUB_ENV"
       - run: npm test

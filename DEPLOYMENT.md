@@ -68,8 +68,8 @@ Kan slås til senere. Uden `REVENUECAT_`-variablerne svarer webhooket 404, og re
 
 | Workflow | Kører på | Trin |
 |---|---|---|
-| `.forgejo/workflows/ci.yml` | push, pull request, manuelt | Node 24, `npm ci`, Chromium, `npm run lint`, `npm test` (kræver fuld git-historik) |
-| `.forgejo/workflows/quality.yml` | pull request, manuelt | `npm ci`, Chromium, `npm run build`, `npm run quality` |
+| `.forgejo/workflows/ci.yml` | push til `master`, pull request, manuelt | Node 24, `npm ci`, `npm run lint`, Chromium, `npm test` (kræver fuld git-historik) |
+| `.forgejo/workflows/quality.yml` | pull request (ikke når kun `service/`, `docs/`, `test/` eller `*.md` i roden er ændret), manuelt | `npm ci`, Chromium, `npm run build`, `npm run quality` |
 
 Ingen af dem udruller.
 
