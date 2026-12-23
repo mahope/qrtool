@@ -4,7 +4,11 @@
 const strings = {
     da: {
         otherLang: 'English',
-        site: 'Lav en gratis kode', pricing: 'Priser', privacy: 'Privatlivspolitik', report: 'Anmeld en kode', logout: 'Log ud',
+        navMain: 'Hovedmenu', navMake: 'Lav en kode', navScan: 'Scan en kode', navDynamic: 'Dynamiske koder', navGuides: 'Guides', menu: 'Menu', skip: 'Spring til indhold', home: 'QR Tool, forside', login: 'Log ind', account: 'Konto',
+        footText: 'Link og tekst', footVcard: 'Visitkort', footEmail: 'E-mail', footCalendar: 'Kalender', footAllGuides: 'Alle guides', footRestaurants: 'Restauranter', footCards: 'Visitkort med QR-kode',
+        footPricing: 'Dynamiske koder og priser', footAbout: 'Om QR Tool', footCookies: 'Cookiepolitik', footTools: 'Andre værktøjer', footMade: 'Lavet i Danmark af',
+        endedTitle: 'De trykte koder virker stadig',
+        privacy: 'Privatlivspolitik', report: 'Anmeld en kode', logout: 'Log ud',
         loginTitle: 'Log ind', loginIntro: 'Skriv din e-mail, så sender vi et link, du logger ind med. Har du ingen konto, bliver den oprettet, når du bruger linket.',
         email: 'E-mail', sendLink: 'Send link', emailInvalid: 'Skriv en gyldig e-mailadresse.',
         sentTitle: 'Se i din indbakke', sentText: 'Vi har sendt et link til {email}. Det virker i 15 minutter. Kommer det ikke, så kig i spam eller prøv igen.',
@@ -63,7 +67,11 @@ const strings = {
     },
     en: {
         otherLang: 'Dansk',
-        site: 'Make a free code', pricing: 'Pricing', privacy: 'Privacy policy', report: 'Report a code', logout: 'Log out',
+        navMain: 'Main menu', navMake: 'Make a code', navScan: 'Scan a code', navDynamic: 'Dynamic codes', navGuides: 'Guides', menu: 'Menu', skip: 'Skip to content', home: 'QR Tool, front page', login: 'Log in', account: 'Account',
+        footText: 'Link and text', footVcard: 'Business card', footEmail: 'Email', footCalendar: 'Calendar', footAllGuides: 'All guides', footRestaurants: 'Restaurants', footCards: 'Business cards with a QR code',
+        footPricing: 'Dynamic codes and pricing', footAbout: 'About QR Tool', footCookies: 'Cookie policy', footTools: 'Other tools', footMade: 'Made in Denmark by',
+        endedTitle: 'The printed codes still work',
+        privacy: 'Privacy policy', report: 'Report a code', logout: 'Log out',
         loginTitle: 'Log in', loginIntro: 'Enter your email and we will send you a link to log in with. If you have no account, it is created when you use the link.',
         email: 'Email', sendLink: 'Send link', emailInvalid: 'Enter a valid email address.',
         sentTitle: 'Check your inbox', sentText: 'We have sent a link to {email}. It works for 15 minutes. If it does not arrive, check your spam folder or try again.',
