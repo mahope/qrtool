@@ -8,8 +8,8 @@
 //   node scripts/mutate-service.js             test this checkout
 //   node scripts/mutate-service.js <checkout>  test another one, e.g. a worktree of an older commit
 //
-// The checkout itself is never changed. A run takes several minutes, so it is
-// not part of `npm test` or CI. Method and reading: docs/mutation-test.md.
+// The checkout itself is never changed. A run takes minutes, so it is not
+// part of `npm test` or CI. Method and reading: docs/mutation-test.md.
 //
 // Do not name this file *-test.js: `node --test` would run it.
 
@@ -51,8 +51,8 @@ const OPERATORS = [
     [/^(\s+)(?:await )?(?:sendEnded|syncStore|syncSubscription|setSyncDue\.run|remove|write)\(.*;$/g, '$1;']
 ];
 
-// The first group catches most faults quickly; the second runs only when it does not.
-const TEST_GROUPS = [['billing', 'account', 'api', 'codes'], ['revenuecat', 'abuse']];
+// Fastest first: a group runs only when the ones before it caught nothing.
+const TEST_GROUPS = [['billing', 'account', 'api', 'codes'], ['revenuecat'], ['abuse']];
 const WORKERS = 4;
 const TIMEOUT_MS = 30_000;
 
@@ -74,23 +74,40 @@ function mutantsOf(source) {
     return mutants;
 }
 
+// Stops at the first failing test: one is enough to call the fault caught.
 function runTests(cwd, names) {
     return new Promise(resolve => {
         const files = names.map(name => `test/service-${name}.test.js`);
-        const child = spawn(process.execPath, ['--test', '--test-isolation=none', ...files], { cwd, stdio: 'ignore' });
-        const timer = setTimeout(() => child.kill('SIGKILL'), TIMEOUT_MS);
+        const child = spawn(process.execPath, ['--test', '--test-isolation=none', '--test-reporter=tap', ...files], {
+            cwd,
+            stdio: ['ignore', 'pipe', 'ignore'],
+            // A stopped run leaves its databases behind; here they go with the copy.
+            env: { ...process.env, TMPDIR: path.join(cwd, 'tmp') }
+        });
+        let status = null;
+        let output = '';
+        const stop = reason => {
+            status ??= reason;
+            child.kill('SIGKILL');
+        };
+        const timer = setTimeout(() => stop('timeout'), TIMEOUT_MS);
+        child.stdout.setEncoding('utf8').on('data', chunk => {
+            output += chunk;
+            if (/^\s*not ok /m.test(output)) stop('killed');
+            output = output.slice(output.lastIndexOf('\n') + 1);
+        });
         child.on('close', code => {
             clearTimeout(timer);
-            resolve(code === null ? 'timeout' : code === 0 ? 'survived' : 'killed');
+            resolve(status ?? (code === 0 ? 'survived' : 'killed'));
         });
     });
 }
 
 // service/ and test/ are copied; the rest is only read, so links are enough.
 function copyCheckout(checkout, target) {
-    fs.mkdirSync(target);
+    fs.mkdirSync(path.join(target, 'tmp'), { recursive: true });
     for (const entry of fs.readdirSync(checkout)) {
-        if (entry === '.git') continue;
+        if (entry === '.git' || entry === 'tmp') continue;
         const from = path.join(checkout, entry);
         const to = path.join(target, entry);
         if (entry === 'service' || entry === 'test') fs.cpSync(from, to, { recursive: true });

@@ -48,6 +48,7 @@ Sitet har ingen database, ingen migrationer og ingen `.env`-fil, og det læser i
 | `npm test` | Bygger (`pretest`) og kører `node --test` |
 | `npm run quality` | axe, vandret overløb og Lighthouse mod `dist/`. Kør `npm run build` først. Se [docs/quality-ci.md](docs/quality-ci.md) |
 | `node scripts/site-shell.js` | Skriver menu, værktøj og bund ind i alle HTML-sider (`--check` tjekker kun). Se [docs/design.md](docs/design.md) |
+| `node scripts/mutate-service.js` | Mutationstest af betaling, login og koder i `service/` (tager nogle minutter). Se [docs/mutation-test.md](docs/mutation-test.md) |
 | `node scripts/csp-audit.mjs` | Kører sitet i Chromium med begge CSP'er. Se [docs/csp.md](docs/csp.md) |
 | `node scripts/update-sitemap-lastmod.js` | Sætter `<lastmod>` i `sitemap.xml` ud fra git-historikken (`--check` tjekker kun) |
 
@@ -106,6 +107,7 @@ Et push til `master` får Dokploy til at bygge `Dockerfile` (Node bygger `dist/`
 - [docs/dynamic-codes.md](docs/dynamic-codes.md): tjenesten bag dynamiske koder
 - [docs/csp.md](docs/csp.md): Content Security Policy og rapportloggen
 - [docs/quality-ci.md](docs/quality-ci.md): kvalitetsbudgetter i CI
+- [docs/mutation-test.md](docs/mutation-test.md): mutationstest af tjenesten, metode og målinger
 - [docs/design.md](docs/design.md): designtokens og UI-regler
 - [docs/vendored-libraries.md](docs/vendored-libraries.md): biblioteker i `lib/`
 - [docs/seo-plan-issue-5.md](docs/seo-plan-issue-5.md): SEO-plan og resterende arbejde
