@@ -73,6 +73,11 @@ Kan slås til senere. Uden `REVENUECAT_`-variablerne svarer webhooket 404, og re
 
 Ingen af dem udruller.
 
+**Krævede tjek på `master`:** skal branch protection i Forgejo kræve et tjek, så brug kun `CI / test (pull_request)`, som kommer på alle pull requests. Kræv ikke disse to. Fra PR #323 kommer de ikke altid, og en pull request, der mangler et krævet tjek, kan ikke merges:
+
+- `CI / test (push)`: CI kører kun ved push til `master`, så en pull request får ikke statussen.
+- `Quality / quality (pull_request)`: springes over, når kun `service/`, `docs/`, `test/` eller `*.md` i roden er ændret.
+
 ## nginx
 
 - Adresser uden `.html` (`/wifi-qr-kode`) løses af `try_files`.
