@@ -35,6 +35,50 @@ test('example: every page with the tool shows a labelled example and no code of 
     }
 });
 
+test('example: it follows the look back to the default', () => {
+    const api = loadApp();
+    const drawn = () => api.field('qrPreview').children.length;
+    api.drawCode();
+    assert.equal(drawn(), 0, 'the plain example comes with the page');
+
+    api.field('qrColor').value = '#c53030';
+    api.drawCode();
+    assert.equal(drawn(), 1, 'the example is drawn in the chosen color');
+
+    api.field('qrColor').value = '#000000';
+    api.drawCode();
+    assert.equal(drawn(), 2, 'and drawn again when the color is reset');
+});
+
+test('example: the hint in the HTML is the one app.js shows for the type', () => {
+    const pages = [
+        'index.html', 'wifi-qr-kode.html', 'vcard-qr-kode.html', 'email-qr-kode.html',
+        'sms-qr-kode.html', 'kalender-qr-kode.html', 'tekst-qr-kode.html',
+        'en/index.html', 'en/wifi-qr-code.html', 'en/vcard-qr-code.html', 'en/email-qr-code.html',
+        'en/sms-qr-code.html', 'en/calendar-qr-code.html', 'en/text-qr-code.html'
+    ];
+    const source = read('app.js');
+    for (const rel of pages) {
+        const html = read(rel);
+        const [, tool] = /id="tool"[^>]*data-tool="([^"]+)"/.exec(html);
+        const [, hint] = /<p id="qrStateHint">([^<]*)</.exec(html);
+        const key = `'hint.${tool === 'home' ? 'text' : tool}': '`;
+        const [da, en] = source.split(key).slice(1).map(rest => rest.slice(0, rest.indexOf("'")));
+        assert.equal(hint, rel.startsWith('en/') ? en : da, rel);
+    }
+});
+
+test('batch: a line that is too long is explained by all three buttons', async () => {
+    for (const button of ['batchPreviewBtn', 'batchGenerateBtn', 'batchSheetBtn']) {
+        const api = loadApp({ globals: { JSZip: class { file() {} } } });
+        api.field('batchInput').value = `https://qrtool.dk\n${'a'.repeat(4000)}`;
+        api.field(button).click();
+        await new Promise(resolve => setTimeout(resolve, 50));
+        assert.ok(api.toastText().includes(api.translate('batch.error') + api.translate('state.tooLong')), `${button}: ${api.toastText()}`);
+        assert.equal(api.field('batchPreviewGrid').children.length, 0);
+    }
+});
+
 test('example: an empty field cannot be downloaded, and the page says what is missing', async () => {
     const { api, files } = toolWithDownloads();
     await api.downloadQRCode();

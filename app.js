@@ -1325,7 +1325,7 @@ function showExample(problems, title) {
     if (drawn || !lookIsDefault() || qrPreview.dataset.painted) {
         qrPreview.innerHTML = '';
         qrPreview.appendChild(renderQRCanvas(encodeQR(EXAMPLE_TEXT), 512));
-        qrPreview.dataset.painted = '';
+        qrPreview.dataset.painted = 'true';
     }
     qrPreview.classList.toggle('transparent', transparentBg.checked);
     delete qrPreview.dataset.ready;
@@ -1475,10 +1475,7 @@ function printWarningText(moduleCount, mm, kind, chars) {
 // Antal moduler for et indhold i det valgte korrektionsniveau; null hvis det ikke kan kodes
 function moduleCountFor(text) {
     try {
-        const qr = qrcode(0, errorCorrection.value);
-        qr.addData(text);
-        qr.make();
-        return qr.getModuleCount();
+        return encodeQR(text).getModuleCount();
     } catch {
         return null;
     }
@@ -2406,6 +2403,11 @@ function sheetPages(lines) {
     return pages;
 }
 
+// The library throws a plain string when a line does not fit in the largest code
+function batchErrorText(error) {
+    return t('batch.error') + (error.message || t('state.tooLong'));
+}
+
 // Preview batch QR codes
 if (batchPreviewBtn && batchInput) {
     batchPreviewBtn.addEventListener('click', () => {
@@ -2419,15 +2421,19 @@ if (batchPreviewBtn && batchInput) {
             return;
         }
 
-        const ecLevel = errorCorrection.value;
         const style = qrStyle.value;
         if (batchPreviewGrid) batchPreviewGrid.innerHTML = '';
 
-        lines.forEach((text, i) => {
-            const qr = qrcode(0, ecLevel);
-            qr.addData(text);
-            qr.make();
+        let codes;
+        try {
+            codes = lines.map(encodeQR);
+        } catch (error) {
+            showToast(batchErrorText(error), 'error');
+            return;
+        }
 
+        lines.forEach((text, i) => {
+            const qr = codes[i];
             const item = document.createElement('div');
             item.className = 'batch-preview-item';
             item.title = text;
@@ -2526,7 +2532,7 @@ if (batchGenerateBtn && batchInput) {
 
         } catch (error) {
             console.error('Fejl ved batch generering:', error);
-            showToast(t('batch.error') + error.message, 'error');
+            showToast(batchErrorText(error), 'error');
             batchGenerateBtn.textContent = originalText;
             batchGenerateBtn.disabled = false;
             hideBatchProgress();
@@ -2563,7 +2569,7 @@ if (batchSheetBtn && batchInput) {
             showToast(t('batch.sheetDownloaded', { n: lines.length, pages: pageCount }), 'success');
         } catch (error) {
             console.error('Fejl ved print-ark:', error);
-            showToast(t('batch.error') + error.message, 'error');
+            showToast(batchErrorText(error), 'error');
         } finally {
             batchSheetBtn.textContent = originalText;
             batchSheetBtn.disabled = false;
@@ -3233,7 +3239,7 @@ if (vcardExampleBtn) {
     }
 
     function stop() {
-        localStorage.setItem('onboarding-done', '1');
+        try { localStorage.setItem('onboarding-done', '1'); } catch { /* storage is blocked */ }
         document.removeEventListener('keydown', onKey);
         clearHighlight();
         if (overlay) overlay.remove();
