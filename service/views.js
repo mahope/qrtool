@@ -2,6 +2,7 @@
 
 const qrcode = require('../lib/qrcode.js');
 const { html, raw } = require('./html');
+const { createShell } = require('./shell');
 const { translator } = require('./strings');
 
 const REASONS = ['reasonPhishing', 'reasonMalware', 'reasonIllegal', 'reasonOther'];
@@ -23,82 +24,55 @@ function qrSvg(text) {
         + `<path fill="#fff" d="M0 0h${size}v${size}H0z"/><path d="${path}"/></svg>`;
 }
 
+const ICONS = {
+    ok: 'M5 12.5l4.5 4.5L19 7.5',
+    info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 8h.01',
+    warn: 'M12 4L2.5 20h19zM12 10v4.5M12 17.5h.01',
+    err: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7.5v5.5M12 16.5h.01'
+};
+const icon = name => html`<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
+
+const notice = (tone, text, role) => html`<p class="notice ${tone}"${role && html` role="${role}"`}>${icon(tone)}<span>${text}</span></p>`;
+
 function createViews(config) {
-    const site = lang => (lang === 'da'
-        ? { home: `${config.siteUrl}/`, pricing: `${config.siteUrl}/priser`, privacy: `${config.siteUrl}/privatlivspolitik` }
-        : { home: `${config.siteUrl}/en/`, pricing: `${config.siteUrl}/en/pricing`, privacy: `${config.siteUrl}/en/privacy-policy` });
+    const { page, siteUrl } = createShell(config);
 
     const dateText = (ms, lang) => new Intl.DateTimeFormat(lang === 'da' ? 'da-DK' : 'en-GB',
         { dateStyle: 'long', timeZone: 'Europe/Copenhagen' }).format(ms);
     const number = (n, lang) => new Intl.NumberFormat(lang === 'da' ? 'da-DK' : 'en-GB').format(n);
 
-    function page({ lang, title, body, account = false, narrow = true, switchLang = null }) {
-        const t = translator(lang);
-        const links = site(lang);
-        return html`<!doctype html>
-<html lang="${lang}">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title} | QR Tool</title>
-<meta name="robots" content="noindex">
-<meta name="theme-color" content="#eef0f2" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0e1013" media="(prefers-color-scheme: dark)">
-<link rel="icon" type="image/svg+xml" href="/static/icon.svg">
-<link rel="preload" href="/static/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/static/service.css">
-</head>
-<body>
-<header class="top">
-<a class="brand" href="${links.home}"><img src="/static/icon.svg" width="40" height="40" alt="">QR Tool</a>
-<div class="top-actions">
-${switchLang && html`<a href="${switchLang}" lang="${lang === 'da' ? 'en' : 'da'}">${t('otherLang')}</a>`}
-${account && html`<form method="post" action="/konto/sprog"><button class="link" name="lang" value="${lang === 'da' ? 'en' : 'da'}" lang="${lang === 'da' ? 'en' : 'da'}">${t('otherLang')}</button></form>
-<form method="post" action="/logud"><button class="link">${t('logout')}</button></form>`}
-</div>
-</header>
-<main class="${narrow ? 'narrow' : 'wide'}">
-${body}
-</main>
-<footer class="bottom">
-<a href="${links.home}">${t('site')}</a>
-<a href="${links.pricing}">${t('pricing')}</a>
-<a href="${links.privacy}">${t('privacy')}</a>
-<a href="${config.baseUrl}/anmeld?lang=${lang}">${t('report')}</a>
-</footer>
-</body>
-</html>`.toString();
-    }
+    const errorText = (t, error) => error && notice('err', t(error), 'alert');
 
-    const errorText = (t, error) => error && html`<p class="notice err" role="alert">${t(error)}</p>`;
-
-    function field({ name, label, hint, value = '', type = 'text', attrs = '' }) {
+    function field({ name, label, hint, value = '', type = 'text', invalid = false, attrs = '' }) {
         return html`<div class="field"><label for="${name}">${label}</label>
-${hint && html`<p class="hint" id="${name}-hint">${hint}</p>`}
-<input id="${name}" name="${name}" type="${type}" value="${value}"${hint && html` aria-describedby="${name}-hint"`} ${raw(attrs)}></div>`;
+<input id="${name}" name="${name}" type="${type}" value="${value}"${hint && html` aria-describedby="${name}-hint"`}${invalid && raw(' aria-invalid="true"')} ${raw(attrs)}>
+${hint && html`<p class="hint" id="${name}-hint">${hint}</p>`}</div>`;
     }
+
+    // One line in the account's settings: what it is, what it says, what can be done.
+    const row = (label, text, action = null) => html`<section class="row"><h2>${label}</h2><div class="row-text">${text}</div>${action && html`<div class="row-action">${action}</div>`}</section>`;
 
     function message(lang, { title, text, extra = null, tone = '' }) {
-        return page({ lang, title, body: html`<div class="sheet ${tone}"><h1>${title}</h1><p>${text}</p>${extra}</div>` });
+        return page({ lang, title, body: html`<div class="sheet ${tone}">${tone && icon(tone)}<h1>${title}</h1><p>${text}</p>${extra}</div>` });
     }
 
     function login(lang, { error, email = '' } = {}) {
         const t = translator(lang);
         return page({
-            lang, title: t('loginTitle'), switchLang: `/?lang=${lang === 'da' ? 'en' : 'da'}`,
-            body: html`<div class="sheet"><h1>${t('loginTitle')}</h1><p>${t('loginIntro')}</p>${errorText(t, error)}
-<form method="post" action="/login"><input type="hidden" name="lang" value="${lang}">
-${field({ name: 'email', label: t('email'), type: 'email', value: email, attrs: 'required autocomplete="email" maxlength="254"' })}
-<button class="btn">${t('sendLink')}</button></form></div>`
+            lang, title: t('loginTitle'), current: 'login', switchLang: `/?lang=${lang === 'da' ? 'en' : 'da'}`,
+            body: html`<div class="sheet"><h1>${t('loginTitle')}</h1><p>${t('loginIntro')}</p>
+<form class="stack" method="post" action="/login"><input type="hidden" name="lang" value="${lang}">${errorText(t, error)}
+${field({ name: 'email', label: t('email'), type: 'email', value: email, invalid: error, attrs: 'required autocomplete="email" maxlength="254"' })}
+<button class="btn btn-primary">${t('sendLink')}</button></form></div>`
         });
     }
 
     function confirmLogin(lang, token) {
         const t = translator(lang);
         return page({
-            lang, title: t('confirmTitle'),
+            lang, title: t('confirmTitle'), current: 'login',
             body: html`<div class="sheet"><h1>${t('confirmTitle')}</h1><p>${t('confirmText')}</p>
-<form method="post" action="/login/${token}"><button class="btn">${t('confirmButton')}</button></form></div>`
+<form class="stack" method="post" action="/login/${token}"><button class="btn btn-primary">${t('confirmButton')}</button></form></div>`
         });
     }
 
@@ -112,63 +86,78 @@ ${field({ name: 'email', label: t('email'), type: 'email', value: email, attrs: 
 
     const storeName = item => (item.store === 'play_store' ? 'Google Play' : 'App Store');
 
+    const manageButton = (t, account) => account.stripe_customer_id
+        && html`<form method="post" action="/konto/betaling"><button class="btn btn-secondary">${t('manage')}</button></form>`;
+
     // A subscription bought in the app. Nothing is sold here while it can still charge.
     function storePanel(t, account, item, open) {
         const store = storeName(item);
-        const notice = !open ? 'storeStopped' : item.status === 'past_due' && 'storePastDue';
-        return html`<section class="sheet"><h2>${t('subscription')}</h2><p><strong>${store}.</strong>
-${open && item.ends_at && t(item.cancels ? 'ends' : 'renews', { date: dateText(item.ends_at, account.lang) })}</p>
-${notice && html`<p class="notice warn">${t(notice, { store })}</p>`}
-<p>${t('storeManaged', { store })}</p>
-${item.manage_url && html`<p><a class="btn secondary" href="${item.manage_url}" rel="noreferrer">${t('storeOpen', { store })}</a></p>`}
-${account.stripe_customer_id && html`<form method="post" action="/konto/betaling"><button class="link">${t('manage')}</button></form>`}</section>`;
+        const problem = !open ? 'storeStopped' : item.status === 'past_due' && 'storePastDue';
+        return row(t('subscription'), html`${problem && notice('warn', t(problem, { store }))}
+<p><strong>${store}.</strong> ${open && item.ends_at && t(item.cancels ? 'ends' : 'renews', { date: dateText(item.ends_at, account.lang) })}</p>
+<p class="hint">${t('storeManaged', { store })}</p>`,
+        html`${item.manage_url && html`<a class="btn btn-secondary" href="${item.manage_url}" rel="noreferrer">${t('storeOpen', { store })}</a>`}${manageButton(t, account)}`);
     }
 
     function subscriptionPanel(t, account, subscription, codes, waiting) {
         const { lang } = account;
         if (subscription) {
             const plan = { month: 'planMonth', year: 'planYear' }[subscription.plan] || 'planOther';
-            return html`<section class="sheet"><h2>${t('subscription')}</h2><p><strong>${t(plan)}</strong>
-${subscription.ends_at && t(subscription.cancels ? 'ends' : 'renews', { date: dateText(subscription.ends_at, lang) })}</p>
-${subscription.status === 'past_due' && html`<p class="notice warn">${t('pastDue')}</p>`}
-<form method="post" action="/konto/betaling"><button class="btn secondary">${t('manage')}</button></form></section>`;
+            return row(t('subscription'), html`${subscription.status === 'past_due' && notice('warn', t('pastDue'))}
+<p><strong>${t(plan)}</strong></p>
+${subscription.ends_at && html`<p class="hint">${t(subscription.cancels ? 'ends' : 'renews', { date: dateText(subscription.ends_at, lang) })}</p>`}`,
+            manageButton(t, account));
         }
-        return html`<section class="sheet">${waiting ? html`<p class="notice" role="status">${t('waiting')}</p>`
-            : codes.length > 0 && html`<p class="notice warn">${t('endedNotice')}</p>`}
-<h2>${t('choosePlan')}</h2><p>${t('chooseText', { max: config.maxCodes })}</p>
-<form method="post" action="/konto/abonnement" class="plans">
-<button class="btn" name="plan" value="year">${t('buyYear')}</button>
-<button class="btn secondary" name="plan" value="month">${t('buyMonth')}</button></form>
+        const ended = !waiting && codes.length > 0;
+        return html`<section class="offer${ended && ' ended'}">${waiting && notice('ok', t('waiting'), 'status')}
+${ended && html`<div class="offer-text"><h2>${t('endedTitle')}</h2><p>${t('endedNotice')}</p></div>`}
+<div class="offer-text"><h2>${t('choosePlan')}</h2><p>${t('chooseText', { max: config.maxCodes })}</p>
+<form method="post" action="/konto/abonnement" class="actions">
+<button class="btn btn-primary" name="plan" value="year">${t('buyYear')}</button>
+<button class="btn btn-secondary" name="plan" value="month">${t('buyMonth')}</button></form>
 <p class="hint">${t('yearNote')}</p>
-${account.stripe_customer_id && html`<form method="post" action="/konto/betaling"><button class="link">${t('manage')}</button></form>`}</section>`;
+${account.stripe_customer_id && html`<form method="post" action="/konto/betaling"><button class="link">${t('manage')}</button></form>`}</div></section>`;
+    }
+
+    function codeList(t, lang, codes, open) {
+        return html`<ul class="codes">${codes.map(code => html`<li><a class="code" href="/konto/koder/${code.id}">
+<img src="/konto/koder/${code.id}/qr.svg" width="40" height="40" alt="" loading="lazy">
+<strong>${code.name}</strong><span class="url">${withoutScheme(code.target)}</span>
+${status(t, code)}${open && html`<span class="scans">${code.total === 1 ? t('scansOne') : t('scansOf', { n: number(code.total, lang) })}</span>`}</a></li>`)}</ul>`;
     }
 
     function account(user, { subscription, store, storeOpen, open, codes, waiting, deleteBlocker, error, form = {}, deleteError }) {
         const { lang } = user;
         const t = translator(lang);
         const create = codes.length >= config.maxCodes
-            ? html`<p class="notice">${t('maxReached', { max: config.maxCodes })}</p>`
-            : html`<form method="post" action="/konto/koder">${errorText(t, error)}
-${field({ name: 'name', label: t('name'), hint: t('nameHint'), value: form.name, attrs: 'required maxlength="80"' })}
-${field({ name: 'target', label: t('target'), hint: t('targetHint'), value: form.target, attrs: 'required inputmode="url" maxlength="2000" placeholder="https://"' })}
-<button class="btn">${t('create')}</button></form>`;
+            ? notice('info', t('maxReached', { max: config.maxCodes }))
+            : html`<details class="new"${(error || codes.length === 0) && raw(' open')}><summary class="btn btn-primary">${t('newCode')}</summary>
+<form class="new-form" method="post" action="/konto/koder">${errorText(t, error)}
+${field({ name: 'name', label: t('name'), hint: t('nameHint'), value: form.name, invalid: error?.startsWith('name'), attrs: 'required maxlength="80"' })}
+${field({ name: 'target', label: t('target'), hint: t('targetHint'), value: form.target, invalid: error?.startsWith('target'), attrs: 'required inputmode="url" maxlength="2000" placeholder="https://"' })}
+<button class="btn btn-primary">${t('create')}</button></form></details>`;
         return page({
-            lang, title: t('accountTitle'), account: true, narrow: false,
-            body: html`<h1>${t('accountTitle')}</h1><p class="lead">${user.email}</p>
+            lang, title: t('accountTitle'), account: true, current: 'account',
+            body: html`<div class="page-head"><h1>${t('accountTitle')}</h1><p class="lead">${user.email}</p></div>
 ${(subscription || !store) && subscriptionPanel(t, user, subscription, codes, waiting)}
 ${store && storePanel(t, user, store, storeOpen)}
-${open && html`<section class="sheet"><h2>${t('newCode')}</h2>${create}</section>`}
-${codes.length > 0 ? html`<ul class="codes">${codes.map(code => html`<li><a class="code" href="/konto/koder/${code.id}">
-<img src="/konto/koder/${code.id}/qr.svg" width="88" height="88" alt="" loading="lazy">
-<span class="code-text"><strong>${code.name}</strong><span class="url">${withoutScheme(code.target)}</span>
-<span class="meta">${status(t, code)}${open && html`<span>${code.total === 1 ? t('scansOne') : t('scansOf', { n: number(code.total, lang) })}</span>`}</span></span></a></li>`)}</ul>`
-        : open && html`<p class="empty">${t('noCodes')}</p>`}
+${open && html`<section class="create" aria-label="${t('newCode')}">${create}</section>`}
+${codes.length > 0 ? codeList(t, lang, codes, open) : open && html`<p class="empty">${t('noCodes')}</p>`}
 <details class="danger"${deleteError && raw(' open')}><summary>${t('deleteAccount')}</summary>
 <p>${t('deleteAccountText')}</p>${store?.cancels === 1 && store.ends_at && html`<p>${t('deleteStoreLeft', { store: storeName(store), date: dateText(store.ends_at, lang) })}</p>`}
 ${deleteError !== deleteBlocker && errorText(t, deleteError)}
 ${!deleteBlocker ? html`<form method="post" action="/konto/slet"><label class="check"><input type="checkbox" name="confirm" value="1" required>${t('deleteAccountConfirm')}</label>
-<button class="btn danger-btn">${t('deleteAccount')}</button></form>` : html`<p${deleteError && raw(' class="notice err" role="alert"')}>${t(deleteBlocker)}</p>`}</details>`
+<button class="btn btn-danger">${t('deleteAccount')}</button></form>` : deleteError ? errorText(t, deleteBlocker) : html`<p>${t(deleteBlocker)}</p>`}</details>`
         });
+    }
+
+    function scansSection(t, lang, { days, total, recent }) {
+        const most = Math.max(...days.map(day => day.count));
+        return html`<section class="two"><div><h2>${t('perDay')}</h2><dl class="numbers"><div><dt>${t('scansTotal')}</dt><dd>${number(total, lang)}</dd></div>
+<div><dt>${t('scans30')}</dt><dd>${number(recent, lang)}</dd></div></dl><p class="hint">${t('countNote')}</p></div>
+${days.length > 0 ? html`<table class="days"><thead><tr><th scope="col">${t('day')}</th><td></td><th scope="col">${t('count')}</th></tr></thead>
+<tbody>${days.map(day => html`<tr><th scope="row">${dateText(Date.parse(`${day.day}T12:00:00Z`), lang)}</th><td><progress max="${most}" value="${day.count}" aria-hidden="true"></progress></td><td>${number(day.count, lang)}</td></tr>`)}</tbody></table>`
+        : html`<p class="empty">${t('noScans')}</p>`}</section>`;
     }
 
     function code(user, { code: item, subscription, days, total, recent, saved, error, form }) {
@@ -176,43 +165,42 @@ ${!deleteBlocker ? html`<form method="post" action="/konto/slet"><label class="c
         const t = translator(lang);
         const url = shortUrl(item.slug);
         const values = form || item;
-        const edit = item.state === 'blocked' ? html`<p class="notice err">${t('blockedNotice')}</p>
-<p class="url">${item.target}</p>`
-            : html`${subscription && item.state === 'flagged' && html`<p class="notice warn">${t('flaggedNotice')}${item.state_by === 'auto' && ` ${t('flaggedRecheck')}`}</p>`}
-${!subscription ? html`<p class="notice warn">${t(item.state === 'flagged' ? 'flaggedEnded' : 'endedNotice')}</p>
-<p>${t('opens')}<br><span class="url">${item.target}</span></p><p><a class="btn" href="/konto">${t('restart')}</a></p>`
-        : html`<form method="post" action="/konto/koder/${item.id}">
-${field({ name: 'target', label: t('target'), hint: t('targetHint'), value: values.target, attrs: 'required inputmode="url" maxlength="2000"' })}
-${field({ name: 'name', label: t('name'), value: values.name, attrs: 'required maxlength="80"' })}
-<button class="btn">${t('save')}</button></form>`}`;
+        const opens = html`<div class="fact"><h2>${t('opens')}</h2><p class="url">${item.target}</p></div>`;
+        let edit;
+        if (item.state === 'blocked') edit = html`${notice('err', t('blockedNotice'))}${opens}`;
+        else if (!subscription) edit = html`${notice('warn', t(item.state === 'flagged' ? 'flaggedEnded' : 'endedNotice'))}${opens}<p><a class="btn btn-secondary" href="/konto">${t('restart')}</a></p>`;
+        else {
+            edit = html`${item.state === 'flagged' && notice('warn', html`${t('flaggedNotice')}${item.state_by === 'auto' && ` ${t('flaggedRecheck')}`}`)}
+<form class="stack" method="post" action="/konto/koder/${item.id}">
+${field({ name: 'target', label: t('target'), hint: t('targetHint'), value: values.target, invalid: error?.startsWith('target'), attrs: 'required inputmode="url" maxlength="2000"' })}
+${field({ name: 'name', label: t('name'), value: values.name, invalid: error?.startsWith('name'), attrs: 'required maxlength="80"' })}
+<button class="btn btn-secondary">${t('save')}</button></form>`;
+        }
         return page({
-            lang, title: item.name, account: true, narrow: false,
-            body: html`<p><a href="/konto">${t('backToCodes')}</a></p><h1>${item.name}</h1>
-<p>${status(t, item)}</p>${saved && html`<p class="notice ok" role="status">${t('saved')}</p>`}${errorText(t, error)}
-<div class="split"><section class="paper"><img id="qr" src="/konto/koder/${item.id}/qr.svg" width="280" height="280" alt="${t('qrAlt', { url })}">
-<div class="paper-actions"><a class="btn" href="/konto/koder/${item.id}/qr.svg" download="qr-${item.slug}.svg">${t('downloadSvg')}</a>
-<button class="btn secondary" id="png" type="button" data-name="qr-${item.slug}.png" hidden>${t('downloadPng')}</button></div></section>
-<section class="sheet">${edit}</section></div>
-<section class="sheet"><h2>${t('address')}</h2><p class="url"><strong>${url}</strong></p><p>${t('addressHint')} <a href="${site(lang).home}">${t('openGenerator')}</a></p></section>
-${subscription && html`<section class="sheet"><h2>${t('perDay')}</h2><dl class="numbers"><div><dt>${t('scansTotal')}</dt><dd>${number(total, lang)}</dd></div>
-<div><dt>${t('scans30')}</dt><dd>${number(recent, lang)}</dd></div></dl>
-${days.length > 0 ? html`<table><thead><tr><th scope="col">${t('day')}</th><th scope="col">${t('count')}</th></tr></thead>
-<tbody>${days.map(row => html`<tr><td>${dateText(Date.parse(`${row.day}T12:00:00Z`), lang)}</td><td>${number(row.count, lang)}</td></tr>`)}</tbody></table>`
-        : html`<p>${t('noScans')}</p>`}<p class="hint">${t('countNote')}</p></section>`}
+            lang, title: item.name, account: true,
+            body: html`<div class="page-head"><p class="breadcrumb"><a href="/konto">${t('backToCodes')}</a></p><h1>${item.name}</h1>
+<p class="lead">${status(t, item)}</p>${saved && notice('ok', t('saved'), 'status')}${errorText(t, error)}</div>
+<div class="tool"><section class="stage" aria-label="${t('qrAlt', { url })}"><img id="qr" src="/konto/koder/${item.id}/qr.svg" width="280" height="280" alt="${t('qrAlt', { url })}">
+<div class="downloads"><a class="btn ${item.state === 'blocked' ? 'btn-secondary' : 'btn-primary'}" href="/konto/koder/${item.id}/qr.svg" download="qr-${item.slug}.svg">${t('downloadSvg')}</a>
+<button class="btn btn-secondary" id="png" type="button" data-name="qr-${item.slug}.png" hidden>${t('downloadPng')}</button></div></section>
+<section class="edit">${edit}
+<div class="fact"><h2>${t('address')}</h2><p class="url">${url}</p><p class="hint">${t('addressHint')} <a href="${siteUrl(lang, 'home')}">${t('openGenerator')}</a></p></div></section></div>
+${subscription && scansSection(t, lang, { days, total, recent })}
 <details class="danger"><summary>${t('deleteCode')}</summary>${item.state === 'blocked' ? html`<p>${t('deleteBlocked')}</p>` : html`<p>${t('deleteCodeText')}</p>
 <form method="post" action="/konto/koder/${item.id}/slet"><label class="check"><input type="checkbox" name="confirm" value="1" required>${t('deleteCodeConfirm')}</label>
-<button class="btn danger-btn">${t('deleteCode')}</button></form>`}</details>
+<button class="btn btn-danger">${t('deleteCode')}</button></form>`}</details>
 <script src="/static/code.js" defer></script>`
         });
     }
 
+    // The one place with a filled color: nobody may miss it.
     function scanWarning(lang, item) {
         const t = translator(lang);
         return page({
-            lang, title: t('warningTitle'),
-            body: html`<div class="sheet alarm"><h1>${t('warningTitle')}</h1><p>${t('warningText')}</p>
-<p>${t('warningTarget')}<br><strong class="host">${new URL(item.target).hostname}</strong></p><p>${t('warningAdvice')}</p>
-<div class="paper-actions"><a class="btn" href="${config.baseUrl}/anmeld?kode=${item.slug}&amp;lang=${lang}">${t('reportCode')}</a>
+            lang, title: t('warningTitle'), bleed: true,
+            body: html`<div class="alarm"><div class="wrap">${icon('warn')}<h1>${t('warningTitle')}</h1><p>${t('warningText')}</p></div></div>
+<div class="wrap after-alarm"><p>${t('warningTarget')}<br><strong class="host">${new URL(item.target).hostname}</strong></p><p>${t('warningAdvice')}</p>
+<div class="actions"><a class="btn btn-secondary" href="${config.baseUrl}/anmeld?kode=${item.slug}&amp;lang=${lang}">${t('reportCode')}</a>
 <a class="continue" href="${item.target}" rel="noreferrer nofollow">${t('warningContinue')}</a></div>
 ${item.state_by === 'auto' && item.state_reason !== 'BLOCKLIST' && html`<p class="hint"><a href="https://cloud.google.com/web-risk/docs/advisory" rel="noreferrer">${t('googleAdvisory')}</a></p>`}</div>`
         });
@@ -222,13 +210,13 @@ ${item.state_by === 'auto' && item.state_reason !== 'BLOCKLIST' && html`<p class
         const t = translator(lang);
         return page({
             lang, title: t('reportTitle'), switchLang: `/anmeld?lang=${lang === 'da' ? 'en' : 'da'}${slug ? `&kode=${encodeURIComponent(slug)}` : ''}`,
-            body: html`<div class="sheet"><h1>${t('reportTitle')}</h1><p>${t('reportIntro')}</p>${errorText(t, error)}
-<form method="post" action="/anmeld"><input type="hidden" name="lang" value="${lang}">
-${field({ name: 'code', label: t('reportSlug'), hint: t('reportSlugHint'), value: form.code ?? (slug && shortUrl(slug)), attrs: 'required maxlength="200"' })}
+            body: html`<div class="sheet"><h1>${t('reportTitle')}</h1><p>${t('reportIntro')}</p>
+<form class="stack" method="post" action="/anmeld"><input type="hidden" name="lang" value="${lang}">${errorText(t, error)}
+${field({ name: 'code', label: t('reportSlug'), hint: t('reportSlugHint'), value: form.code ?? (slug && shortUrl(slug)), invalid: error?.startsWith('reportSlug'), attrs: 'required maxlength="200"' })}
 <fieldset><legend>${t('reportReason')}</legend>${REASONS.map(key => html`<label class="check"><input type="radio" name="reason" value="${key}" required${form.reason === key && raw(' checked')}>${t(key)}</label>`)}</fieldset>
 <div class="field"><label for="details">${t('reportDetails')}</label><textarea id="details" name="details" rows="4" maxlength="2000">${form.details}</textarea></div>
-${field({ name: 'contact', label: t('reportContact'), type: 'email', value: form.contact, attrs: 'autocomplete="email" maxlength="254"' })}
-<button class="btn">${t('reportSend')}</button></form></div>`
+${field({ name: 'contact', label: t('reportContact'), type: 'email', value: form.contact, invalid: error === 'emailInvalid', attrs: 'autocomplete="email" maxlength="254"' })}
+<button class="btn btn-primary">${t('reportSend')}</button></form></div>`
         });
     }
 

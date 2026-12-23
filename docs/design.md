@@ -5,14 +5,14 @@ Layout og indhold styres af de enkelte sider; fælles udseende ligger i `style.c
 
 | Token | Lys | Mørk |
 | --- | --- | --- |
-| `--bench` | #eef0f2 | #0e1013 |
-| `--panel` | #ffffff | #171a1e |
+| `--bench` | #ffffff | #0b0d0f |
+| `--panel` | #f6f7f8 | #121518 |
 | `--paper` | #ffffff | #ffffff |
 | `--ink` | #0d0f12 | #f2f3f5 |
 | `--ink-2` | #3b4048 | #c3c8cf |
-| `--ink-3` | #565c65 | #9aa1ab |
-| `--rule` | #c9ced4 | #2e343b |
-| `--field-edge` | #6b717a | #7a818b |
+| `--ink-3` | #5f656e | #979ea8 |
+| `--rule` | #e4e7ea | #22272c |
+| `--field-edge` | #868d96 | #6d747e |
 | `--mark` / `--on-mark` | #ffe14d / #0d0f12 | samme |
 | `--ok` | #17703f | #5fd08e |
 | `--warn` | #7a4a00 | #f2b24c |
