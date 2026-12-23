@@ -29,7 +29,7 @@ En fejlet udgivelse rettes med en revert-commit på `master`, som udrulles på s
 
 `nginx:alpine-slim` har samme nginx som `nginx:alpine`, men uden de dynamiske moduler (njs, geoip, xslt, image-filter, acme) og uden `curl`. Et sundhedstjek inde i containeren skal derfor bruge `wget`.
 
-`.dockerignore` holder bl.a. dokumentation, tests, `scripts/`, `.htaccess` og `.git` ude af build-konteksten. `service/` skal blive i den, for `service/Dockerfile` bruger samme fil.
+`.dockerignore` holder bl.a. dokumentation, tests, `scripts/`, `.htaccess`, `.git` og `service/` ude af build-konteksten, så en ændring i tjenesten ikke bygger sitet igen. Tjenestens image bruger i stedet `service/Dockerfile.dockerignore`, som kun lukker de filer ind, `service/Dockerfile` kopierer. Det kræver BuildKit (standard i Docker 23 og nyere); den gamle builder læser kun `.dockerignore` og kopierer en tom `service/`, så `service/Dockerfile` stopper buildet, hvis `service/server.js` mangler.
 
 Afprøv lokalt:
 
