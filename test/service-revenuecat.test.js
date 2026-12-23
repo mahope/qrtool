@@ -430,13 +430,15 @@ test('only a purchase in production without an account is logged for the operato
 test('maintenance stops asking RevenueCat after three failures in a row', async t => {
     const s = await startService(t, STORE_ENV);
     s.revenueCatDown = true;
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 10; i++) {
         const { id } = await appUser(s, `a${i}@example.com`);
         assert.equal((await s.storeEvent({ app_user_id: id })).status, 500);
     }
     const before = s.revenueCatCalls.length;
+    // The accounts come in random order, so the call's number decides: the third and the sixth succeed.
+    s.revenueCatDown = call => ![3, 6].includes(call - before);
     await s.app.maintain();
-    assert.equal(s.revenueCatCalls.length - before, 3);
+    assert.equal(s.revenueCatCalls.length - before, 9, 'a success starts the count over, and the tenth account waits');
 });
 
 test('refresh: the app does not have to wait for the webhook, and cannot ask without end', async t => {
