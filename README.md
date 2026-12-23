@@ -95,7 +95,7 @@ kamera/billede ──> lib/qr-scan.js ──> lib/jsQR.min.js ──> tekst på 
 
 ## 🚢 Deploy og drift
 
-Et push til `master` får Dokploy til at bygge `Dockerfile` (Node bygger `dist/`, nginx serverer den på port 80) og udrulle til qrtool.dk. Der er intet health-endepunkt; tjek roden med `curl -fsI https://qrtool.dk/`. Se [DEPLOYMENT.md](DEPLOYMENT.md) for CI, headers, CSP og manuelle trin.
+Automatisk udrulning er slået fra. Efter en merge til `master` udrulles appen `web` manuelt i Dokploy, som bygger `Dockerfile` (Node bygger `dist/`, nginx serverer den på port 80). Der er intet health-endepunkt; følg build-loggen til ende, og tjek så roden med `curl -fsI https://qrtool.dk/`. Den svarer også 200 fra den gamle version, så et 200 alene viser ikke, at ændringen er ude. Se [DEPLOYMENT.md](DEPLOYMENT.md) for CI, headers, CSP og manuelle trin.
 
 ## 📚 Dokumentation
 

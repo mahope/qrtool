@@ -11,7 +11,7 @@ Bygger en PR på en branch, der ikke er merget endnu, skal den branch være PR'e
 1. Kør `npm ci && npm run lint && npm test`.
 2. Er sider ændret, så kør `node scripts/update-sitemap-lastmod.js` efter sidste indholdscommit, og commit `sitemap.xml` for sig.
 3. Merge til `master`.
-4. Følg build-loggen i Dokploy.
+4. Start udrulningen af `web` i Dokploy, og følg build-loggen til ende.
 5. Verificér med `curl -fsI https://qrtool.dk/` (skal give 200). Der er intet health-endepunkt.
 
 En fejlet udgivelse rettes med en revert-commit på `master`, som udrulles på samme måde.
