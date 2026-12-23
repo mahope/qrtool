@@ -54,7 +54,10 @@ test('migration: existing accounts get their own random app user id and keep the
     const old = new DatabaseSync(file);
     for (const sql of MIGRATIONS.slice(0, 2)) old.exec(sql);
     old.exec('PRAGMA user_version = 2');
+    // One transaction: 200 separate commits means 200 fsyncs, seconds on a busy disk.
+    old.exec('BEGIN');
     for (let i = 1; i <= 200; i++) old.prepare("INSERT INTO accounts (id, email, lang, created_at) VALUES (?, ?, 'da', 1)").run(i, `a${i}@example.com`);
+    old.exec('COMMIT');
     old.exec("INSERT INTO subscriptions (id, account_id, status, plan, ends_at, cancels) VALUES ('sub_1', 1, 'active', 'year', 5, 0)");
     old.close();
     db = openDatabase(file);
