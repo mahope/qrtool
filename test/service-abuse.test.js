@@ -10,6 +10,7 @@ const path = require('node:path');
 const { startService } = require('./helpers/service');
 const { run } = require('../service/admin');
 const { openDatabase } = require('../service/db');
+const { createSafety } = require('../service/safety');
 
 const DAY = 86400 * 1000;
 const admin = async (s, ...args) => {
@@ -473,6 +474,48 @@ test('an automatic warning is lifted when the site is clean again, one set by a 
     await s.app.maintain();
     assert.equal((await s.request(`/k/${auto.slug}`)).status, 302);
     assert.equal((await s.request(`/k/${manual.slug}`)).status, 200);
+});
+
+test('without a Web Risk key the daily check cannot overrule what Web Risk said', async t => {
+    const s = await startService(t);
+    const cookie = await s.subscriber();
+    const { slug } = await s.createCode(cookie, 'https://shop.example.net/');
+    const released = await s.createCode(cookie, 'https://klub.example.net/');
+    const listed = await s.createCode(cookie, 'https://spam.example/');
+    s.threats.set('https://shop.example.net/', 'MALWARE').set('https://klub.example.net/', 'MALWARE');
+    await admin(s, 'block-domain', 'spam.example');
+    s.time += DAY + 1;
+    await s.app.maintain();
+    await admin(s, 'release', released.slug);
+    await admin(s, 'unblock-domain', 'spam.example');
+
+    // The service is started without WEB_RISK_API_KEY.
+    s.time += DAY + 1;
+    await createSafety({ db: s.db, webRisk: null, log: () => {}, now: s.now }).sweep();
+    assert.equal((await s.request(`/k/${slug}`)).status, 200, 'nobody asked Google, so the warning stays');
+    assert.equal((await s.request(`/k/${listed.slug}`)).status, 302, 'the local list is known, so its warning is lifted');
+
+    // The key is back: the release still holds, and a clean answer lifts the warning.
+    s.threats.delete('https://shop.example.net/');
+    s.time += DAY + 1;
+    await s.app.maintain();
+    assert.equal((await s.request(`/k/${released.slug}`)).status, 302, 'the release was not forgotten');
+    assert.equal((await s.request(`/k/${slug}`)).status, 302);
+});
+
+test('without a Web Risk key saving the same target lifts only a blocklist warning', async t => {
+    const s = await startService(t, { WEB_RISK_API_KEY: '' });
+    const cookie = await s.subscriber();
+    const target = 'https://shop.example.net/';
+    const { id, slug } = await s.createCode(cookie, target);
+    const flag = reason => s.db.prepare("UPDATE codes SET state = 'flagged', state_by = 'auto', state_reason = ? WHERE id = ?").run(reason, id);
+    const save = () => s.request(`/konto/koder/${id}`, { cookie, data: { name: 'x', target } });
+    flag('MALWARE');
+    assert.equal((await save()).status, 303);
+    assert.equal((await s.request(`/k/${slug}`)).status, 200, 'nobody asked Google, so the warning stays');
+    flag('BLOCKLIST');
+    assert.equal((await save()).status, 303);
+    assert.equal((await s.request(`/k/${slug}`)).status, 302, 'the local list is known');
 });
 
 test('a code deleted or changed during the daily check does not stop the notice about the others', async t => {
