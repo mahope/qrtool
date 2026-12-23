@@ -6,6 +6,12 @@ name: Quality
 
 on:
   pull_request:
+    # None of these reach dist/ or the quality scripts.
+    paths-ignore:
+      - 'service/**'
+      - 'docs/**'
+      - 'test/**'
+      - '*.md'
   workflow_dispatch:
 
 concurrency:
@@ -25,7 +31,9 @@ jobs:
           # restore timed out after ~4.5 min, eating the job budget (#130).
       - run: npm ci
       - name: Install Chromium (the runner image has no Chrome)
-        run: npx playwright install --with-deps chromium
+        # --no-shell: QUALITY_CHROME points at the full Chromium, so the separate
+        # headless shell (132 MB) is never used.
+        run: npx playwright install --with-deps --no-shell chromium
       - name: Locate Chrome
         run: |
           p=$(node -e "console.log(require('playwright').chromium.executablePath())")
