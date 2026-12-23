@@ -129,11 +129,12 @@ test('the numbers are the code\'s own, and the last 30 days are listed newest fi
     const add = s.db.prepare('INSERT INTO scans (code_id, day, count) VALUES (?, ?, ?)');
     // The clock says 15 January, so 17 December is the 30th day and 16 December is too old.
     for (const row of [[id, '2026-12-16', 100], [id, '2026-12-17', 5], [id, '2027-01-10', 7], [other.id, '2027-01-12', 1000]]) add.run(...row);
-    s.time += 16 * 60 * 1000; // the first login mail no longer counts
+    s.time += 1000;
+    const newest = await s.createCode(cookie);
     const token = await s.appLogin();
     assert.deepEqual((await s.api('GET', `/codes/${id}/scans`, { token })).json,
         { days: [{ day: '2027-01-10', count: 7 }, { day: '2026-12-17', count: 5 }], total: 112, recent: 12 });
-    assert.deepEqual((await s.api('GET', '/codes', { token })).json.codes.map(code => [code.id, code.scans]), [[other.id, 1000], [id, 112]]);
+    assert.deepEqual((await s.api('GET', '/codes', { token })).json.codes.map(code => [code.id, code.scans]), [[newest.id, 0], [other.id, 1000], [id, 112]]);
 });
 
 test('a code needs a name of at most 80 characters', async t => {
