@@ -14,7 +14,7 @@ IMPLEMENTATION_PLAN.md
 CLAUDE.md
 docs/
 
-# Tests, CI and tooling. Keep service/: service/Dockerfile uses this file too.
+# Tests, CI and tooling
 test/
 scripts/
 .forgejo/
@@ -30,3 +30,6 @@ dist/
 
 # Apache config (not needed for nginx)
 .htaccess
+
+# Own image with its own context, see service/Dockerfile.dockerignore
+service/
