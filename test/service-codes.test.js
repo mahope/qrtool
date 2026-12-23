@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { withoutSync } = require('../service/db');
 const { startService } = require('./helpers/service');
 const { parseTarget } = require('../service/safety');
 
@@ -46,6 +47,22 @@ test('a scan still redirects when it cannot be counted', async t => {
     s.db.exec("CREATE TRIGGER full BEFORE INSERT ON scans BEGIN SELECT raise(ABORT, 'disk full'); END");
     assert.equal((await s.request(`/k/${slug}`)).status, 302);
     assert.match(s.logs[0], /scan not counted/);
+});
+
+test('only the scan count skips the wait for the disk', async t => {
+    const s = await startService(t);
+    const level = () => s.db.prepare('PRAGMA synchronous').get().synchronous; // 1 is NORMAL, 2 is FULL
+    const { id, slug } = await s.createCode(await s.subscriber());
+    const levels = [];
+    const exec = s.db.exec.bind(s.db);
+    s.db.exec = sql => {
+        exec(sql);
+        levels.push([level(), s.scans(id)]);
+    };
+    await s.request(`/k/${slug}`);
+    assert.deepEqual(levels, [[1, 0], [2, 1]]);
+    assert.throws(() => withoutSync(s.db, () => { throw new Error('disk full'); }), /disk full/);
+    assert.equal(level(), 2);
 });
 
 test('changing the target keeps the printed address and its count', async t => {

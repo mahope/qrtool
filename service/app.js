@@ -5,6 +5,7 @@ const path = require('node:path');
 
 const { createAccounts, dayOf } = require('./accounts');
 const { createApi } = require('./api');
+const { withoutSync } = require('./db');
 const { html } = require('./html');
 const { HttpError, createLimiter, readBody } = require('./http');
 const { SESSION_MS, createLogins, parseEmail } = require('./logins');
@@ -101,7 +102,7 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
         const prefetch = /prefetch|preview/i.test(req.headers['sec-purpose'] || req.headers.purpose || '');
         if (req.method === 'GET' && !prefetch && !BOTS.test(req.headers['user-agent'] || '')) {
             try {
-                statements.countScan.run(code.id, dayOf(now()));
+                withoutSync(db, () => statements.countScan.run(code.id, dayOf(now())));
             } catch (error) {
                 log(`scan not counted: ${error.message}`); // the visitor still gets through
             }
