@@ -110,6 +110,20 @@ ${field({ name: 'email', label: t('email'), type: 'email', value: email, attrs: 
     const shortUrl = slug => `${config.redirectUrl}/k/${slug}`;
     const withoutScheme = url => url.replace(/^https?:\/\//, '');
 
+    const storeName = item => (item.store === 'play_store' ? 'Google Play' : 'App Store');
+
+    // A subscription bought in the app. Nothing is sold here while it can still charge.
+    function storePanel(t, account, item, open) {
+        const store = storeName(item);
+        const notice = !open ? 'storeStopped' : item.status === 'past_due' && 'storePastDue';
+        return html`<section class="sheet"><h2>${t('subscription')}</h2><p><strong>${store}.</strong>
+${open && item.ends_at && t(item.cancels ? 'ends' : 'renews', { date: dateText(item.ends_at, account.lang) })}</p>
+${notice && html`<p class="notice warn">${t(notice, { store })}</p>`}
+<p>${t('storeManaged', { store })}</p>
+${item.manage_url && html`<p><a class="btn secondary" href="${item.manage_url}" rel="noreferrer">${t('storeOpen', { store })}</a></p>`}
+${account.stripe_customer_id && html`<form method="post" action="/konto/betaling"><button class="link">${t('manage')}</button></form>`}</section>`;
+    }
+
     function subscriptionPanel(t, account, subscription, codes, waiting) {
         const { lang } = account;
         if (subscription) {
@@ -129,7 +143,7 @@ ${subscription.status === 'past_due' && html`<p class="notice warn">${t('pastDue
 ${account.stripe_customer_id && html`<form method="post" action="/konto/betaling"><button class="link">${t('manage')}</button></form>`}</section>`;
     }
 
-    function account(user, { subscription, codes, waiting, canDelete, error, form = {}, deleteError }) {
+    function account(user, { subscription, store, storeOpen, open, codes, waiting, deleteBlocker, error, form = {}, deleteError }) {
         const { lang } = user;
         const t = translator(lang);
         const create = codes.length >= config.maxCodes
@@ -141,17 +155,19 @@ ${field({ name: 'target', label: t('target'), hint: t('targetHint'), value: form
         return page({
             lang, title: t('accountTitle'), account: true, narrow: false,
             body: html`<h1>${t('accountTitle')}</h1><p class="lead">${user.email}</p>
-${subscriptionPanel(t, user, subscription, codes, waiting)}
-${subscription && html`<section class="sheet"><h2>${t('newCode')}</h2>${create}</section>`}
+${(subscription || !store) && subscriptionPanel(t, user, subscription, codes, waiting)}
+${store && storePanel(t, user, store, storeOpen)}
+${open && html`<section class="sheet"><h2>${t('newCode')}</h2>${create}</section>`}
 ${codes.length > 0 ? html`<ul class="codes">${codes.map(code => html`<li><a class="code" href="/konto/koder/${code.id}">
 <img src="/konto/koder/${code.id}/qr.svg" width="88" height="88" alt="" loading="lazy">
 <span class="code-text"><strong>${code.name}</strong><span class="url">${withoutScheme(code.target)}</span>
-<span class="meta">${status(t, code)}${subscription && html`<span>${code.total === 1 ? t('scansOne') : t('scansOf', { n: number(code.total, lang) })}</span>`}</span></span></a></li>`)}</ul>`
-        : subscription && html`<p class="empty">${t('noCodes')}</p>`}
+<span class="meta">${status(t, code)}${open && html`<span>${code.total === 1 ? t('scansOne') : t('scansOf', { n: number(code.total, lang) })}</span>`}</span></span></a></li>`)}</ul>`
+        : open && html`<p class="empty">${t('noCodes')}</p>`}
 <details class="danger"${deleteError && raw(' open')}><summary>${t('deleteAccount')}</summary>
-<p>${t('deleteAccountText')}</p>${errorText(t, deleteError)}
-${canDelete ? html`<form method="post" action="/konto/slet"><label class="check"><input type="checkbox" name="confirm" value="1" required>${t('deleteAccountConfirm')}</label>
-<button class="btn danger-btn">${t('deleteAccount')}</button></form>` : html`<p>${t('deleteAccountFirst')}</p>`}</details>`
+<p>${t('deleteAccountText')}</p>${store?.cancels === 1 && store.ends_at && html`<p>${t('deleteStoreLeft', { store: storeName(store), date: dateText(store.ends_at, lang) })}</p>`}
+${deleteError !== deleteBlocker && errorText(t, deleteError)}
+${!deleteBlocker ? html`<form method="post" action="/konto/slet"><label class="check"><input type="checkbox" name="confirm" value="1" required>${t('deleteAccountConfirm')}</label>
+<button class="btn danger-btn">${t('deleteAccount')}</button></form>` : html`<p${deleteError && raw(' class="notice err" role="alert"')}>${t(deleteBlocker)}</p>`}</details>`
         });
     }
 

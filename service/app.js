@@ -1,24 +1,21 @@
 'use strict';
 
-const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { transaction } = require('./db');
-const mails = require('./mails');
-const { parseTarget } = require('./safety');
-const { verifyWebhook } = require('./stripe');
+const { createAccounts, dayOf } = require('./accounts');
+const { createApi } = require('./api');
 const { html } = require('./html');
+const { HttpError, createLimiter, readBody } = require('./http');
+const { SESSION_MS, createLogins, parseEmail } = require('./logins');
+const mails = require('./mails');
+const { sameSecret } = require('./revenuecat');
+const { verifyWebhook } = require('./stripe');
 const { translator } = require('./strings');
 const { REASONS, createViews, qrSvg } = require('./views');
 
-const HOUR = 60 * 60 * 1000;
-const DAY = 24 * HOUR;
-const LOGIN_MS = 15 * 60 * 1000;
-const SESSION_MS = 30 * DAY;
+const DAY = 24 * 60 * 60 * 1000;
 const REPORT_KEEP_MS = 365 * DAY;
-const SLUG_ALPHABET = '23456789abcdefghjkmnpqrstuvwxyz'; // no 0/o, 1/i/l
-const SLUG_LENGTH = 7;
 const BOTS = /(?<!cu)bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|monitor|curl|wget/i;
 
 const STATIC = {
@@ -29,64 +26,14 @@ const STATIC = {
     'schibsted-grotesk-latin.woff2': [path.join(__dirname, '../fonts/schibsted-grotesk-latin.woff2'), 'font/woff2']
 };
 
-const sha256 = text => crypto.createHash('sha256').update(text).digest('hex');
-const randomToken = () => crypto.randomBytes(32).toString('base64url');
-const dayOf = ms => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Copenhagen' }).format(ms);
-
-function parseEmail(input) {
-    const email = String(input || '').trim().toLowerCase();
-    return email.length <= 254 && /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@([a-z0-9-]+\.)+[a-z0-9-]{2,}$/.test(email) ? email : null;
-}
-
-class HttpError extends Error {
-    constructor(status, key) {
-        super(key);
-        this.status = status;
-        this.key = key;
-    }
-}
-
-function readBody(req, limit) {
-    return new Promise((resolve, reject) => {
-        const chunks = [];
-        let size = 0;
-        req.on('data', chunk => {
-            size += chunk.length;
-            if (size > limit) reject(new HttpError(413, 'error'));
-            else chunks.push(chunk);
-        });
-        req.on('end', () => resolve(Buffer.concat(chunks)));
-        req.on('error', reject);
-    });
-}
-
-function createLimiter(now) {
-    const hits = new Map();
-    // Returns the counter, so the caller can give the hit back, or null at the limit.
-    const take = (key, max, windowMs = HOUR) => {
-        let entry = hits.get(key);
-        if (!entry || entry.until <= now()) {
-            entry = { count: 0, until: now() + windowMs };
-            hits.set(key, entry);
-        }
-        if (entry.count >= max) return null;
-        entry.count += 1;
-        return entry;
-    };
-    const clean = () => {
-        for (const [key, entry] of hits) if (entry.until <= now()) hits.delete(key);
-    };
-    return { take, clean };
-}
-
 function createApp({ db, config, billing, safety, send, log = console.error, now = Date.now }) {
     const views = createViews(config);
     const limiter = createLimiter(now);
-    const sending = new Map(); // address -> login mails the mail server has not answered for
+    const logins = createLogins({ db, config, send, limiter, now });
+    const accounts = createAccounts({ db, config, billing, safety, now });
     const secure = config.baseUrl.startsWith('https:');
     const cookieName = secure ? '__Host-qrtool' : 'qrtool';
     const origins = [...new Set([config.baseUrl, config.redirectUrl])];
-    const ownHosts = origins.map(url => new URL(url).host);
     // Checkout and the portal are reached by redirect from a form, which
     // browsers check against form-action too.
     const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; "
@@ -95,9 +42,7 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
     const statements = {
         codeBySlug: db.prepare('SELECT * FROM codes WHERE slug = ?'),
         retired: db.prepare('SELECT blocked FROM retired_slugs WHERE slug = ?'),
-        countScan: db.prepare('INSERT INTO scans (code_id, day, count) VALUES (?, ?, 1) ON CONFLICT DO UPDATE SET count = count + 1'),
-        session: db.prepare(`SELECT accounts.* FROM sessions JOIN accounts ON accounts.id = sessions.account_id
-            WHERE sessions.hash = ? AND sessions.expires_at > ?`)
+        countScan: db.prepare('INSERT INTO scans (code_id, day, count) VALUES (?, ?, 1) ON CONFLICT DO UPDATE SET count = count + 1')
     };
 
     function reply(res, status, body, headers = {}) {
@@ -121,10 +66,7 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
         return `${cookieName}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(maxAgeMs / 1000)}${secure ? '; Secure' : ''}`;
     }
 
-    function sessionHash(req) {
-        const match = new RegExp(`(?:^|;\\s*)${cookieName}=([\\w-]+)`).exec(req.headers.cookie || '');
-        return match && sha256(match[1]);
-    }
+    const sessionValue = req => new RegExp(`(?:^|;\\s*)${cookieName}=([\\w-]+)`).exec(req.headers.cookie || '')?.[1] || '';
 
     function languageOf(req, url) {
         const chosen = url.searchParams.get('lang');
@@ -136,6 +78,7 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
 
     // The proxy appends the address it saw last, so earlier entries can be forged.
     const clientIp = req => String(req.headers[config.clientIpHeader] || '').split(',').at(-1).trim() || req.socket.remoteAddress;
+    const api = createApi({ config, billing, accounts, logins, limiter, clientIp, reply, log });
 
     async function form(req) {
         const { origin } = req.headers;
@@ -170,7 +113,7 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
     // ---------------------------------------------------------------- login
 
     function home(req, res, params, lang) {
-        if (statements.session.get(sessionHash(req) || '', now())) return redirect(res, '/konto');
+        if (logins.sessionAccount(sessionValue(req))) return redirect(res, '/konto');
         return reply(res, 200, views.login(lang));
     }
 
@@ -180,29 +123,11 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
         const t = translator(lang);
         const email = parseEmail(data.get('email'));
         if (!email) return reply(res, 400, views.login(lang, { error: 'emailInvalid', email: data.get('email') }));
-        if (!limiter.take(`login-ip:${clientIp(req)}`, 20)) throw new HttpError(429, 'tooMany');
-        // Anyone can ask for links to someone else's address. The window is as long
-        // as a link lives, so an owner who is refused still has working links in the
-        // inbox. The slot is taken before sending, or parallel requests would pass
-        // the limit, and given back if the mail fails. Until then nothing may have
-        // arrived, so the refusal must not say that links were sent.
-        const slot = limiter.take(`login:${email}`, 5, LOGIN_MS);
-        if (!slot) {
-            const key = sending.has(email) ? 'stillSending' : 'alreadySent';
-            return reply(res, 429, views.message(lang, { title: t(`${key}Title`), text: t(`${key}Text`, { email }) }));
-        }
-        const token = randomToken();
-        db.prepare('INSERT INTO login_tokens (hash, email, lang, expires_at) VALUES (?, ?, ?, ?)').run(sha256(token), email, lang, now() + LOGIN_MS);
-        sending.set(email, (sending.get(email) || 0) + 1);
         try {
-            await send(email, mails.login({ lang, url: `${config.baseUrl}/login/${token}`, config }));
+            await logins.sendLink(email, lang, clientIp(req));
         } catch (error) {
-            slot.count -= 1;
-            throw error;
-        } finally {
-            const left = sending.get(email) - 1;
-            if (left) sending.set(email, left);
-            else sending.delete(email);
+            if (!['alreadySent', 'stillSending'].includes(error.key)) throw error;
+            return reply(res, 429, views.message(lang, { title: t(`${error.key}Title`), text: t(`${error.key}Text`, error.values) }));
         }
         // The same answer whether or not the address has an account.
         return reply(res, 200, views.message(lang, { title: t('sentTitle'), text: t('sentText', { email }) }));
@@ -218,27 +143,19 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
     // Mail scanners open links, so opening one only shows a button; pressing it
     // uses the link up.
     function showLogin(req, res, { token }, lang) {
-        const row = db.prepare('SELECT lang FROM login_tokens WHERE hash = ? AND expires_at > ?').get(sha256(token), now());
-        return row ? reply(res, 200, views.confirmLogin(row.lang, token)) : expired(res, lang);
+        const chosen = logins.linkLanguage(token);
+        return chosen ? reply(res, 200, views.confirmLogin(chosen, token)) : expired(res, lang);
     }
 
     async function useLogin(req, res, { token }, lang) {
         await form(req);
-        const session = randomToken();
-        const done = transaction(db, () => {
-            const row = db.prepare('DELETE FROM login_tokens WHERE hash = ? AND expires_at > ? RETURNING email, lang').get(sha256(token), now());
-            if (!row) return false;
-            db.prepare('INSERT INTO accounts (email, lang, created_at) VALUES (?, ?, ?) ON CONFLICT (email) DO NOTHING').run(row.email, row.lang, now());
-            db.prepare('INSERT INTO sessions (hash, account_id, expires_at) SELECT ?, id, ? FROM accounts WHERE email = ?')
-                .run(sha256(session), now() + SESSION_MS, row.email);
-            return true;
-        });
-        return done ? redirect(res, '/konto', { 'Set-Cookie': cookie(session, SESSION_MS) }) : expired(res, lang);
+        const session = logins.useLink(token);
+        return session ? redirect(res, '/konto', { 'Set-Cookie': cookie(session, SESSION_MS) }) : expired(res, lang);
     }
 
     async function logout(req, res) {
         await form(req);
-        db.prepare('DELETE FROM sessions WHERE hash = ?').run(sessionHash(req) || '');
+        logins.endSession(sessionValue(req));
         return redirect(res, '/', { 'Set-Cookie': cookie('', 0) });
     }
 
@@ -247,139 +164,60 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
     // Wraps a handler that needs a login: handler(account, data, res, params, url).
     const member = handler => async (req, res, params, lang, url) => {
         const data = req.method === 'POST' ? await form(req) : null;
-        const account = statements.session.get(sessionHash(req) || '', now());
+        const account = logins.sessionAccount(sessionValue(req));
         if (!account) return redirect(res, '/');
         return handler(account, data, res, params, url);
     };
 
     function accountPage(res, account, extra = {}, status = 200) {
-        const codes = db.prepare(`SELECT codes.*, coalesce((SELECT sum(count) FROM scans WHERE code_id = codes.id), 0) AS total
-            FROM codes WHERE account_id = ? ORDER BY created_at DESC, id DESC`).all(account.id);
         return reply(res, status, views.account(account, {
-            subscription: billing.subscriptionOf(account.id), codes, canDelete: billing.canDelete(account.id), ...extra
+            codes: accounts.listCodes(account), subscription: billing.liveIn(account.id, 'stripe'), store: billing.unfinishedIn(account.id, 'store'),
+            storeOpen: Boolean(billing.liveIn(account.id, 'store')), open: Boolean(billing.subscriptionOf(account.id)), deleteBlocker: billing.deleteBlocker(account.id), ...extra
         }));
-    }
-
-    function ownCode(account, id) {
-        const code = db.prepare('SELECT * FROM codes WHERE id = ? AND account_id = ?').get(Number(id), account.id);
-        if (!code) throw new HttpError(404, 'notFound');
-        return code;
     }
 
     function codePage(res, account, code, extra = {}, status = 200) {
         const subscription = billing.subscriptionOf(account.id);
         if (!subscription) return reply(res, status, views.code(account, { code, subscription, ...extra }));
-        const since = dayOf(now() - 29 * DAY);
-        const days = db.prepare('SELECT day, count FROM scans WHERE code_id = ? AND day >= ? ORDER BY day DESC').all(code.id, since);
-        const { total } = db.prepare('SELECT coalesce(sum(count), 0) AS total FROM scans WHERE code_id = ?').get(code.id);
-        return reply(res, status, views.code(account, {
-            code, days, total, recent: days.reduce((sum, row) => sum + row.count, 0),
-            subscription, ...extra
-        }));
-    }
-
-    // { name, target, result } or { error }
-    async function readCode(data) {
-        const name = String(data.get('name') || '').trim();
-        if (!name || name.length > 80) return { error: 'nameMissing' };
-        const parsed = parseTarget(data.get('target'), ownHosts);
-        if (parsed.error) return parsed;
-        return { name, target: parsed.url, result: await safety.check(parsed.url) };
-    }
-
-    // { checkedAt } or { error }. Call it in the transaction that saves the target:
-    // block-domain may have refused the domain and ended the release since the lookup.
-    function judge({ target, result }, id = null) {
-        const { threat, checked } = safety.recheck(target, result);
-        const released = db.prepare('SELECT released_target FROM codes WHERE id = ?').get(id)?.released_target;
-        const blocked = db.prepare("SELECT 1 FROM codes WHERE target = ? AND state = 'blocked'").get(target);
-        if (target !== released && (threat || blocked)) return { error: 'targetThreat' };
-        return { checkedAt: checked ? now() : null };
-    }
-
-    function newSlug() {
-        for (;;) {
-            const slug = Array.from({ length: SLUG_LENGTH }, () => SLUG_ALPHABET[crypto.randomInt(SLUG_ALPHABET.length)]).join('');
-            if (!statements.codeBySlug.get(slug) && !statements.retired.get(slug)) return slug;
-        }
+        return reply(res, status, views.code(account, { code, subscription, ...accounts.scansOf(code), ...extra }));
     }
 
     async function createCode(account, data, res) {
-        const values = Object.fromEntries(data);
-        const fail = error => accountPage(res, account, { error, form: values }, 400);
-        if (!billing.subscriptionOf(account.id)) throw new HttpError(403, 'needSubscription');
-        const read = await readCode(data);
-        if (read.error) return fail(read.error);
-        const { id, error } = transaction(db, () => {
-            const verdict = judge(read);
-            if (verdict.error) return verdict;
-            const { count } = db.prepare('SELECT count(*) AS count FROM codes WHERE account_id = ?').get(account.id);
-            if (count >= config.maxCodes) return { id: null };
-            const { lastInsertRowid } = db.prepare('INSERT INTO codes (slug, account_id, name, target, checked_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-                .run(newSlug(), account.id, read.name, read.target, verdict.checkedAt, now(), now());
-            return { id: lastInsertRowid };
-        });
-        if (error) return fail(error);
-        return id === null ? accountPage(res, account, {}, 400) : redirect(res, `/konto/koder/${id}`);
+        const form = Object.fromEntries(data);
+        const { id, error } = await accounts.createCode(account, form);
+        // At the maximum the page itself says so instead of showing the form.
+        if (error) return accountPage(res, account, { error, form }, 400);
+        return redirect(res, `/konto/koder/${id}`);
     }
 
     async function updateCode(account, data, res, { id }) {
-        const code = ownCode(account, id);
-        const fail = (error, status = 400) => codePage(res, account, code, { error, form: Object.fromEntries(data) }, status);
-        if (!billing.subscriptionOf(account.id)) return fail('needSubscription', 403);
-        if (code.state === 'blocked') return codePage(res, account, code, {}, 403);
-        const read = await readCode(data);
-        if (read.error) return fail(read.error);
-        const { error } = transaction(db, () => {
-            const verdict = judge(read, code.id);
-            if (verdict.error) return verdict;
-            // A destination that was checked and is clean, new or not, lifts an automatic warning;
-            // unchecked, the warning waits for the sweep. One set by a person stays until
-            // a person lifts it, and so does a block made meanwhile, or a warning set
-            // meanwhile on the same target.
-            db.prepare(`UPDATE codes SET name = ?1, target = ?2, checked_at = ?3, updated_at = ?4,
-                    state_reason = CASE WHEN state = 'flagged' AND state_by = 'auto' AND ?3 IS NOT NULL AND (?6 OR target <> ?2) THEN NULL ELSE state_reason END,
-                    state_by = CASE WHEN state = 'flagged' AND state_by = 'auto' AND ?3 IS NOT NULL AND (?6 OR target <> ?2) THEN NULL ELSE state_by END,
-                    state = CASE WHEN state = 'flagged' AND state_by = 'auto' AND ?3 IS NOT NULL AND (?6 OR target <> ?2) THEN 'active' ELSE state END
-                WHERE id = ?5 AND state <> 'blocked'`).run(read.name, read.target, verdict.checkedAt, now(), code.id, Number(code.state === 'flagged'));
-            return verdict;
-        });
-        if (error) return fail(error);
+        const code = accounts.ownCode(account, id);
+        const form = Object.fromEntries(data);
+        const { error } = await accounts.updateCode(account, code, form);
+        if (error === 'blockedNotice') return codePage(res, account, code, {}, 403);
+        if (error) return codePage(res, account, code, { error, form }, error === 'needSubscription' ? 403 : 400);
         return redirect(res, `/konto/koder/${code.id}?gemt=1`);
     }
 
-    // Slugs are never handed out again: a printed code must not open a
-    // stranger's page after its owner deletes it. A blocked one stays blocked.
-    const RETIRE = "INSERT OR IGNORE INTO retired_slugs (slug, blocked) SELECT slug, state = 'blocked' FROM codes WHERE";
-
     function deleteCode(account, data, res, { id }) {
-        const code = ownCode(account, id);
-        // Deleting it would hide the case from the operator.
-        if (code.state === 'blocked') return codePage(res, account, code, {}, 403);
-        if (data.get('confirm') !== '1') return codePage(res, account, code, { error: 'confirmMissing' }, 400);
-        transaction(db, () => {
-            db.prepare(`${RETIRE} id = ?`).run(code.id);
-            db.prepare('DELETE FROM codes WHERE id = ?').run(code.id);
-        });
+        const code = accounts.ownCode(account, id);
+        const { error } = accounts.deleteCode(code, data.get('confirm') === '1');
+        if (error === 'deleteBlocked') return codePage(res, account, code, {}, 403);
+        if (error) return codePage(res, account, code, { error }, 400);
         return redirect(res, '/konto');
     }
 
     async function deleteAccount(account, data, res) {
-        const refuse = () => accountPage(res, account, { deleteError: 'deleteAccountFirst' }, 409);
-        if (!billing.canDelete(account.id)) return refuse();
-        if (data.get('confirm') !== '1') return accountPage(res, account, { deleteError: 'confirmMissing' }, 400);
-        const removed = await billing.closeAccount(account.id, () => transaction(db, () => {
-            db.prepare(`${RETIRE} account_id = ?`).run(account.id);
-            db.prepare('DELETE FROM login_tokens WHERE email = ?').run(account.email);
-            db.prepare('DELETE FROM accounts WHERE id = ?').run(account.id);
-        }));
-        if (!removed) return refuse();
+        const { error, status } = await accounts.deleteAccount(account, data.get('confirm') === '1');
+        if (error) return accountPage(res, account, { deleteError: error }, status);
         return redirect(res, '/', { 'Set-Cookie': cookie('', 0) });
     }
 
     async function subscribe(account, data, res) {
-        // A second subscription would charge twice, so an active one goes to the portal.
-        if (!billing.canDelete(account.id)) return redirect(res, await billing.portalUrl(account));
+        // A second subscription would charge twice, so an active one goes to the portal,
+        // and one bought in the app goes to the page that says where it is managed.
+        if (billing.unfinishedIn(account.id, 'stripe')) return redirect(res, await billing.portalUrl(account));
+        if (billing.unfinishedIn(account.id, 'store')) return redirect(res, '/konto');
         const plan = data.get('plan');
         if (plan !== 'month' && plan !== 'year') throw new HttpError(400, 'error');
         return redirect(res, await billing.checkoutUrl(account.id, plan) || '/');
@@ -433,6 +271,22 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
         return reply(res, 200, 'ok', { 'Content-Type': 'text/plain' });
     }
 
+    async function storeWebhook(req, res) {
+        if (!config.revenuecat) throw new HttpError(404, 'notFound');
+        const plain = (status, text) => reply(res, status, text, { 'Content-Type': 'text/plain' });
+        if (!sameSecret(req.headers.authorization, config.revenuecat.webhookSecret)) return plain(401, 'unauthorized');
+        const body = (await readBody(req, 1024 * 1024)).toString('utf8');
+        let event;
+        try {
+            ({ event } = JSON.parse(body));
+        } catch {
+            return plain(400, 'invalid event');
+        }
+        if (!event || typeof event !== 'object') return plain(400, 'invalid event');
+        await billing.handleStoreEvent(event); // an error gives 500, and RevenueCat tries again
+        return plain(200, 'ok');
+    }
+
     function health(req, res) {
         db.prepare('SELECT 1 FROM accounts LIMIT 1').get();
         return reply(res, 200, 'ok', { 'Content-Type': 'text/plain' });
@@ -454,16 +308,16 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
         ['GET', /^\/konto$/, member((account, data, res, params, url) =>
             accountPage(res, account, { waiting: url.searchParams.get('betaling') === 'modtaget' }))],
         ['POST', /^\/konto\/sprog$/, member((account, data, res) => {
-            db.prepare('UPDATE accounts SET lang = ? WHERE id = ?').run(data.get('lang') === 'en' ? 'en' : 'da', account.id);
+            accounts.setLanguage(account, data.get('lang') === 'en' ? 'en' : 'da');
             return redirect(res, '/konto');
         })],
         ['POST', /^\/konto\/koder$/, member(createCode)],
         ['GET', /^\/konto\/koder\/(?<id>\d+)$/, member((account, data, res, { id }, url) =>
-            codePage(res, account, ownCode(account, id), { saved: url.searchParams.has('gemt') }))],
+            codePage(res, account, accounts.ownCode(account, id), { saved: url.searchParams.has('gemt') }))],
         ['POST', /^\/konto\/koder\/(?<id>\d+)$/, member(updateCode)],
         ['POST', /^\/konto\/koder\/(?<id>\d+)\/slet$/, member(deleteCode)],
         ['GET', /^\/konto\/koder\/(?<id>\d+)\/qr\.svg$/, member((account, data, res, { id }) =>
-            reply(res, 200, qrSvg(`${config.redirectUrl}/k/${ownCode(account, id).slug}`), { 'Content-Type': 'image/svg+xml' }))],
+            reply(res, 200, qrSvg(`${config.redirectUrl}/k/${accounts.ownCode(account, id).slug}`), { 'Content-Type': 'image/svg+xml' }))],
         ['POST', /^\/konto\/abonnement$/, member(subscribe)],
         ['POST', /^\/konto\/betaling$/, member(managePayment)],
         ['POST', /^\/konto\/slet$/, member(deleteAccount)],
@@ -471,6 +325,7 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
             reply(res, 200, views.report(lang, { slug: (url.searchParams.get('kode') || '').replace(/[^a-z0-9]/g, '').slice(0, 7) }))],
         ['POST', /^\/anmeld$/, sendReport],
         ['POST', /^\/stripe\/webhook$/, webhook],
+        ['POST', /^\/revenuecat\/webhook$/, storeWebhook],
         ['GET', /^\/health$/, health],
         ['GET', /^\/robots\.txt$/, (req, res) => reply(res, 200, 'User-agent: *\nDisallow: /\n', { 'Content-Type': 'text/plain' })],
         ['GET', /^\/static\/(?<file>[\w.-]+)$/, staticFile]
@@ -481,6 +336,7 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
         try {
             const url = new URL(req.url, config.baseUrl);
             lang = languageOf(req, url);
+            if (url.pathname.startsWith('/api/')) return void await api.handle(req, res, url, lang);
             const method = req.method === 'HEAD' ? 'GET' : req.method;
             for (const [verb, pattern, handler] of routes) {
                 const match = verb === method && pattern.exec(url.pathname);
@@ -500,8 +356,7 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
     }
 
     async function maintain() {
-        db.prepare('DELETE FROM login_tokens WHERE expires_at <= ?').run(now());
-        db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(now());
+        logins.clean();
         db.prepare('DELETE FROM reports WHERE handled_at <= ?').run(now() - REPORT_KEEP_MS);
         db.prepare('DELETE FROM stripe_events WHERE received_at <= ?').run(now() - 90 * DAY);
         limiter.clean();
@@ -513,6 +368,7 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
                 ['Kode', slug], ['Årsag', code.state_reason], ['Destination', new URL(code.target).hostname]
             ]);
         }
+        await billing.refreshStores();
     }
 
     return { handle, maintain };

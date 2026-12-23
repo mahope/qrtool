@@ -1,0 +1,224 @@
+'use strict';
+
+const { HttpError, readBody } = require('./http');
+const { parseEmail } = require('./logins');
+const { strings, translator } = require('./strings');
+
+const iso = ms => (ms === null ? null : new Date(ms).toISOString());
+
+// The app's API under /api/v1. It reads the token from Authorization and never a
+// cookie, so no website can act for a visitor, and it sends no CORS headers.
+// The rules are in accounts.js, logins.js and billing.js, shared with the pages.
+function createApi({ config, billing, accounts, logins, limiter, clientIp, reply, log }) {
+    const accountHost = new URL(config.baseUrl).host;
+    const redirectHost = new URL(config.redirectUrl).host;
+
+    const json = (res, status, body, headers = {}) =>
+        reply(res, status, JSON.stringify(body), { 'Content-Type': 'application/json; charset=utf-8', ...headers });
+    const done = res => reply(res, 204);
+
+    // needSubscription -> need_subscription. The app depends on these words: they are
+    // listed in docs/dynamic-codes.md, and test/service-api.test.js holds them in place.
+    const codeOf = key => key.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`);
+
+    function textOf(lang, key, values) {
+        const name = [`${key}Api`, key, `${key}Text`].find(candidate => Object.hasOwn(strings[lang], candidate));
+        return translator(lang)(name, values);
+    }
+
+    async function readJson(req) {
+        let body;
+        try {
+            body = JSON.parse((await readBody(req, 32 * 1024)).toString('utf8'));
+        } catch (error) {
+            if (error instanceof HttpError) throw error;
+        }
+        if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'badRequest');
+        return body;
+    }
+
+    // The fields that were sent, all of them text.
+    function texts(body, ...names) {
+        const sent = names.filter(name => body[name] !== undefined);
+        if (sent.some(name => typeof body[name] !== 'string')) throw new HttpError(400, 'badRequest');
+        return Object.fromEntries(sent.map(name => [name, body[name]]));
+    }
+
+    function languageIn(body, fallback) {
+        if (body.lang === undefined) return fallback;
+        if (body.lang !== 'da' && body.lang !== 'en') throw new HttpError(400, 'badRequest');
+        return body.lang;
+    }
+
+    // -------------------------------------------------------------- answers
+
+    function accountJson(account) {
+        const t = translator(account.lang);
+        const sub = billing.subscriptionOf(account.id) || billing.unfinishedIn(account.id, 'stripe') || billing.unfinishedIn(account.id, 'store');
+        const blocker = billing.deleteBlocker(account.id);
+        return {
+            email: account.email,
+            lang: account.lang,
+            appUserId: account.app_user_id,
+            maxCodes: config.maxCodes,
+            subscription: sub && {
+                active: Boolean(billing.subscriptionOf(account.id)),
+                source: sub.source,
+                store: sub.store,
+                status: sub.status,
+                plan: sub.plan,
+                endsAt: iso(sub.ends_at),
+                renews: !sub.cancels,
+                manageUrl: sub.source === 'store' ? sub.manage_url : `${config.baseUrl}/konto`
+            },
+            // False also when a purchase could not be registered here.
+            canSubscribe: Boolean(config.revenuecat) && !sub,
+            deletion: { allowed: !blocker, code: blocker && codeOf(blocker), message: blocker && t(blocker) }
+        };
+    }
+
+    function noticeOf(t, code, open) {
+        if (code.state === 'blocked') return t('blockedNotice');
+        if (code.state !== 'flagged') return null;
+        if (!open) return t('flaggedEnded');
+        return code.state_by === 'auto' ? `${t('flaggedNotice')} ${t('flaggedRecheck')}` : t('flaggedNotice');
+    }
+
+    // Without a subscription the owner does not see numbers, as on the pages.
+    function codeJson(account, code, total) {
+        const open = Boolean(billing.subscriptionOf(account.id));
+        return {
+            id: code.id,
+            url: `${config.redirectUrl}/k/${code.slug}`,
+            name: code.name,
+            target: code.target,
+            state: code.state,
+            notice: noticeOf(translator(account.lang), code, open),
+            scans: open ? total : null,
+            createdAt: iso(code.created_at),
+            updatedAt: iso(code.updated_at)
+        };
+    }
+
+    const oneCode = (account, id) => {
+        const code = accounts.ownCode(account, id);
+        return codeJson(account, code, accounts.scansOf(code).total);
+    };
+
+    // -------------------------------------------------------------- requests
+
+    async function requestLogin(req, res, params, url, lang) {
+        const body = await readJson(req);
+        const email = parseEmail(texts(body, 'email').email);
+        if (!email) throw new HttpError(400, 'emailInvalid');
+        // The same answer whether or not the address has an account.
+        return json(res, 202, await logins.sendCode(email, languageIn(body, lang), clientIp(req)));
+    }
+
+    async function verifyLogin(req, res) {
+        const { loginId = '', code = '' } = texts(await readJson(req), 'loginId', 'code');
+        return json(res, 200, { token: logins.useCode(loginId, code, clientIp(req)) });
+    }
+
+    const tokenOf = req => /^Bearer +([\w-]+)$/i.exec(req.headers.authorization || '')?.[1] || '';
+
+    // Wraps a handler that needs a token: handler(account, req, res, params, url).
+    const member = handler => (req, res, params, url) => {
+        const account = logins.tokenAccount(tokenOf(req));
+        if (!account) throw new HttpError(401, 'unauthorized');
+        req.accountLang = account.lang;
+        return handler(account, req, res, params, url);
+    };
+
+    function refuse(error) {
+        const status = { needSubscription: 403, blockedNotice: 403, deleteBlocked: 403, maxReached: 409 }[error] || 400;
+        throw new HttpError(status, error, { max: config.maxCodes });
+    }
+
+    async function createCode(account, req, res) {
+        const { id, error } = await accounts.createCode(account, texts(await readJson(req), 'name', 'target'));
+        return error ? refuse(error) : json(res, 201, oneCode(account, id));
+    }
+
+    // A field that is left out keeps its value.
+    async function updateCode(account, req, res, { id }) {
+        const changes = texts(await readJson(req), 'name', 'target');
+        const code = accounts.ownCode(account, id);
+        const { error } = await accounts.updateCode(account, code, { name: code.name, target: code.target, ...changes });
+        return error ? refuse(error) : json(res, 200, oneCode(account, id));
+    }
+
+    function deleteCode(account, req, res, { id }, url) {
+        const { error } = accounts.deleteCode(accounts.ownCode(account, id), url.searchParams.get('confirm') === '1');
+        return error ? refuse(error) : done(res);
+    }
+
+    function scans(account, req, res, { id }) {
+        const code = accounts.ownCode(account, id);
+        if (!billing.subscriptionOf(account.id)) return refuse('needSubscription');
+        return json(res, 200, accounts.scansOf(code));
+    }
+
+    async function setLanguage(account, req, res) {
+        const lang = languageIn(await readJson(req), account.lang);
+        accounts.setLanguage(account, lang);
+        return json(res, 200, accountJson({ ...account, lang }));
+    }
+
+    async function deleteAccount(account, req, res, params, url) {
+        const { error, status } = await accounts.deleteAccount(account, url.searchParams.get('confirm') === '1');
+        if (error) throw new HttpError(status, error);
+        return done(res);
+    }
+
+    // Right after a purchase the webhook can be a minute away, so the app asks for this.
+    async function refresh(account, req, res) {
+        if (!config.revenuecat) throw new HttpError(404, 'notFound');
+        if (!limiter.take(`refresh:${account.id}`, 30)) throw new HttpError(429, 'tooMany');
+        await billing.refreshStore(account.id);
+        return json(res, 200, accountJson(account));
+    }
+
+    const routes = [
+        ['POST', /^\/login$/, requestLogin],
+        ['POST', /^\/login\/verify$/, verifyLogin],
+        ['POST', /^\/logout$/, member((account, req, res) => {
+            logins.endToken(tokenOf(req));
+            return done(res);
+        })],
+        ['GET', /^\/account$/, member((account, req, res) => json(res, 200, accountJson(account)))],
+        ['PATCH', /^\/account$/, member(setLanguage)],
+        ['DELETE', /^\/account$/, member(deleteAccount)],
+        ['POST', /^\/account\/refresh$/, member(refresh)],
+        ['GET', /^\/codes$/, member((account, req, res) =>
+            json(res, 200, { codes: accounts.listCodes(account).map(code => codeJson(account, code, code.total)) }))],
+        ['POST', /^\/codes$/, member(createCode)],
+        ['GET', /^\/codes\/(?<id>\d+)$/, member((account, req, res, { id }) => json(res, 200, oneCode(account, id)))],
+        ['PATCH', /^\/codes\/(?<id>\d+)$/, member(updateCode)],
+        ['DELETE', /^\/codes\/(?<id>\d+)$/, member(deleteCode)],
+        ['GET', /^\/codes\/(?<id>\d+)\/scans$/, member(scans)]
+    ];
+
+    async function handle(req, res, url, lang) {
+        try {
+            const path = /^\/api\/v1(\/.*)$/.exec(url.pathname)?.[1];
+            const wrongHost = redirectHost !== accountHost && req.headers.host === redirectHost;
+            for (const [verb, pattern, handler] of path && !wrongHost ? routes : []) {
+                const match = verb === req.method && pattern.exec(path);
+                if (match) return void await handler(req, res, match.groups || {}, url, lang);
+            }
+            throw new HttpError(404, 'notFound');
+        } catch (error) {
+            const known = error instanceof HttpError;
+            if (!known) log(`${req.method} /api: ${error.message}`);
+            if (res.headersSent) return void res.end();
+            const { status, key, values } = known ? error : { status: 500, key: 'error' };
+            json(res, status, { error: { code: codeOf(key), message: textOf(req.accountLang || lang, key, values) } },
+                status === 401 ? { 'WWW-Authenticate': 'Bearer' } : {});
+        }
+    }
+
+    return { handle };
+}
+
+module.exports = { createApi };

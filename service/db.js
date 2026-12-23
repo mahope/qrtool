@@ -68,6 +68,33 @@ CREATE TABLE stripe_events (id TEXT PRIMARY KEY, received_at INTEGER NOT NULL) S
 -- The target a person released; the daily check leaves it alone.
 ALTER TABLE codes ADD COLUMN released_target TEXT;
 ALTER TABLE retired_slugs ADD COLUMN blocked INTEGER NOT NULL DEFAULT 0;
+`, `
+-- The only name RevenueCat knows an account by: a random UUID (version 4).
+ALTER TABLE accounts ADD COLUMN app_user_id TEXT;
+UPDATE accounts SET app_user_id = lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || substr(hex(randomblob(2)), 2)
+    || '-' || substr('89AB', (random() & 3) + 1, 1) || substr(hex(randomblob(2)), 2) || '-' || hex(randomblob(6)));
+CREATE UNIQUE INDEX accounts_app_user ON accounts(app_user_id);
+-- 1 once the app has logged in; before that RevenueCat cannot know the account.
+ALTER TABLE accounts ADD COLUMN app_used INTEGER NOT NULL DEFAULT 0;
+-- 1 from the moment an event arrives until its new state is read and mailed.
+ALTER TABLE accounts ADD COLUMN store_sync_due INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE subscriptions ADD COLUMN source TEXT NOT NULL DEFAULT 'stripe' CHECK (source IN ('stripe', 'store'));
+ALTER TABLE subscriptions ADD COLUMN store TEXT;
+ALTER TABLE subscriptions ADD COLUMN manage_url TEXT;
+ALTER TABLE subscriptions ADD COLUMN synced_at INTEGER;
+CREATE TABLE login_codes (
+    hash TEXT PRIMARY KEY,
+    code_hash TEXT NOT NULL,
+    email TEXT NOT NULL,
+    lang TEXT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    expires_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE api_tokens (
+    hash TEXT PRIMARY KEY,
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    expires_at INTEGER NOT NULL
+) STRICT;
 `];
 
 function transaction(db, fn) {
@@ -95,4 +122,4 @@ function openDatabase(file) {
     return db;
 }
 
-module.exports = { openDatabase, transaction };
+module.exports = { MIGRATIONS, openDatabase, transaction };

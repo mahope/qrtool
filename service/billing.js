@@ -7,16 +7,34 @@ const mails = require('./mails');
 // past_due is one: Stripe is still retrying the card.
 const LIVE = "('active', 'trialing', 'past_due')";
 const FINISHED = ['canceled', 'incomplete_expired'];
+const UNFINISHED = `status NOT IN ('${FINISHED.join("', '")}')`;
+const HOUR = 60 * 60 * 1000;
+const STARTED = ['INITIAL_PURCHASE', 'RENEWAL', 'UNCANCELLATION'];
 
-function createBilling({ db, stripe, config, send, log, now }) {
-    const live = db.prepare(`SELECT * FROM subscriptions WHERE account_id = ? AND status IN ${LIVE} ORDER BY ends_at DESC LIMIT 1`);
-    const unfinished = db.prepare(`SELECT 1 FROM subscriptions WHERE account_id = ? AND status NOT IN ('${FINISHED.join("', '")}') LIMIT 1`);
+// store is the RevenueCat client, or null when purchases in the app are switched off.
+function createBilling({ db, stripe, store = null, config, send, log, now }) {
+    // With a store connection the state is the last one read, which also covers a grace
+    // period after ends_at. Without one, nothing would ever end it, so ends_at does.
+    const CURRENT = store ? 'TRUE' : "(source = 'stripe' OR ends_at > ?2)";
+    const live = db.prepare(`SELECT * FROM subscriptions WHERE account_id = ?1 AND status IN ${LIVE}
+        AND ${CURRENT} AND (?3 IS NULL OR source = ?3) ORDER BY ends_at DESC LIMIT 1`);
+    const unfinished = db.prepare(`SELECT * FROM subscriptions WHERE account_id = ?1 AND source = ?3 AND ${UNFINISHED} AND ${CURRENT}
+        ORDER BY status IN ${LIVE} DESC, cancels, ends_at DESC`);
     const byCustomer = db.prepare('SELECT * FROM accounts WHERE stripe_customer_id = ?');
     const byId = db.prepare('SELECT * FROM accounts WHERE id = ?');
     const accountUrl = `${config.baseUrl}/konto`;
 
-    const subscriptionOf = accountId => live.get(accountId) || null;
-    const canDelete = accountId => !unfinished.get(accountId);
+    const liveIn = (accountId, source) => live.get(accountId, now(), source) || null;
+    const subscriptionOf = accountId => liveIn(accountId, null);
+    // One that can still charge, or is still running, also when it gives no access.
+    const unfinishedIn = (accountId, source) => unfinished.get(accountId, now(), source) || null;
+
+    // Why the account must be kept, as a key in strings.js, or null. Only the customer can
+    // cancel in a store; once that is done nothing is charged, so the account can go.
+    function deleteBlocker(accountId) {
+        if (unfinishedIn(accountId, 'stripe')) return 'deleteAccountFirst';
+        return unfinished.all(accountId, now(), 'store').some(row => !row.cancels) ? 'deleteStoreFirst' : null;
+    }
 
     // One at a time: Stripe can deliver two events, or the same one twice, at
     // once, and a checkout must not start while its account is being deleted.
@@ -27,10 +45,14 @@ function createBilling({ db, stripe, config, send, log, now }) {
         return result;
     }
 
-    // Null when the account was deleted while this waited its turn.
+    // Null when the account was deleted while this waited its turn, or has a store subscription.
     async function startCheckout(accountId, plan) {
         const account = byId.get(accountId);
         if (!account) return null;
+        // A purchase in the app can be newer than the last event. When RevenueCat does not
+        // answer, only customers who use the app have to wait.
+        await syncStore(accountId);
+        if (unfinishedIn(accountId, 'store')) return null;
         let customer = account.stripe_customer_id;
         if (!customer) {
             // The key makes two quick clicks end up with the same customer.
@@ -60,9 +82,9 @@ function createBilling({ db, stripe, config, send, log, now }) {
         return session.url;
     }
 
-    // Runs remove() only when nothing can be charged afterwards. Open checkouts are
-    // closed first, and Stripe is asked, because a webhook may still be on its way.
-    // An error from Stripe keeps the account.
+    // Runs remove() only when nothing can be charged afterwards; otherwise returns the
+    // reason. Open checkouts are closed first, and Stripe and RevenueCat are asked,
+    // because a webhook may still be on its way. An error from either keeps the account.
     async function closeAccount(accountId, remove) {
         const customer = byId.get(accountId)?.stripe_customer_id;
         if (customer) {
@@ -74,9 +96,10 @@ function createBilling({ db, stripe, config, send, log, now }) {
             const { data } = await stripe.subscriptionsOf(customer);
             for (const sub of data.filter(({ status }) => !FINISHED.includes(status))) await syncSubscription(sub.id);
         }
-        if (!canDelete(accountId)) return false;
-        remove();
-        return true;
+        await syncStore(accountId);
+        const blocker = deleteBlocker(accountId);
+        if (!blocker) remove();
+        return blocker;
     }
 
     async function portalUrl(account) {
@@ -102,22 +125,129 @@ function createBilling({ db, stripe, config, send, log, now }) {
             return;
         }
         const endsAt = sub.cancel_at || item?.current_period_end || null;
+        changeAccess([found.id], () => db.prepare(`INSERT INTO subscriptions (id, account_id, status, plan, ends_at, cancels) VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT (id) DO UPDATE SET status = excluded.status, plan = excluded.plan,
+                ends_at = excluded.ends_at, cancels = excluded.cancels`)
+            .run(sub.id, found.id, sub.status, plan, endsAt && endsAt * 1000, sub.cancel_at_period_end || sub.cancel_at ? 1 : 0));
+        await sendEnded(found.id);
+    }
+
+    // pause_mail_due marks the "subscription ended" mail: it is due when the last source
+    // of access ends. Kept as a flag so the mail is still sent later when it fails now.
+    function changeAccess(accountIds, write) {
         transaction(db, () => {
-            const before = subscriptionOf(found.id);
-            db.prepare(`INSERT INTO subscriptions (id, account_id, status, plan, ends_at, cancels) VALUES (?, ?, ?, ?, ?, ?)
-                ON CONFLICT (id) DO UPDATE SET status = excluded.status, plan = excluded.plan,
-                    ends_at = excluded.ends_at, cancels = excluded.cancels`)
-                .run(sub.id, found.id, sub.status, plan, endsAt && endsAt * 1000, sub.cancel_at_period_end || sub.cancel_at ? 1 : 0);
-            const after = subscriptionOf(found.id);
-            if (after) db.prepare('UPDATE accounts SET pause_mail_due = 0 WHERE id = ?').run(found.id);
-            else if (before) db.prepare('UPDATE accounts SET pause_mail_due = 1 WHERE id = ?').run(found.id);
+            const before = accountIds.map(subscriptionOf);
+            write();
+            accountIds.forEach((id, i) => {
+                if (subscriptionOf(id)) db.prepare('UPDATE accounts SET pause_mail_due = 0 WHERE id = ?').run(id);
+                else if (before[i]) db.prepare('UPDATE accounts SET pause_mail_due = 1 WHERE id = ?').run(id);
+            });
         });
-        // pause_mail_due marks the "subscription ended" mail. Kept as a flag so the mail is still sent when Stripe retries after a mail error.
-        const account = byCustomer.get(customer);
-        const { count } = db.prepare("SELECT count(*) AS count FROM codes WHERE account_id = ? AND state = 'active'").get(account.id);
-        if (account.pause_mail_due) {
-            if (count) await send(account.email, mails.ended({ lang: account.lang, count, url: accountUrl, config }));
-            db.prepare('UPDATE accounts SET pause_mail_due = 0 WHERE id = ?').run(account.id);
+    }
+
+    async function sendEnded(accountId) {
+        const account = byId.get(accountId);
+        if (!account?.pause_mail_due) return;
+        const { count } = db.prepare("SELECT count(*) AS count FROM codes WHERE account_id = ? AND state = 'active'").get(accountId);
+        if (count) await send(account.email, mails.ended({ lang: account.lang, count, url: accountUrl, config }));
+        db.prepare('UPDATE accounts SET pause_mail_due = 0 WHERE id = ?').run(accountId);
+    }
+
+    // For work that must go on although one address refuses its mail. It stays due, and
+    // maintenance tries again.
+    async function trySendEnded(accountId) {
+        try {
+            await sendEnded(accountId);
+        } catch (error) {
+            log(`mail about the ended subscription not sent: ${error.message}`);
+        }
+    }
+
+    // ---------------------------------------------------------------- App Store and Google Play
+
+    const setSyncDue = db.prepare('UPDATE accounts SET store_sync_due = ? WHERE id = ?');
+    const storeRows = db.prepare("SELECT * FROM subscriptions WHERE account_id = ? AND source = 'store'");
+    const ownerOf = db.prepare('SELECT account_id FROM subscriptions WHERE id = ?');
+
+    // Reads the account's store subscriptions from RevenueCat. An error leaves what we
+    // know unchanged and marks the account, so maintenance tries again.
+    async function syncStore(accountId) {
+        const account = byId.get(accountId);
+        if (!store || !account?.app_used) return;
+        try {
+            await readStore(account);
+            setSyncDue.run(0, accountId);
+        } catch (error) {
+            setSyncDue.run(1, accountId);
+            throw error;
+        }
+    }
+
+    async function readStore(account) {
+        const answer = await store.subscriptionsOf(account.app_user_id);
+        const known = storeRows.all(account.id);
+        // An unknown customer who is paying is a wrong project id or key, not an ended subscription.
+        if (!answer && known.some(row => !FINISHED.includes(row.status) && row.ends_at > now())) {
+            throw new Error('RevenueCat does not know a customer with a running subscription');
+        }
+        const isKnown = id => known.some(row => row.id === id);
+        const subs = (answer || []).filter(sub => sub.entitled || isKnown(sub.id));
+        // A purchase that was moved here takes the access from the account it was on.
+        const owners = subs.map(sub => ownerOf.get(sub.id)?.account_id).filter(Boolean);
+        const affected = [...new Set([account.id, ...owners])];
+        changeAccess(affected, () => {
+            for (const sub of subs) {
+                db.prepare(`INSERT INTO subscriptions (id, account_id, status, ends_at, cancels, source, store, manage_url, synced_at)
+                    VALUES (?, ?, ?, ?, ?, 'store', ?, ?, ?)
+                    ON CONFLICT (id) DO UPDATE SET account_id = excluded.account_id, status = excluded.status, ends_at = excluded.ends_at,
+                        cancels = excluded.cancels, store = excluded.store, manage_url = excluded.manage_url, synced_at = excluded.synced_at`)
+                    .run(sub.id, account.id, sub.status, sub.endsAt, Number(sub.cancels), sub.store, sub.manageUrl, now());
+            }
+            // Moved to somebody else, or a sandbox purchase that no longer counts.
+            const gone = known.filter(row => !subs.some(sub => sub.id === row.id));
+            for (const row of gone) db.prepare("UPDATE subscriptions SET status = 'canceled', synced_at = ? WHERE id = ?").run(now(), row.id);
+        });
+        for (const id of affected) await trySendEnded(id);
+    }
+
+    // The event only says which accounts changed; a transfer names both sides.
+    async function handleStoreEvent(event) {
+        const names = [event.app_user_id, event.original_app_user_id, event.aliases, event.transferred_from, event.transferred_to].flat();
+        const ids = [...new Set(names.filter(name => typeof name === 'string'))]
+            .map(name => db.prepare('SELECT id FROM accounts WHERE app_user_id = ?').get(name)?.id).filter(Boolean);
+        if (!ids.length && STARTED.includes(event.type) && event.environment === 'PRODUCTION') {
+            log(`RevenueCat: ${event.type} for ${JSON.stringify(event.app_user_id)}, which has no account: only the customer can cancel it, in the store`);
+        }
+        for (const id of ids) setSyncDue.run(1, id);
+        let failure = null;
+        for (const id of ids) {
+            try {
+                await inTurn(() => syncStore(id));
+            } catch (error) {
+                failure = error;
+            }
+        }
+        if (failure) throw failure;
+    }
+
+    // RevenueCat gives up on an event after about 80 minutes. This catches up: accounts
+    // whose event failed, periods that ended without news, and every subscription daily.
+    async function refreshStores() {
+        for (const { id } of db.prepare('SELECT id FROM accounts WHERE pause_mail_due = 1').all()) await inTurn(() => trySendEnded(id));
+        if (!store) return;
+        const due = db.prepare(`SELECT id FROM accounts WHERE store_sync_due = 1 OR id IN (
+                SELECT account_id FROM subscriptions WHERE source = 'store' AND ${UNFINISHED}
+                AND (synced_at < ?1 - ${24 * HOUR} OR (ends_at < ?1 AND synced_at < ?1 - ${HOUR})))
+            ORDER BY random() LIMIT 200`).all(now());
+        let failures = 0;
+        for (const { id } of due) {
+            try {
+                await inTurn(() => syncStore(id));
+                failures = 0;
+            } catch (error) {
+                log(`store subscription not read: ${error.message}`);
+                if (++failures === 3) return; // it is down: do not hold up the next round
+            }
         }
     }
 
@@ -143,7 +273,8 @@ function createBilling({ db, stripe, config, send, log, now }) {
     }
 
     return {
-        canDelete, portalUrl, subscriptionOf,
+        deleteBlocker, handleStoreEvent, liveIn, portalUrl, refreshStores, subscriptionOf, unfinishedIn,
+        refreshStore: accountId => inTurn(() => syncStore(accountId)),
         checkoutUrl: (accountId, plan) => inTurn(() => startCheckout(accountId, plan)),
         closeAccount: (accountId, remove) => inTurn(() => closeAccount(accountId, remove)),
         handleEvent: event => inTurn(() => process(event))
