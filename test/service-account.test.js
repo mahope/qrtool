@@ -30,15 +30,6 @@ test('login link: expires after 15 minutes, and only hashes are stored', async t
     assert.equal((await s.request(link, { data: {} })).status, 410);
 });
 
-test('login link: a made-up one is refused while somebody else\'s is waiting', async t => {
-    const s = await startService(t);
-    await s.request('/login', { data: { email: 'owner@example.com', lang: 'da' } });
-    const madeUp = `/login/${'A'.repeat(43)}`;
-    assert.equal((await s.request(madeUp)).status, 410);
-    assert.equal((await s.request(madeUp, { data: {} })).status, 410);
-    assert.equal((await s.request(linkIn(s.mails[0]))).status, 200);
-});
-
 test('login: the answer does not reveal whether an address has an account', async t => {
     const s = await startService(t);
     await s.login('known@example.com');

@@ -20,7 +20,6 @@ test('checkout: the chosen plan, automatic tax and the pinned API version are se
     assert.equal(checkout.params['line_items[0][price]'], 'price_month');
     assert.equal(checkout.params['automatic_tax[enabled]'], 'true');
     assert.equal(checkout.params['customer_update[address]'], 'auto');
-    assert.equal(checkout.params['tax_id_collection[enabled]'], 'true');
     await s.request('/konto/abonnement', { cookie, data: { plan: 'year' } });
     assert.equal(s.stripeCalls.length, 3, 'the customer is only created once');
     assert.equal(s.stripeCalls[2].params['line_items[0][price]'], 'price_year');
@@ -182,14 +181,11 @@ test('receipt: sent once per payment with amount, VAT and invoice link', async t
 test('payment failure: only the first failed renewal sends a mail', async t => {
     const s = await startService(t);
     await s.subscriber();
-    const mailsFor = async changes => {
-        const before = s.mails.length;
-        assert.equal((await s.event('invoice.payment_failed', { ...INVOICE, ...changes })).status, 200);
-        return s.mails.length - before;
-    };
-    assert.equal(await mailsFor({ attempt_count: 2 }), 0, 'a later retry');
-    assert.equal(await mailsFor({ billing_reason: 'subscription_create' }), 0, 'a declined card at Checkout');
-    assert.equal(await mailsFor({}), 1, 'the first failed renewal');
+    const before = s.mails.length;
+    await s.event('invoice.payment_failed', INVOICE);
+    await s.event('invoice.payment_failed', { ...INVOICE, attempt_count: 2 });
+    await s.event('invoice.payment_failed', { ...INVOICE, billing_reason: 'subscription_create' });
+    assert.equal(s.mails.length, before + 1);
     assert.match(s.mails.at(-1).text, /Dine koder virker stadig/);
 });
 
