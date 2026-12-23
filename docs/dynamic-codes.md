@@ -180,7 +180,8 @@ still lets the owner in on the site. A token expires 90 days after the app was l
 - A target that turns bad gets the warning page, and `ABUSE_EMAIL` is notified when the round
   ends, unless the owner has deleted or corrected the code by then. The warning is
   lifted when the owner saves the code and its target, new or unchanged, was checked and is clean, or when
-  the daily check finds the same target clean again. If Web Risk does not answer, the warning stays. One set with `flag` needs `release`.
+  the daily check finds the same target clean again. If Web Risk does not answer, the warning stays.
+  If its key is missing, a warning from Web Risk stays as long as the target is the same. One set with `flag` needs `release`.
 - `release` is remembered for the current target, so the daily check does not undo it. It ends when Web Risk
   has found the target clean once, or when its domain is refused with `block-domain`.
 - `block-domain` also covers a save or a daily check that is in progress at that moment. The blocklist is read again
