@@ -52,15 +52,16 @@ test('a scan still redirects when it cannot be counted', async t => {
 test('only the scan count skips the wait for the disk', async t => {
     const s = await startService(t);
     const level = () => s.db.prepare('PRAGMA synchronous').get().synchronous; // 1 is NORMAL, 2 is FULL
+    const levels = {}; // table -> the level in force while a row was written to it
+    s.db.function('note_level', table => { levels[table] = level(); });
+    for (const table of ['codes', 'scans']) {
+        s.db.exec(`CREATE TEMP TRIGGER note_${table} BEFORE INSERT ON ${table} BEGIN SELECT note_level('${table}'); END`);
+    }
     const { id, slug } = await s.createCode(await s.subscriber());
-    const levels = [];
-    const exec = s.db.exec.bind(s.db);
-    s.db.exec = sql => {
-        exec(sql);
-        levels.push([level(), s.scans(id)]);
-    };
     await s.request(`/k/${slug}`);
-    assert.deepEqual(levels, [[1, 0], [2, 1]]);
+    assert.equal(s.scans(id), 1);
+    assert.deepEqual(levels, { codes: 2, scans: 1 });
+    assert.equal(level(), 2);
     assert.throws(() => withoutSync(s.db, () => { throw new Error('disk full'); }), /disk full/);
     assert.equal(level(), 2);
 });
