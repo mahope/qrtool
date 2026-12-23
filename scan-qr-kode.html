@@ -128,7 +128,7 @@
                     </a>
                 </div>
                     <a id="langSwitcher" class="lang-switcher" href="/en/scan-qr-code" aria-label="EN: English version"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>EN</a>
-                <button id="themeToggle" class="theme-toggle" aria-label="Toggle theme">
+                <button id="themeToggle" class="theme-toggle" aria-label="Skift mellem lyst og mørkt tema">
                     <svg class="sun-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <circle cx="12" cy="12" r="5"></circle>
                         <line x1="12" y1="1" x2="12" y2="3"></line>
@@ -183,8 +183,8 @@
                 <button id="stopScanBtn" class="btn btn-secondary scanner-stop-btn">Stop kamera</button>
             </div>
             <p class="scan-status" id="scanStatus" role="status" hidden></p>
-            <div id="scanResult" class="scan-result" style="display:none;">
-                <h3>Resultat:</h3>
+            <div id="scanResult" class="scan-result" role="group" tabindex="-1" aria-labelledby="scanResultTitle" aria-describedby="scanResultText" style="display:none;">
+                <h3 id="scanResultTitle">Resultat:</h3>
                 <p id="scanResultText"></p>
                 <div class="scan-result-actions">
                     <button id="scanCopyBtn" class="btn btn-secondary">Kopiér tekst</button>

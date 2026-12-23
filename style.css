@@ -218,10 +218,12 @@ header {
     z-index: 10001;
     transition: transform var(--transition), opacity var(--transition);
     overflow-y: auto;
+    visibility: hidden; /* keeps the closed menu out of the Tab order */
 }
 
 .mobile-nav.active {
     right: 0;
+    visibility: visible;
 }
 
 .mobile-nav-header {
@@ -3315,6 +3317,26 @@ header p {
     box-shadow: none;
 }
 
+.shortcuts-enabled {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 44px;
+    margin-top: 0.75rem;
+    color: var(--text-color);
+}
+
+.shortcuts-open {
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--link);
+    font: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+    cursor: pointer;
+}
+
 /* Scroll to top button */
 .scroll-to-top {
     position: fixed;
@@ -3443,6 +3465,9 @@ input::placeholder, textarea::placeholder { color: var(--ink-3); opacity: 1; }
 }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 #qrPreview { background: var(--paper); color: var(--on-mark); }
+/* The file inputs are clipped, so their focus shows on the part people see. */
+.logo-dropzone:has(#logoFileInput:focus-visible),
+label:has(+ input[type="file"]:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
 input[type="number"], output, .contrast-ratio { font-variant-numeric: tabular-nums; }
 @media (min-width: 768px) { header h1 { font-size: 3rem; } }
 @media (pointer: coarse) {

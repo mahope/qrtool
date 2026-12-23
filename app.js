@@ -119,6 +119,7 @@ const T = {
 
         // Aria / Announcements
         'aria.qrGenerated': 'QR-kode genereret for {type}: {preview}',
+        'aria.enlarge': 'QR-kode. Vis i fuld størrelse',
         'aria.removeFav': 'Fjern fra favoritter',
         'aria.addFav': 'Tilføj til favoritter',
         'aria.rename': 'Giv denne QR-kode et navn',
@@ -296,6 +297,7 @@ const T = {
 
         // Aria / Announcements
         'aria.qrGenerated': 'QR code generated for {type}: {preview}',
+        'aria.enlarge': 'QR code. Show full size',
         'aria.removeFav': 'Remove from favorites',
         'aria.addFav': 'Add to favorites',
         'aria.rename': 'Give this QR code a name',
@@ -437,6 +439,7 @@ if (contrastToggle) {
         html.setAttribute('data-contrast', 'high');
         contrastToggle.classList.add('active');
     }
+    contrastToggle.setAttribute('aria-pressed', String(savedContrast === 'high'));
     contrastToggle.addEventListener('click', () => {
         const isHigh = html.getAttribute('data-contrast') === 'high';
         if (isHigh) {
@@ -448,6 +451,28 @@ if (contrastToggle) {
             localStorage.setItem('contrast', 'high');
             contrastToggle.classList.add('active');
         }
+        contrastToggle.setAttribute('aria-pressed', String(!isHigh));
+    });
+}
+
+// ===========================================
+// Keyboard and motion helpers
+// ===========================================
+
+// CSS cannot switch off a smooth scroll that a script asks for.
+function scrollBehavior() {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+}
+
+// Keeps Tab inside an open dialog or menu.
+function trapTab(container) {
+    container.addEventListener('keydown', (e) => {
+        if (e.key !== 'Tab') return;
+        const stops = [...container.querySelectorAll('a[href], button, input')];
+        const edge = e.shiftKey ? stops[0] : stops[stops.length - 1];
+        if (document.activeElement !== edge) return;
+        e.preventDefault();
+        (e.shiftKey ? stops[stops.length - 1] : stops[0]).focus();
     });
 }
 
@@ -458,11 +483,17 @@ const tabOrder = ['text', 'wifi', 'vcard', 'email', 'sms', 'calendar', 'geo', 'p
 let currentTab = 'text';
 
 function switchToTab(tabName, { autoFocus = true } = {}) {
-    tabButtons.forEach(btn => btn.classList.remove('active'));
+    tabButtons.forEach(btn => {
+        btn.classList.remove('active');
+        btn.setAttribute('aria-pressed', 'false');
+    });
     tabContents.forEach(content => content.classList.remove('active'));
 
     const btn = document.querySelector(`.tab-button[data-tab="${tabName}"]`);
-    if (btn) btn.classList.add('active');
+    if (btn) {
+        btn.classList.add('active');
+        btn.setAttribute('aria-pressed', 'true');
+    }
     const activeContent = document.querySelector(`[data-content="${tabName}"]`);
     if (activeContent) {
         activeContent.classList.add('active');
@@ -1274,6 +1305,10 @@ function setFieldError(fieldId, message) {
 function clearAllErrors() {
     document.querySelectorAll('.form-group.has-error').forEach(g => g.classList.remove('has-error'));
     document.querySelectorAll('.field-error').forEach(e => { e.textContent = ''; });
+    document.querySelectorAll('.tab-content [aria-invalid]').forEach(field => {
+        field.removeAttribute('aria-invalid');
+        field.removeAttribute('aria-describedby');
+    });
 }
 
 function validateForm() {
@@ -1458,11 +1493,16 @@ tabButtons.forEach(button => {
 
 // Generer QR-kode (with null check for button)
 if (generateBtn) {
-    generateBtn.addEventListener('click', generateQRCode);
+    generateBtn.addEventListener('click', () => generateQRCode({ moveFocus: true }));
 }
 
-function generateQRCode() {
-    if (!validateForm()) return;
+// moveFocus: the user asked for the code, so focus goes to it (or to the first error).
+// Live updates leave focus alone, and typing does not scroll the field away either.
+function generateQRCode({ moveFocus = false, scroll = true } = {}) {
+    if (!validateForm()) {
+        if (moveFocus) document.querySelector('.tab-content.active [aria-invalid="true"]')?.focus();
+        return;
+    }
     const text = getQRData();
 
     if (!text) return;
@@ -1516,15 +1556,17 @@ function generateQRCode() {
         // Save to history
         saveToHistory(text, currentTab);
 
-        // Focus preview for keyboard users
-        qrPreview.setAttribute('tabindex', '-1');
-        qrPreview.focus({ preventScroll: true });
+        // The code opens in full size on click, so it is a button for the keyboard too
+        qrPreview.setAttribute('role', 'button');
+        qrPreview.setAttribute('aria-label', t('aria.enlarge'));
+        qrPreview.setAttribute('tabindex', '0');
+        if (moveFocus) qrPreview.focus({ preventScroll: true });
 
         // On phones the result sits below the form; scroll it into view after generating
-        if (window.matchMedia('(max-width: 968px)').matches) {
+        if (scroll && window.matchMedia('(max-width: 968px)').matches) {
             const previewTop = qrPreview.getBoundingClientRect().top;
             if (previewTop < 0 || previewTop > window.innerHeight * 0.5) {
-                qrPreview.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                qrPreview.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
             }
         }
 
@@ -2545,7 +2587,7 @@ if (compareBtn) {
         });
 
         compareSection.style.display = '';
-        compareSection.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        compareSection.scrollIntoView({ behavior: scrollBehavior(), block: 'nearest' });
     });
 }
 
@@ -3129,6 +3171,7 @@ function renderHistory() {
 
         const item = document.createElement('div');
         item.className = 'history-item' + (entry.favorite ? ' history-item-favorite' : '');
+        item.dataset.index = entry.originalIndex;
 
         const info = document.createElement('div');
         info.className = 'history-item-info';
@@ -3194,6 +3237,10 @@ function renderHistory() {
         deleteBtn.setAttribute('aria-label', t('aria.delete'));
         deleteBtn.addEventListener('click', () => deleteFromHistory(entry.originalIndex));
 
+        favBtn.dataset.action = 'favorite';
+        renameBtn.dataset.action = 'rename';
+        deleteBtn.dataset.action = 'delete';
+
         actions.appendChild(favBtn);
         actions.appendChild(renameBtn);
         actions.appendChild(loadBtn);
@@ -3203,6 +3250,15 @@ function renderHistory() {
         item.appendChild(actions);
         historyList.appendChild(item);
     });
+}
+
+// The list is rebuilt after each action; put focus back on the same button, or on
+// the nearest thing left when the entry is gone.
+function focusHistory(index, action) {
+    const target = historyList.querySelector(`[data-index="${index}"] [data-action="${action}"]`)
+        || historyList.querySelector('button')
+        || document.getElementById('historyOptIn');
+    if (target) target.focus();
 }
 
 function loadFromHistory(index) {
@@ -3230,7 +3286,7 @@ function loadFromHistory(index) {
     }
 
     // Generate QR code
-    setTimeout(() => generateQRCode(), 100);
+    setTimeout(() => generateQRCode({ moveFocus: true }), 100);
 }
 
 function toggleFavorite(index) {
@@ -3240,6 +3296,7 @@ function toggleFavorite(index) {
     entry.favorite = !entry.favorite;
     localStorage.setItem('qr-history', JSON.stringify(history));
     renderHistory();
+    focusHistory(index, 'favorite');
     showToast(entry.favorite ? t('history.addedFav') : t('history.removedFav'), 'success');
 }
 
@@ -3248,6 +3305,7 @@ function deleteFromHistory(index) {
     history.splice(index, 1);
     localStorage.setItem('qr-history', JSON.stringify(history));
     renderHistory();
+    focusHistory(index, 'delete');
 }
 
 function renameHistoryEntry(index) {
@@ -3259,6 +3317,7 @@ function renameHistoryEntry(index) {
     entry.label = name.trim();
     localStorage.setItem('qr-history', JSON.stringify(history));
     renderHistory();
+    focusHistory(index, 'rename');
 }
 
 // Search and filter listeners
@@ -3279,6 +3338,7 @@ if (clearHistory) {
         if (confirm(t('history.confirmClear'))) {
             localStorage.removeItem('qr-history');
             renderHistory();
+            focusHistory();
         }
     });
 }
@@ -3295,7 +3355,7 @@ if (qrText) {
         clearTimeout(debounceTimer);
         if (qrText.value.trim()) {
             debounceTimer = setTimeout(() => {
-                generateQRCode();
+                generateQRCode({ scroll: false });
             }, 1000);
         }
     });
@@ -3304,7 +3364,8 @@ if (qrText) {
     qrText.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
-            generateQRCode();
+            clearTimeout(debounceTimer);
+            generateQRCode({ moveFocus: true });
         }
     });
 }
@@ -3636,7 +3697,7 @@ function showScanResult(data) {
     scanOpenLink.style.display = scanOpenUrl ? '' : 'none';
 
     // Scroll til resultatet
-    scanResult.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    scanResult.scrollIntoView({ behavior: scrollBehavior(), block: 'nearest' });
 }
 
 if (scanOpenLink) {
@@ -3715,6 +3776,7 @@ if (scanCopyBtn) {
         tooltip.className = 'onboarding-tooltip';
         tooltip.setAttribute('role', 'dialog');
         tooltip.setAttribute('aria-label', t('onboard.ariaLabel'));
+        trapTab(tooltip);
         document.body.appendChild(tooltip);
 
         document.addEventListener('keydown', handleKey);
@@ -3747,14 +3809,14 @@ if (scanCopyBtn) {
         // Build tooltip content
         tooltip.innerHTML = `
             <div class="onboarding-step">${t('onboard.step', { n: index + 1, total: steps.length })}</div>
-            <div class="onboarding-text">${step.text}</div>
+            <div class="onboarding-text" id="onboardingText">${step.text}</div>
             <div class="onboarding-actions">
                 <div class="onboarding-dots">
                     ${steps.map((_, i) => `<div class="onboarding-dot${i === index ? ' active' : ''}"></div>`).join('')}
                 </div>
                 <div class="onboarding-btns">
                     <button class="onboarding-btn onboarding-btn-skip">${t('onboard.skip')}</button>
-                    <button class="onboarding-btn onboarding-btn-next">${index === steps.length - 1 ? t('onboard.done') : t('onboard.next')}</button>
+                    <button class="onboarding-btn onboarding-btn-next" aria-describedby="onboardingText">${index === steps.length - 1 ? t('onboard.done') : t('onboard.next')}</button>
                 </div>
             </div>
         `;
@@ -3773,7 +3835,7 @@ if (scanCopyBtn) {
         tooltip.className = 'onboarding-tooltip';
 
         // Scroll target into view if needed
-        targetEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        targetEl.scrollIntoView({ behavior: scrollBehavior(), block: 'nearest' });
 
         requestAnimationFrame(() => {
             if (!tooltip) return;
@@ -3844,9 +3906,16 @@ if (scanCopyBtn) {
 
     function close() {
         lightbox.classList.remove('active');
+        qrPreview.focus({ preventScroll: true });
     }
 
+    trapTab(lightbox);
     qrPreview.addEventListener('click', open);
+    qrPreview.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        open();
+    });
     closeBtn.addEventListener('click', close);
     lightbox.addEventListener('click', (e) => {
         if (e.target === lightbox) close();
@@ -3869,7 +3938,7 @@ if (scanCopyBtn) {
     }, { passive: true });
 
     btn.addEventListener('click', () => {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        window.scrollTo({ top: 0, behavior: scrollBehavior() });
     });
 })();
 
@@ -3931,6 +4000,8 @@ document.addEventListener('click', (e) => {
         if (menuClose) menuClose.focus();
     }
 
+    trapTab(mobileNav);
+
     function closeMenu() {
         mobileNav.classList.remove('active');
         if (mobileNavOverlay) mobileNavOverlay.classList.remove('active');
@@ -3954,12 +4025,12 @@ document.addEventListener('click', (e) => {
     mobileNav.querySelectorAll('a').forEach(link => {
         link.addEventListener('click', (e) => {
             const tab = link.dataset.navTab;
+            closeMenu();
             if (tab) {
                 e.preventDefault();
                 switchToTab(tab);
-                document.querySelector('.input-section')?.scrollIntoView({ behavior: 'smooth' });
+                document.querySelector('.input-section')?.scrollIntoView({ behavior: scrollBehavior() });
             }
-            closeMenu();
         });
     });
 })();
@@ -3972,16 +4043,32 @@ document.addEventListener('click', (e) => {
     const overlay = document.getElementById('shortcutsOverlay');
     if (!overlay) return;
     const closeBtn = overlay.querySelector('.shortcuts-close');
+    const openBtn = document.getElementById('shortcutsOpen');
+    const enabled = document.getElementById('shortcutsEnabled');
+    let opener = null;
 
-    function toggleShortcuts() {
-        overlay.classList.toggle('active');
+    function openShortcuts() {
+        opener = document.activeElement;
+        overlay.classList.add('active');
+        closeBtn.focus();
     }
 
     function closeShortcuts() {
+        if (!overlay.classList.contains('active')) return;
         overlay.classList.remove('active');
+        if (opener) opener.focus();
     }
 
-    if (closeBtn) closeBtn.addEventListener('click', closeShortcuts);
+    trapTab(overlay);
+    openBtn.addEventListener('click', openShortcuts);
+    closeBtn.addEventListener('click', closeShortcuts);
+
+    // WCAG 2.1.4: single-key shortcuts can be turned off (speech input, stray keys).
+    enabled.checked = localStorage.getItem('shortcuts') !== 'off';
+    enabled.addEventListener('change', () => {
+        if (enabled.checked) localStorage.removeItem('shortcuts');
+        else localStorage.setItem('shortcuts', 'off');
+    });
     overlay.addEventListener('click', (e) => {
         if (e.target === overlay) closeShortcuts();
     });
@@ -3996,17 +4083,18 @@ document.addEventListener('click', (e) => {
             return;
         }
 
-        if (isInput) return;
+        if (isInput || !enabled.checked) return;
         if (e.ctrlKey || e.metaKey || e.altKey) return;
 
         switch (e.key) {
             case '?':
                 e.preventDefault();
-                toggleShortcuts();
+                if (overlay.classList.contains('active')) closeShortcuts();
+                else openShortcuts();
                 break;
             case 'g':
                 e.preventDefault();
-                generateQRCode();
+                generateQRCode({ moveFocus: true });
                 break;
             case 'd':
                 e.preventDefault();
