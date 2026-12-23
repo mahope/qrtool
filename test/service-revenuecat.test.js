@@ -282,6 +282,27 @@ test('the client leaves sandbox purchases out itself, and refuses a next page on
     await assert.rejects(answers({ message: 'odd' }).subscriptionsOf('u'), /unexpected answer/);
 });
 
+test('the client gives up on a list that never ends', async () => {
+    let calls = 0;
+    const fetch = async () => {
+        if (++calls > 50) throw new Error('still reading');
+        return Response.json({ items: [], next_page: '/v2/again' });
+    };
+    const client = createRevenueCat({ apiKey: 'sk_x', projectId: 'p', entitlement: 'dynamic', sandbox: false, fetch });
+    await assert.rejects(client.subscriptionsOf('u'), /too many pages/);
+    assert.equal(calls, 10);
+});
+
+test('the test store counts in sandbox mode only, and other stores never', async () => {
+    const items = ['app_store', 'play_store', 'test_store', 'stripe'].map(store => storeSubscription(0, { id: store, store }));
+    const storesWith = async sandbox => {
+        const client = createRevenueCat({ apiKey: 'sk_x', projectId: 'p', entitlement: 'dynamic', sandbox, fetch: async () => Response.json({ items }) });
+        return (await client.subscriptionsOf('u')).map(sub => sub.store);
+    };
+    assert.deepEqual(await storesWith(false), ['app_store', 'play_store']);
+    assert.deepEqual(await storesWith(true), ['app_store', 'play_store', 'test_store']);
+});
+
 test('RevenueCat down: the event fails, nothing changes, and maintenance catches up later', async t => {
     const s = await startService(t, STORE_ENV);
     const { id, token, account } = await appUser(s);
@@ -357,6 +378,65 @@ test('a customer RevenueCat does not know does not lose a running subscription',
     s.customers.delete(id); // what a wrong project id looks like
     assert.equal((await s.storeEvent({ app_user_id: id })).status, 500);
     assert.equal((await account()).subscription.active, true);
+});
+
+test('a customer RevenueCat does not know is no error once the subscription has ended', async t => {
+    const s = await startService(t, STORE_ENV);
+    const { id, account } = await appUser(s);
+    // Ended with a refund, so the period it was bought for is still running.
+    await s.setStore(id, { gives_access: false, status: 'expired', auto_renewal_status: 'will_not_renew' });
+    s.customers.delete(id);
+    assert.equal((await s.storeEvent({ app_user_id: id })).status, 200);
+    assert.equal((await account()).deletion.allowed, true);
+});
+
+test('a refunded subscription that lost its entitlement can still charge, so the account is kept', async t => {
+    const s = await startService(t, STORE_ENV);
+    const { id, token, account } = await appUser(s);
+    await s.setStore(id);
+    await s.setStore(id, { gives_access: false, status: 'expired', entitlements: { items: [] } });
+    assert.equal((await account()).subscription.status, 'unpaid');
+    assert.equal((await s.api('DELETE', '/account?confirm=1', { token })).status, 409);
+});
+
+test('with several subscriptions the one that gives access longest is shown', async t => {
+    const s = await startService(t, STORE_ENV);
+    const { id, account } = await appUser(s);
+    const sub = (name, days, changes) => storeSubscription(s.time, { id: name, ends_at: s.time + days * DAY, current_period_ends_at: s.time + days * DAY, ...changes });
+    // 4 February, 3 August and, without access, 11 November.
+    s.customers.set(id, [sub('short', 20), sub('long', 200), sub('refunded', 300, { gives_access: false, status: 'expired' })]);
+    await s.storeEvent({ app_user_id: id });
+    assert.equal((await account()).subscription.endsAt, new Date(s.time + 200 * DAY).toISOString());
+    assert.match((await s.request('/konto', { cookie: await s.login('owner@example.com') })).text, /3\. august 2027/);
+});
+
+test('only a purchase in production without an account is logged for the operator', async t => {
+    const s = await startService(t, STORE_ENV);
+    const { id } = await appUser(s);
+    const logged = async event => {
+        const before = s.logs.length;
+        assert.equal((await s.storeEvent(event)).status, 200);
+        return s.logs.slice(before);
+    };
+    s.customers.set(id, [storeSubscription(s.time)]);
+    assert.deepEqual(await logged({ app_user_id: id }), []);
+    assert.deepEqual(await logged({ app_user_id: 'gone', environment: 'SANDBOX' }), []);
+    assert.deepEqual(await logged({ app_user_id: 'gone', type: 'EXPIRATION' }), []);
+    const [line, ...rest] = await logged({ app_user_id: 'gone' });
+    assert.match(line, /RENEWAL for "gone", which has no account/);
+    assert.deepEqual(rest, []);
+});
+
+test('maintenance stops asking RevenueCat after three failures in a row', async t => {
+    const s = await startService(t, STORE_ENV);
+    s.revenueCatDown = true;
+    for (let i = 0; i < 5; i++) {
+        const { id } = await appUser(s, `a${i}@example.com`);
+        assert.equal((await s.storeEvent({ app_user_id: id })).status, 500);
+    }
+    const before = s.revenueCatCalls.length;
+    await s.app.maintain();
+    assert.equal(s.revenueCatCalls.length - before, 3);
 });
 
 test('refresh: the app does not have to wait for the webhook, and cannot ask without end', async t => {

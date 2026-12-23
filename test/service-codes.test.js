@@ -137,3 +137,28 @@ test('a phone with "bot" in its brand is counted, a crawler is not', async t => 
     for (const agent of ['Googlebot/2.1', 'bingbot/2.0', 'Twitterbot/1.0']) await scan(agent);
     assert.equal(s.scans(id), 1);
 });
+
+test('the numbers are the code\'s own, and the last 30 days are listed newest first', async t => {
+    const s = await startService(t);
+    const cookie = await s.subscriber();
+    const { id } = await s.createCode(cookie);
+    const other = await s.createCode(cookie);
+    const add = s.db.prepare('INSERT INTO scans (code_id, day, count) VALUES (?, ?, ?)');
+    // The clock says 15 January, so 17 December is the 30th day and 16 December is too old.
+    for (const row of [[id, '2026-12-16', 100], [id, '2026-12-17', 5], [id, '2027-01-10', 7], [other.id, '2027-01-12', 1000]]) add.run(...row);
+    s.time += 1000;
+    const newest = await s.createCode(cookie);
+    const token = await s.appLogin();
+    assert.deepEqual((await s.api('GET', `/codes/${id}/scans`, { token })).json,
+        { days: [{ day: '2027-01-10', count: 7 }, { day: '2026-12-17', count: 5 }], total: 112, recent: 12 });
+    assert.deepEqual((await s.api('GET', '/codes', { token })).json.codes.map(code => [code.id, code.scans]), [[newest.id, 0], [other.id, 1000], [id, 112]]);
+});
+
+test('a code needs a name of at most 80 characters', async t => {
+    const s = await startService(t);
+    const cookie = await s.subscriber();
+    for (const [name, status] of [['', 400], ['   ', 400], ['x'.repeat(81), 400], ['x'.repeat(80), 303]]) {
+        assert.equal((await s.createCode(cookie, 'https://example.com/a', name)).answer.status, status, `${name.length} characters`);
+    }
+    assert.equal(s.db.prepare('SELECT count(*) AS n FROM codes').get().n, 1);
+});

@@ -137,6 +137,7 @@ test('a warning set by a person stays when the owner changes the target', async 
     assert.equal(answer.status, 200);
     assert.match(answer.text, /example\.org/);
     assert.doesNotMatch(answer.text, /Advarsel fra Google/);
+    assert.match(await admin(s, 'show', slug), /flagged \(admin: Under vurdering\)/, 'the operator can still see why');
 });
 
 test('a refused domain covers subdomains, new codes and existing codes', async t => {
