@@ -3,7 +3,7 @@
 // /vcard-qr-kode ranks position 9-13 for "digitalt visitkort" og "qr kode
 // visitkort" (121 impressions, 0 clicks), but a visitor used to have to imagine
 // the result: empty fields and a placeholder. These tests pin the example that
-// now sits above the form — a finished business card and a scannable QR code —
+// now follows right after the tool: a finished business card and a scannable QR code,
 // plus the fill button, and the escaping that comes with the shared builder.
 
 const test = require('node:test');
@@ -12,14 +12,14 @@ const fs = require('fs');
 const path = require('path');
 
 const { createBrowserEnv } = require('./helpers/dom-stub');
-const { loadQRPage, qrcode, jsQR } = require('./helpers/load-qr-page');
+const { loadApp, qrcode, jsQR } = require('./helpers/load-app');
 
 const ROOT = path.join(__dirname, '..');
 const PAGES = [
     {
         rel: 'vcard-qr-kode.html', lang: 'da',
         name: 'Maria Jensen',
-        role: 'Indretningsrådgiver · Nordisk Sofa A/S',
+        role: 'Indretningsrådgiver, Nordisk Sofa A/S',
         phone: '+45 20 45 67 89',
         email: 'maria@nordisksofa.dk',
         website: 'https://nordisksofa.dk',
@@ -28,7 +28,7 @@ const PAGES = [
     {
         rel: 'en/vcard-qr-code.html', lang: 'en',
         name: 'Emma Clark',
-        role: 'Interior Consultant · Nordic Home ApS',
+        role: 'Interior Consultant, Nordic Home ApS',
         phone: '+45 20 45 67 89',
         email: 'emma@nordichome.dk',
         website: 'https://nordichome.dk',
@@ -40,31 +40,13 @@ function read(rel) {
     return fs.readFileSync(path.join(ROOT, rel), 'utf8');
 }
 
-// Runs the page's own inline script with stubbed browser globals and hands its
-// internals back, the same way load-app does for app.js. jsQR is left out on
-// purpose: the scan check then skips its timer, so the run stays synchronous.
+// Starts app.js as the given page, with the page's own language. jsQR is left out
+// on purpose: the scan check then waits for a script that never comes.
 function loadPage(rel) {
-    const html = read(rel);
-    const scripts = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map(m => m[1]);
-    const source = scripts.find(s => s.includes('vcardFirstName'));
-    assert.ok(source, `${rel}: inline vCard script not found`);
-
     const env = createBrowserEnv();
-    const QRPage = loadQRPage().api;
-    const injected = Object.assign({}, env.globals, {
-        qrcode,
-        QRPage,
-        setTimeout: () => 0,
-        __testApi: {}
-    });
-    const names = Object.keys(injected);
-
-    const exportLine = ';__testApi.api = { buildVCard: buildVCard, getVCardData: getVCardData, fillExample: fillExample, VCARD_EXAMPLE: VCARD_EXAMPLE };';
-    assert.match(source, /\}\)\(\);\s*$/, `${rel}: the inline script does not end in the expected IIFE`);
-    const factory = new Function(...names, source.replace(/\}\)\(\);\s*$/, `${exportLine}})();`));
-    factory(...names.map(name => injected[name]));
-
-    return { api: injected.__testApi.api, html, env };
+    env.document.documentElement.lang = rel.startsWith('en/') ? 'en' : 'da';
+    const api = loadApp({ page: rel, globals: { ...env.globals, jsQR: undefined } });
+    return { api, html: read(rel), env: { getElementById: api.field } };
 }
 
 // En canvas med rigtige pixels, så jsQR kan læse den færdige kode tilbage
@@ -111,12 +93,13 @@ function pixelCanvas(width, height) {
 }
 
 for (const page of PAGES) {
-    test(`${page.lang}: eksempelblokken viser et fyldt kort før formularen`, () => {
+    test(`${page.lang}: eksempelblokken viser et fyldt kort lige efter værktøjet`, () => {
         const { html } = loadPage(page.rel);
         assert.match(html, new RegExp(`id="vcardExampleBtn"[^>]*>[^<]*`), 'fill button mangler');
         assert.match(html, /id="vcardExampleQR"[^>]*role="img"[^>]*aria-label="/, 'eksempel-QR uden aria-label');
-        assert.ok(html.indexOf('vcardExampleBtn') < html.indexOf('id="vcardFirstName"'),
-            'eksemplet skal stå over formularen, ikke under den');
+        const at = html.indexOf('id="vcardExampleBtn"');
+        assert.ok(at > html.indexOf('id="downloadBtn"') && at < html.indexOf('class="content-block"'),
+            'eksemplet skal stå efter værktøjet og før forklaringen');
         for (const value of [page.name, page.role, page.phone, page.email, page.address]) {
             assert.ok(html.includes(value), `${page.rel}: "${value}" er ikke synligt i eksempelkortet`);
         }
@@ -131,8 +114,8 @@ for (const page of PAGES) {
         const expected = {
             vcardFirstName: page.name.split(' ')[0],
             vcardLastName: page.name.split(' ')[1],
-            vcardOrg: page.role.split(' · ')[1],
-            vcardTitle: page.role.split(' · ')[0],
+            vcardOrg: page.role.split(', ')[1],
+            vcardTitle: page.role.split(', ')[0],
             vcardPhone: page.phone,
             vcardEmail: page.email,
             vcardWebsite: page.website,
@@ -143,7 +126,7 @@ for (const page of PAGES) {
         }
 
         assert.equal(env.getElementById('qrPreview').children.length, 1, 'der skal tegnes en QR-kode');
-        assert.equal(env.getElementById('downloadBtn').disabled, false, 'download skal være aktiv');
+        assert.deepEqual(api.formProblems(), [], 'der må ikke mangle noget, før koden kan hentes');
         assert.equal(env.getElementById('vcardExampleQR').innerHTML.includes('<svg'), true,
             'eksemplets QR-kode skal være tegnet i blokken');
     });
@@ -152,13 +135,13 @@ for (const page of PAGES) {
         const { api, env } = loadPage(page.rel);
         env.getElementById('vcardExampleBtn').click();
 
-        assert.equal(api.getVCardData(), [
+        assert.equal(api.getQRData(), [
             'BEGIN:VCARD',
             'VERSION:3.0',
             `N:${page.name.split(' ')[1]};${page.name.split(' ')[0]};;;`,
             `FN:${page.name}`,
-            `ORG:${page.role.split(' · ')[1]}`,
-            `TITLE:${page.role.split(' · ')[0]}`,
+            `ORG:${page.role.split(', ')[1]}`,
+            `TITLE:${page.role.split(', ')[0]}`,
             `TEL;TYPE=CELL:${page.phone}`,
             `EMAIL:${page.email}`,
             `URL:${page.website}`,
@@ -171,7 +154,7 @@ for (const page of PAGES) {
 test('eksemplets QR-kode kan scannes igen og give kontakten', () => {
     const { api, env } = loadPage('vcard-qr-kode.html');
     env.getElementById('vcardExampleBtn').click();
-    const expected = api.getVCardData();
+    const expected = api.getQRData();
 
     const qr = qrcode(0, 'M');
     qr.addData(expected);
@@ -185,7 +168,7 @@ test('eksemplets QR-kode kan scannes igen og give kontakten', () => {
 
     // 512 px giver nok pixels pr. modul til, at jsQR kan læse koden igen
     const canvas = pixelCanvas(512, 512);
-    loadQRPage().api.drawCanvas(qr, 512, canvas, '#000000');
+    loadApp().drawCanvas(qr, 512, canvas, 'square');
 
     const decoded = jsQR(canvas.data, 512, 512);
     assert.ok(decoded, 'den færdige kode skal kunne læses igen');
@@ -226,8 +209,8 @@ test('buildVCard afviser tomme navnefelter', () => {
 });
 
 test('eksempelværdierne spejler hinanden på begge sprog', () => {
-    const da = loadPage('vcard-qr-kode.html').api.VCARD_EXAMPLE;
-    const en = loadPage('en/vcard-qr-code.html').api.VCARD_EXAMPLE;
+    const da = loadPage('vcard-qr-kode.html').api.vcardExample();
+    const en = loadPage('en/vcard-qr-code.html').api.vcardExample();
     assert.equal(da.phone, en.phone, 'telefonnummeret skal være det samme');
     assert.equal(da.address, en.address, 'adressen skal være den samme');
     assert.equal(da.website, 'https://nordisksofa.dk');

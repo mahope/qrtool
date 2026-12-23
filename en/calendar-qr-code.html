@@ -34,7 +34,7 @@
     <!-- Favicon & PWA -->
     <link rel="icon" type="image/svg+xml" href="/icon.svg">
     <link rel="manifest" href="/manifest.json">
-    <meta name="theme-color" content="#eef0f2" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0e1013" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0b0d0f" media="(prefers-color-scheme: dark)">
 
     <!-- Preconnect for performance -->
 
@@ -88,7 +88,7 @@
           "description": "The attendee scans the calendar QR code with the built-in iPhone camera and saves the event straight to Apple Calendar.",
           "totalTime": "PT1M",
           "step": [
-            {"@type": "HowToStep", "name": "Open the camera", "text": "Start the built-in camera app. There is no button to press — just hold the code in the frame."},
+            {"@type": "HowToStep", "name": "Open the camera", "text": "Start the built-in camera app. There is no button to press, just hold the code in the frame."},
             {"@type": "HowToStep", "name": "Hold the code in the frame", "text": "The code is recognised and a banner appears with the event title."},
             {"@type": "HowToStep", "name": "Tap the notification", "text": "Tap the banner to open the event."},
             {"@type": "HowToStep", "name": "Tap Add", "text": "Apple Calendar opens the event with title, time and location. Tap Add to save it to the calendar."}
@@ -111,7 +111,7 @@
             {
               "@type": "Question",
               "name": "How do I create a calendar QR code?",
-              "acceptedAnswer": {"@type": "Answer", "text": "Fill in the title, location, start and end time, and press Generate Calendar QR Code. The code can then be downloaded as PNG, SVG, JPG, WebP or PDF."}
+              "acceptedAnswer": {"@type": "Answer", "text": "Fill in the title, location, start and end time. The code is drawn as you type and can be downloaded as PNG, SVG, JPG, WebP or PDF."}
             },
             {
               "@type": "Question",
@@ -146,7 +146,7 @@
             {
               "@type": "Question",
               "name": "Can I use one code for an event that repeats?",
-              "acceptedAnswer": {"@type": "Answer", "text": "The code holds a single event. If the event repeats, make one code per date - it takes a couple of seconds each, and the batch generator collects them all in one download."}
+              "acceptedAnswer": {"@type": "Answer", "text": "The code holds a single event. If the event repeats, make one code per date. It takes a couple of seconds each."}
             }
           ]
         }
@@ -155,188 +155,303 @@
     </script>
 </head>
 <body>
-    <div class="container">
-        <header>
-            <div class="header-top">
-                <div class="logo">
-                    <a href="/en/" aria-label="QRTool.dk, home">
-                        <svg id="logoQR" width="50" height="50" viewBox="0 0 100 100"></svg>
-                    </a>
-                </div>
-                    <a id="langSwitcher" class="lang-switcher" href="/" aria-label="DA: Dansk version"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>DA</a>
-                <button id="themeToggle" class="theme-toggle" aria-label="Toggle theme">
-                    <svg class="sun-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <circle cx="12" cy="12" r="5"></circle>
-                        <line x1="12" y1="1" x2="12" y2="3"></line>
-                        <line x1="12" y1="21" x2="12" y2="23"></line>
-                        <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-                        <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-                        <line x1="1" y1="12" x2="3" y2="12"></line>
-                        <line x1="21" y1="12" x2="23" y2="12"></line>
-                        <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-                        <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
-                    </svg>
-                    <svg class="moon-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-                    </svg>
-                </button>
-            </div>
-            <h1><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg> Calendar QR Code Generator</h1>
-            <p>Add events to any calendar with a single scan - completely free!</p>
-            <nav class="breadcrumb">
-                <a href="/en/">Home</a> / Calendar QR Code
-            </nav>
-            <nav class="breadcrumb" aria-label="Tools"><a href="/en/scan-qr-code">Scan QR Code</a></nav>
-        </header>
-        <main id="main-content">
-        <!-- Hero Section -->
-        <section class="hero-section">
-            <div class="hero-content">
-                <h2>Share Events with a QR Code</h2>
-                <p class="hero-text">Make it easy for attendees to add your event to their calendar! Generate a calendar QR code in 30 seconds and let people scan the code to save the event directly to their phone.</p>
-                <div class="hero-benefits">
-                    <div class="benefit"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> Free forever</div>
-                    <div class="benefit"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> No registration</div>
-                    <div class="benefit"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> Works with all calendar apps</div>
-                    <div class="benefit"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg> High quality download</div>
-                </div>
-            </div>
-        </section>
-
-        <div class="main-content">
-            <!-- Calendar Event Form -->
-            <div class="input-section wifi-focused">
-                <h3>Generate Your Calendar QR Code</h3>
-
-                <div class="form-group">
-                    <label for="eventTitle">Event title:</label>
-                    <input type="text" id="eventTitle" placeholder="E.g. Company Holiday Party 2026" required enterkeyhint="next">
-                </div>
-
-                <div class="form-group">
-                    <label for="eventLocation">Location:</label>
-                    <input type="text" id="eventLocation" placeholder="E.g. Hilton Hotel, New York" enterkeyhint="next">
-                </div>
-
-                <div class="form-group">
-                    <label for="eventStart">Start time:</label>
-                    <input type="datetime-local" id="eventStart" required>
-                </div>
-
-                <div class="form-group">
-                    <label for="eventEnd">End time:</label>
-                    <input type="datetime-local" id="eventEnd" required>
-                </div>
-
-                <div class="form-group">
-                    <label for="eventDescription">Description (optional):</label>
-                    <textarea id="eventDescription" rows="3" placeholder="Additional details about the event..."></textarea>
-                </div>
-
-                <div class="settings-grid">
-                    <div class="form-group">
-                        <label for="qrColor">QR code color:</label>
-                        <div class="color-picker">
-                            <input type="color" id="qrColor" value="#000000">
-                            <span class="color-value">#000000</span>
-                        </div>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="qrSize">Size:</label>
-                        <select id="qrSize">
-                            <option value="512" selected>512x512 (Medium)</option>
-                            <option value="1024">1024x1024 (Large)</option>
-                            <option value="2048">2048x2048 (Print)</option>
-                        </select>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="fileFormat">Format:</label>
-                        <select id="fileFormat">
-                            <option value="png" selected>PNG</option>
-                            <option value="svg">SVG (Print)</option>
-                            <option value="jpg">JPG</option>
-                            <option value="webp">WebP</option>
-                            <option value="pdf">PDF (print)</option>
-                        </select>
-                    </div>
-                    <div class="form-group print-size-group">
-                        <label for="printSizeMm">Print size (mm):</label>
-                        <div class="print-size-row">
-                            <input type="number" id="printSizeMm" min="5" max="300" step="1" placeholder="fx. 30" inputmode="numeric" aria-describedby="printSizeHint">
-                            <div class="print-presets" role="group" aria-label="Common print sizes">
-                                <button type="button" class="print-preset" data-mm="20">20 mm</button>
-                                <button type="button" class="print-preset" data-mm="30">30 mm</button>
-                                <button type="button" class="print-preset" data-mm="50">50 mm</button>
+    <!-- shell:header -->
+    <a href="#main-content" class="skip-link">Skip to content</a>
+    <script>(function (d) { try { var t = localStorage.getItem('theme'), s = localStorage.getItem('fontSize'); if (t === 'light' || t === 'dark') d.setAttribute('data-theme', t); if (s === 'large' || s === 'x-large') d.setAttribute('data-font-size', s); if (localStorage.getItem('contrast') === 'high') d.setAttribute('data-contrast', 'high'); } catch (e) { /* storage is blocked: use the defaults */ } })(document.documentElement);</script>
+    <header class="topbar">
+        <div class="wrap">
+            <div class="logo"><a href="/en/" aria-label="QR Tool, front page"><svg viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" fill="#ffe14d"/><g fill="#0d0f12"><path d="M4 4h8v8H4zm2 2v4h4V6zM16 4h8v8h-8zm2 2v4h4V6zM4 16h8v8H4zm2 2v4h4v-4z" fill-rule="evenodd"/><path d="M16 16h3v3h-3zM21 16h3v3h-3zM16 21h3v3h-3zM21 21h3v3h-3z"/></g></svg>QR Tool</a></div>
+            <button type="button" id="menuToggle" class="menu-toggle" aria-expanded="false" aria-controls="siteMenu">Menu</button>
+            <div class="site-menu" id="siteMenu">
+                <nav class="site-nav" aria-label="Main menu">
+                    <a href="/en/" aria-current="true">Make a code</a>
+                    <a href="/en/scan-qr-code">Scan a code</a>
+                    <a href="/en/pricing">Dynamic codes</a>
+                    <a href="/en/guides/">Guides</a>
+                </nav>
+                <div class="site-tools">
+                    <button type="button" id="themeToggle"><span class="to-dark">Dark</span><span class="to-light">Light</span><span class="visually-hidden"> background</span></button>
+                    <details class="view-menu" id="viewMenu">
+                        <summary>Display</summary>
+                        <div class="view-panel">
+                            <div class="view-row" role="group" aria-labelledby="viewSizeLabel">
+                                <span id="viewSizeLabel">Text size</span>
+                                <div class="segmented">
+                                    <button type="button" data-font-size-option="" aria-pressed="true">Normal</button>
+                                    <button type="button" data-font-size-option="large" aria-pressed="false">Large</button>
+                                    <button type="button" data-font-size-option="x-large" aria-pressed="false">Largest</button>
+                                </div>
+                            </div>
+                            <div class="view-row" role="group" aria-labelledby="viewContrastLabel">
+                                <span id="viewContrastLabel">Contrast</span>
+                                <div class="segmented">
+                                    <button type="button" data-contrast-option="" aria-pressed="true">Normal</button>
+                                    <button type="button" data-contrast-option="high" aria-pressed="false">High</button>
+                                </div>
                             </div>
                         </div>
-                        <span class="cta-hint" id="printSizeHint">Optional. When set, PNG/JPG/WebP download at 300 dpi and the PDF at exactly that size.</span>
-                        <p class="print-warning" id="printSizeWarning" aria-live="polite"></p>
-                    </div>
-                </div>
-
-                <div class="button-group">
-                    <button id="generateBtn" class="btn btn-primary"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg> Generate Calendar QR Code</button>
-                </div>
-            </div>
-
-            <!-- Preview -->
-            <div class="preview-section">
-                <div class="preview-container">
-                    <div id="qrPreview" class="qr-preview">
-                        <div class="placeholder">
-                            <svg width="100" height="100" viewBox="0 0 24 24" fill="none" stroke="currentColor">
-                                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                                <line x1="16" y1="2" x2="16" y2="6"></line>
-                                <line x1="8" y1="2" x2="8" y2="6"></line>
-                                <line x1="3" y1="10" x2="21" y2="10"></line>
-                            </svg>
-                            <p>Your calendar QR code will be displayed here</p>
-                        </div>
-                    </div>
-
-                    <p class="scan-status" id="scanStatus" role="status" hidden></p>
-                </div>
-                <div class="button-group preview-actions">
-                    <button id="downloadBtn" class="btn btn-primary" disabled>Download</button>
+                    </details>
+                    <a id="langSwitcher" href="/kalender-qr-kode" lang="da" hreflang="da">Dansk</a>
+                    <a href="https://konto.qrtool.dk/?lang=en">Log in</a>
                 </div>
             </div>
         </div>
+    </header>
+    <!-- /shell:header -->
 
-        <!-- SEO Content -->
+    <main id="main-content" class="wrap">
+        <div class="page-head">
+            <nav class="breadcrumb" aria-label="You are here"><a href="/en/">Front page</a> / <span aria-current="page">Calendar</span></nav>
+            <h1>Make a calendar QR code for free</h1>
+            <p class="lead">Attendees scan the code and save date, time and place in their own calendar.</p>
+        </div>
+
+        <!-- shell:tool -->
+        <div class="tool" id="tool" data-tool="calendar">
+            <div class="qr-type-tabs" role="group" aria-label="What should the code contain?">
+                <div class="type-row">
+                    <a class="tab-button" href="/en/text-qr-code"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg><span>Link</span></a>
+                    <a class="tab-button" href="/en/wifi-qr-code"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 9a15 15 0 0 1 20 0M5 13a10 10 0 0 1 14 0M8.5 16.5a5 5 0 0 1 7 0M12 20h.01"/></svg><span>WiFi</span></a>
+                    <a class="tab-button" href="/en/vcard-qr-code"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v14H3zM7 10h4M7 14h7"/></svg><span>Business card</span></a>
+                    <a class="tab-button" href="/en/email-qr-code"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v14H3zM3 6l9 7 9-7"/></svg><span>Email</span></a>
+                    <a class="tab-button" href="/en/sms-qr-code"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v12H9l-5 4z"/></svg><span>SMS</span></a>
+                    <a class="tab-button" href="/en/calendar-qr-code" aria-current="page"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg><span>Calendar</span></a>
+                    <button type="button" class="tab-button" id="moreTypesBtn" aria-expanded="false" aria-controls="moreTypes"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg><span>More</span></button>
+                </div>
+                <div class="type-row" id="moreTypes" hidden>
+                    <a class="tab-button" href="/en/#geo"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21zM12 7.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"/></svg><span>Place</span></a>
+                    <a class="tab-button" href="/en/#payment"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18v12H3zM3 10h18M7 15h3"/></svg><span>Payment</span></a>
+                    <a class="tab-button" href="/en/#social"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM18 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM18 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM8.7 10.7l6.6-3.4M8.7 13.3l6.6 3.4"/></svg><span>Social media</span></a>
+                    <a class="tab-button" href="/en/#app"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10v18H7zM11 18h2"/></svg><span>App</span></a>
+                    <a class="tab-button" href="/en/#phone"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A15 15 0 0 1 4 5a1 1 0 0 1 1-1z"/></svg><span>Phone call</span></a>
+                    <a class="tab-button" href="/en/#review"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l2.5 5.2 5.5.7-4 3.9 1 5.7-5-2.8-5 2.8 1-5.7-4-3.9 5.5-.7z"/></svg><span>Review</span></a>
+                </div>
+            </div>
+            <div class="main-content">
+                <div class="input-section">
+                    <div class="tab-content fields active" data-content="calendar">
+                        <div class="form-group half">
+                            <label for="calTitle">What is happening?</label>
+                            <input id="calTitle" type="text" placeholder="Summer party" enterkeyhint="next">
+                            <span class="field-error" id="calTitleError"></span>
+                        </div>
+                        <div class="form-group half">
+                            <label for="calLocation">Place</label>
+                            <input id="calLocation" type="text" placeholder="Times Square, New York" enterkeyhint="next">
+                        </div>
+                        <div class="form-group half">
+                            <label for="calStart">Starts</label>
+                            <input id="calStart" type="datetime-local">
+                            <span class="field-error" id="calStartError"></span>
+                        </div>
+                        <div class="form-group half">
+                            <label for="calEnd">Ends</label>
+                            <input id="calEnd" type="datetime-local">
+                            <span class="field-error" id="calEndError"></span>
+                        </div>
+                        <div class="form-group">
+                            <label for="calDescription">Description</label>
+                            <textarea id="calDescription" rows="2" placeholder="Practical details"></textarea>
+                        </div>
+                    </div>
+                </div>
+                <div class="preview-section">
+                    <div class="stage">
+                        <div class="preview-container">
+                            <div id="qrPreview" class="qr-preview" role="img" aria-label="Example of a QR code that opens qrtool.dk"><svg viewBox="0 0 37 37" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h37v37H0z"/><path d="M4 4h7v1h-7zM13 4h1v1h-1zM15 4h1v1h-1zM17 4h2v1h-2zM20 4h2v1h-2zM23 4h2v1h-2zM26 4h7v1h-7zM4 5h1v1h-1zM10 5h1v1h-1zM12 5h5v1h-5zM20 5h1v1h-1zM22 5h1v1h-1zM24 5h1v1h-1zM26 5h1v1h-1zM32 5h1v1h-1zM4 6h1v1h-1zM6 6h3v1h-3zM10 6h1v1h-1zM12 6h2v1h-2zM16 6h2v1h-2zM21 6h4v1h-4zM26 6h1v1h-1zM28 6h3v1h-3zM32 6h1v1h-1zM4 7h1v1h-1zM6 7h3v1h-3zM10 7h1v1h-1zM12 7h1v1h-1zM15 7h3v1h-3zM19 7h1v1h-1zM21 7h2v1h-2zM24 7h1v1h-1zM26 7h1v1h-1zM28 7h3v1h-3zM32 7h1v1h-1zM4 8h1v1h-1zM6 8h3v1h-3zM10 8h1v1h-1zM12 8h1v1h-1zM15 8h2v1h-2zM19 8h2v1h-2zM22 8h1v1h-1zM26 8h1v1h-1zM28 8h3v1h-3zM32 8h1v1h-1zM4 9h1v1h-1zM10 9h1v1h-1zM12 9h6v1h-6zM21 9h2v1h-2zM26 9h1v1h-1zM32 9h1v1h-1zM4 10h7v1h-7zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM22 10h1v1h-1zM24 10h1v1h-1zM26 10h7v1h-7zM15 11h2v1h-2zM18 11h4v1h-4zM23 11h1v1h-1zM6 12h1v1h-1zM9 12h5v1h-5zM15 12h1v1h-1zM18 12h1v1h-1zM20 12h2v1h-2zM23 12h3v1h-3zM27 12h5v1h-5zM4 13h3v1h-3zM8 13h2v1h-2zM11 13h1v1h-1zM16 13h2v1h-2zM20 13h2v1h-2zM24 13h1v1h-1zM27 13h6v1h-6zM5 14h2v1h-2zM9 14h2v1h-2zM13 14h2v1h-2zM17 14h1v1h-1zM20 14h1v1h-1zM24 14h2v1h-2zM27 14h1v1h-1zM29 14h2v1h-2zM32 14h1v1h-1zM9 15h1v1h-1zM12 15h1v1h-1zM15 15h1v1h-1zM17 15h3v1h-3zM22 15h3v1h-3zM26 15h3v1h-3zM4 16h1v1h-1zM7 16h1v1h-1zM9 16h2v1h-2zM13 16h3v1h-3zM21 16h1v1h-1zM25 16h2v1h-2zM29 16h1v1h-1zM31 16h1v1h-1zM5 17h1v1h-1zM9 17h1v1h-1zM11 17h3v1h-3zM23 17h2v1h-2zM26 17h1v1h-1zM29 17h1v1h-1zM32 17h1v1h-1zM4 18h1v1h-1zM7 18h2v1h-2zM10 18h2v1h-2zM15 18h1v1h-1zM19 18h1v1h-1zM22 18h2v1h-2zM25 18h2v1h-2zM29 18h2v1h-2zM32 18h1v1h-1zM4 19h1v1h-1zM6 19h1v1h-1zM8 19h1v1h-1zM11 19h1v1h-1zM16 19h2v1h-2zM19 19h1v1h-1zM21 19h1v1h-1zM25 19h1v1h-1zM29 19h1v1h-1zM31 19h2v1h-2zM4 20h3v1h-3zM8 20h1v1h-1zM10 20h1v1h-1zM14 20h3v1h-3zM18 20h3v1h-3zM22 20h2v1h-2zM25 20h4v1h-4zM7 21h3v1h-3zM12 21h2v1h-2zM18 21h1v1h-1zM21 21h2v1h-2zM25 21h1v1h-1zM29 21h2v1h-2zM32 21h1v1h-1zM4 22h2v1h-2zM7 22h1v1h-1zM10 22h7v1h-7zM18 22h2v1h-2zM21 22h1v1h-1zM23 22h1v1h-1zM29 22h1v1h-1zM32 22h1v1h-1zM8 23h2v1h-2zM13 23h4v1h-4zM18 23h2v1h-2zM22 23h1v1h-1zM25 23h2v1h-2zM28 23h2v1h-2zM31 23h1v1h-1zM4 24h2v1h-2zM7 24h2v1h-2zM10 24h2v1h-2zM13 24h2v1h-2zM17 24h1v1h-1zM19 24h2v1h-2zM23 24h7v1h-7zM31 24h2v1h-2zM12 25h1v1h-1zM14 25h5v1h-5zM23 25h2v1h-2zM28 25h2v1h-2zM32 25h1v1h-1zM4 26h7v1h-7zM12 26h1v1h-1zM14 26h1v1h-1zM17 26h1v1h-1zM19 26h1v1h-1zM21 26h2v1h-2zM24 26h1v1h-1zM26 26h1v1h-1zM28 26h3v1h-3zM32 26h1v1h-1zM4 27h1v1h-1zM10 27h1v1h-1zM12 27h3v1h-3zM16 27h1v1h-1zM19 27h2v1h-2zM23 27h2v1h-2zM28 27h2v1h-2zM31 27h2v1h-2zM4 28h1v1h-1zM6 28h3v1h-3zM10 28h1v1h-1zM16 28h1v1h-1zM18 28h1v1h-1zM21 28h1v1h-1zM23 28h6v1h-6zM4 29h1v1h-1zM6 29h3v1h-3zM10 29h1v1h-1zM13 29h2v1h-2zM16 29h3v1h-3zM21 29h4v1h-4zM27 29h3v1h-3zM31 29h1v1h-1zM4 30h1v1h-1zM6 30h3v1h-3zM10 30h1v1h-1zM12 30h1v1h-1zM14 30h2v1h-2zM17 30h3v1h-3zM21 30h2v1h-2zM25 30h1v1h-1zM28 30h5v1h-5zM4 31h1v1h-1zM10 31h1v1h-1zM14 31h1v1h-1zM17 31h2v1h-2zM21 31h1v1h-1zM25 31h2v1h-2zM29 31h1v1h-1zM4 32h7v1h-7zM13 32h2v1h-2zM18 32h1v1h-1zM20 32h1v1h-1zM25 32h1v1h-1zM27 32h3v1h-3zM32 32h1v1h-1z"/></svg></div>
+                        </div>
+                        <div class="state">
+                            <p id="qrState">Example: opens qrtool.dk</p>
+                            <p id="qrStateHint">Enter what happens and when, and your own code is drawn here</p>
+                            <p class="scan-status" id="scanStatus" role="status" hidden></p>
+                        </div>
+                        <div id="qrAnnouncement" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+                        <select id="fileFormat" aria-label="File format" hidden><option value="png" selected>PNG</option><option value="svg">SVG</option><option value="pdf">PDF</option><option value="jpg">JPG</option><option value="webp">WebP</option></select>
+                        <div class="segmented formats" role="group" aria-label="File format">
+                            <button type="button" class="format-option" data-format="png" aria-pressed="true">PNG</button>
+                            <button type="button" class="format-option" data-format="svg" aria-pressed="false">SVG</button>
+                            <button type="button" class="format-option" data-format="pdf" aria-pressed="false">PDF</button>
+                            <button type="button" class="format-option" data-format="jpg" aria-pressed="false">JPG</button>
+                        </div>
+                        <div class="button-group preview-actions">
+                            <button type="button" id="downloadBtn" class="btn btn-primary">Download PNG</button>
+                            <button type="button" id="copyBtn">Copy</button>
+                            <button type="button" id="shareBtn">Share</button>
+                            <button type="button" id="printBtn">Print</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="options-section">
+                    <div class="row">
+                        <span class="row-label">Shape</span>
+                        <div class="pick">
+                            <select id="qrStyle" aria-label="Shape" hidden><option value="square" selected>Squares</option><option value="rounded">Rounded</option><option value="dots">Dots</option></select>
+                            <div class="pick" role="group" aria-label="Choose shape">
+                                <button type="button" class="style-preview-card" data-style="square" aria-pressed="true" aria-label="Squares" title="Squares"><svg viewBox="0 0 5 5" fill="currentColor" aria-hidden="true"><path d="M0 0h1v1h-1z"/><path d="M1 0h1v1h-1z"/><path d="M2 0h1v1h-1z"/><path d="M3 0h1v1h-1z"/><path d="M0 1h1v1h-1z"/><path d="M3 1h1v1h-1z"/><path d="M0 2h1v1h-1z"/><path d="M1 2h1v1h-1z"/><path d="M2 2h1v1h-1z"/><path d="M4 2h1v1h-1z"/><path d="M2 3h1v1h-1z"/><path d="M3 3h1v1h-1z"/><path d="M0 4h1v1h-1z"/><path d="M2 4h1v1h-1z"/><path d="M3 4h1v1h-1z"/><path d="M4 4h1v1h-1z"/></svg></button>
+                                <button type="button" class="style-preview-card" data-style="rounded" aria-pressed="false" aria-label="Rounded" title="Rounded"><svg viewBox="0 0 5 5" fill="currentColor" aria-hidden="true"><rect x="0" y="0" width=".94" height=".94" rx=".32"/><rect x="1" y="0" width=".94" height=".94" rx=".32"/><rect x="2" y="0" width=".94" height=".94" rx=".32"/><rect x="3" y="0" width=".94" height=".94" rx=".32"/><rect x="0" y="1" width=".94" height=".94" rx=".32"/><rect x="3" y="1" width=".94" height=".94" rx=".32"/><rect x="0" y="2" width=".94" height=".94" rx=".32"/><rect x="1" y="2" width=".94" height=".94" rx=".32"/><rect x="2" y="2" width=".94" height=".94" rx=".32"/><rect x="4" y="2" width=".94" height=".94" rx=".32"/><rect x="2" y="3" width=".94" height=".94" rx=".32"/><rect x="3" y="3" width=".94" height=".94" rx=".32"/><rect x="0" y="4" width=".94" height=".94" rx=".32"/><rect x="2" y="4" width=".94" height=".94" rx=".32"/><rect x="3" y="4" width=".94" height=".94" rx=".32"/><rect x="4" y="4" width=".94" height=".94" rx=".32"/></svg></button>
+                                <button type="button" class="style-preview-card" data-style="dots" aria-pressed="false" aria-label="Dots" title="Dots"><svg viewBox="0 0 5 5" fill="currentColor" aria-hidden="true"><circle cx="0.5" cy="0.5" r=".46"/><circle cx="1.5" cy="0.5" r=".46"/><circle cx="2.5" cy="0.5" r=".46"/><circle cx="3.5" cy="0.5" r=".46"/><circle cx="0.5" cy="1.5" r=".46"/><circle cx="3.5" cy="1.5" r=".46"/><circle cx="0.5" cy="2.5" r=".46"/><circle cx="1.5" cy="2.5" r=".46"/><circle cx="2.5" cy="2.5" r=".46"/><circle cx="4.5" cy="2.5" r=".46"/><circle cx="2.5" cy="3.5" r=".46"/><circle cx="3.5" cy="3.5" r=".46"/><circle cx="0.5" cy="4.5" r=".46"/><circle cx="2.5" cy="4.5" r=".46"/><circle cx="3.5" cy="4.5" r=".46"/><circle cx="4.5" cy="4.5" r=".46"/></svg></button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <span class="row-label">Colors</span>
+                        <div class="pick">
+                            <div class="pick" role="group" aria-label="Choose colors">
+                                <button type="button" class="color-preset" data-fg="#000000" data-bg="#ffffff" aria-pressed="true" aria-label="Black" title="Black"><svg viewBox="0 0 2 2" aria-hidden="true"><path fill="#ffffff" d="M0 0h2v2H0z"/><path fill="#000000" d="M0 0h2L0 2z"/></svg></button>
+                                <button type="button" class="color-preset" data-fg="#1a365d" data-bg="#ffffff" aria-pressed="false" aria-label="Blue" title="Blue"><svg viewBox="0 0 2 2" aria-hidden="true"><path fill="#ffffff" d="M0 0h2v2H0z"/><path fill="#1a365d" d="M0 0h2L0 2z"/></svg></button>
+                                <button type="button" class="color-preset" data-fg="#c53030" data-bg="#fff5f5" aria-pressed="false" aria-label="Red" title="Red"><svg viewBox="0 0 2 2" aria-hidden="true"><path fill="#fff5f5" d="M0 0h2v2H0z"/><path fill="#c53030" d="M0 0h2L0 2z"/></svg></button>
+                                <button type="button" class="color-preset" data-fg="#276749" data-bg="#f0fff4" aria-pressed="false" aria-label="Green" title="Green"><svg viewBox="0 0 2 2" aria-hidden="true"><path fill="#f0fff4" d="M0 0h2v2H0z"/><path fill="#276749" d="M0 0h2L0 2z"/></svg></button>
+                                <button type="button" class="color-preset" data-fg="#744210" data-bg="#fffff0" aria-pressed="false" aria-label="Brown" title="Brown"><svg viewBox="0 0 2 2" aria-hidden="true"><path fill="#fffff0" d="M0 0h2v2H0z"/><path fill="#744210" d="M0 0h2L0 2z"/></svg></button>
+                                <button type="button" class="color-preset" data-fg="#553c9a" data-bg="#faf5ff" aria-pressed="false" aria-label="Purple" title="Purple"><svg viewBox="0 0 2 2" aria-hidden="true"><path fill="#faf5ff" d="M0 0h2v2H0z"/><path fill="#553c9a" d="M0 0h2L0 2z"/></svg></button>
+                            </div>
+                            <button type="button" class="quiet" id="customColorsBtn" aria-expanded="false" aria-controls="customColors">Custom colors</button>
+                            <p class="note" id="contrastStatus" role="status" hidden></p>
+                        </div>
+                    </div>
+                    <div class="row panel" id="customColors" hidden>
+                        <span class="row-label">Custom colors</span>
+                        <div class="pick" id="colorPreview">
+                            <label class="color-picker"><input type="color" id="qrColor" value="#000000"><span>Code</span> <span class="color-value">#000000</span></label>
+                            <label class="color-picker"><input type="color" id="bgColor" value="#ffffff"><span>Background</span> <span class="color-value">#ffffff</span></label>
+                            <button type="button" class="quiet" id="swapColors">Swap colors</button>
+                            <label class="check"><input type="checkbox" id="transparentBg"> <span>Transparent background</span></label>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <label class="row-label" for="ctaText">Text below the code</label>
+                        <input type="text" id="ctaText" maxlength="60" placeholder="Scan to see the menu">
+                    </div>
+                    <div class="row" id="logoDropzone">
+                        <span class="row-label" id="logoLabel">Logo</span>
+                        <div class="pick">
+                            <div class="pick" id="logoDropzoneContent">
+                                <button type="button" class="quiet" id="logoBrowseBtn" aria-describedby="logoHint">Choose file</button>
+                                <span class="logo-hint" id="logoHint">PNG, JPG or SVG, or drag the file here</span>
+                            </div>
+                            <div class="pick" id="logoPreviewWrap" hidden>
+                                <img id="logoPreviewImg" alt="Your logo" width="34" height="34">
+                                <button type="button" class="quiet" id="logoRemoveBtn">Remove logo</button>
+                                <label class="range" for="logoSize">Size <input type="range" id="logoSize" min="10" max="35" value="25"> <span><span id="logoSizeValue">25</span> %</span></label>
+                            </div>
+                            <input type="file" id="logoFileInput" aria-label="Choose logo file" accept="image/png,image/jpeg,image/svg+xml,image/webp" hidden>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <span class="row-label">Print size</span>
+                        <div class="pick">
+                            <div class="pick print-presets" role="group" aria-label="Common print sizes">
+                                <button type="button" class="quiet print-screen" aria-pressed="true">Screen only</button>
+                                <button type="button" class="quiet print-preset" data-mm="20" aria-pressed="false">2 cm</button>
+                                <button type="button" class="quiet print-preset" data-mm="30" aria-pressed="false">3 cm</button>
+                                <button type="button" class="quiet print-preset" data-mm="50" aria-pressed="false">5 cm</button>
+                            </div>
+                            <label class="mm-field" for="printSizeMm"><span class="visually-hidden">Other print size in </span><input type="number" id="printSizeMm" min="5" max="300" step="1" placeholder="Other" inputmode="numeric" aria-describedby="printSizeHint"> mm</label>
+                            <p class="note" id="printSizeHint" hidden>Optional. With a size set, PNG, JPG and WebP are downloaded at 300 dpi and PDF at exactly that size.</p>
+                            <p class="note print-warning" id="printSizeWarning" aria-live="polite"></p>
+                        </div>
+                    </div>
+                    <div class="row more-row">
+                        <button type="button" class="more" id="moreSettingsBtn" aria-expanded="false" aria-controls="moreSettings">More settings</button>
+                        <a class="more" href="/en/#batch">Make many codes at once</a>
+                    </div>
+                    <div class="panel" id="moreSettings" hidden>
+                        <div class="row">
+                            <label class="row-label" for="qrSize">Image size</label>
+                            <div class="pick">
+                                <select id="qrSize">
+                                    <option value="256">256 × 256 px</option>
+                                    <option value="512" selected>512 × 512 px</option>
+                                    <option value="1024">1024 × 1024 px</option>
+                                    <option value="2048">2048 × 2048 px</option>
+                                </select>
+                                <span class="logo-hint">For PNG, JPG and WebP without a print size</span>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <span class="row-label">Error correction</span>
+                            <div class="pick">
+                                <select id="errorCorrection" aria-label="Error correction" hidden><option value="L">Low</option><option value="M">Medium</option><option value="Q">High</option><option value="H" selected>Very high</option></select>
+                                <div class="segmented" role="group" aria-label="Choose error correction">
+                                    <button type="button" class="ec-option" data-ec="L" aria-pressed="false" title="Low">L</button>
+                                    <button type="button" class="ec-option" data-ec="M" aria-pressed="false" title="Medium">M</button>
+                                    <button type="button" class="ec-option" data-ec="Q" aria-pressed="false" title="High">Q</button>
+                                    <button type="button" class="ec-option" data-ec="H" aria-pressed="true" title="Very high">H</button>
+                                </div>
+                                <p class="note" id="ecHint" aria-live="polite">Very high (about 30%): for a logo or outdoor use</p>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <span class="row-label">Other file format</span>
+                            <div class="pick">
+                                <button type="button" class="quiet format-option" data-format="webp" aria-pressed="false">WebP</button>
+                                <span class="logo-hint">Smaller files for websites</span>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <span class="row-label">Compare</span>
+                            <div class="pick">
+                                <button type="button" class="quiet" id="compareBtn" aria-expanded="false" aria-controls="compareSection">Show the three shapes</button>
+                                <div id="compareSection" hidden>
+                                    <div class="compare-grid" id="compareGrid"></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <span class="row-label">Help</span>
+                            <div class="pick">
+                                <button type="button" class="quiet" id="tourBtn">How it works</button>
+                                <button type="button" class="quiet" id="shortcutsBtn">Keyboard shortcuts</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <!-- /shell:tool -->
+
         <section class="seo-content">
             <article class="content-block">
-                <h2>Why Use Calendar QR Codes?</h2>
+                <h2>Share events with a QR code</h2>
+                <p>Make it easy for attendees to add your event to their calendar. Make a calendar QR code in 30 seconds and let people scan the code to save the event directly to their phone.</p>
+                <ul>
+                    <li>Free</li>
+                    <li>No registration</li>
+                    <li>Works with all calendar apps</li>
+                    <li>High quality download</li>
+                </ul>
+            </article>
+
+            <article class="content-block">
+                <h2>Why use calendar QR codes?</h2>
                 <p>Calendar QR codes make it incredibly easy to share events. Instead of asking attendees to manually create an event, they can scan a QR code and get all the details added directly to their calendar - with title, time, location and description.</p>
 
                 <div class="feature-grid">
                     <div class="feature-item">
-                        <h3><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg> Conferences</h3>
+                        <h3>Conferences</h3>
                         <p>Let attendees scan and add sessions to their calendar. Perfect for multi-day conferences with many agenda items.</p>
                     </div>
                     <div class="feature-item">
-                        <h3><svg class="icon" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg> Weddings</h3>
+                        <h3>Weddings</h3>
                         <p>Include a QR code in the invitation so guests can easily save the date, time and location in their calendar.</p>
                     </div>
                     <div class="feature-item">
-                        <h3><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg> Courses & Workshops</h3>
+                        <h3>Courses & workshops</h3>
                         <p>Share course schedules via QR code so participants never forget the next session.</p>
                     </div>
                     <div class="feature-item">
-                        <h3><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M12 6h.01"/><path d="M12 10h.01"/><path d="M12 14h.01"/><path d="M16 10h.01"/><path d="M16 14h.01"/><path d="M8 10h.01"/><path d="M8 14h.01"/></svg> Corporate Events</h3>
+                        <h3>Corporate events</h3>
                         <p>Make it easy for colleagues to add meetings, team building and social events to their calendar.</p>
                     </div>
                 </div>
             </article>
 
             <article class="content-block">
-                <h2>How It Works</h2>
+                <h2>How it works</h2>
                 <ol class="guide-list">
                     <li><strong>Enter event details:</strong> Fill in the title, location, start and end time for your event.</li>
                     <li><strong>Add description:</strong> Give attendees additional information about the event.</li>
-                    <li><strong>Generate the QR code:</strong> Click the button and your calendar QR code is generated instantly.</li>
-                    <li><strong>Download & share:</strong> Download as PNG, SVG, JPG, WebP or PDF and use it in invitations, posters or online.</li>
+                    <li><strong>See the code:</strong> The QR code is drawn as you type.</li>
+                    <li><strong>Download the code:</strong> Get it as PNG, SVG, JPG, WebP or PDF and use it in invitations, posters or online.</li>
                     <li><strong>Attendees scan:</strong> When people scan the code, the event is automatically added to their calendar.</li>
                 </ol>
                 <p>Putting the code on an invitation, an attendee card or a poster? See the guide to <a href="/en/guides/qr-codes-for-events">QR codes for events</a> for print-ready examples.</p>
@@ -344,11 +459,11 @@
 
             <article class="content-block" id="how-attendees-add">
                 <h2>How attendees add the event</h2>
-                <p>The calendar QR code packs the title, time and location into a single scan. The attendee does not have to write the date down or search for the event — they scan the code and confirm.</p>
+                <p>The calendar QR code packs the title, time and location into a single scan. The attendee does not have to write the date down or search for the event, they scan the code and confirm.</p>
 
                 <h3>On iPhone and iPad (iOS 11 and later)</h3>
                 <ol class="guide-list">
-                    <li><strong>Open the camera:</strong> Start the built-in camera app. There is no button to press — just hold the code in the frame.</li>
+                    <li><strong>Open the camera:</strong> Start the built-in camera app. There is no button to press, just hold the code in the frame.</li>
                     <li><strong>Hold the code in the frame:</strong> The code is recognised and a banner appears with the event title.</li>
                     <li><strong>Tap the notification:</strong> Tap the banner to open the event.</li>
                     <li><strong>Tap Add:</strong> Apple Calendar opens the event with title, time and location. Tap Add to save it to the calendar.</li>
@@ -362,11 +477,11 @@
                 </ol>
 
                 <h3>If the code does not open the calendar</h3>
-                <p>Some older phones and camera apps do not read calendar codes directly. Always write the date, time and location as text next to the code if the event has to work for everyone — for example on a printed invitation. Test the code with both an iPhone and an Android before sending it out.</p>
+                <p>Some older phones and camera apps do not read calendar codes directly. Always write the date, time and location as text next to the code if the event has to work for everyone, for example on a printed invitation. Test the code with both an iPhone and an Android before sending it out.</p>
             </article>
 
             <article class="content-block">
-                <h2>Best Practices for Calendar QR Codes</h2>
+                <h2>Good advice for calendar QR codes</h2>
                 <ul>
                     <li><strong>Be precise with time:</strong> Double-check start and end times to avoid confusion</li>
                     <li><strong>Include full address:</strong> Write the complete address in the location field so attendees can navigate there</li>
@@ -377,23 +492,23 @@
             </article>
 
             <article class="content-block">
-                <h2>Other QR Code Types</h2>
+                <h2>Other QR code types</h2>
                 <p>QR Tool makes several kinds of QR codes. All of them are free, and everything happens in your own browser:</p>
                 <ul>
-                    <li><a href="/en/wifi-qr-code">WiFi QR code</a> — guests join the network with a single scan.</li>
-                    <li><a href="/en/vcard-qr-code">Business card QR code</a> — share contact details straight to the address book.</li>
-                    <li><a href="/en/sms-qr-code">SMS QR code</a> — send a pre-filled text with one tap.</li>
-                    <li><a href="/en/email-qr-code">Email QR code</a> — open a ready-written email.</li>
-                    <li><a href="/en/text-qr-code">Text QR code</a> — any text or link.</li>
+                    <li><a href="/en/wifi-qr-code">WiFi QR code</a>, guests join the network with a single scan.</li>
+                    <li><a href="/en/vcard-qr-code">Business card QR code</a>, share contact details straight to the address book.</li>
+                    <li><a href="/en/sms-qr-code">SMS QR code</a>, send a pre-filled text with one tap.</li>
+                    <li><a href="/en/email-qr-code">Email QR code</a>, open a ready-written email.</li>
+                    <li><a href="/en/text-qr-code">Text QR code</a>, any text or link.</li>
                 </ul>
             </article>
 
             <article class="content-block faq-section">
-                <h2>Frequently Asked Questions About Calendar QR Codes</h2>
+                <h2>Frequently asked questions about calendar QR codes</h2>
 
                 <div class="faq-item">
                     <h3>How do I create a calendar QR code?</h3>
-                    <p>Fill in the title, location, start and end time, and press "Generate Calendar QR Code". The code can then be downloaded as PNG, SVG, JPG, WebP or PDF.</p>
+                    <p>Fill in the title, location, start and end time, and the code is drawn right away. You can download it as PNG, SVG, JPG, WebP or PDF.</p>
                 </div>
 
                 <div class="faq-item">
@@ -428,38 +543,78 @@
 
                 <div class="faq-item">
                     <h3>Can I use one code for an event that repeats?</h3>
-                    <p>The code holds a single event. If the event repeats, make one code per date - it takes a couple of seconds each, and the batch generator collects them all in one download.</p>
+                    <p>The code holds a single event. If the event repeats, make one code per date. It takes a couple of seconds each.</p>
                 </div>
             </article>
         </section>
+    </main>
 
-        </main>
-
-        <footer class="footer">
-            <p>Made with <svg class="icon" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg> by <a href="https://mahoje.dk" target="_blank" rel="noopener">Mahoje</a></p>
-            <p class="footer-links">
-                <a href="/en/">QRTool.dk</a> |
-                <a href="/en/scan-qr-code">Scan QR Code</a> |
-                <a href="/en/privacy-policy">Privacy Policy</a> |
-                <a href="/en/about">About QR Tool</a>
-            </p>
-            <div class="footer-tools">
-                <h3><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="M12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg> Other free tools from Mahoje</h3>
-                <div class="footer-tools-grid">
-                    <a href="https://levetidsberegner.dk" target="_blank" rel="noopener" class="footer-tool-card">
-                        <span class="emoji"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
-                        <h4>Levetidsberegner.dk</h4>
-                        <p>Calculate your expected lifespan</p>
-                    </a>
-                    <a href="https://pakkeliste.com" target="_blank" rel="noopener" class="footer-tool-card">
-                        <span class="emoji"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg></span>
-                        <h4>Pakkeliste.com</h4>
-                        <p>Intelligent travel packing list tool</p>
-                    </a>
+    <!-- shell:footer -->
+    <footer class="footer">
+        <div class="wrap">
+            <div class="footer-links">
+                <div>
+                    <p class="footer-title">Make a code</p>
+                    <ul>
+                        <li><a href="/en/text-qr-code">Link and text</a></li>
+                        <li><a href="/en/wifi-qr-code">WiFi</a></li>
+                        <li><a href="/en/vcard-qr-code">Business card</a></li>
+                        <li><a href="/en/email-qr-code">Email</a></li>
+                        <li><a href="/en/sms-qr-code">SMS</a></li>
+                        <li><a href="/en/calendar-qr-code">Calendar</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <p class="footer-title">Guides</p>
+                    <ul>
+                        <li><a href="/en/guides/">All guides</a></li>
+                        <li><a href="/en/guides/qr-codes-for-restaurants">Restaurants</a></li>
+                        <li><a href="/en/guides/qr-codes-for-events">Events</a></li>
+                        <li><a href="/en/guides/business-cards-with-qr-code">Business cards with a QR code</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <p class="footer-title">QR Tool</p>
+                    <ul>
+                        <li><a href="/en/scan-qr-code">Scan a code</a></li>
+                        <li><a href="/en/pricing">Dynamic codes and pricing</a></li>
+                        <li><a href="/en/about">About QR Tool</a></li>
+                        <li><a href="/en/privacy-policy">Privacy policy</a></li>
+                        <li><a href="/en/cookie-policy">Cookie policy</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <p class="footer-title">Other tools</p>
+                    <ul>
+                        <li><a href="https://levetidsberegner.dk" target="_blank" rel="noopener">Levetidsberegner.dk</a></li>
+                        <li><a href="https://pakkeliste.com" target="_blank" rel="noopener">Pakkeliste.com</a></li>
+                    </ul>
                 </div>
             </div>
-        </footer>
-    </div>
+            <p class="footer-note">Made in Denmark by <a href="https://mahoje.dk" target="_blank" rel="noopener">Mahoje</a></p>
+        </div>
+    </footer>
+    <!-- /shell:footer -->
+
+    <!-- shell:overlays -->
+    <div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="true"></div>
+    <dialog id="qrLightbox" class="dialog lightbox" aria-label="Large view of the QR code">
+        <button type="button" class="dialog-close" data-close>Close</button>
+        <div class="lightbox-content"></div>
+    </dialog>
+    <dialog id="shortcutsOverlay" class="dialog" aria-labelledby="shortcutsTitle">
+        <button type="button" class="dialog-close" data-close>Close</button>
+        <p class="shortcuts-title" id="shortcutsTitle">Keyboard shortcuts</p>
+        <dl class="shortcuts-list">
+            <div><dt><kbd>?</kbd></dt><dd>Show shortcuts</dd></div>
+            <div><dt><kbd>G</kbd></dt><dd>Go to the code</dd></div>
+            <div><dt><kbd>D</kbd></dt><dd>Download the code</dd></div>
+            <div><dt><kbd>C</kbd></dt><dd>Copy the code</dd></div>
+            <div><dt><kbd>T</kbd></dt><dd>Switch between light and dark</dd></div>
+            <div><dt><kbd>Esc</kbd></dt><dd>Close the window</dd></div>
+        </dl>
+    </dialog>
+    <!-- /shell:overlays -->
 
     <!-- Umami Analytics -->
     <script>
@@ -505,217 +660,8 @@
     <script defer src="https://stats.mahoje.dk/s.js" data-website-id="32b62544-1363-4358-9e37-0acd30296a2a" data-domains="qrtool.dk,www.qrtool.dk" data-before-send="umamiBeforeSend"></script>
 
     <script src="/lib/qrcode.js"></script>
-    <script src="/lib/qr-page.js"></script>
-    <script>
-        // Standalone Calendar QR Generator Script
-        (function() {
-            // Theme management
-            var themeToggle = document.getElementById('themeToggle');
-            var html = document.documentElement;
-            var currentTheme = localStorage.getItem('theme');
-            if (currentTheme === 'light' || currentTheme === 'dark') html.setAttribute('data-theme', currentTheme);
-
-            if (themeToggle) {
-                themeToggle.addEventListener('click', function() {
-                    var theme = html.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-                    var newTheme = theme === 'dark' ? 'light' : 'dark';
-                    html.setAttribute('data-theme', newTheme);
-                    localStorage.setItem('theme', newTheme);
-                });
-            }
-
-            // DOM elements
-            var generateBtn = document.getElementById('generateBtn');
-            var downloadBtn = document.getElementById('downloadBtn');
-            var qrPreview = document.getElementById('qrPreview');
-            var qrColor = document.getElementById('qrColor');
-            var qrSize = document.getElementById('qrSize');
-            var fileFormat = document.getElementById('fileFormat');
-
-            var currentQR = null;
-            var currentQRCanvas = null;
-            var currentQRSVG = null;
-
-            // Generate logo QR
-            function generateLogoQR() {
-                if (typeof qrcode === 'undefined') {
-                    setTimeout(generateLogoQR, 100);
-                    return;
-                }
-                var logoSvg = document.getElementById('logoQR');
-                if (!logoSvg) return;
-
-                var qr = qrcode(0, 'M');
-                qr.addData('https://qrtool.dk');
-                qr.make();
-
-                var cells = qr.getModuleCount();
-                var size = 100;
-                var scale = size / cells;
-
-                var path = '';
-                for (var y = 0; y < cells; y++) {
-                    for (var x = 0; x < cells; x++) {
-                        if (qr.isDark(y, x)) {
-                            var px = x * scale;
-                            var py = y * scale;
-                            path += 'M' + px + ',' + py + 'h' + scale + 'v' + scale + 'h-' + scale + 'z ';
-                        }
-                    }
-                }
-
-                logoSvg.innerHTML = '<path d="' + path + '" fill="var(--ink)"/>';
-            }
-
-            // Convert datetime-local value to iCalendar format (YYYYMMDDTHHmmSSZ)
-            function toICalDate(datetimeValue) {
-                if (!datetimeValue) return '';
-                var d = new Date(datetimeValue);
-                var year = d.getUTCFullYear();
-                var month = String(d.getUTCMonth() + 1).padStart(2, '0');
-                var day = String(d.getUTCDate()).padStart(2, '0');
-                var hours = String(d.getUTCHours()).padStart(2, '0');
-                var minutes = String(d.getUTCMinutes()).padStart(2, '0');
-                var seconds = String(d.getUTCSeconds()).padStart(2, '0');
-                return year + month + day + 'T' + hours + minutes + seconds + 'Z';
-            }
-
-            // Escape special characters for iCalendar text fields
-            function escapeICalText(text) {
-                if (!text) return '';
-                return text
-                    .replace(/\\/g, '\\\\')
-                    .replace(/;/g, '\\;')
-                    .replace(/,/g, '\\,')
-                    .replace(/\n/g, '\\n');
-            }
-
-            // Build iCalendar VCALENDAR/VEVENT data
-            function getCalendarData() {
-                var title = document.getElementById('eventTitle').value.trim();
-                var location = document.getElementById('eventLocation').value.trim();
-                var start = document.getElementById('eventStart').value;
-                var end = document.getElementById('eventEnd').value;
-                var description = document.getElementById('eventDescription').value.trim();
-
-                if (!title) return null;
-                if (!start) return null;
-                if (!end) return null;
-
-                var lines = [
-                    'BEGIN:VCALENDAR',
-                    'VERSION:2.0',
-                    'PRODID:-//QRTool.dk//Calendar QR//EN',
-                    'BEGIN:VEVENT',
-                    'DTSTART:' + toICalDate(start),
-                    'DTEND:' + toICalDate(end),
-                    'SUMMARY:' + escapeICalText(title)
-                ];
-
-                if (location) {
-                    lines.push('LOCATION:' + escapeICalText(location));
-                }
-
-                if (description) {
-                    lines.push('DESCRIPTION:' + escapeICalText(description));
-                }
-
-                lines.push('END:VEVENT');
-                lines.push('END:VCALENDAR');
-
-                return lines.join('\r\n');
-            }
-
-            // Draw QR to canvas — the white quiet zone counts toward the size
-            function drawCanvas(qr, size, canvas) {
-                QRPage.drawCanvas(qr, size, canvas);
-            }
-
-            // Generate SVG string — white quiet zone around the code
-            function toSvgString(qr, border) {
-                return QRPage.toSvgString(qr, border);
-            }
-
-            // Generate QR code
-            function generateQRCode() {
-                var text = getCalendarData();
-                if (!text) {
-                    alert('Please fill in the title, start time and end time!');
-                    return;
-                }
-
-                try {
-                    qrPreview.innerHTML = '';
-                    var size = parseInt(qrSize.value);
-                    var format = fileFormat.value;
-                    var qr = qrcode(0, QRPage.EC_LEVEL);
-                    qr.addData(text);
-                    qr.make();
-
-                    if (format === 'svg') {
-                        currentQRSVG = toSvgString(qr, QRPage.QUIET_ZONE_MODULES);
-                        qrPreview.innerHTML = currentQRSVG;
-                        currentQRCanvas = null;
-                    } else {
-                        var canvas = document.createElement('canvas');
-                        drawCanvas(qr, size, canvas);
-                        qrPreview.appendChild(canvas);
-                        currentQRCanvas = canvas;
-                        currentQRSVG = null;
-                    }
-
-                    currentQR = qr;
-                    QRPage.scheduleScanCheck(currentQRCanvas, text);
-
-                    downloadBtn.disabled = false;
-                    generateBtn.textContent = '✓ Generated!';
-                    generateBtn.style.background = 'var(--ink)';
-                    setTimeout(function() {
-                        generateBtn.innerHTML = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg> Generate Calendar QR Code';
-                        generateBtn.style.background = '';
-                    }, 2000);
-                } catch (error) {
-                    alert('Error: ' + error.message);
-                }
-            }
-
-            // Download — print size, PDF and the scan check live in QRPage
-            function downloadQRCode() {
-                QRPage.download({
-                    format: fileFormat.value,
-                    canvas: currentQRCanvas,
-                    svg: currentQRSVG,
-                    svgFrom: () => toSvgString(currentQR, QRPage.QUIET_ZONE_MODULES),
-                    mm: QRPage.parsePrintSizeMm(),
-                    prefix: 'calendar-qr',
-                    renderAt: px => QRPage.renderCanvas(currentQR, px),
-                    onDone: () => {
-                        downloadBtn.textContent = '✓ Downloaded!';
-                        setTimeout(() => { downloadBtn.textContent = 'Download'; }, 2000);
-                    }
-                });
-            }
-
-            // Color picker display
-            if (qrColor) {
-                qrColor.addEventListener('input', function(e) {
-                    var span = e.target.nextElementSibling;
-                    if (span) span.textContent = e.target.value;
-                });
-            }
-
-            // Event listeners
-            if (generateBtn) generateBtn.addEventListener('click', generateQRCode);
-            if (downloadBtn) downloadBtn.addEventListener('click', downloadQRCode);
-
-            // Init logo
-            if (document.readyState === 'loading') {
-                document.addEventListener('DOMContentLoaded', generateLogoQR);
-            } else {
-                generateLogoQR();
-            }
-        })();
-    </script>
+    <script src="/lib/site.js?v=8"></script>
+    <script src="/app.js?v=8"></script>
     <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js'); }</script>
 </body>
 </html>

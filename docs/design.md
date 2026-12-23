@@ -1,48 +1,77 @@
 # Designsystem
 
-QR Tool er et printværktøj. QR-arket er altid hvidt på en rolig bænk.
-Layout og indhold styres af de enkelte sider; fælles udseende ligger i `style.css`.
+QR Tool er et værktøj, og det skal ligne et: roligt, præcist og venstrestillet.
+Hårfine linjer, små kontroller og meget luft. Fælles udseende ligger i `style.css`.
 
-| Token | Lys | Mørk |
-| --- | --- | --- |
-| `--bench` | #eef0f2 | #0e1013 |
-| `--panel` | #ffffff | #171a1e |
-| `--paper` | #ffffff | #ffffff |
-| `--ink` | #0d0f12 | #f2f3f5 |
-| `--ink-2` | #3b4048 | #c3c8cf |
-| `--ink-3` | #565c65 | #9aa1ab |
-| `--rule` | #c9ced4 | #2e343b |
-| `--field-edge` | #6b717a | #7a818b |
-| `--mark` / `--on-mark` | #ffe14d / #0d0f12 | samme |
-| `--ok` | #17703f | #5fd08e |
-| `--warn` | #7a4a00 | #f2b24c |
-| `--err` | #b42318 | #ff9d94 |
-| `--link` | #0b4fb3 | #8ab4ff |
+## Farver
 
-Lys er standard. Uden gemt valg følger CSS styresystemet. Et gemt lyst eller
-mørkt valg overstyrer det. Ældre variabelnavne er kun aliaser i `DEPRECATED`.
+| Token | Lys | Mørk | Bruges til |
+| --- | --- | --- | --- |
+| `--bench` | #ffffff | #0b0d0f | Sidens baggrund og felter |
+| `--panel` | #f6f7f8 | #121518 | Fladen bag koden og valgt tilstand |
+| `--paper` | #ffffff | #ffffff | Papiret under en kode, altid hvidt |
+| `--ink` | #0d0f12 | #f2f3f5 | Overskrifter, valgt tilstand |
+| `--ink-2` | #3b4048 | #c3c8cf | Brødtekst |
+| `--ink-3` | #5f656e | #979ea8 | Hjælpetekst og labels |
+| `--rule` | #e4e7ea | #22272c | Linjer, kun til pynt |
+| `--field-edge` | #868d96 | #6d747e | Kanter på felter og knapper (3:1) |
+| `--mark` / `--on-mark` | #ffe14d / #0d0f12 | samme | Logoet og sidens ene vigtigste knap |
+| `--ok` | #17703f | #5fd08e | |
+| `--warn` | #7a4a00 | #f2b24c | |
+| `--err` | #b42318 | #ff9d94 | |
+| `--link` | #0b4fb3 | #8ab4ff | Links i løbende tekst |
 
-Schibsted Grotesk 400/600/700 er selvhostet under SIL OFL, se `fonts/OFL.txt`.
-Den variable latinfil kommer fra Google Fonts' officielle distribution;
-den dækker også æøå. Ingen font hentes eksternt ved brug af værktøjet.
-Typeskala ved standardstørrelse: 12/14/16/18/20/24/30/36/48 px.
-CSS bruger rem, så A+/A++ skalerer teksten med rodens skriftstørrelse. Brødtekst og felter: 16 px,
-brødtekst med linjehøjde 1,55. H1: 36 px på mobil, 48 px fra 768 px,
-linjehøjde 1,1, vægt 700, tracking -0,02em. Rene tal må bruge tabular-nums.
+Lys er standard. Uden et gemt valg følger CSS styresystemet, og et gemt valg
+overstyrer det. De samme værdier står i `service/static/service.css`
+(`test/service-pages.test.js` sammenligner dem).
 
-Mellemrum: 4/8-skalaen (4, 8, 12, 16, 24, 32, 48, 64, 96 px).
-Radius: 4 px. Felter og sekundærknapper har 1 px `--field-edge`.
-Primærknappen har `--ink` med `--panel`-tekst og mindst 48 px højde.
-Klikmål: mindst 24 px, på touch mindst 44 px.
-Fokus: `outline: 2px solid var(--ink); outline-offset: 2px`.
+**Gult** findes kun i logoet og på én `.btn-primary` pr. side. Valgt tilstand
+vises med blæk og flade, aldrig med gult.
 
-Valgt tilstand: 2 px blækkant, markergult fyld, `--on-mark`-tekst og flueben,
-hvor der er plads. `--rule` er kun dekorativ. Gul og dekorative streger må
-aldrig være en kontrols eneste grænse eller eneste signal.
+## Skrift og mål
 
-Gør: brug tokens, tydelige labels over felter, tekst eller ikon ved status,
-synlig fejl/succes/loading/tom/deaktiveret tilstand og AA-kontrast
-(tekst 4,5:1, kontrolkanter og fokus 3:1). Hold bevægelse til transform/opacity
-og respekter reduced-motion.
-Gør ikke: gradienter, indigo, farvet glød, bløde kortskygger, eksterne fonte
-eller farve alene som signal. QR-indhold forlader aldrig browseren.
+Schibsted Grotesk 400-700 er selvhostet under SIL OFL, se `fonts/OFL.txt`. Den
+variable latinfil dækker æøå, og ingen font hentes eksternt. Med
+`font-display: optional` skifter teksten aldrig skrift, mens man læser.
+
+- Grænseflade: 15 px. Læsetekst: 17 px med linjehøjde 1,6 og højst ca. 70 tegn.
+- H1: 30 til 40 px. H2: 24 px. Vægt 600.
+- CSS bruger rem, så valget under "Visning" skalerer hele siden.
+- Kontroller er 34 px høje med mus og mindst 44 px på touch.
+- Fokus: 2 px blæk med 2 px luft.
+
+## Værktøjet
+
+Én ramme på forsiden og de seks typesider: typer øverst, felter og udseende til
+venstre, koden og download til højre. På 1440 × 900 er alt det synligt uden at
+rulle. Under 860 px er der én kolonne: felter, kode, udseende.
+
+- Koden tegnes, mens man skriver. Der er ingen "Generér"-knap.
+- Før man skriver, vises en rigtig kode til qrtool.dk, mærket "Eksempel". Den kan
+  ikke hentes, kopieres, deles eller printes: knapperne siger, hvad der mangler,
+  og sætter fokus i feltet. Det samme gælder links fra en skabelon.
+- Det sjældne ligger under "Flere indstillinger", "Lav mange koder på én gang" og
+  "Tidligere koder".
+- Mangler der noget, vises fejlen under feltet, når man vil hente koden. Er noget
+  skrevet forkert, står det ved koden med det samme.
+
+## Fælles dele
+
+Menu, værktøj og bund skrives ind i HTML-filerne af `scripts/site-shell.js`,
+mellem `<!-- shell:NAVN -->` og `<!-- /shell:NAVN -->`. Ret dem dér, kør
+`node scripts/site-shell.js`, og commit siderne. `test/tool-behaviour.test.js`
+fejler, hvis en side er bagud. Siderne selv er stadig færdig, statisk HTML.
+
+## Gør
+
+- Tabeller, lister og linjer frem for kort.
+- Tydelige labels over felter, og tekst eller ikon ved status.
+- AA-kontrast: tekst 4,5:1, kontrolkanter og fokus 3:1.
+- Bevægelse kun på transform og opacity, og ingen ved reduced-motion.
+
+## Gør ikke
+
+- Bokse i bokse, skygger, gradienter eller rækker af ens kort.
+- Små overskrifter i versaler, midterpunktummer eller pile på knapper.
+- Farve som eneste signal.
+- Kald, der sender QR-indhold ud af browseren.

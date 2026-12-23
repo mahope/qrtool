@@ -57,7 +57,8 @@ test('WiFi: returns null without an SSID', () => {
 
 test('vCard: builds a 3.0 card from every filled field', () => {
     const { field, qrData } = setup('vcard');
-    field('vcardName').value = 'Mads Æøå';
+    field('vcardFirstName').value = 'Mads';
+    field('vcardLastName').value = 'Æøå';
     field('vcardOrg').value = 'Mahoje';
     field('vcardTitle').value = 'Udvikler';
     field('vcardPhone').value = '+4512345678';
@@ -68,20 +69,22 @@ test('vCard: builds a 3.0 card from every filled field', () => {
     assert.equal(qrData(), [
         'BEGIN:VCARD',
         'VERSION:3.0',
+        'N:Æøå;Mads;;;',
         'FN:Mads Æøå',
         'ORG:Mahoje',
         'TITLE:Udvikler',
-        'TEL:+4512345678',
+        'TEL;TYPE=CELL:+4512345678',
         'EMAIL:mads@mahoje.dk',
         'URL:https://mahoje.dk',
-        'ADR:;;Søndergade 1\\, 8000 Aarhus',
+        'ADR;TYPE=WORK:;;Søndergade 1\\, 8000 Aarhus;;;;',
         'END:VCARD'
     ].join('\n'));
 });
 
 test('vCard: leaves out the optional fields when they are empty', () => {
     const { field, qrData } = setup('vcard');
-    field('vcardName').value = 'Mads';
+    field('vcardFirstName').value = 'Mads';
+    field('vcardLastName').value = '';
     field('vcardOrg').value = '';
     field('vcardTitle').value = '';
     field('vcardPhone').value = '';
@@ -89,12 +92,13 @@ test('vCard: leaves out the optional fields when they are empty', () => {
     field('vcardWebsite').value = '';
     field('vcardAddress').value = '';
 
-    assert.equal(qrData(), 'BEGIN:VCARD\nVERSION:3.0\nFN:Mads\nEND:VCARD');
+    assert.equal(qrData(), 'BEGIN:VCARD\nVERSION:3.0\nN:;Mads;;;\nFN:Mads\nEND:VCARD');
 });
 
 test('vCard: returns null without a name', () => {
     const { field, qrData } = setup('vcard');
-    field('vcardName').value = '  ';
+    field('vcardFirstName').value = '  ';
+    field('vcardLastName').value = '';
     assert.equal(qrData(), null);
 });
 

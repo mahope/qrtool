@@ -24,7 +24,7 @@
 
     <link rel="icon" type="image/svg+xml" href="/icon.svg">
     <link rel="manifest" href="/en/manifest.json">
-    <meta name="theme-color" content="#eef0f2" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0e1013" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0b0d0f" media="(prefers-color-scheme: dark)">
     <link rel="dns-prefetch" href="https://stats.mahoje.dk">
     <link rel="preload" href="/fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/style.css?v=8">
@@ -38,63 +38,57 @@
       ]
     }
     </script>
-    <style>
-        .price-page { max-width: 960px; margin: 0 auto; }
-        .price-page h2 { font-size: 1.5rem; line-height: 1.3; margin: 3rem 0 0.75rem; }
-        .price-page p, .price-page li { max-width: 68ch; }
-        .price-page p + p { margin-top: 0.75rem; }
-        .price-page ul { padding-left: 1.25rem; }
-        .price-page li + li { margin-top: 0.5rem; }
-        .price-page main a:not(.btn) { color: var(--link); }
-        .price-page header { text-align: left; }
-        .price-page header p { color: var(--ink-2); font-size: 1.125rem; }
-        .prices { display: grid; gap: 1rem; margin-bottom: 1rem; }
-        .price { display: grid; align-content: start; gap: 0.75rem; padding: 1.5rem; background: var(--panel); border: 1px solid var(--rule); border-radius: 4px; }
-        .price h2 { margin: 0; font-size: 1.25rem; }
-        .price .amount { font-size: 2.25rem; line-height: 1.1; font-weight: 700; letter-spacing: -0.02em; }
-        .price .amount + p { margin-top: 0; color: var(--ink-2); }
-        .price .btn { flex: none; justify-self: start; min-height: 48px; padding: 0.5rem 1.5rem; text-decoration: none; }
-        .price.dynamic { border: 2px solid var(--ink); }
-        .price mark { justify-self: start; padding: 0.125rem 0.5rem; color: var(--on-mark); background: var(--mark); font-weight: 600; }
-        .compare { width: 100%; border-collapse: collapse; }
-        .compare th, .compare td { padding: 0.75rem 1rem 0.75rem 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
-        @media (min-width: 720px) {
-            .prices { grid-template-columns: 2fr 3fr; }
-        }
-    </style>
 </head>
 <body>
-    <div class="container price-page">
-        <header>
-            <div class="header-top">
-                <div class="logo">
-                    <a href="/en/" aria-label="QRTool.dk, front page">
-                        <svg id="logoQR" width="50" height="50" viewBox="0 0 100 100"></svg>
-                    </a>
+    <!-- shell:header -->
+    <a href="#main-content" class="skip-link">Skip to content</a>
+    <script>(function (d) { try { var t = localStorage.getItem('theme'), s = localStorage.getItem('fontSize'); if (t === 'light' || t === 'dark') d.setAttribute('data-theme', t); if (s === 'large' || s === 'x-large') d.setAttribute('data-font-size', s); if (localStorage.getItem('contrast') === 'high') d.setAttribute('data-contrast', 'high'); } catch (e) { /* storage is blocked: use the defaults */ } })(document.documentElement);</script>
+    <header class="topbar">
+        <div class="wrap">
+            <div class="logo"><a href="/en/" aria-label="QR Tool, front page"><svg viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" fill="#ffe14d"/><g fill="#0d0f12"><path d="M4 4h8v8H4zm2 2v4h4V6zM16 4h8v8h-8zm2 2v4h4V6zM4 16h8v8H4zm2 2v4h4v-4z" fill-rule="evenodd"/><path d="M16 16h3v3h-3zM21 16h3v3h-3zM16 21h3v3h-3zM21 21h3v3h-3z"/></g></svg>QR Tool</a></div>
+            <button type="button" id="menuToggle" class="menu-toggle" aria-expanded="false" aria-controls="siteMenu">Menu</button>
+            <div class="site-menu" id="siteMenu">
+                <nav class="site-nav" aria-label="Main menu">
+                    <a href="/en/">Make a code</a>
+                    <a href="/en/scan-qr-code">Scan a code</a>
+                    <a href="/en/pricing" aria-current="page">Dynamic codes</a>
+                    <a href="/en/guides/">Guides</a>
+                </nav>
+                <div class="site-tools">
+                    <button type="button" id="themeToggle"><span class="to-dark">Dark</span><span class="to-light">Light</span><span class="visually-hidden"> background</span></button>
+                    <details class="view-menu" id="viewMenu">
+                        <summary>Display</summary>
+                        <div class="view-panel">
+                            <div class="view-row" role="group" aria-labelledby="viewSizeLabel">
+                                <span id="viewSizeLabel">Text size</span>
+                                <div class="segmented">
+                                    <button type="button" data-font-size-option="" aria-pressed="true">Normal</button>
+                                    <button type="button" data-font-size-option="large" aria-pressed="false">Large</button>
+                                    <button type="button" data-font-size-option="x-large" aria-pressed="false">Largest</button>
+                                </div>
+                            </div>
+                            <div class="view-row" role="group" aria-labelledby="viewContrastLabel">
+                                <span id="viewContrastLabel">Contrast</span>
+                                <div class="segmented">
+                                    <button type="button" data-contrast-option="" aria-pressed="true">Normal</button>
+                                    <button type="button" data-contrast-option="high" aria-pressed="false">High</button>
+                                </div>
+                            </div>
+                        </div>
+                    </details>
+                    <a id="langSwitcher" href="/priser" lang="da" hreflang="da">Dansk</a>
+                    <a href="https://konto.qrtool.dk/?lang=en">Log in</a>
                 </div>
-                <a id="langSwitcher" class="lang-switcher" href="/priser" aria-label="DA: Dansk version">DA</a>
-                <button id="themeToggle" class="theme-toggle" aria-label="Toggle theme">
-                    <svg class="sun-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <circle cx="12" cy="12" r="5"></circle>
-                        <line x1="12" y1="1" x2="12" y2="3"></line>
-                        <line x1="12" y1="21" x2="12" y2="23"></line>
-                        <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-                        <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-                        <line x1="1" y1="12" x2="3" y2="12"></line>
-                        <line x1="21" y1="12" x2="23" y2="12"></line>
-                        <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-                        <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
-                    </svg>
-                    <svg class="moon-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-                    </svg>
-                </button>
             </div>
+        </div>
+    </header>
+    <!-- /shell:header -->
+
+    <main id="main-content" class="wrap reading price-page">
+        <div class="page-head">
             <h1>Codes are free. Being able to change them costs from about DKK 17 per month.</h1>
-            <p>If the code just has to work, make a free one. If you need to change the link after the code is printed, choose a dynamic one.</p>
-            <nav class="breadcrumb" aria-label="Tools"><a href="/en/scan-qr-code">Scan QR Code</a></nav>
-        </header>
-        <main id="main-content">
+            <p class="lead">If the code just has to work, make a free one. If you need to change the link after the code is printed, choose a dynamic one.</p>
+        </div>
             <div class="prices">
                 <section class="price">
                     <h2>Static code</h2>
@@ -141,17 +135,54 @@
                 <li>Codes may not lead to fraud, harmful files or illegal content. We check the destinations, show a warning when we suspect abuse and block codes that are abused. You get a reason and can ask for a new review.</li>
                 <li>If you have seen a code being abused, <a href="https://konto.qrtool.dk/anmeld?lang=en">report it</a>.</li>
             </ul>
-        </main>
+    </main>
 
-        <footer class="footer">
-            <p class="footer-links">
-                <a href="/en/">QRTool.dk</a> |
-                <a href="/en/scan-qr-code">Scan QR Code</a> |
-                <a href="/en/privacy-policy">Privacy Policy</a> |
-                <a href="/en/about">About QR Tool</a>
-            </p>
-        </footer>
-    </div>
+    <!-- shell:footer -->
+    <footer class="footer">
+        <div class="wrap">
+            <div class="footer-links">
+                <div>
+                    <p class="footer-title">Make a code</p>
+                    <ul>
+                        <li><a href="/en/text-qr-code">Link and text</a></li>
+                        <li><a href="/en/wifi-qr-code">WiFi</a></li>
+                        <li><a href="/en/vcard-qr-code">Business card</a></li>
+                        <li><a href="/en/email-qr-code">Email</a></li>
+                        <li><a href="/en/sms-qr-code">SMS</a></li>
+                        <li><a href="/en/calendar-qr-code">Calendar</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <p class="footer-title">Guides</p>
+                    <ul>
+                        <li><a href="/en/guides/">All guides</a></li>
+                        <li><a href="/en/guides/qr-codes-for-restaurants">Restaurants</a></li>
+                        <li><a href="/en/guides/qr-codes-for-events">Events</a></li>
+                        <li><a href="/en/guides/business-cards-with-qr-code">Business cards with a QR code</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <p class="footer-title">QR Tool</p>
+                    <ul>
+                        <li><a href="/en/scan-qr-code">Scan a code</a></li>
+                        <li><a href="/en/pricing">Dynamic codes and pricing</a></li>
+                        <li><a href="/en/about">About QR Tool</a></li>
+                        <li><a href="/en/privacy-policy">Privacy policy</a></li>
+                        <li><a href="/en/cookie-policy">Cookie policy</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <p class="footer-title">Other tools</p>
+                    <ul>
+                        <li><a href="https://levetidsberegner.dk" target="_blank" rel="noopener">Levetidsberegner.dk</a></li>
+                        <li><a href="https://pakkeliste.com" target="_blank" rel="noopener">Pakkeliste.com</a></li>
+                    </ul>
+                </div>
+            </div>
+            <p class="footer-note">Made in Denmark by <a href="https://mahoje.dk" target="_blank" rel="noopener">Mahoje</a></p>
+        </div>
+    </footer>
+    <!-- /shell:footer -->
 
     <!-- Umami Analytics -->
     <script>
@@ -196,56 +227,7 @@
     </script>
     <script defer src="https://stats.mahoje.dk/s.js" data-website-id="32b62544-1363-4358-9e37-0acd30296a2a" data-domains="qrtool.dk,www.qrtool.dk" data-before-send="umamiBeforeSend"></script>
 
-    <script src="/lib/qrcode.js"></script>
-    <script>
-        // Theme management and the header logo.
-        (function () {
-            var themeToggle = document.getElementById('themeToggle');
-            var html = document.documentElement;
-            var currentTheme = localStorage.getItem('theme');
-            if (currentTheme === 'light' || currentTheme === 'dark') html.setAttribute('data-theme', currentTheme);
-
-            if (themeToggle) {
-                themeToggle.addEventListener('click', function () {
-                    var newTheme = (html.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark' ? 'light' : 'dark';
-                    html.setAttribute('data-theme', newTheme);
-                    localStorage.setItem('theme', newTheme);
-                });
-            }
-
-            function generateLogoQR() {
-                if (typeof qrcode === 'undefined') {
-                    setTimeout(generateLogoQR, 100);
-                    return;
-                }
-                var logoSvg = document.getElementById('logoQR');
-                if (!logoSvg) return;
-
-                var qr = qrcode(0, 'M');
-                qr.addData('https://qrtool.dk');
-                qr.make();
-
-                var cells = qr.getModuleCount();
-                var size = 100;
-                var scale = size / cells;
-                var path = '';
-                for (var y = 0; y < cells; y++) {
-                    for (var x = 0; x < cells; x++) {
-                        if (qr.isDark(y, x)) {
-                            path += 'M' + (x * scale) + ',' + (y * scale) + 'h' + scale + 'v' + scale + 'h-' + scale + 'z ';
-                        }
-                    }
-                }
-                logoSvg.innerHTML = '<path d="' + path + '" fill="var(--ink)"/>';
-            }
-
-            if (document.readyState === 'loading') {
-                document.addEventListener('DOMContentLoaded', generateLogoQR);
-            } else {
-                generateLogoQR();
-            }
-        })();
-    </script>
+    <script src="/lib/site.js?v=8"></script>
     <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js'); }</script>
 </body>
 </html>
