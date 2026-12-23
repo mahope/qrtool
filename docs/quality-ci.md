@@ -12,6 +12,10 @@ Workflowen `.forgejo/workflows/quality.yml` kører på pull requests (og manuelt
 
 Budgetterne ligger i `scripts/quality/budgets.json`, og logikken i `scripts/quality/budgets.mjs` har enhedstests i `test/quality-budgets.test.js`.
 
+## Krævede tjek på `master`
+
+Skal testene i `ci.yml` være et krævet tjek i branch protection på `master`, så vælg `CI / test (pull_request)` og aldrig `CI / test (push)`. Push-statussen findes kun, når `push` i `ci.yml` også udløses på pull requestens egen gren. Er `push` begrænset til `master` (PR #323), får en pull request aldrig den status og kan så ikke merges.
+
 ## Udgangspunkt
 
 Første kørsel (5/11-2026, på `master` før designsystemet) viste, at `master` overskred flere budgetter: tilgængelighed 84 til 92 mod 95, vandret overløb op til 95 px ved 320 px, 354 axe-noder med color-contrast og 123,8 KB JavaScript på forsiden mod budgettet 80 KB. De målte værdier stod dengang i `known` i `budgets.json` som udgangspunkt, der ikke måtte blive værre.
