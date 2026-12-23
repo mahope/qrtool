@@ -98,8 +98,8 @@ test('front page: there is one H1, and it is the search, not the brand', () => {
 });
 
 test('front page: the subtitle says there is no login and no expiry', () => {
-    const da = /<header>[\s\S]*?<\/header>/.exec(read(DA))[0];
-    const en = /<header>[\s\S]*?<\/header>/.exec(read(EN))[0];
+    const da = /<main\b[\s\S]*?<div class="tool"/.exec(read(DA))[0];
+    const en = /<main\b[\s\S]*?<div class="tool"/.exec(read(EN))[0];
     const daSub = text(/<\/h1>\s*<p[^>]*>([\s\S]*?)<\/p>/.exec(da)[1]);
     const enSub = text(/<\/h1>\s*<p[^>]*>([\s\S]*?)<\/p>/.exec(en)[1]);
     assert.match(daSub, /uden login/);
@@ -237,7 +237,7 @@ test('front page: the how-to steps in the schema match the visible steps', () =>
 test('front page: the static-or-dynamic section is honest about the trade-off', () => {
     const da = text(section(read(DA), SECTIONS[3].id[DA]));
     const en = text(section(read(EN), SECTIONS[3].id[EN]));
-    assert.match(da, /scan-statistik|statistik over scans/i);
+    assert.match(da, /statistik over (?:trafikken|scanninger)|tælle scanninger/i);
     assert.match(da, /kan ikke ændres|ikke kan ændres/);
     assert.match(en, /scan statistics|statistics/i);
     assert.match(en, /cannot be changed|can’t be changed|can't be changed/);

@@ -178,7 +178,7 @@ function createBrowserEnv() {
         innerHeight: 800,
         scrollX: 0,
         scrollY: 0,
-        location: { href: 'https://qrtool.dk/', origin: 'https://qrtool.dk', pathname: '/' },
+        location: { href: 'https://qrtool.dk/', origin: 'https://qrtool.dk', pathname: '/', search: '', hash: '' },
         print: () => {},
         scrollTo: () => {},
         addEventListener: () => {},

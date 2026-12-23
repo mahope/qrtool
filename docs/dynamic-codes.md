@@ -30,6 +30,7 @@ Setup and deployment are described in [DEPLOYMENT.md](../DEPLOYMENT.md).
 | `safety.js` | Which targets are allowed; Web Risk and the blocklist |
 | `mails.js`, `mailer.js` | Mail templates on one shared layout; SMTP |
 | `views.js`, `strings.js`, `static/` | Pages, texts in Danish and English, styles |
+| `shell.js` | Top menu and footer, the same as the site's. Change both when the site's menu changes |
 | `db.js` | Schema. Append to `MIGRATIONS`, never edit an entry |
 | `admin.js` | Command line tool for handling abuse |
 

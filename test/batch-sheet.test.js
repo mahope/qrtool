@@ -86,6 +86,6 @@ test('the print sheet button downloads one PDF with a page per sheet', async () 
     assert.ok(text.includes('/Count 3'), '100 codes become three A4 pages');
 
     const toasts = api.env.getElementById('toastContainer').children;
-    const message = toasts[toasts.length - 1].children[1].textContent;
+    const message = toasts[toasts.length - 1].textContent;
     assert.ok(message.includes('100') && message.includes('3'), `toast tells the whole batch: ${message}`);
 });
