@@ -1,8 +1,8 @@
 'use strict';
 
-// Runs the dynamic-code service on a random port with an in-memory database unless
-// DATABASE_PATH says otherwise, a
-// clock the test controls, and stand-ins for Stripe, Web Risk and the mail server.
+// Runs the dynamic-code service on a random port with an in-memory database (unless
+// DATABASE_PATH says otherwise), a clock the test controls, and stand-ins for Stripe,
+// Web Risk and the mail server.
 const crypto = require('node:crypto');
 const http = require('node:http');
 const { createApp } = require('../../service/app');
