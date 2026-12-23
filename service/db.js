@@ -109,10 +109,23 @@ function transaction(db, fn) {
     }
 }
 
+// For writes that may be lost in a power failure, such as a scan count: they skip the
+// wait for the disk, which costs far more than the write. The file cannot be damaged
+// by it (WAL), and every other commit still waits. fn must be synchronous and must
+// not run inside a transaction, where SQLite does not allow the change.
+function withoutSync(db, fn) {
+    db.exec('PRAGMA synchronous = NORMAL');
+    try {
+        return fn();
+    } finally {
+        db.exec('PRAGMA synchronous = FULL');
+    }
+}
+
 function openDatabase(file) {
     const db = new DatabaseSync(file);
     // The admin CLI opens the same file while the service runs.
-    db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;');
+    db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;');
     transaction(db, () => {
         const { user_version: version } = db.prepare('PRAGMA user_version').get();
         if (version > MIGRATIONS.length) throw new Error(`Database is at version ${version}, newer than this code`);
@@ -122,4 +135,4 @@ function openDatabase(file) {
     return db;
 }
 
-module.exports = { MIGRATIONS, openDatabase, transaction };
+module.exports = { MIGRATIONS, openDatabase, transaction, withoutSync };

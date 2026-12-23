@@ -48,6 +48,10 @@ A printed code never stops because of payment (decided 2026-12-23). Without a su
 change them, see scans or make new ones. Scans are still counted, and targets are still checked. Only a count per code and day is
 stored: no IP address, device or referrer. Link previews and bots are not counted.
 
+A count does not wait for the disk (`withoutSync` in `db.js`), because that wait was most of the time a scan
+took. If the server loses power, the last few counts can be lost. A crash or restart of the service loses
+nothing, and everything else, such as codes, logins and subscriptions, still waits for the disk.
+
 ## Login limits
 
 An email address can get 5 login links per 15 minutes, and one IP address can ask for 20 per hour. The first

@@ -14,7 +14,9 @@ const SLUG_LENGTH = 7;
 // stranger's page after its owner deletes it. A blocked one stays blocked.
 const RETIRE = "INSERT OR IGNORE INTO retired_slugs (slug, blocked) SELECT slug, state = 'blocked' FROM codes WHERE";
 
-const dayOf = ms => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Copenhagen' }).format(ms);
+// Making a formatter is slow, and every scan needs the day, so there is only one.
+const dayFormat = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Copenhagen' });
+const dayOf = ms => dayFormat.format(ms);
 
 // What an owner can do with codes and the account. The pages (app.js) and the
 // app's API (api.js) both go through here, so the rules are the same.
