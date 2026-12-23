@@ -1,1 +1,118 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cookie Policy</title><meta name="description" content="Cookie policy for QRTool.dk: which cookies and local storage the site uses, why, and how to remove them again."><link rel="icon" type="image/svg+xml" href="/icon.svg"><link rel="manifest" href="/manifest.json"><meta name="theme-color" content="#eef0f2" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0e1013" media="(prefers-color-scheme: dark)"><link rel="canonical" href="https://qrtool.dk/en/cookie-policy"><link rel="alternate" hreflang="da" href="https://qrtool.dk/cookiepolitik"><link rel="alternate" hreflang="en" href="https://qrtool.dk/en/cookie-policy"><link rel="alternate" hreflang="x-default" href="https://qrtool.dk/cookiepolitik"><meta name="robots" content="index, follow"><link rel="preload" href="/fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/style.css?v=8"><style>body{max-width:850px;margin:2rem auto;padding:0 1rem;line-height:1.6}a{color:var(--link)}h1,h2{line-height:1.2}</style></head><body><nav aria-label="Tools"><a href="/en/scan-qr-code">Scan QR Code</a></nav><main id="main-content"><h1>Cookie Policy</h1><p>qrtool.dk does not set any cookies in your browser. Not to remember your settings, not for statistics and not for marketing.</p><h2>What we keep in your browser</h2><ul><li>Settings: theme (light or dark), font size, high contrast and whether you have closed the introduction. They live in your browser's localStorage, not in cookies, and never leave your device.</li><li>QR history: off by default, and only saved to localStorage if you tick the box yourself. Read more in the <a href="/en/privacy-policy">privacy policy</a>.</li><li>Offline copy: the site keeps its own files in the browser so it can open quickly again.</li></ul><h2>Login for dynamic codes</h2><p>If you log in at konto.qrtool.dk, we set one necessary cookie, <code>__Host-qrtool</code>, to keep you logged in. It expires after 30 days or when you log out, and is used for nothing else. Scanning a dynamic code sets no cookies. The payment takes place at Stripe, which has its own cookie policy.</p><h2>Statistics</h2><p>We use Umami for anonymous visitor statistics. It is self-hosted by Mahope on our own server in the EU, use no cookies and store no personal data or anything in your browser. The statistics count page views and clicks on links to other sites. What you type in and what you scan is not sent to the statistics.</p><h2>Advertisements</h2><p>No ads are shown and no ad scripts are loaded. If ads are activated later, we will ask for your consent before anything that requires it is loaded, and this page will be updated.</p><h2>How to delete it</h2><p>Delete the site data for qrtool.dk in your browser's settings and everything QR Tool has stored on your device is gone.</p><p><a href="/en/">Back to home</a> · <a href="/en/scan-qr-code">Scan QR Code</a> · <a id="langSwitcher" href="/cookiepolitik">Dansk version</a></p><script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js'); }</script></main></body></html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cookie Policy</title><meta name="description" content="Cookie policy for QRTool.dk: which cookies and local storage the site uses, why, and how to remove them again."><link rel="icon" type="image/svg+xml" href="/icon.svg"><link rel="manifest" href="/manifest.json"><meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0b0d0f" media="(prefers-color-scheme: dark)"><link rel="canonical" href="https://qrtool.dk/en/cookie-policy"><link rel="alternate" hreflang="da" href="https://qrtool.dk/cookiepolitik"><link rel="alternate" hreflang="en" href="https://qrtool.dk/en/cookie-policy"><link rel="alternate" hreflang="x-default" href="https://qrtool.dk/cookiepolitik"><meta name="robots" content="index, follow"><link rel="preload" href="/fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/style.css?v=8"></head><body>
+    <!-- shell:header -->
+    <a href="#main-content" class="skip-link">Skip to content</a>
+    <script>(function (d) { try { var t = localStorage.getItem('theme'), s = localStorage.getItem('fontSize'); if (t === 'light' || t === 'dark') d.setAttribute('data-theme', t); if (s === 'large' || s === 'x-large') d.setAttribute('data-font-size', s); if (localStorage.getItem('contrast') === 'high') d.setAttribute('data-contrast', 'high'); } catch (e) { /* storage is blocked: use the defaults */ } })(document.documentElement);</script>
+    <header class="topbar">
+        <div class="wrap">
+            <div class="logo"><a href="/en/" aria-label="QR Tool, front page"><svg viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" fill="#ffe14d"/><g fill="#0d0f12"><path d="M4 4h8v8H4zm2 2v4h4V6zM16 4h8v8h-8zm2 2v4h4V6zM4 16h8v8H4zm2 2v4h4v-4z" fill-rule="evenodd"/><path d="M16 16h3v3h-3zM21 16h3v3h-3zM16 21h3v3h-3zM21 21h3v3h-3z"/></g></svg>QR Tool</a></div>
+            <button type="button" id="menuToggle" class="menu-toggle" aria-expanded="false" aria-controls="siteMenu">Menu</button>
+            <div class="site-menu" id="siteMenu">
+                <nav class="site-nav" aria-label="Main menu">
+                    <a href="/en/">Make a code</a>
+                    <a href="/en/scan-qr-code">Scan a code</a>
+                    <a href="/en/pricing">Dynamic codes</a>
+                    <a href="/en/guides/">Guides</a>
+                </nav>
+                <div class="site-tools">
+                    <button type="button" id="themeToggle"><span class="to-dark">Dark</span><span class="to-light">Light</span><span class="visually-hidden"> background</span></button>
+                    <details class="view-menu" id="viewMenu">
+                        <summary>Display</summary>
+                        <div class="view-panel">
+                            <div class="view-row" role="group" aria-labelledby="viewSizeLabel">
+                                <span id="viewSizeLabel">Text size</span>
+                                <div class="segmented">
+                                    <button type="button" data-font-size-option="" aria-pressed="true">Normal</button>
+                                    <button type="button" data-font-size-option="large" aria-pressed="false">Large</button>
+                                    <button type="button" data-font-size-option="x-large" aria-pressed="false">Largest</button>
+                                </div>
+                            </div>
+                            <div class="view-row" role="group" aria-labelledby="viewContrastLabel">
+                                <span id="viewContrastLabel">Contrast</span>
+                                <div class="segmented">
+                                    <button type="button" data-contrast-option="" aria-pressed="true">Normal</button>
+                                    <button type="button" data-contrast-option="high" aria-pressed="false">High</button>
+                                </div>
+                            </div>
+                        </div>
+                    </details>
+                    <a id="langSwitcher" href="/cookiepolitik" lang="da" hreflang="da">Dansk</a>
+                    <a href="https://konto.qrtool.dk/?lang=en">Log in</a>
+                </div>
+            </div>
+        </div>
+    </header>
+    <!-- /shell:header -->
+
+    <main id="main-content" class="wrap reading">
+        <div class="page-head">
+            <h1>Cookie Policy</h1>
+        </div>
+        <p>qrtool.dk does not set any cookies in your browser. Not to remember your settings, not for statistics and not for marketing.</p>
+        <h2>What we keep in your browser</h2>
+        
+        <ul>
+        <li>Settings: theme (light or dark), font size, high contrast and whether you have closed the introduction. They live in your browser's localStorage, not in cookies, and never leave your device.</li>
+        <li>QR history: off by default, and only saved to localStorage if you tick the box yourself. Read more in the <a href="/en/privacy-policy">privacy policy</a>.</li>
+        <li>Offline copy: the site keeps its own files in the browser so it can open quickly again.</li>
+        </ul>
+        <h2>Login for dynamic codes</h2>
+        <p>If you log in at konto.qrtool.dk, we set one necessary cookie, <code>__Host-qrtool</code>, to keep you logged in. It expires after 30 days or when you log out, and is used for nothing else. Scanning a dynamic code sets no cookies. The payment takes place at Stripe, which has its own cookie policy.</p>
+        <h2>Statistics</h2>
+        <p>We use Umami for anonymous visitor statistics. It is self-hosted by Mahope on our own server in the EU, use no cookies and store no personal data or anything in your browser. The statistics count page views and clicks on links to other sites. What you type in and what you scan is not sent to the statistics.</p>
+        <h2>Advertisements</h2>
+        <p>No ads are shown and no ad scripts are loaded. If ads are activated later, we will ask for your consent before anything that requires it is loaded, and this page will be updated.</p>
+        <h2>How to delete it</h2>
+        <p>Delete the site data for qrtool.dk in your browser's settings and everything QR Tool has stored on your device is gone.</p>
+    </main>
+
+    <!-- shell:footer -->
+    <footer class="footer">
+        <div class="wrap">
+            <div class="footer-links">
+                <div>
+                    <p class="footer-title">Make a code</p>
+                    <ul>
+                        <li><a href="/en/text-qr-code">Link and text</a></li>
+                        <li><a href="/en/wifi-qr-code">WiFi</a></li>
+                        <li><a href="/en/vcard-qr-code">Business card</a></li>
+                        <li><a href="/en/email-qr-code">Email</a></li>
+                        <li><a href="/en/sms-qr-code">SMS</a></li>
+                        <li><a href="/en/calendar-qr-code">Calendar</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <p class="footer-title">Guides</p>
+                    <ul>
+                        <li><a href="/en/guides/">All guides</a></li>
+                        <li><a href="/en/guides/qr-codes-for-restaurants">Restaurants</a></li>
+                        <li><a href="/en/guides/qr-codes-for-events">Events</a></li>
+                        <li><a href="/en/guides/business-cards-with-qr-code">Business cards with a QR code</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <p class="footer-title">QR Tool</p>
+                    <ul>
+                        <li><a href="/en/scan-qr-code">Scan a code</a></li>
+                        <li><a href="/en/pricing">Dynamic codes and pricing</a></li>
+                        <li><a href="/en/about">About QR Tool</a></li>
+                        <li><a href="/en/privacy-policy">Privacy policy</a></li>
+                        <li><a href="/en/cookie-policy">Cookie policy</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <p class="footer-title">Other tools</p>
+                    <ul>
+                        <li><a href="https://levetidsberegner.dk" target="_blank" rel="noopener">Levetidsberegner.dk</a></li>
+                        <li><a href="https://pakkeliste.com" target="_blank" rel="noopener">Pakkeliste.com</a></li>
+                    </ul>
+                </div>
+            </div>
+            <p class="footer-note">Made in Denmark by <a href="https://mahoje.dk" target="_blank" rel="noopener">Mahoje</a></p>
+        </div>
+    </footer>
+    <!-- /shell:footer -->
+
+    <script src="/lib/site.js?v=8"></script>
+    <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js'); }</script>
+</body>
+</html>

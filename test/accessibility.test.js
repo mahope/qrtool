@@ -67,8 +67,8 @@ test('home pages label the style selects, the logo input and the preview image',
         assert.ok(/aria-label="[^"]+"/.test(input) || /<label[^>]*for="logoFileInput"/.test(html), `${file}: #logoFileInput has a label`);
         const preview = html.match(/<[a-z]+[^>]*id="qrPreview"[^>]*>/)[0];
         assert.match(preview, /aria-label="[^"]+"/, `${file}: #qrPreview has a name`);
-        const generate = html.match(/<button[^>]*id="generateBtn"[^>]*>/)[0];
-        assert.doesNotMatch(generate, /aria-label=/, `${file}: the Generate button is named by its visible text`);
+        const download = html.match(/<button[^>]*id="downloadBtn"[^>]*>/)[0];
+        assert.doesNotMatch(download, /aria-label=/, `${file}: the download button is named by its visible text`);
     }
 });
 
@@ -106,7 +106,7 @@ test('links in running text, breadcrumbs and the footer are underlined, not only
 });
 
 test('the logo hint meets 4.5:1 contrast in both themes', () => {
-    const rule = css.match(/\.logo-hint\s*\{([^}]*)\}/);
+    const rule = css.match(/^\.logo-hint\s*\{([^}]*)\}/m);
     assert.ok(rule, '.logo-hint rule exists');
     assert.doesNotMatch(rule[1], /opacity:\s*0?\.\d/);
     assert.match(rule[1], /color:\s*var\(--text-muted\)/);

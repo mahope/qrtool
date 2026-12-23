@@ -89,10 +89,10 @@ test('Social: other platforms still build profile links', () => {
 
 test('Phone QR: tab label is translated in both languages', () => {
     const danish = loadApp().translate('type.phone');
-    assert.equal(danish, 'Telefon');
+    assert.equal(danish, 'Opkald');
 
     const env = createBrowserEnv();
     env.document.documentElement.lang = 'en';
     const english = loadApp({ globals: { document: env.document } }).translate('type.phone');
-    assert.equal(english, 'Phone');
+    assert.equal(english, 'Phone call');
 });
