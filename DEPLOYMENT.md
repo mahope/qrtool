@@ -22,10 +22,14 @@ En fejlet udgivelse rettes med en revert-commit på `master`, som udrulles på s
 
 | Trin | Basis | Indhold |
 |---|---|---|
-| build | `node:26-alpine` | `npm ci --production=false`, `npm run build` |
-| produktion | `nginx:alpine` | `dist/` og `nginx.conf`, port 80 |
+| build | `node:26-alpine` | `npm ci --omit=dev`, `npm run build` |
+| produktion | `nginx:alpine-slim` | `dist/` og `nginx.conf`, port 80 |
 
-`.dockerignore` holder bl.a. `README.md`, `.htaccess`, `.git` og `service/` ude af build-konteksten, så en ændring i tjenesten ikke bygger sitet igen. Tjenestens image bruger i stedet `service/Dockerfile.dockerignore`, som kun lukker de filer ind, `service/Dockerfile` kopierer. Det kræver BuildKit (standard i Docker 23 og nyere); den gamle builder læser kun `.dockerignore` og kopierer en tom `service/`, så `service/Dockerfile` stopper buildet, hvis `service/server.js` mangler.
+`esbuild` er den eneste pakke under `dependencies`, fordi buildet kun bruger den. Test- og kvalitetsværktøjer hører til i `devDependencies` og installeres ikke i imaget.
+
+`nginx:alpine-slim` har samme nginx som `nginx:alpine`, men uden de dynamiske moduler (njs, geoip, xslt, image-filter, acme) og uden `curl`. Et sundhedstjek inde i containeren skal derfor bruge `wget`.
+
+`.dockerignore` holder bl.a. dokumentation, tests, `scripts/`, `.htaccess`, `.git` og `service/` ude af build-konteksten, så en ændring i tjenesten ikke bygger sitet igen. Tjenestens image bruger i stedet `service/Dockerfile.dockerignore`, som kun lukker de filer ind, `service/Dockerfile` kopierer. Det kræver BuildKit (standard i Docker 23 og nyere); den gamle builder læser kun `.dockerignore` og kopierer en tom `service/`, så `service/Dockerfile` stopper buildet, hvis `service/server.js` mangler.
 
 Afprøv lokalt:
 
@@ -68,8 +72,8 @@ Kan slås til senere. Uden `REVENUECAT_`-variablerne svarer webhooket 404, og re
 
 | Workflow | Kører på | Trin |
 |---|---|---|
-| `.forgejo/workflows/ci.yml` | push, pull request, manuelt | Node 24, `npm ci`, Chromium, `npm run lint`, `npm test` (kræver fuld git-historik) |
-| `.forgejo/workflows/quality.yml` | pull request, manuelt | `npm ci`, Chromium, `npm run build`, `npm run quality` |
+| `.forgejo/workflows/ci.yml` | push til `master`, pull request, manuelt | Node 24, `npm ci`, `npm run lint`, Chromium, `npm test` (kræver fuld git-historik) |
+| `.forgejo/workflows/quality.yml` | pull request (ikke når kun `service/`, `docs/`, `test/` eller `*.md` i roden er ændret), manuelt | `npm ci`, Chromium, `npm run build`, `npm run quality` |
 
 Ingen af dem udruller.
 

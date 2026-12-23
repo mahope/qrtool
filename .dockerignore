@@ -10,6 +10,15 @@ README.md
 DEPLOYMENT.md
 PRODUCTION-READY.md
 BACKLOG.md
+IMPLEMENTATION_PLAN.md
+CLAUDE.md
+docs/
+
+# Tests, CI and tooling
+test/
+scripts/
+.forgejo/
+og-images.js
 
 # IDE files
 .vscode
