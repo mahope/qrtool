@@ -158,7 +158,8 @@ fieldset { border: 0; }
 .sheet > .icon { width: 2rem; height: 2rem; margin-bottom: 1rem; }
 .sheet.err > .icon { color: var(--err); }
 
-.alarm { padding: 3rem 0; color: var(--bench); background: var(--err); }
+/* The same strong red in both themes; the dark theme's --err is a pale text color. */
+.alarm { padding: 3rem 0; color: #ffffff; background: #b42318; }
 .alarm .icon { width: 3.5rem; height: 3.5rem; margin-bottom: 1rem; }
 .alarm h1 { font-size: clamp(2.25rem, 5vw, 3.5rem); }
 .alarm p { max-width: 38rem; margin-top: 1rem; font-size: 1.1875rem; font-weight: 500; }
@@ -177,7 +178,7 @@ fieldset { border: 0; }
 .row-text > .notice { margin-bottom: 0.75rem; }
 .row-action { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 
-.offer { display: grid; gap: 2rem 5rem; padding: 2rem 0; border: solid var(--rule); border-width: 1px 0; }
+.offer { display: grid; gap: 2rem 5rem; padding: 2rem 0 0; border-top: 1px solid var(--rule); }
 .offer > .notice { grid-column: 1 / -1; }
 .offer-text { max-width: 34rem; }
 .offer-text h2 + p { margin-top: 0.75rem; font-size: 1rem; color: var(--ink-2); }
@@ -194,14 +195,15 @@ fieldset { border: 0; }
 
 .codes { border-top: 1px solid var(--rule); }
 .offer + .codes { margin-top: 2rem; }
-.codes li { border-bottom: 1px solid var(--rule); }
+.row + .codes { border-top: 0; }
+.codes li + li { border-top: 1px solid var(--rule); }
 .code { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 0 1rem; align-items: center; padding: 0.75rem 0; color: var(--ink); text-decoration: none; }
 .code img { grid-row: 1 / span 3; align-self: start; background: var(--paper); border: 1px solid var(--rule); border-radius: 5px; }
 .code strong { grid-column: 2 / -1; font-weight: 500; overflow-wrap: anywhere; }
 .code:hover strong { text-decoration: underline; text-underline-offset: 4px; }
 .code .url { grid-column: 2 / -1; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .code .status { grid-column: 2; font-size: 0.875rem; }
-.scans { grid-column: 3; font-size: 0.875rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.scans { grid-column: 3; font-size: 0.875rem; color: var(--ink-2); white-space: nowrap; }
 .empty { color: var(--ink-3); }
 
 /* -------------------------------------------------------------- one code */
@@ -227,7 +229,7 @@ form + .fact { padding-top: 1.5rem; border-top: 1px solid var(--rule); }
 .days th, .days td { padding: 0.5rem 0; border-bottom: 1px solid var(--rule); text-align: left; font-weight: 400; white-space: nowrap; }
 .days thead th { font-weight: 600; }
 .days :is(th, td):first-child { width: 1%; }
-.days :is(th, td):last-child { width: 1%; text-align: right; font-variant-numeric: tabular-nums; }
+.days :is(th, td):last-child { width: 1%; text-align: right; }
 .days td:nth-child(2) { padding: 0 1rem; }
 .days progress { display: block; width: 100%; height: 8px; appearance: none; border: 0; background: none; color: var(--ink-2); }
 .days progress::-webkit-progress-bar { background: none; }
@@ -261,7 +263,7 @@ form + .fact { padding-top: 1.5rem; border-top: 1px solid var(--rule); }
     .new-form > .notice, .new-form > .btn { grid-column: 1 / -1; }
 
     /* A code is one line: picture, name, address, state, scans. */
-    .code { grid-template-columns: 40px minmax(0, 2fr) minmax(0, 3fr) 8.5rem 8.5rem; gap: 0 1.5rem; padding: 0.5rem 0; }
+    .code { grid-template-columns: 40px minmax(0, 2fr) minmax(0, 3fr) 8.5rem 9.5rem; gap: 0 1.5rem; padding: 0.5rem 0; }
     .code img { grid-row: 1; }
     .code strong { grid-column: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .code .url { grid-column: 3; }

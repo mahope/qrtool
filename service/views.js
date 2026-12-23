@@ -122,7 +122,7 @@ ${account.stripe_customer_id && html`<form method="post" action="/konto/betaling
     function codeList(t, lang, codes, open) {
         return html`<ul class="codes">${codes.map(code => html`<li><a class="code" href="/konto/koder/${code.id}">
 <img src="/konto/koder/${code.id}/qr.svg" width="40" height="40" alt="" loading="lazy">
-<strong>${code.name}</strong><span class="url">${withoutScheme(code.target)}</span>
+<strong title="${code.name}">${code.name}</strong><span class="url" title="${code.target}">${withoutScheme(code.target)}</span>
 ${status(t, code)}${open && html`<span class="scans">${code.total === 1 ? t('scansOne') : t('scansOf', { n: number(code.total, lang) })}</span>`}</a></li>`)}</ul>`;
     }
 
