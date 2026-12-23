@@ -34,12 +34,18 @@ const icon = name => html`<svg class="icon" viewBox="0 0 24 24" fill="none" stro
 
 const notice = (tone, text, role) => html`<p class="notice ${tone}"${role && html` role="${role}"`}>${icon(tone)}<span>${text}</span></p>`;
 
+// Made once: a code's page formats up to 60 dates and numbers, and making a formatter is slow.
+const formats = locale => ({
+    date: new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'Europe/Copenhagen' }),
+    number: new Intl.NumberFormat(locale)
+});
+const FORMATS = { da: formats('da-DK'), en: formats('en-GB') };
+
 function createViews(config) {
     const { page, siteUrl } = createShell(config);
 
-    const dateText = (ms, lang) => new Intl.DateTimeFormat(lang === 'da' ? 'da-DK' : 'en-GB',
-        { dateStyle: 'long', timeZone: 'Europe/Copenhagen' }).format(ms);
-    const number = (n, lang) => new Intl.NumberFormat(lang === 'da' ? 'da-DK' : 'en-GB').format(n);
+    const dateText = (ms, lang) => FORMATS[lang === 'da' ? 'da' : 'en'].date.format(ms);
+    const number = (n, lang) => FORMATS[lang === 'da' ? 'da' : 'en'].number.format(n);
 
     const errorText = (t, error) => error && notice('err', t(error), 'alert');
 
