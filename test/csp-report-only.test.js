@@ -1,6 +1,6 @@
 'use strict';
 
-const test = require('node:test');
+const { describe, test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -138,39 +138,45 @@ test('the inline-script check notices a policy that blocks inline scripts (negat
 // report-only policy, so an inline script that only runs thanks to the enforced
 // policy's 'unsafe-inline' is exercised as well.
 // Skipped without a browser locally; under CI a missing browser fails the build.
-let audit;
-test('no CSP violations under the enforced and report-only policies across all pages and features', { timeout: 280000 }, async (t) => {
+async function auditOrSkip(t, options) {
     const { runAudit } = await import(pathToFileURL(path.join(__dirname, '..', 'scripts', 'csp-audit.mjs')));
     try {
-        audit = await runAudit();
+        return await runAudit(options);
     } catch (err) {
         // Only a missing browser is a reason to skip; a page that broke under CSP fails.
         if (process.env.CI || err.code !== 'NO_BROWSER') throw err;
-        return t.skip(`no usable browser: ${err.message.split('\n')[0]}`);
+        t.skip(`no usable browser: ${err.message.split('\n')[0]}`);
+        return null;
     }
-    assert.deepEqual(audit.violations, [], 'CSP violations:\n' + JSON.stringify(audit.violations, null, 2));
-    assert.deepEqual(audit.posted, [], 'the browser reported violations to /csp-report');
-    const allowed = new Set(["'self'", 'https://stats.mahoje.dk']);
-    for (const [type, origins] of Object.entries(audit.resources)) {
-        for (const o of origins) assert.ok(allowed.has(o), `${type} loaded from unexpected origin ${o}`);
-    }
-});
+}
 
-test('the audit would notice a violation (negative control)', { timeout: 280000 }, async (t) => {
-    if (!audit) return t.skip('browser audit did not run');
-    const { runAudit } = await import(pathToFileURL(path.join(__dirname, '..', 'scripts', 'csp-audit.mjs')));
-    const strict = await runAudit({ policyOverride: "default-src 'none'; report-uri /csp-report" });
-    assert.ok(strict.violations.length > 0, 'a policy of default-src none must produce violations');
-    assert.ok(strict.posted.length > 0, 'and the browser must POST them to /csp-report');
-});
+// Each audit has its own server, browser and temp directory, so they run side by side.
+describe('CSP audit in a browser', { concurrency: true }, () => {
+    test('no CSP violations under the enforced and report-only policies across all pages and features', { timeout: 280000 }, async (t) => {
+        const audit = await auditOrSkip(t);
+        if (!audit) return;
+        assert.deepEqual(audit.violations, [], 'CSP violations:\n' + JSON.stringify(audit.violations, null, 2));
+        assert.deepEqual(audit.posted, [], 'the browser reported violations to /csp-report');
+        const allowed = new Set(["'self'", 'https://stats.mahoje.dk']);
+        for (const [type, origins] of Object.entries(audit.resources)) {
+            for (const o of origins) assert.ok(allowed.has(o), `${type} loaded from unexpected origin ${o}`);
+        }
+    });
 
-test('the audit applies the enforced policy too (negative control)', { timeout: 280000 }, async (t) => {
-    if (!audit) return t.skip('browser audit did not run');
-    const { runAudit } = await import(pathToFileURL(path.join(__dirname, '..', 'scripts', 'csp-audit.mjs')));
-    // The enforced policy from nginx.conf without 'unsafe-inline' in script-src.
-    const enforced = header('Content-Security-Policy').replace(/(script-src[^;]*?)\s'unsafe-inline'/, '$1');
-    assert.ok(!/script-src[^;]*'unsafe-inline'/.test(enforced));
-    const run = await runAudit({ enforcedOverride: enforced, pagesOnly: true });
-    const blocked = run.violations.filter(v => v.disposition === 'enforce' && /^script-src/.test(v.directive));
-    assert.ok(blocked.length > 0, 'inline scripts must be blocked under an enforced policy without unsafe-inline');
+    test('the audit would notice a violation (negative control)', { timeout: 280000 }, async (t) => {
+        const strict = await auditOrSkip(t, { policyOverride: "default-src 'none'; report-uri /csp-report" });
+        if (!strict) return;
+        assert.ok(strict.violations.length > 0, 'a policy of default-src none must produce violations');
+        assert.ok(strict.posted.length > 0, 'and the browser must POST them to /csp-report');
+    });
+
+    test('the audit applies the enforced policy too (negative control)', { timeout: 280000 }, async (t) => {
+        // The enforced policy from nginx.conf without 'unsafe-inline' in script-src.
+        const enforced = header('Content-Security-Policy').replace(/(script-src[^;]*?)\s'unsafe-inline'/, '$1');
+        assert.ok(!/script-src[^;]*'unsafe-inline'/.test(enforced));
+        const run = await auditOrSkip(t, { enforcedOverride: enforced, pagesOnly: true });
+        if (!run) return;
+        const blocked = run.violations.filter(v => v.disposition === 'enforce' && /^script-src/.test(v.directive));
+        assert.ok(blocked.length > 0, 'inline scripts must be blocked under an enforced policy without unsafe-inline');
+    });
 });

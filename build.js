@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-const { execSync } = require('child_process');
+const { buildSync } = require('esbuild');
 const fs = require('fs');
 const path = require('path');
 
@@ -49,29 +49,18 @@ for (const item of copyItems) {
     }
 }
 
-// Minify CSS
-console.log('Minifying style.css...');
-execSync(`npx esbuild "${path.join(DIST, 'style.css')}" --minify --outfile="${path.join(DIST, 'style.css')}" --allow-overwrite`, { stdio: 'inherit' });
-
-// Minify app.js
-console.log('Minifying app.js...');
-execSync(`npx esbuild "${path.join(DIST, 'app.js')}" --minify --outfile="${path.join(DIST, 'app.js')}" --allow-overwrite`, { stdio: 'inherit' });
-
-// Minify sw.js
-console.log('Minifying sw.js...');
-execSync(`npx esbuild "${path.join(DIST, 'sw.js')}" --minify --outfile="${path.join(DIST, 'sw.js')}" --allow-overwrite`, { stdio: 'inherit' });
-
-// Minify lib/qrcode.js (jszip and jsQR are already minified)
-console.log('Minifying lib/qrcode.js...');
-execSync(`npx esbuild "${path.join(DIST, 'lib', 'qrcode.js')}" --minify --outfile="${path.join(DIST, 'lib', 'qrcode.js')}" --allow-overwrite`, { stdio: 'inherit' });
-
-// Minify lib/site.js: the shared menu, theme and display choices
-console.log('Minifying lib/site.js...');
-execSync(`npx esbuild "${path.join(DIST, 'lib', 'site.js')}" --minify --outfile="${path.join(DIST, 'lib', 'site.js')}" --allow-overwrite`, { stdio: 'inherit' });
-
-// Minify lib/qr-scan.js — the QR reader for /scan-qr-kode
-console.log('Minifying lib/qr-scan.js...');
-execSync(`npx esbuild "${path.join(DIST, 'lib', 'qr-scan.js')}" --minify --outfile="${path.join(DIST, 'lib', 'qr-scan.js')}" --allow-overwrite`, { stdio: 'inherit' });
+// Minify the first-party CSS/JS in place (jszip and jsQR are already minified).
+// One in-process esbuild call: starting `npx esbuild` per file took most of the build.
+const minifyItems = ['style.css', 'app.js', 'sw.js', 'lib/qrcode.js', 'lib/site.js', 'lib/qr-scan.js'];
+console.log(`Minifying ${minifyItems.join(', ')}...`);
+buildSync({
+    entryPoints: minifyItems.map((item) => path.join(DIST, item)),
+    outdir: DIST,
+    outbase: DIST,
+    minify: true,
+    allowOverwrite: true,
+    logLevel: 'info'
+});
 
 // Cache-busting: derive a token from the built asset contents and stamp it on
 // every reference. Cloudflare caches .js/.css per URL for 7 days, so without a

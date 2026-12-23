@@ -2,21 +2,20 @@
 FROM node:26-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --production=false
+# Only esbuild is a regular dependency; test and quality tools are devDependencies.
+RUN npm ci --omit=dev
 COPY . .
-RUN npm run build
+# Set permissions here: a chmod in the nginx stage would store every file twice.
+RUN npm run build && chmod -R 755 dist
 
 # Production stage: serve with nginx
-FROM nginx:alpine
+FROM nginx:alpine-slim
 
 # Copy nginx configuration
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
 # Copy built/minified files from build stage
 COPY --from=build /app/dist/ /usr/share/nginx/html/
-
-# Set proper permissions
-RUN chmod -R 755 /usr/share/nginx/html
 
 EXPOSE 80
 CMD ["nginx", "-g", "daemon off;"]
