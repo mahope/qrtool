@@ -44,7 +44,12 @@ test('config: half a RevenueCat setup, a short secret or a public key stops the 
 
 test('migration: existing accounts get their own random app user id and keep their subscription', t => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qrtool-'));
-    t.after(() => fs.rmSync(dir, { recursive: true }));
+    let db;
+    // Closed first: Windows cannot delete a file that is open.
+    t.after(() => {
+        db?.close();
+        fs.rmSync(dir, { recursive: true });
+    });
     const file = path.join(dir, 'old.db');
     const old = new DatabaseSync(file);
     for (const sql of MIGRATIONS.slice(0, 2)) old.exec(sql);
@@ -52,8 +57,7 @@ test('migration: existing accounts get their own random app user id and keep the
     for (let i = 1; i <= 200; i++) old.prepare("INSERT INTO accounts (id, email, lang, created_at) VALUES (?, ?, 'da', 1)").run(i, `a${i}@example.com`);
     old.exec("INSERT INTO subscriptions (id, account_id, status, plan, ends_at, cancels) VALUES ('sub_1', 1, 'active', 'year', 5, 0)");
     old.close();
-    const db = openDatabase(file);
-    t.after(() => db.close());
+    db = openDatabase(file);
     const ids = db.prepare('SELECT app_user_id FROM accounts').all().map(row => row.app_user_id);
     assert.equal(new Set(ids).size, 200);
     for (const id of ids) assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
@@ -475,12 +479,19 @@ test('deleting right after cancelling in the store does not wait for the event',
 
 test('when the RevenueCat part is switched off, a store subscription ends with its period', async t => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qrtool-'));
-    t.after(() => fs.rmSync(dir, { recursive: true }));
+    const open = [];
+    // Closed first: Windows cannot delete a file that is open.
+    t.after(() => {
+        for (const db of open) db.close();
+        fs.rmSync(dir, { recursive: true });
+    });
     const DATABASE_PATH = path.join(dir, 'service.db');
     const on = await startService(t, { ...STORE_ENV, DATABASE_PATH });
+    open.push(on.db);
     const { id, token } = await appUser(on);
     await on.setStore(id);
     const off = await startService(t, { DATABASE_PATH });
+    open.push(off.db);
     const account = async () => (await off.api('GET', '/account', { token })).json;
     const buy = async () => {
         const cookie = await off.login('owner@example.com');
