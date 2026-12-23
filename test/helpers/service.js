@@ -42,7 +42,8 @@ async function startService(t, env = {}) {
     const s = {
         origin, config, db: openDatabase(config.databasePath), mails: [], logs: [], time: Date.UTC(2027, 0, 15, 12),
         threats: new Map(), webRiskDown: false, stripeDown: false, mailDown: false, mailHang: null, subscriptions: new Map(), checkouts: [], stripeCalls: [],
-        customers: new Map(), revenueCatDown: false, revenueCatCalls: [], // app user id -> subscriptions at RevenueCat
+        customers: new Map(), revenueCatCalls: [], // app user id -> subscriptions at RevenueCat
+        revenueCatDown: false, // or a function that gets the call's number, counted from 1, and says if that call fails
         beforeStripe: null, // async path => {}: lets a test hold back one of Stripe's answers
         beforeWebRisk: null // async target => {}: the same for Web Risk
     };
@@ -89,7 +90,8 @@ async function startService(t, env = {}) {
     };
     const fetchRevenueCat = async (url, { headers }) => {
         s.revenueCatCalls.push({ url, headers });
-        if (s.revenueCatDown) return Response.json({}, { status: 503 });
+        const down = typeof s.revenueCatDown === 'function' ? s.revenueCatDown(s.revenueCatCalls.length) : s.revenueCatDown;
+        if (down) return Response.json({}, { status: 503 });
         const { pathname, searchParams } = new URL(url);
         const [, project, customer] = /^\/v2\/projects\/([^/]+)\/customers\/([^/]+)\/subscriptions$/.exec(pathname) || [];
         const all = project === 'proj1' && s.customers.get(decodeURIComponent(customer));
