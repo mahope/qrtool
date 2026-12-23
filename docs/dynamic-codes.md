@@ -185,6 +185,11 @@ still lets the owner in on the site. A token expires 90 days after the app was l
   could change it and change it back. A code moved to a harmless target therefore keeps the warning until the key is
   back and the daily check finds the target clean, or until you run `release`. Without the key, nothing stops the
   owner from making a new code with the bad target, unless its domain is refused with `block-domain`.
+  Without the key, `release` on a moved code forgets the warning about the original target, and the owner can then
+  change back to it. First refuse the original host with `block-domain`; its address is in the mail to `ABUSE_EMAIL`,
+  because `show` only prints the current target. If many people share that host, do not refuse it: leave the warning
+  until the key is back. The warning page shows the current host name and links to Google's advisory, although
+  Google has not assessed the new target.
   A warning set with `flag` needs `release`. The owner is only told that a save can lift the warning when it can.
 - If Web Risk gives another reason for a target that already has an automatic warning, the reason is updated
   without a new mail. The blocklist never replaces a reason from Web Risk.

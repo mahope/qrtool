@@ -589,6 +589,37 @@ test('a code with a warning gets the newest reason from Web Risk', async t => {
     assert.equal((await s.request(`/k/${slug}`)).status, 200);
 });
 
+test('a warning set by a person during the daily check keeps its reason', async t => {
+    const s = await startService(t);
+    const cookie = await s.subscriber();
+    const target = 'https://shop.example.net/';
+    const { id, slug } = await s.createCode(cookie, target);
+    s.threats.set(target, 'MALWARE');
+    s.duringLookup = async () => {
+        s.duringLookup = null;
+        await admin(s, 'flag', slug, 'Under vurdering');
+    };
+    s.time += DAY + 1;
+    await s.app.maintain();
+    assert.equal(s.duringLookup, null, 'the lookup ran');
+    assert.deepEqual({ ...s.db.prepare('SELECT state_by, state_reason FROM codes WHERE id = ?').get(id) }, { state_by: 'admin', state_reason: 'Under vurdering' });
+});
+
+test('without a Web Risk key a released code cannot go back to a refused domain', async t => {
+    const s = await startService(t, { WEB_RISK_API_KEY: '' });
+    const cookie = await s.subscriber();
+    const target = 'https://shop.example.net/';
+    const { id, slug } = await s.createCode(cookie, target);
+    s.db.prepare("UPDATE codes SET state = 'flagged', state_by = 'auto', state_reason = 'MALWARE' WHERE id = ?").run(id);
+    const save = to => s.request(`/konto/koder/${id}`, { cookie, data: { name: 'x', target: to } });
+    assert.equal((await save('https://example.com/ren')).status, 303);
+    // The order docs/dynamic-codes.md gives the operator.
+    await admin(s, 'block-domain', 'shop.example.net');
+    await admin(s, 'release', slug);
+    assert.equal((await save(target)).status, 400);
+    assert.equal((await s.request(`/k/${slug}`)).location, 'https://example.com/ren');
+});
+
 test('saving the same target keeps a warning that got a new reason during the lookup', async t => {
     const s = await startService(t);
     const cookie = await s.subscriber();
