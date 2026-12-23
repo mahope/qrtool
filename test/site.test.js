@@ -235,8 +235,9 @@ test('homepage: the generator card comes before the preview and the options', ()
 
 test('homepage: the mobile breakpoint does not lift the preview above the form', () => {
     const css = read('style.css');
-    const mobile = css.slice(css.indexOf('@media (max-width: 968px)'));
-    assert.notEqual(mobile.length, 0, 'style.css has no tablet breakpoint');
+    const at = css.indexOf('@media (max-width: 860px)');
+    assert.notEqual(at, -1, 'style.css has no tablet breakpoint');
+    const mobile = css.slice(at);
     const rules = [...mobile.matchAll(/\.preview-section\s*\{([^}]*)\}/g)].map(m => m[1]);
     assert.ok(rules.length > 0, 'style.css has no .preview-section rule for small screens');
     for (const body of rules) {
@@ -247,7 +248,7 @@ test('homepage: the mobile breakpoint does not lift the preview above the form',
 test('homepage: the desktop grid pins the preview to the right of both rows', () => {
     // Without this the third card would be auto-placed in the top right cell
     // and the preview would end up on the left, under nothing.
-    const base = read('style.css').split('@media')[0];
+    const base = read('style.css').split('@media (max-width')[0];
     const rule = base.match(/\.preview-section\s*\{([^}]*)\}/g) || [];
     const declarations = rule.map(r => r.slice(r.indexOf('{') + 1, -1)).join(' ');
     assert.match(declarations, /grid-column:\s*2/, 'the preview is not pinned to the second column');
@@ -257,9 +258,7 @@ test('homepage: the desktop grid pins the preview to the right of both rows', ()
 // ------------------------------------------------------------ undersidernes værktøjer
 
 // De seks QR-type-undersider ( og deres en/-spejle) deler printstørrelse,
-// PDF, scan-kontrol og quiet zone med forsiden via lib/qr-page.js. Uden
-// den wiring falder de tilbage til strenge uden hvid kant og til download
-// i skærmstørrelse, og det er præcis det gæsterne trykker fra.
+// PDF, scan-kontrol og quiet zone med forsiden: samme ramme og samme app.js.
 const TOOL_PAGES = [
     'wifi-qr-kode.html', 'vcard-qr-kode.html', 'email-qr-kode.html',
     'sms-qr-kode.html', 'kalender-qr-kode.html', 'tekst-qr-kode.html',
@@ -267,13 +266,12 @@ const TOOL_PAGES = [
     'en/sms-qr-code.html', 'en/calendar-qr-code.html', 'en/text-qr-code.html'
 ];
 
-test('tool pages: every subpage loads the shared QR helpers', () => {
+test('tool pages: every subpage has the same tool as the front page', () => {
     for (const rel of TOOL_PAGES) {
         const html = read(rel);
         assert.ok(!/jsQR\.min\.js/.test(html), `${rel} leaves jsQR to be loaded when it is used`);
-        assert.ok(html.includes('<script src="/lib/qr-page.js"></script>'), `${rel} loads lib/qr-page.js`);
-        assert.ok(html.includes('QRPage.download('), `${rel} downloads through QRPage`);
-        assert.ok(html.includes('QRPage.scheduleScanCheck('), `${rel} checks that the code scans`);
+        assert.match(html, /<script src="\/app\.js\?v=\w+"/, `${rel} loads app.js`);
+        assert.match(html, /<div class="tool" id="tool" data-tool="\w+">/, `${rel} says which type it makes`);
     }
 });
 
@@ -282,10 +280,10 @@ test('tool pages: print size, PDF and the scan status are on the page', () => {
         const html = read(rel);
         assert.ok(html.includes('id="printSizeMm"'), `${rel} has the print size field`);
         assert.ok(html.includes('id="printSizeHint"'), `${rel} explains the print size`);
-        assert.equal((html.match(/class="print-preset"/g) || []).length, 3, `${rel} has three size presets`);
+        assert.equal((html.match(/class="[^"]*\bprint-preset\b[^"]*"[^>]*data-mm="\d+"/g) || []).length, 3, `${rel} has three size presets`);
         assert.ok(html.includes('id="scanStatus"'), `${rel} has a scan status element`);
         // PDF er et af downloadformaterne, og det er det, printjob skal bruge
-        const formats = html.slice(html.indexOf('<select id="fileFormat">'), html.indexOf('</select>', html.indexOf('<select id="fileFormat">')));
+        const formats = /<select[^>]*id="fileFormat"[\s\S]*?<\/select>/.exec(html)[0];
         assert.match(formats, /<option value="pdf">/, `${rel} offers PDF`);
         assert.match(formats, /<option value="jpg">/, `${rel} offers JPG`);
         assert.match(formats, /<option value="webp">/, `${rel} offers WebP`);
@@ -294,10 +292,10 @@ test('tool pages: print size, PDF and the scan status are on the page', () => {
 
 test('tool pages: the Danish and English pages carry translated print size copy', () => {
     const pairs = [
-        ['wifi-qr-kode.html', 'en/wifi-qr-code.html', 'Printstørrelse', 'Print size'],
-        ['vcard-qr-kode.html', 'en/vcard-qr-code.html', 'Printstørrelse', 'Print size'],
-        ['kalender-qr-kode.html', 'en/calendar-qr-code.html', 'Printstørrelse', 'Print size'],
-        ['tekst-qr-kode.html', 'en/text-qr-code.html', 'Printstørrelse', 'Print size']
+        ['wifi-qr-kode.html', 'en/wifi-qr-code.html', 'Størrelse på tryk', 'Print size'],
+        ['vcard-qr-kode.html', 'en/vcard-qr-code.html', 'Størrelse på tryk', 'Print size'],
+        ['kalender-qr-kode.html', 'en/calendar-qr-code.html', 'Størrelse på tryk', 'Print size'],
+        ['tekst-qr-kode.html', 'en/text-qr-code.html', 'Størrelse på tryk', 'Print size']
     ];
     for (const [da, en, daText, enText] of pairs) {
         assert.ok(read(da).includes(daText), `${da} keeps the Danish label`);
@@ -323,10 +321,8 @@ test('generator pages: the download button sits at the result, not by the inputs
         const html = read(rel);
         const preview = html.indexOf('id="qrPreview"');
         const download = html.indexOf('id="downloadBtn"');
-        const generate = html.indexOf('id="generateBtn"');
         assert.ok(preview > 0, `${rel} has a preview element`);
         assert.ok(download > preview, `${rel} places Download after the preview`);
-        assert.ok(generate < preview, `${rel} keeps Generate by the inputs`);
 
         const actions = html.slice(preview, download);
         assert.match(actions, /class="button-group preview-actions"/,

@@ -40,13 +40,15 @@ async function exerciseFeatures({ context, page, newPage, collect, origin, tmp, 
     await page.fill('#qrText', 'https://example.com/csp');
     await page.waitForSelector('#downloadBtn:not([disabled])');
     for (const format of ['png', 'jpg', 'svg', 'webp', 'pdf']) {
-      await page.selectOption('#fileFormat', format);
+      if (format === 'webp') await page.click('#moreSettingsBtn');
+      await page.click(`[data-format="${format}"]`);
       const download = page.waitForEvent('download');
       await page.click('#downloadBtn');
       const file = await download;
       if (format === 'png' && base === '/') await file.saveAs(path.join(tmp, 'qr.png'));
     }
-    for (const tab of await page.$$eval('.tab-button', (b) => b.map((x) => x.dataset.tab))) {
+    await page.click('#moreTypesBtn');
+    for (const tab of await page.$$eval('.tab-button[data-tab]', (b) => b.map((x) => x.dataset.tab))) {
       await page.click(`.tab-button[data-tab="${tab}"]`);
       await page.waitForTimeout(50);
     }
@@ -57,7 +59,7 @@ async function exerciseFeatures({ context, page, newPage, collect, origin, tmp, 
     await page.setInputFiles('#logoFileInput', path.join(root, 'og-image.png'));
     await page.waitForSelector('#logoPreviewWrap:not([hidden])', { state: 'attached' }).catch(() => {});
     await page.waitForTimeout(300);
-    await page.locator('.batch-section summary').click();
+    await page.click('#batchToggle');
     await page.fill('#batchInput', 'https://a.example\nhttps://b.example');
     const zip = page.waitForEvent('download');
     await page.click('#batchGenerateBtn');

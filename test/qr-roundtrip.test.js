@@ -65,9 +65,10 @@ const cases = [
     {
         name: 'vCard',
         tab: 'vcard',
-        text: 'BEGIN:VCARD\nVERSION:3.0\nFN:Mads Æøå\nTEL:+4512345678\nEND:VCARD',
+        text: 'BEGIN:VCARD\nVERSION:3.0\nN:Æøå;Mads;;;\nFN:Mads Æøå\nTEL;TYPE=CELL:+4512345678\nEND:VCARD',
         fill: f => {
-            f('vcardName').value = 'Mads Æøå';
+            f('vcardFirstName').value = 'Mads';
+            f('vcardLastName').value = 'Æøå';
             f('vcardPhone').value = '+4512345678';
             f('vcardOrg').value = '';
             f('vcardTitle').value = '';
