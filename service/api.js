@@ -9,7 +9,7 @@ const iso = ms => (ms === null ? null : new Date(ms).toISOString());
 // The app's API under /api/v1. It reads the token from Authorization and never a
 // cookie, so no website can act for a visitor, and it sends no CORS headers.
 // The rules are in accounts.js, logins.js and billing.js, shared with the pages.
-function createApi({ config, billing, accounts, logins, limiter, clientIp, reply, log }) {
+function createApi({ config, billing, safety, accounts, logins, limiter, clientIp, reply, log }) {
     const accountHost = new URL(config.baseUrl).host;
     const redirectHost = new URL(config.redirectUrl).host;
 
@@ -80,8 +80,8 @@ function createApi({ config, billing, accounts, logins, limiter, clientIp, reply
     function noticeOf(t, code, open) {
         if (code.state === 'blocked') return t('blockedNotice');
         if (code.state !== 'flagged') return null;
-        if (!open) return t('flaggedEnded');
-        return code.state_by === 'auto' ? `${t('flaggedNotice')} ${t('flaggedRecheck')}` : t('flaggedNotice');
+        if (!safety.canClear(code)) return t('flaggedStays');
+        return open ? `${t('flaggedNotice')} ${t('flaggedRecheck')}` : t('flaggedEnded');
     }
 
     // Without a subscription the owner does not see numbers, as on the pages.
