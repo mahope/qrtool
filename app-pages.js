@@ -9,6 +9,9 @@
 // - Any other link becomes plain text, so a new link can never lead to a sale.
 // - What only makes sense on the site is put between <!-- web:only --> and
 //   <!-- /web:only --> in the ordinary page and left out here.
+// - What only is true of the app is put in the ordinary page as one comment,
+//   <!-- app:only ... -->, so browsers do not show it there, and is unfolded here.
+//   The app and the site keep different things: do not describe one on the other's page.
 
 const fs = require('fs');
 const path = require('path');
@@ -45,6 +48,7 @@ function adaptMain(main, file) {
     if (marks.length % 2 || marks.some((mark, i) => mark.includes('/') !== (i % 2 === 1))) throw new Error(`${file}: a web:only region is not closed`);
     return main
         .replace(/<!-- web:only -->[\s\S]*?<!-- \/web:only -->/g, '')
+        .replace(/<!-- app:only\s([\s\S]*?)-->/g, '$1')
         // "Front page / Guides / Events" starts at Guides here, and a trail without links says nothing.
         .replace(/(<nav class="breadcrumb"[^>]*>)<a href="\/(?:en\/)?">[^<]*<\/a> \/ /, '$1')
         .replace(/<nav class="breadcrumb"[^>]*>(?:(?!<a )[\s\S])*?<\/nav>/, '')
