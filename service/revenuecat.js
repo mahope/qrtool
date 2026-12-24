@@ -36,19 +36,17 @@ function read(sub, entitlement, time) {
 function createRevenueCat({ apiKey, deleteKey = null, projectId, entitlement, sandbox, sandboxUsers = [], now = Date.now, fetch = globalThis.fetch }) {
     const pathOf = appUserId => `/v2/projects/${encodeURIComponent(projectId)}/customers/${encodeURIComponent(appUserId)}`;
 
-    // The answer, or null for 404.
     async function call(method, path, key) {
         const response = await fetch(`${ORIGIN}${path}`, {
             method, headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' }, signal: AbortSignal.timeout(15000)
         });
-        if (response.status === 404) return null;
-        if (!response.ok) throw Object.assign(new Error(`RevenueCat: ${response.status}`), { status: response.status });
+        if (!response.ok && response.status !== 404) throw Object.assign(new Error(`RevenueCat: ${response.status}`), { status: response.status });
         return response;
     }
 
     async function get(path) {
         const response = await call('GET', path, apiKey);
-        if (!response) return null;
+        if (response.status === 404) return null;
         const body = await response.json();
         if (!Array.isArray(body?.items)) throw new Error('RevenueCat: unexpected answer');
         return body;
@@ -76,7 +74,14 @@ function createRevenueCat({ apiKey, deleteKey = null, projectId, entitlement, sa
 
     // True when RevenueCat no longer knows the customer. False means it has only promised to
     // delete it. Asking again is the way to find out that needs no other right than deleting.
-    const deleteCustomer = async appUserId => !await call('DELETE', pathOf(appUserId), deleteKey);
+    // A key for another project gets an authorization_error, and any other 404 proves nothing.
+    async function deleteCustomer(appUserId) {
+        const response = await call('DELETE', pathOf(appUserId), deleteKey);
+        if (response.status !== 404) return false;
+        const body = await response.json().catch(() => null);
+        if (body?.type !== 'resource_missing') throw new Error('RevenueCat: 404 without resource_missing');
+        return true;
+    }
 
     return { canDelete: Boolean(deleteKey), deleteCustomer, subscriptionsOf };
 }

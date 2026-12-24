@@ -223,3 +223,15 @@ test('review account: the service does not start when the address or the id belo
     assert.equal((await verify(off, pending)).status, 400, 'a login begun before does not take the fixed code');
     assert.equal((await off.api('POST', '/account/refresh', { token })).json.subscription, null);
 });
+
+test('review: the webhook sends sandbox events too, and they give access to the named accounts only', async t => {
+    const s = await startService(t, REVIEW_ENV);
+    const buy = async token => {
+        const id = await s.appUserId(token);
+        s.customers.set(id, [storeSubscription(s.time, { ...sandbox, id: `sub-${id}` })]);
+        assert.equal((await s.storeEvent({ type: 'INITIAL_PURCHASE', app_user_id: id, environment: 'SANDBOX' })).status, 200);
+        return (await account(s, token)).subscription?.active ?? false;
+    };
+    assert.equal(await buy(await reviewer(s)), true);
+    assert.equal(await buy(await s.appLogin('owner@example.com')), false);
+});

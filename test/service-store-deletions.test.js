@@ -4,9 +4,12 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { ENV, STORE_ENV, startService, storeSubscription } = require('./helpers/service');
 const { loadConfig } = require('../service/config');
-const { codeHash } = require('../service/review');
+const { codeHash, create } = require('../service/review');
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -49,6 +52,25 @@ test('store deletion: the customer is deleted, with the key made for it, until R
     await s.app.maintain();
     assert.equal(deletes(s).length, 2, 'done');
     assert.deepEqual(s.logs, []);
+});
+
+test('store deletion: only the deleted account\'s customer, never the others that use the app', async t => {
+    const s = await startService(t, ON);
+    const others = [];
+    for (const email of ['first@example.com', 'last@example.com']) {
+        const token = await s.appLogin(email);
+        others.push({ token, id: await s.appUserId(token) });
+        s.customers.set(others.at(-1).id, [storeSubscription(s.time, { id: email })]);
+    }
+    const id = await deleted(s);
+    assert.deepEqual(waiting(s).map(row => row.app_user_id), [id]);
+    for (let i = 0; i < 3; i++) {
+        await s.app.maintain();
+        s.time += HOUR;
+    }
+    assert.deepEqual([...new Set(deletes(s).map(call => call.url.split('/').at(-1)))], [id]);
+    assert.deepEqual([...s.customers.keys()], others.map(other => other.id));
+    for (const { token } of others) assert.equal((await s.api('GET', '/account', { token })).status, 200);
 });
 
 test('store deletion: the page does the same as the app', async t => {
@@ -153,6 +175,64 @@ test('store deletion: the reviewers\' account keeps its customer, because it get
     assert.equal(await s.appUserId(token), id);
     assert.equal((await s.api('DELETE', '/account?confirm=1', { token })).status, 204);
     assert.deepEqual(waiting(s), []);
+});
+
+test('store deletion: an id that waits to be deleted cannot be the reviewers\' id', async t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qrtool-'));
+    const open = [];
+    // Closed first: Windows cannot delete a file that is open.
+    t.after(() => {
+        for (const db of open) db.close();
+        fs.rmSync(dir, { recursive: true });
+    });
+    const start = async env => {
+        const s = await startService(t, { ...ON, DATABASE_PATH: path.join(dir, 'service.db'), ...env });
+        open.push(s.db);
+        return s;
+    };
+    const { settings } = create('example.com');
+    const s = await start();
+    s.db.prepare('INSERT INTO store_deletions (app_user_id, created_at, next_at) VALUES (?, 1, 1)').run(settings.REVIEW_LOGIN_APP_USER_ID);
+    await assert.rejects(start(settings), /REVIEW_LOGIN_APP_USER_ID.*make new settings with service\/review\.js/);
+    await start(create('example.com').settings);
+});
+
+test('store deletion: only RevenueCat\'s own word for a missing customer counts as deleted', async t => {
+    const s = await startService(t, ON);
+    await deleted(s);
+    const answers = [
+        () => Response.json({ object: 'error', type: 'invalid_request' }, { status: 404 }),
+        () => new Response('<h1>Not found</h1>', { status: 404 }),
+        () => new Response('', { status: 404 })
+    ];
+    for (const answer of answers) {
+        s.revenueCatAnswer = answer;
+        await s.app.maintain();
+        assert.equal(waiting(s).length, 1);
+        assert.match(s.logs.at(-1), /tried again later: RevenueCat: 404 without resource_missing$/);
+        s.time += 6 * HOUR;
+    }
+    // What the documentation says a key gets for a project it does not belong to.
+    s.revenueCatAnswer = () => Response.json({ object: 'error', type: 'authorization_error' }, { status: 403 });
+    await s.app.maintain();
+    assert.equal(waiting(s).length, 1);
+    assert.deepEqual(await health(s), { status: 503, text: 'REVENUECAT_DELETE_KEY was refused' });
+});
+
+test('config: a key with a line break or another character no key has stops the service, without showing it', () => {
+    const env = { ...ENV, ...ON };
+    for (const name of ['REVENUECAT_DELETE_KEY', 'REVENUECAT_API_KEY', 'STRIPE_SECRET_KEY', 'WEB_RISK_API_KEY']) {
+        for (const bad of ['\n', '\r\n', '\t', ' ', '\u0000', '\u001b', '\u00a0', 'æ']) {
+            assert.throws(() => loadConfig({ ...env, [name]: `sk_test_madeup${bad}secretpart` }), error => {
+                assert.match(error.message, new RegExp(`^${name} `));
+                assert.doesNotMatch(error.message, /madeup|secretpart/);
+                return true;
+            }, `${name} ${JSON.stringify(bad)}`);
+        }
+    }
+    for (const name of ['REVENUECAT_DELETE_KEY', 'REVENUECAT_API_KEY']) assert.throws(() => loadConfig({ ...env, [name]: 'sk_madeup\n' }), new RegExp(`^Error: ${name} `));
+    // These two are in use: one that works today must not stop the service.
+    loadConfig({ ...env, STRIPE_SECRET_KEY: 'sk_test_madeup\n', WEB_RISK_API_KEY: 'madeup\n' });
 });
 
 test('store deletion: the key is optional, but a wrong one stops the service at start', () => {

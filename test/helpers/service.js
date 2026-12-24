@@ -90,6 +90,7 @@ async function startService(t, env = {}) {
         return Response.json(threat ? { threat: { threatTypes: [threat] } } : {});
     };
     const fetchRevenueCat = async (url, { method = 'GET', headers }) => {
+        if (s.revenueCatAnswer) return s.revenueCatAnswer(method);
         s.revenueCatCalls.push({ method, url, headers });
         const down = typeof s.revenueCatDown === 'function' ? s.revenueCatDown(s.revenueCatCalls.length) : s.revenueCatDown;
         if (down) return Response.json({}, { status: 503 });

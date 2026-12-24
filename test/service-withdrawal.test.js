@@ -464,3 +464,15 @@ test('withdrawal: a receipt address the mail server refuses for good ends the at
     s.time += 2 * HOUR;
     assert.equal((await s.request('/health/withdrawals')).text, 'mail waiting');
 });
+
+test('pages: everything on a page is kept from Cloudflare\'s email obfuscation', async t => {
+    const s = await startService(t);
+    const cookie = await s.login('owner@example.com');
+    const pages = [['/'], ['/fortryd?lang=da'], ['/fortryd?lang=en'], ['/fortryd', { data: { lang: 'da', name: 'Kim', email: 'nobody' } }], ['/anmeld'], ['/konto', { cookie }], ['/k/2345678'], ['/nothing']];
+    for (const [url, options] of pages) {
+        const { text } = await s.request(url, options);
+        assert.match(text, /<body>\n<!--email_off-->\n[\s\S]*\n<!--\/email_off-->\n<\/body>/, url);
+        assert.equal(text.split('email_off').length, 3, url);
+    }
+    assert.match((await s.request(...pages[3])).text, /kontakt@mahope\.dk/, 'the seller\'s address is on this one');
+});

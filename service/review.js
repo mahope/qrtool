@@ -68,6 +68,10 @@ function checkReviewAccount(db, review) {
     if (accounts.some(account => account.email !== review.email || account.app_user_id !== review.appUserId)) {
         throw new Error('REVIEW_LOGIN_EMAIL or REVIEW_LOGIN_APP_USER_ID belongs to another account: use an address that has never logged in, and a new id');
     }
+    // Its account was deleted while these settings were off. The reviewers' next purchase would be deleted with it.
+    if (db.prepare('SELECT 1 FROM store_deletions WHERE app_user_id = ?').get(review.appUserId)) {
+        throw new Error('REVIEW_LOGIN_APP_USER_ID is being deleted at RevenueCat: make new settings with service/review.js');
+    }
 }
 
 // node service/review.js <domain>: makes an address nobody can guess, a code and the settings.
@@ -86,7 +90,7 @@ function create(domain) {
 if (require.main === module) {
     try {
         const { email, code, settings } = create(process.argv[2]);
-        console.log(`For the stores' review forms:\n  Email: ${email}\n  Code:  ${code}\n\nFor the environment:`);
+        console.log(`For the stores' review forms:\n  Email: ${email}\n  Code:  ${code}\n\nFor the environment (new every time the access is switched on, never the old ones):`);
         for (const [name, value] of Object.entries(settings)) console.log(`${name}=${value}`);
     } catch (error) {
         console.error(error.message);

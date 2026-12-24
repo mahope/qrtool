@@ -199,13 +199,16 @@ behavior it can tie a purchase to the wrong id for good. `DEPLOYMENT.md` has the
   cancel it in the store.
 - **Deleting the customer at RevenueCat.** The account is deleted at once. Its random app user id waits in the table
   `store_deletions`, and maintenance calls `DELETE /v2/projects/{project}/customers/{appUserId}` until the answer is
-  404: RevenueCat answers 200 when it has [accepted the request](https://www.revenuecat.com/docs/dashboard-and-metrics/customer-profile#delete-customer)
+  404 with the type `resource_missing`: RevenueCat answers 200 when it has [accepted the request](https://www.revenuecat.com/docs/dashboard-and-metrics/customer-profile#delete-customer)
   and deletes later. The pauses grow from about 10 minutes to 6 hours, and it never gives up. This only covers accounts that have
   used the app, and not the store reviewers' account, which gets the same id again. It does not cancel a subscription in
   the App Store or Google Play, which is why the customer has to do that first.
   It needs `REVENUECAT_DELETE_KEY`. Without it, or when the key is refused, the ids wait and the service runs on.
   `GET /health/store-deletions` answers 503 with the reason: `REVENUECAT_DELETE_KEY is not set` (somebody is waiting),
   `REVENUECAT_DELETE_KEY was refused`, or `waiting for over a day`. The log has no ids in it.
+  A key that belongs to another project than `REVENUECAT_PROJECT_ID` gets an
+  [`authorization_error`](https://www.revenuecat.com/docs/api-v2#tag/Error-Handling/Error-Types), so it counts as refused. That `resource_missing` can never
+  mean the project is not documented, so `DEPLOYMENT.md` has a check of the key and the id.
 - **Buying again after that.** With the restore behavior above, an active purchase stays with the app user id that made
   it. Once that customer is deleted, RevenueCat should have nothing that ties the purchase to the old id, so a purchase or a restore
   should belong to the new account. RevenueCat does not document this case: try it in the sandbox before the app sells. For the
@@ -276,7 +279,7 @@ deploy `web` right after `dynamisk` the first time (`DEPLOYMENT.md`, "Udgivelsen
 lets the customer switch between month and year and shows both prices, which the stores do not allow an app to lead to. So
 the app has a configuration of its own, `STRIPE_PORTAL_CONFIGURATION_APP`; `DEPLOYMENT.md` says how to make it.
 
-**Mail addresses on the site** are between `<!--email_off-->` and `<!--/email_off-->`. Otherwise Cloudflare replaces them with a
+**Mail addresses on the site** are between `<!--email_off-->` and `<!--/email_off-->`, and so is everything in the body of the service's pages. Otherwise Cloudflare replaces them with a
 script, and the seller's address is gone for anyone without JavaScript.
 
 **Pages for the app.** Help, about, privacy, cookies and terms are at `https://qrtool.dk/app/...` without menu, footer,
@@ -325,13 +328,14 @@ start when a setting is missing or wrong, when the code is one people guess firs
   who then also has the keys to Stripe and the mail server. It keeps the code out of sight, nothing more.
 - **Twenty wrong guesses a day** lock the address out like any other. That is why it is random: do not publish it.
 - A reviewer may delete the account to test that. It gets the same id at the next login, so purchases still work.
-- The webhook in RevenueCat is set to production events only. The app calls `/account/refresh` after a purchase, so the
-  purchase counts anyway; the end of it is noticed within an hour or so.
+- The webhook in RevenueCat sends sandbox events too, so a renewal or an end in the sandbox is seen at once. They give
+  nobody else access: the state is always read from RevenueCat, where only the named accounts' sandbox purchases count.
 
 To let a tester buy in the sandbox with their own account, add the id from `node service/admin.js app-user <email>`.
 
 **Switching it off again.** Delete the account in the app first, so that no phone stays logged in, then remove the four
-settings and restart. Without the settings the fixed code works no longer, sandbox purchases stop counting the next time the
+settings and restart. Make new settings with `review.js` every time it is switched on. The old id may be on its way out at
+RevenueCat, and the service does not start with one that is. Without the settings the fixed code works no longer, sandbox purchases stop counting the next time the
 subscription is read (within a day, or at `/account/refresh`), and a phone that is still logged in only sees an account
 without a subscription. The log says at every start whether either of them is on.
 
