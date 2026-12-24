@@ -10,7 +10,7 @@ const iso = ms => (ms === null ? null : new Date(ms).toISOString());
 // The app's API under /api/v1. It reads the token from Authorization and never a
 // cookie, so no website can act for a visitor, and it sends no CORS headers.
 // The rules are in accounts.js, logins.js and billing.js, shared with the pages.
-function createApi({ config, billing, safety, accounts, logins, limiter, clientIp, reply, log }) {
+function createApi({ config, billing, safety, accounts, logins, limiter, links, clientIp, reply, log }) {
     const accountHost = new URL(config.baseUrl).host;
     const redirectHost = new URL(config.redirectUrl).host;
 
@@ -204,7 +204,19 @@ function createApi({ config, billing, safety, accounts, logins, limiter, clientI
         return json(res, 200, { url });
     }
 
+    // Without a login, and nothing says who asks. Always one address, and only our own verdict
+    // on it: the limits keep this from being a free Web Risk for others.
+    async function checkLink(req, res) {
+        if (!links) throw new HttpError(404, 'notFound');
+        const ip = clientIp(req);
+        if (!limiter.take(`link:${ip}`, 30, 10 * 60 * 1000) || !limiter.take(`link day:${ip}`, 200, 24 * 60 * 60 * 1000)) throw new HttpError(429, 'tooMany');
+        const answer = await links.check(texts(await readJson(req), 'url').url);
+        if (!answer) throw new HttpError(400, 'badRequest');
+        return json(res, 200, answer);
+    }
+
     const routes = [
+        ['POST', /^\/links\/check$/, checkLink],
         ['POST', /^\/login$/, requestLogin],
         ['POST', /^\/login\/verify$/, verifyLogin],
         ['POST', /^\/logout$/, member((account, req, res) => {

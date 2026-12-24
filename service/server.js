@@ -6,6 +6,7 @@ const { createApp } = require('./app');
 const { createBilling } = require('./billing');
 const { loadConfig } = require('./config');
 const { openDatabase } = require('./db');
+const { createLinks } = require('./links');
 const { createMailer } = require('./mailer');
 const { createRevenueCat } = require('./revenuecat');
 const { withoutReviewMail } = require('./review');
@@ -21,10 +22,15 @@ const log = message => console.error(`${new Date().toISOString()} ${message}`);
 const send = withoutReviewMail(createMailer({ smtpUrl: config.mail.smtpUrl, dir: config.mail.dir, from: config.mail.from }), config.review);
 const store = config.revenuecat && createRevenueCat(config.revenuecat);
 const billing = createBilling({ db, config, send, log, now, store, stripe: createStripe(config.stripe) });
-const safety = createSafety({ db, log, now, webRisk: createWebRisk({ key: config.webRiskKey }) });
-const app = createApp({ db, config, billing, safety, store, send, log, now });
+const webRisk = createWebRisk({ key: config.webRiskKey });
+const safety = createSafety({ db, log, now, webRisk });
+const links = config.linkCheck && createLinks({ db, config, safety, webRisk, log, now });
+const app = createApp({ db, config, billing, safety, links, store, send, log, now });
 
 if (!config.webRiskKey) log('WEB_RISK_API_KEY is not set: targets are only checked against the local blocklist');
+
+log(links ? `the app's link check is on, at most ${config.linkCheck.daily} lookups a day`
+    : `the app's link check is off${process.env.LINK_CHECK === '1' ? ': WEB_RISK_API_KEY is not set' : ''}`);
 
 if (store && !store.canDelete) log('REVENUECAT_DELETE_KEY is not set: customers of deleted accounts stay at RevenueCat until it is');
 

@@ -93,7 +93,12 @@ function loadConfig(env) {
         revenuecat,
         review: readReview(env, revenuecat),
         mail: { smtpUrl: env.SMTP_URL || null, dir: env.MAIL_DIR || null, from: env.MAIL_FROM, abuse: env.ABUSE_EMAIL },
-        webRiskKey: env.WEB_RISK_API_KEY || null
+        webRiskKey: env.WEB_RISK_API_KEY || null,
+        // The app's check of scanned links. Off unless asked for. A missing key only switches it off:
+        // printed codes must not stop for it. The app's 2,500 a day is at most 77,500 of Google's
+        // 100,000 free a month, and the rest is for the daily check of the dynamic codes.
+        linkCheck: env.LINK_CHECK === '1' && env.WEB_RISK_API_KEY
+            ? { daily: positiveInteger('LINK_CHECK_DAILY', env.LINK_CHECK_DAILY || 2500) } : null
     };
 }
 

@@ -32,7 +32,7 @@ const STATIC = {
     'schibsted-grotesk-latin.woff2': [path.join(__dirname, '../fonts/schibsted-grotesk-latin.woff2'), 'font/woff2']
 };
 
-function createApp({ db, config, billing, safety, store = null, send, log = console.error, now = Date.now }) {
+function createApp({ db, config, billing, safety, links = null, store = null, send, log = console.error, now = Date.now }) {
     checkReviewAccount(db, config.review);
     const views = createViews(config);
     const limiter = createLimiter(now);
@@ -87,7 +87,7 @@ function createApp({ db, config, billing, safety, store = null, send, log = cons
 
     // The proxy appends the address it saw last, so earlier entries can be forged.
     const clientIp = req => networkOf(String(req.headers[config.clientIpHeader] || '').split(',').at(-1).trim() || req.socket.remoteAddress);
-    const api = createApi({ config, billing, safety, accounts, logins, limiter, clientIp, reply, log });
+    const api = createApi({ config, billing, safety, accounts, logins, limiter, links, clientIp, reply, log });
 
     async function form(req) {
         const { origin } = req.headers;
@@ -419,6 +419,7 @@ function createApp({ db, config, billing, safety, store = null, send, log = cons
         db.prepare('DELETE FROM reports WHERE handled_at <= ?').run(now() - REPORT_KEEP_MS);
         db.prepare('DELETE FROM stripe_events WHERE received_at <= ?').run(now() - 90 * DAY);
         limiter.clean();
+        links?.forget();
         emptyLog(db); // what was deleted since the last round
         await withdrawals.maintain();
         for (const slug of await safety.sweep()) {

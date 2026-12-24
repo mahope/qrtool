@@ -39,13 +39,17 @@ function parseTarget(input, ownHosts) {
 // same data for paid products.
 function createWebRisk({ key, fetch = globalThis.fetch }) {
     if (!key) return null;
-    return async function lookup(target) {
+    // { threat, expires }: expires is when the answer may no longer be shown, null when Google
+    // does not say. Only uris:search: a single call to threatLists.computeDiff on the same Google
+    // account makes every uris:search a hundred times as expensive.
+    return async function lookup(target, signal = AbortSignal.timeout(5000)) {
         const query = new URLSearchParams([...THREATS.map(t => ['threatTypes', t]), ['uri', target]]);
         const response = await fetch(`https://webrisk.googleapis.com/v1/uris:search?${query}`, {
-            headers: { 'X-Goog-Api-Key': key }, signal: AbortSignal.timeout(5000)
+            headers: { 'X-Goog-Api-Key': key }, signal
         });
         if (!response.ok) throw new Error(`Web Risk: ${response.status}`);
-        return (await response.json()).threat?.threatTypes?.[0] || null;
+        const { threat } = await response.json();
+        return { threat: threat?.threatTypes?.[0] || null, expires: Date.parse(threat?.expireTime) || null };
     };
 }
 
@@ -72,7 +76,7 @@ function createSafety({ db, webRisk, log, now }) {
         if (refused(target)) return BLOCKLISTED;
         if (!webRisk) return { threat: null, checked: true };
         try {
-            return { threat: await webRisk(target), checked: true };
+            return { threat: (await webRisk(target)).threat, checked: true };
         } catch (error) {
             log(`target check failed: ${error.message}`);
             return { threat: null, checked: false };
@@ -123,7 +127,7 @@ function createSafety({ db, webRisk, log, now }) {
         return flagged;
     }
 
-    return { check, recheck, canClear, sweep };
+    return { check, recheck, refused, canClear, sweep };
 }
 
-module.exports = { createSafety, createWebRisk, parseTarget, within };
+module.exports = { SHORTENERS, createSafety, createWebRisk, parseTarget, within };

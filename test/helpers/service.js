@@ -2,13 +2,14 @@
 
 // Runs the dynamic-code service on a random port with an in-memory database (unless
 // DATABASE_PATH says otherwise), a clock the test controls, and stand-ins for Stripe,
-// Web Risk and the mail server.
+// Web Risk, the short links' servers and the mail server.
 const crypto = require('node:crypto');
 const http = require('node:http');
 const { createApp } = require('../../service/app');
 const { createBilling } = require('../../service/billing');
 const { loadConfig } = require('../../service/config');
 const { openDatabase } = require('../../service/db');
+const { createLinks } = require('../../service/links');
 const { createRevenueCat } = require('../../service/revenuecat');
 const { withoutReviewMail } = require('../../service/review');
 const { createSafety, createWebRisk } = require('../../service/safety');
@@ -32,7 +33,7 @@ const storeSubscription = (time, changes = {}) => ({
     management_url: 'https://apps.apple.com/account/subscriptions', ...changes
 });
 
-async function startService(t, env = {}) {
+async function startService(t, env = {}, { linkDeadlineMs = 30000 } = {}) {
     const server = http.createServer((req, res) => app.handle(req, res));
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
@@ -47,7 +48,11 @@ async function startService(t, env = {}) {
         customers: new Map(), revenueCatCalls: [], // app user id -> subscriptions at RevenueCat
         revenueCatDown: false, // or a function that gets the call's number, counted from 1, and says if that call fails
         beforeStripe: null, // async path => {}: lets a test hold back one of Stripe's answers
-        beforeWebRisk: null // async target => {}: the same for Web Risk
+        beforeWebRisk: null, // async target => {}: the same for Web Risk
+        expireTime: undefined, webRiskCalls: [],
+        addresses: new Map(), // host -> list of addresses, or a function that gives one for each lookup
+        redirects: new Map(), // short link -> where it leads, or a function that gives it
+        visits: [] // what was fetched, and from which address
     };
     const now = () => {
         s.onClock?.();
@@ -91,11 +96,12 @@ async function startService(t, env = {}) {
     };
     const fetchWebRisk = async url => {
         const target = new URL(url).searchParams.get('uri');
+        s.webRiskCalls.push(target);
         if (s.beforeWebRisk) await s.beforeWebRisk(target);
         await s.duringLookup?.();
         if (s.webRiskDown) return new Response('', { status: 503 });
         const threat = s.threats.get(target);
-        return Response.json(threat ? { threat: { threatTypes: [threat] } } : {});
+        return Response.json(threat ? { threat: { threatTypes: [threat], expireTime: s.expireTime } } : {});
     };
     const fetchRevenueCat = async (url, { method = 'GET', headers }) => {
         if (s.revenueCatAnswer) return s.revenueCatAnswer(method);
@@ -127,8 +133,18 @@ async function startService(t, env = {}) {
     const { db } = s;
     const store = config.revenuecat && createRevenueCat({ ...config.revenuecat, now, fetch: fetchRevenueCat });
     const billing = createBilling({ db, config, send, log, now, store, stripe: createStripe({ secretKey: 'sk_test_x', fetch: fetchStripe }) });
-    const safety = createSafety({ db, log, now, webRisk: createWebRisk({ key: config.webRiskKey, fetch: fetchWebRisk }) });
-    const app = createApp({ db, config, billing, safety, store, send, log, now });
+    const webRisk = createWebRisk({ key: config.webRiskKey, fetch: fetchWebRisk });
+    const safety = createSafety({ db, log, now, webRisk });
+    const answerOf = value => (typeof value === 'function' ? value() : value);
+    const links = config.linkCheck && createLinks({
+        db, config, safety, webRisk, log, now, deadlineMs: linkDeadlineMs, maxAtOnce: 3,
+        resolve: async host => answerOf(s.addresses.get(host)) || ['93.184.215.14'],
+        head: async (url, address) => {
+            s.visits.push({ url: url.href, address });
+            return answerOf(s.redirects.get(url.href)) || null;
+        }
+    });
+    const app = createApp({ db, config, billing, safety, links, store, send, log, now });
     Object.assign(s, { app, billing, store, send, now });
 
     s.request = async (path, { method = 'GET', data, cookie, headers = {}, body } = {}) => {
