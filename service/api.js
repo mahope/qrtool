@@ -209,9 +209,11 @@ function createApi({ config, billing, safety, accounts, logins, limiter, links, 
     // mobile networks, where many customers share one address.
     async function checkLink(req, res) {
         if (!links) throw new HttpError(404, 'notFound');
-        const ip = clientIp(req);
-        if (!limiter.take(`link:${ip}`, 100, 10 * 60 * 1000) || !limiter.take(`link day:${ip}`, 800, 24 * 60 * 60 * 1000)) throw new HttpError(429, 'tooMany');
-        const answer = await links.check(texts(await readJson(req), 'url').url);
+        // A page elsewhere cannot send this type without asking first, so it cannot use up the limits through its visitors.
+        if (!/^application\/json\s*(;|$)/i.test(req.headers['content-type'] || '')) throw new HttpError(400, 'badRequest');
+        const network = clientIp(req);
+        if (!links.allow(network)) throw new HttpError(429, 'tooMany');
+        const answer = await links.check(texts(await readJson(req), 'url').url, network);
         if (!answer) throw new HttpError(400, 'badRequest');
         return json(res, 200, answer);
     }

@@ -216,7 +216,7 @@ can be left open for up to 31 minutes. If it is then paid, the log says `subscri
 ### Customers at Stripe
 
 Stripe gets the email when the payment page is opened. When an account is deleted, its customer at Stripe is deleted too if there is no
-subscription, invoice or payment there, whatever its state. Otherwise it stays, because the Danish Bookkeeping Act wants the invoices kept for five years **from the
+subscription, invoice or payment there, whatever its state. That happens in the background, so the customer does not wait for Stripe. Otherwise it stays, because the Danish Bookkeeping Act wants the invoices kept for five years **from the
 end of the financial year they belong to** (section 12).
 
 The key needs `Customers: write`, `Invoices: read` and `PaymentIntents: read` for this. Without them, or when Stripe does not answer, the account is
@@ -440,23 +440,30 @@ set; the answer is then 404, and the app says "could not be checked". `links.js`
 `{pointsTo}` for a short link; `pointsTo` is null when we could not see where it leads, and then `result` is not `none`.
 
 **Privacy.** Nothing says who asks. The address never reaches the database, the log or an error, and a test holds that. In memory there
-are only warnings until they expire, the day's count, and a count per network for a day. A login in the address and what comes after `#` are
+are only warnings until they expire, the counts for the hour and the day, and a count per network for a day. A login in the address and what comes after `#` are
 removed before Google is asked.
 
 **Short links.** Only the hosts in `REDIRECTORS` are followed: headers only, no cookies, at most five steps. The first address that is not on the
 list is checked and not visited. Each step is looked up in DNS once, every address found must be public, and the connection goes to that address
-and not to the name. A code on `REDIRECT_BASE_URL` is read in the database, so it does not count as a scan.
+and not to the name. We ask with `HEAD`, from our server and with our own `User-Agent`, so a link that treats phones differently can show us another
+address than the phone gets: never promise more than "points to". A code on `REDIRECT_BASE_URL` is read in the database, so it does not count as a scan.
 
 **Money.** Web Risk's `uris:search` is [free up to 100,000 lookups a month](https://cloud.google.com/web-risk/pricing), then $0.50 per 1,000 (read
 24 December 2026). `LINK_CHECK_DAILY` is the most the app may use in a day; the default 2,500 is 77,500 a month, and leaves room for the daily check of
-about 700 dynamic codes. With more codes, or a higher limit, there will be a bill. A short link costs two lookups. Over the limit the app gets `unknown`, the log says so once a day, and the
-dynamic codes are still checked. The count starts over when the service restarts.
+about 700 dynamic codes. With more codes, or a higher limit, there will be a bill. A short link costs two lookups. An hour gets at most 12 % of the day (300), so a
+burst cannot use the day up. Over a limit the app gets `unknown`, the log says so once, and the dynamic codes are still checked. The counts start over
+when the service restarts, so many restarts in a day can cost money; a budget alert at Google tells.
 
 > **Never call `threatLists.computeDiff` on this Google account**, from here or from another project on the same billing account. It moves
 > `uris:search` to $50 per 1,000, for the dynamic codes too.
 
-**Limits.** One network gets 100 checks in ten minutes and 800 a day, because mobile networks let many customers share one address, and 20 checks run at once. An answer is about one address and only holds our own
+**Limits.** One network gets 100 checks in ten minutes and 800 a day, because mobile networks let many customers share one address. For IPv6 a network is a /64, and the /48
+around it gets 200 and 1,600, because one rented server can have a whole /48. One network, or one /48, can cause at most half of an hour's lookups, so it cannot switch the check off for everybody.
+At most 50,000 networks are counted at a time; when it is full, new ones are refused. 20 checks run at once, and only `application/json` is taken, so a page elsewhere cannot spend its visitors' limits. An answer is about one address and only holds our own
 verdict, never Google's answer or a list. That keeps it from being a free lookup service for others.
+
+**Watch it.** `/health/link-check` is 503 when a limit is reached, when Web Risk has failed three times in a row within the last hour, or when too many networks ask at once. It says which, and never an
+address. It is `ok` when the check is off.
 
 **Google's terms.** The [Service Specific Terms](https://cloud.google.com/terms/service-terms), section "Web Risk", let us show a warning about a particular site when
 the answer from Google is used before it expires, or within 30 minutes when it does not say, and with attribution and a conspicuous notice that the protection cannot be guaranteed. So `expiresAt` is
@@ -489,9 +496,11 @@ one address. That is our own reading (24 December 2026) and not an answer from G
   was missing, and a later daily check found that one bad too, no mail was sent about it, and after `release` the
   owner can change back to it. A reason in `show` other than the one in the mail can be a sign of this, but the reason
   can also be the same. If both conditions hold, refuse the original host with `block-domain` first, and then run
-  `release`. The host's address is in the mail, because `show` only prints the current target. The warning page shows
-  the current host name and links to Google's advisory, although Google has not assessed the new target.
+  `release`. The host's address is in the mail, because `show` only prints the current target.
   A warning set with `flag` needs `release`. The owner is only told that a save can lift the warning when it can.
+- The warning page only shows Google's answer while it may be shown: until its expiry, or 30 minutes when it has none. Then the next scan asks Google again
+  about the current target. Clean lifts the warning at once, as the daily check does. When there is no answer, or no key, the visitor sees "We cannot check the address
+  right now" with the address, no mention of Google and a link to continue, and is not sent on. That is also shown first after a restart if Google does not answer.
 - If Web Risk gives another reason for a target that already has an automatic warning, the reason is updated
   without a new mail, also when the owner has changed the target since the warning was set. The blocklist never
   replaces a reason from Web Risk.

@@ -287,6 +287,7 @@ test('deleting an account: the customer at Stripe goes too when nothing was ever
         await setUp(s);
         assert.equal((await s.request('/konto/slet', { cookie, data: { confirm: '1' } })).status, 303);
         assert.equal(idOf(s), undefined, 'the account is always deleted');
+        await s.billing.settled();
         return s;
     };
     const unused = await reached();
@@ -317,7 +318,15 @@ test('deleting an account: the customer at Stripe is not touched when the accoun
     assert.deepEqual(s.deletedCustomers, []);
     assert.equal(s.db.prepare('SELECT stripe_customer_id AS id FROM accounts').get().id, 'cus_1');
     s.db.exec('DROP TRIGGER full');
+    // A Stripe that does not answer does not hold the customer up.
+    let release;
+    s.beforeStripe = path => (path.startsWith('invoices') ? new Promise(resolve => { release = resolve; }) : undefined);
     assert.equal((await s.request('/konto/slet', { cookie, data: { confirm: '1' } })).status, 303);
+    assert.equal(idOf(s), undefined);
+    assert.deepEqual(s.deletedCustomers, []);
+    assert.equal((await s.request('/health')).status, 200);
+    release();
+    await s.billing.settled();
     assert.deepEqual(s.deletedCustomers, ['cus_1']);
 });
 

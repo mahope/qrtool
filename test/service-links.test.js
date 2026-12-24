@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
+const net = require('node:net');
 const { loadConfig } = require('../service/config');
 const { isPublicAddress, readRedirect } = require('../service/links');
 const { ENV, startService } = require('./helpers/service');
@@ -16,7 +17,8 @@ const NONE = { result: 'none', warning: null, redirect: null };
 const UNSEEN = { result: 'unknown', warning: null, redirect: { pointsTo: null } };
 
 const start = (t, env, options) => startService(t, { ...ON, ...env }, options);
-const check = (s, url, ip = '192.0.2.1') => s.api('POST', '/links/check', { body: { url }, headers: { 'X-Forwarded-For': ip } });
+const JSON_TYPE = { 'Content-Type': 'application/json' };
+const check = (s, url, ip = '192.0.2.1') => s.api('POST', '/links/check', { body: { url }, headers: { ...JSON_TYPE, 'X-Forwarded-For': ip } });
 const answer = async (s, url, ip) => {
     const { status, json } = await check(s, url, ip);
     assert.equal(status, 200, JSON.stringify(json));
@@ -85,7 +87,7 @@ test('link check: a login and what comes after # never reach Google', async t =>
 
 test('link check: what the phone should not send is refused and not passed on', async t => {
     const s = await start(t);
-    const refused = ['', 'example.com', 'ftp://example.com/', 'javascript:alert(1)', 'http://localhost/', 'http://printer/', 'http://./', 'http://nas.local/', 'http://nas.local./',
+    const refused = ['', 'example.com', 'ftp://example.com/', 'javascript:alert(1)', 'http://localhost/', 'http://printer/', 'http://./', 'http://nas.local/', 'http://nas.local./', 'http://nas.local../', 'http://nas.localdomain/', 'http://nas.home/', 'http://nas.corp/', 'http://1.0.0.10.in-addr.arpa/',
         'http://router.lan/', 'http://127.0.0.1/', 'http://2130706433/', 'http://0x7f.1/', 'http://10.0.0.1/', 'http://169.254.169.254/latest/meta-data/', 'http://[::1]/', 'http://[fe80::1]/',
         'http://[::ffff:192.168.1.1]/', `https://example.com/${'a'.repeat(2000)}`, ['https://example.com/'], undefined];
     for (const [i, url] of refused.entries()) {
@@ -155,6 +157,9 @@ test('short link: a ring, no redirect, an app scheme and a failure all say that 
 
 test('short link: a relative address is read from the short link, and only known hosts are visited', async t => {
     const s = await start(t);
+    s.redirects.set('https://bit.ly/dots', 'https://example.com/');
+    assert.deepEqual((await answer(s, 'https://bit.ly../dots')).redirect, { pointsTo: 'https://example.com/' }, 'with dots at the end it is the same host');
+    s.visits.length = 0;
     s.redirects.set('https://bit.ly/a', '/b');
     s.redirects.set('https://bit.ly/b', 'https://bit.ly.example.com/c');
     assert.equal((await answer(s, 'https://bit.ly/a')).redirect.pointsTo, 'https://bit.ly.example.com/c');
@@ -273,34 +278,102 @@ test('link check: a domain we refuse is our own warning and does not cost a look
 
 // ------------------------------------------------------------------ limits
 
+async function until429(s, ip) {
+    for (let n = 0; n < 5000; n += 1) {
+        const { status } = await check(s, 'https://example.com/', typeof ip === 'function' ? ip(n) : ip);
+        if (status === 429) return n;
+        assert.equal(status, 200);
+    }
+    return Infinity;
+}
+
 test('limits: 100 in ten minutes and 800 a day from one network', async t => {
     const s = await start(t);
-    const until429 = async ip => {
-        for (let n = 0; ; n += 1) if ((await check(s, 'https://example.com/', ip)).status === 429) return n;
-    };
-    assert.equal(await until429('192.0.2.1'), 100);
+    assert.equal(await until429(s, '192.0.2.1'), 100);
     assert.equal((await check(s, 'https://example.com/', '192.0.2.2')).status, 200, 'others are not affected');
     let total = 100;
     for (let round = 0; round < 8; round += 1) {
         s.time += 10 * 60 * 1000;
-        total += await until429('192.0.2.1');
+        total += await until429(s, '192.0.2.1');
     }
     assert.equal(total, 800);
 });
 
-test('limits: the day ends in "could not be checked" with one line in the log, and the dynamic codes go on', async t => {
-    const s = await start(t, { LINK_CHECK_DAILY: '2' });
+test('limits: a server with a whole /48 of IPv6 is one network', async t => {
+    const s = await start(t);
+    const rotating = n => `2001:db8:1:${n.toString(16)}::1`;
+    assert.equal(await until429(s, rotating), 200);
+    assert.equal((await check(s, 'https://example.com/', '2001:db8:2:1::1')).status, 200, 'the /48 next to it');
+    let total = 200;
+    for (let round = 0; round < 8; round += 1) {
+        s.time += 10 * 60 * 1000;
+        total += await until429(s, rotating);
+    }
+    assert.equal(total, 1600);
+});
+
+test('limits: one network gets at most half of an hour, also when each check costs two lookups', async t => {
+    const s = await start(t, { LINK_CHECK_DAILY: '50' }); // 6 an hour
+    s.redirects.set(SHORT, 'https://example.com/');
+    for (const n of [1, 2, 3]) await answer(s, SHORT, `2001:db8:1:${n}::1`);
+    assert.equal(s.webRiskCalls.length, 3);
+    assert.equal((await answer(s, 'https://example.com/', '192.0.2.9')).result, 'none', 'others can still check');
+    s.time += HOUR;
+    assert.equal((await answer(s, 'https://example.com/', '2001:db8:1:1::1')).result, 'none');
+});
+
+test('limits: an hour and a day end in "could not be checked", are logged once and told to the monitor', async t => {
+    const s = await start(t, { LINK_CHECK_DAILY: '9' }); // 2 an hour, 1 for each network
     const cookie = await s.subscriber();
-    for (const path of ['a', 'b']) assert.equal((await answer(s, `https://example.com/${path}`)).result, 'none');
+    const health = async () => {
+        const { status, text } = await s.request('/health/link-check');
+        return [status, text];
+    };
+    assert.deepEqual(await health(), [200, 'ok']);
     s.webRiskCalls.length = 0;
-    for (const path of ['c', 'd']) assert.equal((await answer(s, `https://example.com/${path}`)).result, 'unknown');
-    assert.deepEqual(s.webRiskCalls, []);
-    assert.equal(s.logs.filter(line => /daily limit/.test(line)).length, 1);
+    const round = () => Promise.all([1, 2, 3, 4].map(n => answer(s, `https://example.com/${n}`, `192.0.2.${n}`).then(({ result }) => result)));
+    assert.deepEqual((await round()).toSorted(), ['none', 'none', 'unknown', 'unknown']);
+    assert.deepEqual(await health(), [503, 'the limit for the hour is reached']);
+    assert.equal(s.webRiskCalls.length, 2);
+    s.time += HOUR;
+    assert.deepEqual(await health(), [200, 'ok']);
+    for (let hour = 0; hour < 5; hour += 1) {
+        await round();
+        s.time += HOUR;
+    }
+    assert.equal(s.webRiskCalls.length, 9);
+    assert.deepEqual(await health(), [503, 'the limit for the day is reached']);
+    assert.equal(s.logs.filter(line => /in a day is reached/.test(line)).length, 1);
 
     s.threats.set(BAD, 'MALWARE');
     assert.match((await s.createCode(cookie, BAD)).answer.text, /svindel/, 'a new dynamic code is still checked');
     s.time += 24 * HOUR;
     assert.equal((await answer(s, 'https://example.com/e')).result, 'none');
+    assert.deepEqual(await health(), [200, 'ok']);
+});
+
+test('health: says when Google fails again and again, without addresses, and is ok when the check is off', async t => {
+    const s = await start(t);
+    const health = () => s.request('/health/link-check');
+    s.webRiskDown = true;
+    for (const n of [1, 2]) await answer(s, `https://example.com/${n}`);
+    assert.equal((await health()).status, 200, 'once or twice is nothing');
+    await answer(s, 'https://example.com/3');
+    const down = await health();
+    assert.equal(down.status, 503);
+    assert.equal(down.text, 'Web Risk does not answer');
+    s.webRiskDown = false;
+    await answer(s, 'https://example.com/4');
+    assert.equal((await health()).status, 200);
+    assert.equal((await (await startService(t)).request('/health/link-check')).status, 200);
+});
+
+test('health: a slow short link is not Google\'s fault', async t => {
+    const s = await start(t, {}, { linkDeadlineMs: 200 });
+    s.redirects.set(SHORT, () => new Promise(resolve => setTimeout(resolve, 150, 'https://example.com/')));
+    s.beforeWebRisk = target => (target === SHORT ? undefined : new Promise(() => {}));
+    for (const n of [1, 2, 3, 4]) assert.equal((await answer(s, SHORT, `192.0.2.${n}`)).result, 'unknown');
+    assert.equal((await s.request('/health/link-check')).status, 200);
 });
 
 test('limits: only some at once, so a slow Google does not hold up the rest of the service', async t => {
@@ -322,7 +395,7 @@ test('limits: only some at once, so a slow Google does not hold up the rest of t
 // ------------------------------------------------------------------ privacy
 
 test('link check: the address is not in the database, the log or an answer to others', async t => {
-    const s = await start(t, { LINK_CHECK_DAILY: '4' });
+    const s = await start(t);
     const secret = 'kvittering-8841';
     const before = s.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map(({ name }) => [name, s.db.prepare(`SELECT * FROM ${name}`).all()]);
     s.threats.set(`https://example.com/${secret}`, 'MALWARE');
@@ -333,9 +406,80 @@ test('link check: the address is not in the database, the log or an answer to ot
     s.beforeWebRisk = target => { throw new Error(`failed at ${target}`); };
     for (const n of [1, 2, 3, 4]) await answer(s, `https://example.com/${secret}/${n}`);
     await check(s, `ftp://example.com/${secret}`);
-    await s.request('/api/v1/links/check', { method: 'POST', body: `{"url": "https://example.com/${secret}` });
+    await s.request('/api/v1/links/check', { method: 'POST', headers: JSON_TYPE, body: `{"url": "https://example.com/${secret}` });
     const after = before.map(([name]) => [name, s.db.prepare(`SELECT * FROM ${name}`).all()]);
     assert.deepEqual(after, before);
-    assert.ok(s.logs.length >= 2, 'the failures are logged');
+    s.logs.push((await s.request('/health/link-check')).text);
+    assert.match(s.logs.join(), /no answer from Web Risk.*does not answer/, 'the failures are told');
     assert.doesNotMatch(s.logs.join('\n'), new RegExp(`${secret}|example\\.com|bit\\.ly|192\\.0\\.2`));
+});
+
+// ------------------------------------------------------------------ nothing here may stop the service
+
+test('errors: a database that fails and answers in another form give "could not be checked", and printed codes go on', async t => {
+    const s = await start(t);
+    const { slug } = await s.createCode(await s.subscriber());
+    const stray = [];
+    const listen = error => stray.push(error);
+    process.on('unhandledRejection', listen);
+    t.after(() => process.off('unhandledRejection', listen));
+    s.redirects.set(SHORT, () => new Promise(resolve => setTimeout(resolve, 30, 'https://example.com/')));
+    const works = async why => {
+        for (const url of [SHORT, 'https://example.com/', `${s.origin}/k/${slug}`]) {
+            const checking = answer(s, url, `198.51.100.${stray.length + 1}`);
+            assert.equal((await s.request(`/k/${slug}`)).location, 'https://example.com/menu', why);
+            assert.equal((await checking).result, 'unknown', `${why}: ${url}`);
+        }
+        await new Promise(resolve => setImmediate(resolve));
+        assert.deepEqual(stray, [], why);
+    };
+    for (const body of ['', 'null', '[]', '"x"', '5', '<html>', '{"error":{"code":400}}', '{"threat":{}}', '{"threat":null}', '{"threat":{"threatTypes":[]}}', '{"threat":{"threatTypes":[5]}}',
+        '{"threat":{"threatTypes":"MALWARE"}}', '{"threat":{"threatTypes":["<b>"]}}', '{"threat":{"threatTypes":["MALWARE"],"expireTime":"soon"}}', '{"something":"else"}']) {
+        s.webRiskAnswer = body;
+        s.time += HOUR;
+        await works(body);
+    }
+    s.webRiskAnswer = undefined;
+    s.db.exec('ALTER TABLE blocked_domains RENAME TO elsewhere');
+    s.time += HOUR;
+    await works('database');
+    s.db.exec('ALTER TABLE elsewhere RENAME TO blocked_domains');
+    assert.equal((await answer(s, SHORT)).result, 'none');
+});
+
+test('errors: the check of a dynamic code does not take an unexpected answer for a clean one', async t => {
+    const s = await startService(t);
+    s.webRiskAnswer = '{"threat":{"threatTypes":[]}}';
+    const { id } = await s.createCode(await s.subscriber());
+    assert.equal(s.db.prepare('SELECT checked_at FROM codes WHERE id = ?').get(id).checked_at, null, 'it is checked again');
+    assert.match(s.logs.at(-1), /Web Risk: unexpected answer$/);
+    s.webRiskAnswer = 'secret page';
+    s.time += 25 * HOUR;
+    await s.app.maintain();
+    assert.match(s.logs.at(-1), /Web Risk: unexpected answer$/, 'what JSON.parse says would quote it');
+});
+
+test('request: only application/json, so a page elsewhere cannot use its visitors\' limits', async t => {
+    const s = await start(t);
+    const ask = type => s.request('/api/v1/links/check', { method: 'POST', body: '{"url":"https://example.com/"}', headers: { ...(type && { 'Content-Type': type }), Origin: 'https://elsewhere.example' } });
+    for (const type of ['text/plain', 'application/x-www-form-urlencoded', undefined, 'application/jsonp', 'text/plain; application/json']) assert.equal((await ask(type)).status, 400, type);
+    assert.deepEqual(s.webRiskCalls, []);
+    assert.equal((await ask('application/json; charset=utf-8')).status, 200);
+});
+
+test('short link: an endless row of interim answers is cut off', async t => {
+    let sent = 0;
+    const server = net.createServer(socket => {
+        const write = () => {
+            if (socket.destroyed) return;
+            sent += 1;
+            socket.write('HTTP/1.1 103 Early Hints\r\nLink: </a>\r\n\r\n', () => setImmediate(write));
+        };
+        socket.on('error', () => {});
+        socket.once('data', write);
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    t.after(() => server.close());
+    await assert.rejects(readRedirect(new URL(`http://short.invalid:${server.address().port}/`), '127.0.0.1', AbortSignal.timeout(20000)), /interim/);
+    assert.ok(sent < 5000);
 });

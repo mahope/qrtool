@@ -25,6 +25,9 @@ function checkKey(name, value) {
     if (/[^\x21-\x7e]/.test(value)) throw new Error(`${name} has a line break, a space or another character that is not in a key`);
 }
 
+// By the hour too, so that a burst cannot use up the day: 300 of 2,500.
+const linkLimits = daily => ({ daily, hourly: Math.ceil(daily * 0.12) });
+
 function loadConfig(env) {
     const required = ['BASE_URL', 'DATABASE_PATH', 'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET',
         'STRIPE_PRICE_MONTH', 'STRIPE_PRICE_YEAR', 'MAIL_FROM', 'ABUSE_EMAIL'];
@@ -98,7 +101,7 @@ function loadConfig(env) {
         // printed codes must not stop for it. The app's 2,500 a day is at most 77,500 of Google's
         // 100,000 free a month, and the rest is for the daily check of the dynamic codes.
         linkCheck: env.LINK_CHECK === '1' && env.WEB_RISK_API_KEY
-            ? { daily: positiveInteger('LINK_CHECK_DAILY', env.LINK_CHECK_DAILY || 2500) } : null
+            ? linkLimits(positiveInteger('LINK_CHECK_DAILY', env.LINK_CHECK_DAILY || 2500)) : null
     };
 }
 

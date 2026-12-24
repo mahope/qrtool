@@ -83,6 +83,7 @@ async function deleteAccount(db, options, { config, billing, store = null, print
         throw new Error(`Not deleted: ${error.message}`, { cause: error });
     }
     if (answer.error) throw new Error(`Not deleted: ${strings.en[answer.error]}`);
+    await billing.settled();
     if (answer.gone) throw new Error(`Account ${account.id} was deleted by somebody else meanwhile. This command deleted nothing`);
     print(`Account ${account.id} is deleted`);
     if (db.prepare('SELECT 1 FROM store_deletions WHERE app_user_id = ?').get(account.app_user_id)) {

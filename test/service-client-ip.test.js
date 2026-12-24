@@ -66,6 +66,7 @@ test('client address: a missing or wrong value falls back to who connected, and 
     assert.equal(plain.of({ 'x-forwarded-for': 'x'.repeat(14000) }), '10.0.1.2');
     assert.equal(plain.of({}, 'gone'), 'unknown');
     assert.equal(readAddress('::ffff:c0a8:101'), '192.168.1.1');
+    assert.equal(readAddress('::ffff:192.168.1.1'), '192.168.1.1');
 });
 
 test('client address: without Cloudflare the last entry of x-forwarded-for is used as before', () => {

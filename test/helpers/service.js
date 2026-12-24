@@ -49,7 +49,7 @@ async function startService(t, env = {}, { linkDeadlineMs = 30000 } = {}) {
         revenueCatDown: false, // or a function that gets the call's number, counted from 1, and says if that call fails
         beforeStripe: null, // async path => {}: lets a test hold back one of Stripe's answers
         beforeWebRisk: null, // async target => {}: the same for Web Risk
-        expireTime: undefined, webRiskCalls: [],
+        expireTime: undefined, webRiskCalls: [], webRiskAnswer: undefined, // a body in place of the ordinary one
         addresses: new Map(), // host -> list of addresses, or a function that gives one for each lookup
         redirects: new Map(), // short link -> where it leads, or a function that gives it
         visits: [] // what was fetched, and from which address
@@ -100,6 +100,7 @@ async function startService(t, env = {}, { linkDeadlineMs = 30000 } = {}) {
         if (s.beforeWebRisk) await s.beforeWebRisk(target);
         await s.duringLookup?.();
         if (s.webRiskDown) return new Response('', { status: 503 });
+        if (s.webRiskAnswer !== undefined) return new Response(s.webRiskAnswer);
         const threat = s.threats.get(target);
         return Response.json(threat ? { threat: { threatTypes: [threat], expireTime: s.expireTime } } : {});
     };
@@ -145,7 +146,7 @@ async function startService(t, env = {}, { linkDeadlineMs = 30000 } = {}) {
         }
     });
     const app = createApp({ db, config, billing, safety, links, store, send, log, now });
-    Object.assign(s, { app, billing, store, send, now });
+    Object.assign(s, { app, billing, links, safety, store, send, now });
 
     s.request = async (path, { method = 'GET', data, cookie, headers = {}, body } = {}) => {
         const response = await fetch(origin + path, {

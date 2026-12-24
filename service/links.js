@@ -15,17 +15,17 @@ const net = require('node:net');
 const { createLimiter } = require('./http');
 const { SHORTENERS, within } = require('./safety');
 
-const DAY = 24 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+const TEN_MINUTES = 10 * 60 * 1000;
 const MAX_LENGTH = 2000;
 const MAX_HOPS = 5;
-const MAX_CACHED = 1000;
-const QUIET_MS = 10 * 60 * 1000;
-// The longest Google lets a warning be shown when the answer does not say (Service Specific Terms, "Web Risk").
-const NO_EXPIRY_MS = 30 * 60 * 1000;
+const MAX_NETWORKS = 50000;
+const MAX_INTERIM = 5;
 
 // The customer of these cannot choose the address in the code, so it hides where it leads.
 const REDIRECTORS = [...SHORTENERS, 'qrco.de', 'qrs.ly', 'me-qr.com'];
-const LOCAL_NAMES = /(^|\.)(localhost|local|internal|lan|home\.arpa|test|invalid|onion)$/;
+const LOCAL_NAMES = /(^|\.)(localhost|localdomain|local|internal|lan|home|corp|arpa|test|invalid|onion)$/;
 
 const SPECIAL = new net.BlockList();
 for (const [range, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16],
@@ -57,7 +57,7 @@ function clean(input, base) {
     }
     if (!['http:', 'https:'].includes(url.protocol)) return null;
     url.username = url.password = url.hash = '';
-    url.hostname = url.hostname.replace(/\.$/, '');
+    url.hostname = url.hostname.replace(/\.+$/, '');
     return url;
 }
 
@@ -70,14 +70,24 @@ function readRedirect(url, address, signal) {
             method: 'HEAD', agent: false, signal, headers: { Host: url.host, Accept: '*/*', 'User-Agent': 'QRTool' }
         }, response => {
             const { location } = response.headers;
+            response.on('error', () => {});
             response.destroy();
             // Node reads headers as latin1; browsers read an address in one as UTF-8.
             resolve([301, 302, 303, 307, 308].includes(response.statusCode) && location ? Buffer.from(location, 'latin1').toString('utf8') : null);
         });
         request.on('error', reject);
+        // An endless row of "103 Early Hints" would keep a processor busy until the deadline.
+        let interim = 0;
+        request.on('information', () => {
+            interim += 1;
+            if (interim > MAX_INTERIM) request.destroy(new Error('too many interim answers'));
+        });
         request.end();
     });
 }
+
+// The /48 around an IPv6 network, which one rented server can have. An IPv4 address is its own.
+const widerThan = network => network.replace(/^((?:[^:]+:){2}[^:]+):[^:]+::\/64$/, '$1::/48');
 
 const resolve4 = host => new Resolver({ timeout: 1000, tries: 1 }).resolve4(host);
 
@@ -95,40 +105,76 @@ function createLinks({ db, config, safety, webRisk, log, now, resolve = resolve4
     const redirectHost = new URL(config.redirectUrl).host;
     const codeBySlug = db.prepare('SELECT target, state, state_by, state_reason FROM codes WHERE slug = ?');
     const retired = db.prepare('SELECT blocked FROM retired_slugs WHERE slug = ?');
-    const limiter = createLimiter(now);
-    const cached = new Map(); // address -> { type, expires }; only what Google lets us keep
+    const { daily, hourly } = config.linkCheck;
+    const budget = createLimiter(now);
+    // Apart from the logins' limiter, so that nobody can fill that one from here.
+    const networks = createLimiter(now, MAX_NETWORKS);
     let running = 0;
+    let failures = 0; // at Google, in a row
+    let failedAt = 0;
 
-    const logSometimes = message => limiter.take(message, 1, QUIET_MS) && log(message);
+    const logSometimes = (message, quietMs = TEN_MINUTES) => budget.take(message, 1, quietMs) && log(message);
+
+    // Whether this network may ask now.
+    function allow(network) {
+        const wide = widerThan(network);
+        const take = (key, max, windowMs) => networks.take(`${windowMs} ${key}`, max, windowMs);
+        return Boolean((wide === network || (take(wide, 200, TEN_MINUTES) && take(wide, 1600, DAY)))
+            && take(network, 100, TEN_MINUTES) && take(network, 800, DAY));
+    }
+
+    // One network gets at most half of an hour's lookups, so it cannot switch the check off for everybody.
+    function mayLookUp(network) {
+        if (!networks.take(`share ${widerThan(network)}`, Math.ceil(hourly / 2), HOUR)) return false;
+        for (const [name, max, windowMs] of [['hour', hourly, HOUR], ['day', daily, DAY]]) {
+            if (budget.take(name, max, windowMs)) continue;
+            logSometimes(`link check: the limit of ${max} lookups in ${name === 'day' ? 'a day' : 'an hour'} is reached, so the app is told that links could not be checked`, windowMs);
+            return false;
+        }
+        return true;
+    }
+
+    // For a monitor outside the service, or null. Never an address.
+    function problem() {
+        if (budget.full('day', daily)) return 'the limit for the day is reached';
+        if (budget.full('hour', hourly)) return 'the limit for the hour is reached';
+        if (failures >= 3 && now() - failedAt < HOUR) return 'Web Risk does not answer';
+        return networks.crowded() ? 'too many networks at once' : null;
+    }
 
     const slugOf = url => (url.host === redirectHost && /^\/k\/([a-z0-9]+)\/?$/.exec(url.pathname)?.[1]) || null;
     const isShort = url => REDIRECTORS.some(domain => within(url.hostname, domain));
 
-    async function ask(url, signal) {
-        if (!isPublicHost(url.hostname)) return UNKNOWN;
-        if (safety.refused(url.href)) return OURS;
-        const known = cached.get(url.href);
-        if (known?.expires > now()) return warn(known.type, 'google', known.expires);
-        if (!limiter.take('day', config.linkCheck.daily, DAY)) {
-            if (limiter.take('day logged', 1, DAY)) log(`link check: the daily limit of ${config.linkCheck.daily} is reached, so the app is told that links could not be checked`);
-            return UNKNOWN;
-        }
+    async function askGoogle(url, signal, network) {
+        const known = safety.known(url.href);
+        if (known) return warn(known.threat.toLowerCase(), 'google', known.expires);
+        if (!mayLookUp(network)) return UNKNOWN;
         let found;
         try {
             found = await untilAborted(signal, webRisk(url.href, signal));
         } catch {
             // Not the error: it can quote an answer with the address in it.
+            failures += 1;
+            failedAt = now();
             logSometimes('link check: no answer from Web Risk');
             return UNKNOWN;
         }
+        failures = 0;
         if (!found.threat) return CLEAN;
-        // Google does not allow a warning to be shown after this.
-        const expires = found.expires ?? now() + NO_EXPIRY_MS;
-        if (expires <= now()) return UNKNOWN;
-        const type = found.threat.toLowerCase();
-        if (cached.size >= MAX_CACHED) cached.delete(cached.keys().next().value);
-        cached.set(url.href, { type, expires });
-        return warn(type, 'google', expires);
+        const warning = safety.remember(url.href, found);
+        return warning ? warn(warning.threat.toLowerCase(), 'google', warning.expires) : UNKNOWN;
+    }
+
+    // Never fails: a short link is asked about while its redirect is read, and nobody listens
+    // to an error in the meantime. That would stop the process, and the printed codes with it.
+    async function ask(url, signal, network) {
+        try {
+            if (!isPublicHost(url.hostname)) return UNKNOWN;
+            return safety.refused(url.href) ? OURS : await askGoogle(url, signal, network);
+        } catch {
+            logSometimes('link check: an unexpected error');
+            return UNKNOWN;
+        }
     }
 
     async function nextOf(url, signal) {
@@ -162,22 +208,29 @@ function createLinks({ db, config, safety, webRisk, log, now, resolve = resolve4
         return {};
     }
 
-    async function lookUp(start) {
+    async function verdictOf(start, hidden, network) {
+        const signal = AbortSignal.timeout(deadlineMs);
+        if (!hidden) return { verdict: await ask(start, signal, network) };
+        const first = slugOf(start) ? CLEAN : ask(start, signal, network);
+        const { url, verdict } = await follow(start, signal);
+        const verdicts = await Promise.all([first, verdict || (url ? ask(url, signal, network) : UNKNOWN)]);
+        const worst = ['warning', 'unknown', 'none'].map(result => verdicts.find(one => one.result === result)).find(Boolean);
+        return { verdict: worst, url };
+    }
+
+    async function lookUp(start, network) {
         const hidden = Boolean(slugOf(start)) || isShort(start);
-        const answer = (verdict, target) => ({ warning: null, ...verdict, redirect: hidden ? { pointsTo: target?.href ?? null } : null });
+        const answer = ({ verdict, url }) => ({ warning: null, ...verdict, redirect: hidden ? { pointsTo: url?.href ?? null } : null });
         if (running >= maxAtOnce) {
             logSometimes('link check: too many at once');
-            return answer(UNKNOWN);
+            return answer({ verdict: UNKNOWN });
         }
         running += 1;
         try {
-            const signal = AbortSignal.timeout(deadlineMs);
-            if (!hidden) return answer(await ask(start, signal));
-            const first = slugOf(start) ? CLEAN : ask(start, signal);
-            const { url, verdict } = await follow(start, signal);
-            const verdicts = await Promise.all([first, verdict || (url ? ask(url, signal) : UNKNOWN)]);
-            const worst = ['warning', 'unknown', 'none'].map(result => verdicts.find(one => one.result === result)).find(Boolean);
-            return answer(worst, url);
+            return answer(await verdictOf(start, hidden, network));
+        } catch {
+            logSometimes('link check: an unexpected error');
+            return answer({ verdict: UNKNOWN });
         } finally {
             running -= 1;
         }
@@ -187,17 +240,17 @@ function createLinks({ db, config, safety, webRisk, log, now, resolve = resolve4
     const mayAsk = url => Boolean(slugOf(url)) || isPublicHost(url.hostname);
 
     // Returns null for something the app should not have sent.
-    async function check(input) {
+    async function check(input, network) {
         const url = input && input.length <= MAX_LENGTH ? clean(input) : null;
-        return url && mayAsk(url) ? lookUp(url) : null;
+        return url && mayAsk(url) ? lookUp(url, network) : null;
     }
 
     function forget() {
-        limiter.clean();
-        for (const [address, { expires }] of cached) if (expires <= now()) cached.delete(address);
+        budget.clean();
+        networks.clean();
     }
 
-    return { check, forget };
+    return { allow, check, forget, problem };
 }
 
 module.exports = { createLinks, isPublicAddress, readRedirect };

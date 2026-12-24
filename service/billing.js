@@ -95,6 +95,7 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
     // because a webhook may still be on its way. An error from either keeps the account.
     // An id is used again when the newest account is deleted, so while this waits it can
     // become somebody else's: only the id and the email together are the account.
+    const cleaning = new Set();
     async function closeAccount({ id: accountId, email }, remove) {
         const exists = () => byId.get(accountId)?.email === email;
         if (!exists()) return null;
@@ -116,7 +117,11 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
         const mine = exists();
         remove();
         // After the account: if that fails, it still has a customer it can pay with.
-        if (unused && mine && !byCustomer.get(customer)) await deleteUnusedCustomer(customer);
+        // Nobody waits for it: the account is gone, and Stripe may be slow.
+        if (unused && mine && !byCustomer.get(customer)) {
+            const work = deleteUnusedCustomer(customer).finally(() => cleaning.delete(work));
+            cleaning.add(work);
+        }
         return null;
     }
 
@@ -319,6 +324,7 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
     }
 
     return {
+        settled: () => Promise.all(cleaning), // when customers at Stripe are deleted or kept
         deleteBlocker, handleStoreEvent, liveIn, paidPeriodLost, portalUrl, refreshStores, subscriptionOf, unfinishedIn,
         refreshStore: accountId => inTurn(() => syncStore(accountId)),
         checkoutUrl: (accountId, plan) => inTurn(() => startCheckout(accountId, plan)),

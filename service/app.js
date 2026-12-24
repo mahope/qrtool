@@ -99,7 +99,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
 
     // A code keeps opening its target after the subscription ends: it may be
     // printed on something nobody can change. Only the owner's editing and numbers stop.
-    function scan(req, res, { slug }, lang) {
+    async function scan(req, res, { slug }, lang) {
         const code = statements.codeBySlug.get(slug);
         const t = translator(lang);
         const refuse = (status, key) => reply(res, status, views.message(lang, { title: t(`${key}Title`), text: t(`${key}Text`), tone: key === 'blocked' && 'err' }));
@@ -115,8 +115,20 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
                 log(`scan not counted: ${error.message}`); // the visitor still gets through
             }
         }
-        if (code.state === 'flagged') return reply(res, 200, views.scanWarning(lang, code));
-        return reply(res, 302, '', { Location: code.target, 'Referrer-Policy': 'no-referrer' });
+        const go = target => reply(res, 302, '', { Location: target, 'Referrer-Policy': 'no-referrer' });
+        if (code.state !== 'flagged') return go(code.target);
+        if (code.state_by === 'admin' || code.state_reason === 'BLOCKLIST') return reply(res, 200, views.scanWarning(lang, code));
+
+        let verdict = {};
+        try {
+            verdict = await safety.renew(code);
+        } catch (error) {
+            log(`warning not renewed: ${error.message}`);
+        }
+        if (verdict.ours || verdict.threat) return reply(res, 200, views.scanWarning(lang, code, verdict.threat));
+        const current = verdict.clean && statements.codeBySlug.get(slug);
+        if (current?.state === 'active') return go(current.target);
+        return reply(res, 200, views.scanUnchecked(lang, code));
     }
 
     // ---------------------------------------------------------------- login
@@ -384,6 +396,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
         ['GET', /^\/health$/, health],
         ['GET', /^\/health\/withdrawals$/, healthOf(withdrawals)],
         ['GET', /^\/health\/store-deletions$/, healthOf(storeDeletions)],
+        ['GET', /^\/health\/link-check$/, healthOf(links || { problem: () => null })],
         ['GET', /^\/robots\.txt$/, (req, res) => reply(res, 200, 'User-agent: *\nDisallow: /\n', { 'Content-Type': 'text/plain' })],
         ['GET', /^\/static\/(?<file>[\w.-]+)$/, staticFile]
     ];
@@ -420,6 +433,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
         db.prepare('DELETE FROM stripe_events WHERE received_at <= ?').run(now() - 90 * DAY);
         limiter.clean();
         links?.forget();
+        safety.forget();
         emptyLog(db); // what was deleted since the last round
         await withdrawals.maintain();
         for (const slug of await safety.sweep()) {
