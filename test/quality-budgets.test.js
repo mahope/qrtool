@@ -33,6 +33,13 @@ test('lighthouse: CLS, accessibility and front page JavaScript can each fail', a
     assert.ok(failures.some((f) => /JavaScript/.test(f)));
 });
 
+test('lighthouse: a front page where no JavaScript was measured fails', async () => {
+    const { checkLighthouse } = await load();
+    const failures = checkLighthouse([{ path: '/', cls: 0, accessibility: 100, jsBytes: 0 }], budgets.lighthouse);
+    assert.equal(failures.length, 1);
+    assert.match(failures[0], /no JavaScript was measured/);
+});
+
 test('lighthouse: the JavaScript budget only applies to the front page', async () => {
     const { checkLighthouse } = await load();
     const runs = [{ path: '/guides/qr-koder-til-restauranter', cls: 0, accessibility: 100, jsBytes: 900000 }];
