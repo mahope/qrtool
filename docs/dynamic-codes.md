@@ -5,7 +5,8 @@ The service in `service/` sends the visitor on, so the owner can change the link
 see how many times the code was scanned. DKK 29 per month, or DKK 199 per year (about 17 per month).
 Setup and deployment are described in [DEPLOYMENT.md](../DEPLOYMENT.md).
 The subscription terms are in `vilkaar.html` and `en/terms.html`; the app links to them, and they hold no prices.
-The pricing pages repeat the seller, renewal, cancellation and withdrawal points, so change both.
+The pricing pages repeat the seller, renewal, cancellation and withdrawal points, so change both. The terms say when
+they were last changed: move the date in both languages when the meaning changes.
 
 ## Why a separate small service
 
@@ -140,7 +141,7 @@ the RevenueCat settings, but then `canSubscribe` is false and `/account/refresh`
 | `POST /login` | `{email, lang?}` | 202 `{loginId, expiresIn}`; mails a 6-digit code |
 | `POST /login/verify` | `{loginId, code}` | `{token}` |
 | `POST /logout` | | 204 |
-| `GET /account` | | `{email, lang, appUserId, maxCodes, subscription, canSubscribe, deletion}` |
+| `GET /account` | | `{email, lang, appUserId, maxCodes, subscription, canManagePayment, canSubscribe, deletion}` |
 | `PATCH /account` | `{lang}` | the account |
 | `POST /account/refresh` | | the account, read again from RevenueCat; call it after a purchase or restore |
 | `POST /account/manage` | | `{url}`: a short-lived link to the account's own customer portal at Stripe |
@@ -156,7 +157,8 @@ the RevenueCat settings, but then `canSubscribe` is false and `/account/refresh`
 or `store`, `store` is `app_store`, `play_store` or null, and `plan` is only known for Stripe. It is also shown
 with `active: false` while it gives no access but can still charge. Sell only when `canSubscribe` is true.
 For Stripe, `manageUrl` is the account page, which also sells and needs a login in the browser; it is kept for
-older apps. Use `POST /account/manage` instead when `source` is `stripe`. `deletion` is `{allowed, code, message}`. `scans` is null without a subscription.
+older apps. Use `POST /account/manage` instead when `canManagePayment` is true; that is
+every account that has been to Checkout on the site, also after its subscription has ended. `deletion` is `{allowed, code, message}`. `scans` is null without a subscription.
 
 An error is `{error: {code, message}}` with a real status. `message` is in the account's language, or the phone's
 before login. The codes:

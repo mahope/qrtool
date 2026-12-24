@@ -188,6 +188,7 @@ test('the account: a Stripe subscription is reported so the app does not sell an
     const fresh = (await s.api('GET', '/account', { token })).json;
     assert.equal(fresh.subscription, null);
     assert.equal(fresh.canSubscribe, true);
+    assert.equal(fresh.canManagePayment, false);
     assert.equal(fresh.maxCodes, 3);
     assert.match(fresh.appUserId, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     assert.deepEqual(fresh.deletion, { allowed: true, code: null, message: null });
@@ -209,7 +210,9 @@ test('the account: a Stripe subscription is reported so the app does not sell an
     assert.equal(unpaid.subscription.active, false);
     assert.equal(unpaid.canSubscribe, false);
     await s.setSubscription('canceled');
-    assert.equal((await s.api('GET', '/account', { token })).json.canSubscribe, true);
+    const ended = (await s.api('GET', '/account', { token })).json;
+    assert.equal(ended.canSubscribe, true);
+    assert.equal(ended.canManagePayment, true, 'the invoices are still at Stripe');
 });
 
 test('manage: the app gets a link to the account\'s own Stripe portal, and comes back to a page that sells nothing', async t => {
@@ -259,6 +262,9 @@ test('manage: needs a login and a Stripe customer, has a limit, and says when St
     assert.equal(limited.status, 429);
     assert.equal(limited.json.error.code, 'too_many');
     assert.equal(portals(), 20);
+    const other = await s.appLogin('other@example.com');
+    s.db.prepare("UPDATE accounts SET stripe_customer_id = 'cus_other' WHERE email = 'other@example.com'").run();
+    assert.equal((await manage({ token: other })).status, 200, 'the limit is per account');
     s.time += 60 * MINUTE;
     assert.equal((await manage({ token })).status, 200);
 });

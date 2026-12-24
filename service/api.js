@@ -71,6 +71,8 @@ function createApi({ config, billing, safety, accounts, logins, limiter, clientI
                 renews: !sub.cancels,
                 manageUrl: sub.source === 'store' ? sub.manage_url : `${config.baseUrl}/konto`
             },
+            // Also after the subscription has ended: the invoices are still there.
+            canManagePayment: Boolean(account.stripe_customer_id),
             // False also when a purchase could not be registered here.
             canSubscribe: Boolean(config.revenuecat) && !sub,
             deletion: { allowed: !blocker, code: blocker && codeOf(blocker), message: blocker && t(blocker) }
