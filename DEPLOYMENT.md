@@ -95,6 +95,20 @@ Kan slås til senere. Uden `REVENUECAT_`-variablerne svarer webhooket 404, og re
    Afprøv køb i sandkassen på en testinstans med `REVENUECAT_SANDBOX=1`, aldrig i produktion: ellers kan enhver med en testkonto få gratis adgang. I produktion bruges `REVENUECAT_SANDBOX_USERS` med de enkelte konti. Prøv også dette i sandkassen: køb, opsig, slet kontoen, vent, til `/health/store-deletions` er `ok`, og kunden er væk i RevenueCat, og køb eller gendan så på en ny konto. Købet skal høre til den nye.
 7. **Butikkernes anmeldere:** kør `node service/review.js qrtool.dk`, sæt de fire variabler, og skriv adressen og koden i App Store Connect og Play Console. Fjern dem igen, når appen er godkendt. Lav altid nye med scriptet, når adgangen slås til igen, og brug aldrig de gamle: er det gamle id ved at blive slettet hos RevenueCat, starter tjenesten ikke. Se [Access for the stores' reviewers](docs/dynamic-codes.md#access-for-the-stores-reviewers).
 
+### Tjek af scannede links i appen
+
+Slukket, til `LINK_CHECK=1` er sat på `dynamisk`. Så længe svarer `/api/v1/links/check` 404, og appen skriver "Kunne ikke tjekkes". Reglerne, prisen og Googles vilkår står i [Checking scanned links](docs/dynamic-codes.md#checking-scanned-links).
+
+1. **Først:** udrul `dynamisk` og så `web`, så politikken for appen fortæller om tjekket, før det tændes.
+2. **Google:** `WEB_RISK_API_KEY` er den samme som til de dynamiske koder. Kald aldrig `threatLists.computeDiff` på kontoen; det gør hvert opslag 100 gange så dyrt. Sæt gerne kvoten "ComputeThreatListDiff requests per minute" til 0 og en budgetalarm i Google Cloud.
+3. **Tænd:** sæt `LINK_CHECK=1`, og genstart. Loggen siger `the app's link check is on, at most 2500 lookups a day`. Siger den `off: WEB_RISK_API_KEY is not set`, mangler nøglen.
+4. **Tjek** med Googles egen testadresse. Svaret skal have `"result":"warning"`, `"type":"malware"` og et `expiresAt`:
+   `curl -sS https://konto.qrtool.dk/api/v1/links/check -H 'Content-Type: application/json' -d '{"url":"http://testsafebrowsing.appspot.com/s/malware.html"}'`
+   Prøv også `https://example.com/` (`none`) og en af dine egne koder (`redirect.pointsTo`), og se, at kodens tal ikke stiger.
+5. **Hold øje** med loggen den første uge: `the daily limit ... is reached` betyder, at flere bruger tjekket end ventet. Hæv `LINK_CHECK_DAILY` bevidst; over 100.000 opslag om måneden i alt koster det.
+
+**Sluk:** fjern `LINK_CHECK`, og genstart. Trykte koder, konto og betaling er ikke berørt.
+
 ### Tilbagerulning
 
 Er der ingen ny migration i udgaven, så udrul det forrige image. Er der en, så **ret helst fremad** med en ny udgave: ældre kode nægter at starte på en nyere database, og så virker ingen af de trykte koder. Tag altid en backup (punkt 7) før en udrulning med en ny migration.

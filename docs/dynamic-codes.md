@@ -34,6 +34,7 @@ they were last changed: move the date in both languages when the meaning changes
 | `store-deletions.js` | Deletes the customer at RevenueCat after the account is deleted |
 | `withdrawals.js` | The withdrawal function on `/fortryd` |
 | `safety.js` | Which targets are allowed; Web Risk and the blocklist |
+| `links.js` | The app's check of scanned links; off without `LINK_CHECK=1` |
 | `mails.js`, `mailer.js` | Mail templates on one shared layout; SMTP |
 | `views.js`, `strings.js`, `static/` | Pages, texts in Danish and English, styles |
 | `shell.js` | Top menu and footer, the same as the site's. Change both when the site's menu changes |
@@ -326,6 +327,7 @@ the RevenueCat settings, but then `canSubscribe` is false and `/account/refresh`
 | `PATCH /codes/{id}` | `{name?, target?}` | the code |
 | `DELETE /codes/{id}?confirm=1` | | 204 |
 | `GET /codes/{id}/scans` | | `{total, recent, days: [{day, count}]}`; the last 30 days that had scans |
+| `POST /links/check` | `{url}` | `{result, warning, redirect}`, without a token; see [Checking scanned links](#checking-scanned-links) |
 
 `subscription` is null or `{active, source, store, status, plan, endsAt, renews, manageUrl}`: `source` is `stripe`
 or `store`, `store` is `app_store`, `play_store` or null, and `plan` is only known for Stripe. It is also shown
@@ -343,7 +345,7 @@ before login. The codes:
 | 400 | `bad_request`, `email_invalid`, `code_wrong`, `name_missing`, `target_missing`, `target_invalid`, `target_protocol`, `target_too_long`, `target_loop`, `target_shortener`, `target_threat`, `confirm_missing` |
 | 401 | `unauthorized`: the token is missing, expired or logged out |
 | 403 | `need_subscription`, `blocked_notice`, `delete_blocked` |
-| 404 | `not_found`, also for another account's code |
+| 404 | `not_found`, also for another account's code, and for `/links/check` when it is off |
 | 409 | `max_reached`, `delete_account_first`, `delete_store_first`, `nothing_to_manage` |
 | 410 | `code_expired` |
 | 413, 500 | `error` |
@@ -426,6 +428,46 @@ RevenueCat, and the service does not start with one that is. Without the setting
 subscription is read (within a day, or at `/account/refresh`), and a phone that is still logged in only sees an account
 without a subscription. The log says at every start whether either of them is on.
 
+## Checking scanned links
+
+The app asks `POST /links/check` about the link in a code somebody has scanned. Off unless `LINK_CHECK=1` and `WEB_RISK_API_KEY` are
+set; the answer is then 404, and the app says "could not be checked". `links.js` has the rules.
+
+**The answer.** `result` is `none` (no known warnings), `warning` or `unknown` (could not be checked). Anything that goes wrong is
+`unknown`, never `none`. `warning` is null or `{type, source, expiresAt}`. With `source: "google"` the `type` is `social_engineering`,
+`malware` or `unwanted_software`; with `source: "qrtool"` it is `blocked`: a domain we refuse, or a code we have stopped. `redirect` is null, or
+`{pointsTo}` for a short link; `pointsTo` is null when we could not see where it leads, and then `result` is not `none`.
+
+**Privacy.** Nothing says who asks. The address never reaches the database, the log or an error, and a test holds that. In memory there
+are only warnings until they expire, the day's count, and a count per network for a day. A login in the address and what comes after `#` are
+removed before Google is asked.
+
+**Short links.** Only the hosts in `REDIRECTORS` are followed: headers only, no cookies, at most five steps. The first address that is not on the
+list is checked and not visited. Each step is looked up in DNS once, every address found must be public, and the connection goes to that address
+and not to the name. A code on `REDIRECT_BASE_URL` is read in the database, so it does not count as a scan.
+
+**Money.** Web Risk's `uris:search` is [free up to 100,000 lookups a month](https://cloud.google.com/web-risk/pricing), then $0.50 per 1,000 (read
+24 December 2026). `LINK_CHECK_DAILY` is the most the app may use in a day; the default 2,500 is 77,500 a month, and leaves room for the daily check of
+about 700 dynamic codes. With more codes, or a higher limit, there will be a bill. A short link costs two lookups. Over the limit the app gets `unknown`, the log says so once a day, and the
+dynamic codes are still checked. The count starts over when the service restarts.
+
+> **Never call `threatLists.computeDiff` on this Google account**, from here or from another project on the same billing account. It moves
+> `uris:search` to $50 per 1,000, for the dynamic codes too.
+
+**Limits.** One network gets 30 checks in ten minutes and 200 a day, and 20 checks run at once. An answer is about one address and only holds our own
+verdict, never Google's answer or a list. That keeps it from being a free lookup service for others.
+
+**Google's terms.** The [Service Specific Terms](https://cloud.google.com/terms/service-terms), section "Web Risk", let us show a warning about a particular site when
+the answer from Google is used before it expires, or within 30 minutes when it does not say, and with attribution and a conspicuous notice that the protection cannot be guaranteed. So `expiresAt` is
+always set for Google's warnings, and the app takes the warning down when it passes. The app must also follow [Google's rules for warnings](https://docs.cloud.google.com/web-risk/docs/user-warnings):
+"may be" and never "is", "Advisory provided by Google" with a link, a link to read more, and the notice before the check is switched on. A warning from
+us (`source: "qrtool"`) must not name Google.
+[Web Risk's overview](https://docs.cloud.google.com/web-risk/docs/overview) also says that "the information returned by the Web Risk must not be redistributed". The terms do not repeat it.
+We read it as a ban on sharing the list or the answers as data; the app and this service are together our "Customer Application", and it shows one warning about
+one address. That is our own reading (24 December 2026) and not an answer from Google.
+
+**On and off.** `DEPLOYMENT.md` has the steps. Test with [Google's own test addresses](https://testsafebrowsing.appspot.com/), never with a real scam.
+
 ## Abuse
 
 - Targets must be public http(s) addresses: no IP addresses, no link shorteners, no other dynamic codes.
@@ -504,6 +546,8 @@ docker exec <container> node service/admin.js block-domain example.com   # toget
 | `MAIL_FROM` | e.g. `QR Tool <no-reply@qrtool.dk>` |
 | `ABUSE_EMAIL` | Receives reports, warnings and notices of withdrawals |
 | `WEB_RISK_API_KEY` | Optional, but needed before launch: without it only the local blocklist is used |
+| `LINK_CHECK` | `1` lets the app check scanned links. Without it, or without `WEB_RISK_API_KEY`, the address answers 404 |
+| `LINK_CHECK_DAILY` | The most lookups at Google the app may cause in a day (default 2500) |
 | `CLIENT_IP_HEADER` | Header with the visitor's address for rate limits (default `x-forwarded-for`, last entry). Behind Cloudflare: `cf-connecting-ip` |
 | `MAX_CODES` | Codes per account (default 50; also written on the pricing pages) |
 | `SITE_URL`, `PORT` | Defaults `https://qrtool.dk` and 3000 |
