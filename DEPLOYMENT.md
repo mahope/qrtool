@@ -64,7 +64,8 @@ Kan slås til senere. Uden `REVENUECAT_`-variablerne svarer webhooket 404, og re
 3. **API-nøgle:** en hemmelig v2-nøgle, der kun kan læse abonnementer (`customer_information:subscriptions:read`).
 4. **Webhook** (kræver RevenueCats Pro-plan): `https://konto.qrtool.dk/revenuecat/webhook`, kun produktion, alle hændelser. Lav en tilfældig hemmelighed på mindst 32 tegn, og sæt præcis den samme værdi som Authorization-header i RevenueCat og i `REVENUECAT_WEBHOOK_SECRET`.
 5. **Variabler:** sæt alle fire på én gang. Mangler én, starter tjenesten ikke, og så virker de trykte koder heller ikke, så tjek `/health` med det samme.
-6. **Tjek:** loggen siger `purchases in the app on`. Send en testhændelse fra RevenueCat (skal give 200). Afprøv køb i sandkassen på en testinstans med `REVENUECAT_SANDBOX=1`, aldrig i produktion: ellers kan enhver med en testkonto få gratis adgang.
+6. **Tjek:** loggen siger `purchases in the app on`. Send en testhændelse fra RevenueCat (skal give 200). Afprøv køb i sandkassen på en testinstans med `REVENUECAT_SANDBOX=1`, aldrig i produktion: ellers kan enhver med en testkonto få gratis adgang. I produktion bruges `REVENUECAT_SANDBOX_USERS` med de enkelte konti.
+7. **Butikkernes anmeldere:** kør `node service/review.js qrtool.dk`, sæt de fire variabler, og skriv adressen og koden i App Store Connect og Play Console. Fjern dem igen, når appen er godkendt. Se [Access for the stores' reviewers](docs/dynamic-codes.md#access-for-the-stores-reviewers).
 
 **Tilbagerulning:** udrul det forrige image. Migration 3 (appen og RevenueCat) tilføjer kun kolonner og tabeller. Databasens version tælles op ved migrationer, og ældre kode nægter at starte på en nyere database, så tag en backup før en udrulning med en ny migration.
 

@@ -6,6 +6,7 @@ const { loadConfig } = require('./config');
 const { openDatabase, transaction } = require('./db');
 const { createMailer } = require('./mailer');
 const mails = require('./mails');
+const { withoutReviewMail } = require('./review');
 const { within } = require('./safety');
 
 const USAGE = `Commands:
@@ -17,7 +18,8 @@ const USAGE = `Commands:
   handled <report id>            close a report without action
   block-domain <domain>          refuse a domain and its subdomains
   unblock-domain <domain>
-  domains                        list refused domains`;
+  domains                        list refused domains
+  app-user <email>               the account's id for REVENUECAT_SANDBOX_USERS`;
 
 async function run(db, [command, subject, ...rest], { config, send, print, now = Date.now }) {
     const reason = rest.join(' ').trim();
@@ -106,6 +108,12 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
         case 'domains':
             for (const row of db.prepare('SELECT domain FROM blocked_domains ORDER BY domain').all()) print(row.domain);
             return;
+        case 'app-user': {
+            const account = db.prepare('SELECT app_user_id FROM accounts WHERE email = ?').get(String(subject || '').toLowerCase());
+            if (!account) throw new Error('No account with that address');
+            print(account.app_user_id);
+            return;
+        }
         default:
             throw new Error(USAGE);
     }
@@ -113,7 +121,7 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
 
 if (require.main === module) {
     const config = loadConfig(process.env);
-    const send = createMailer({ smtpUrl: config.mail.smtpUrl, dir: config.mail.dir, from: config.mail.from });
+    const send = withoutReviewMail(createMailer({ smtpUrl: config.mail.smtpUrl, dir: config.mail.dir, from: config.mail.from }), config.review);
     run(openDatabase(config.databasePath), process.argv.slice(2), { config, send, print: console.log }).catch(error => {
         console.error(error.message);
         process.exitCode = 1;

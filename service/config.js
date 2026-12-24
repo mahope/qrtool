@@ -3,6 +3,8 @@
 // Reads and validates the environment once at start, so a missing or wrong
 // setting stops the service instead of surfacing on a customer's request.
 
+const { readReview, readSandboxUsers } = require('./review');
+
 function origin(name, value) {
     const url = new URL(value);
     if (url.pathname !== '/' || url.search || url.hash) throw new Error(`${name} must be an origin without a path`);
@@ -43,6 +45,16 @@ function loadConfig(env) {
     if (storeOn && absent.length) throw new Error(`Missing environment variables: ${absent.join(', ')} (set all REVENUECAT_ settings or none)`);
     if (storeOn && env.REVENUECAT_WEBHOOK_SECRET.length < 32) throw new Error('REVENUECAT_WEBHOOK_SECRET must be at least 32 characters');
     if (storeOn && !env.REVENUECAT_API_KEY.startsWith('sk_')) throw new Error('REVENUECAT_API_KEY is not a secret key (sk_...)');
+    const sandboxUsers = readSandboxUsers(env);
+    if (sandboxUsers.length && !storeOn) throw new Error('REVENUECAT_SANDBOX_USERS needs the other REVENUECAT_ settings');
+    const revenuecat = storeOn ? {
+        webhookSecret: env.REVENUECAT_WEBHOOK_SECRET,
+        apiKey: env.REVENUECAT_API_KEY,
+        entitlement: env.REVENUECAT_ENTITLEMENT,
+        projectId: env.REVENUECAT_PROJECT_ID,
+        sandbox: env.REVENUECAT_SANDBOX === '1',
+        sandboxUsers
+    } : null;
 
     const baseUrl = origin('BASE_URL', env.BASE_URL);
     return {
@@ -61,13 +73,8 @@ function loadConfig(env) {
             // The account's default portal belongs to other products; ours allows switching plans.
             portalConfiguration: env.STRIPE_PORTAL_CONFIGURATION || null
         },
-        revenuecat: storeOn ? {
-            webhookSecret: env.REVENUECAT_WEBHOOK_SECRET,
-            apiKey: env.REVENUECAT_API_KEY,
-            entitlement: env.REVENUECAT_ENTITLEMENT,
-            projectId: env.REVENUECAT_PROJECT_ID,
-            sandbox: env.REVENUECAT_SANDBOX === '1'
-        } : null,
+        revenuecat,
+        review: readReview(env, revenuecat),
         mail: { smtpUrl: env.SMTP_URL || null, dir: env.MAIL_DIR || null, from: env.MAIL_FROM, abuse: env.ABUSE_EMAIL },
         webRiskKey: env.WEB_RISK_API_KEY || null
     };

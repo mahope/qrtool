@@ -10,6 +10,7 @@ const { createBilling } = require('../../service/billing');
 const { loadConfig } = require('../../service/config');
 const { openDatabase } = require('../../service/db');
 const { createRevenueCat } = require('../../service/revenuecat');
+const { withoutReviewMail } = require('../../service/review');
 const { createSafety, createWebRisk } = require('../../service/safety');
 const { createStripe } = require('../../service/stripe');
 
@@ -41,7 +42,7 @@ async function startService(t, env = {}) {
 
     const s = {
         origin, config, db: openDatabase(config.databasePath), mails: [], logs: [], time: Date.UTC(2027, 0, 15, 12),
-        threats: new Map(), webRiskDown: false, stripeDown: false, mailDown: false, mailHang: null, subscriptions: new Map(), checkouts: [], stripeCalls: [],
+        threats: new Map(), webRiskDown: false, stripeDown: false, mailDown: false, mailHang: null, waits: [], subscriptions: new Map(), checkouts: [], stripeCalls: [],
         customers: new Map(), revenueCatCalls: [], // app user id -> subscriptions at RevenueCat
         revenueCatDown: false, // or a function that gets the call's number, counted from 1, and says if that call fails
         beforeStripe: null, // async path => {}: lets a test hold back one of Stripe's answers
@@ -102,11 +103,11 @@ async function startService(t, env = {}) {
         const more = start + items.length < wanted.length;
         return Response.json({ object: 'list', items, next_page: more ? `${pathname}?starting_after=${items.at(-1).id}` : null });
     };
-    const send = async (to, mail) => {
+    const send = withoutReviewMail(async (to, mail) => {
         await s.mailHang; // a promise here keeps every mail on its way until it settles
         if (s.mailDown) throw new Error('mail server down');
         s.mails.push({ to, ...mail });
-    };
+    }, config.review, async ms => { s.waits.push(ms); });
     const log = line => s.logs.push(line);
     const { db } = s;
     const store = config.revenuecat && createRevenueCat({ ...config.revenuecat, now, fetch: fetchRevenueCat });

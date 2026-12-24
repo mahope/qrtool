@@ -29,6 +29,7 @@ they were last changed: move the date in both languages when the meaning changes
 | `api.js` | The app's JSON API under `/api/v1` |
 | `accounts.js`, `logins.js` | The rules for codes, accounts and login, shared by the pages and the API |
 | `billing.js` | Subscriptions from both sources, checkout, portal, webhooks |
+| `review.js` | Access for the stores' reviewers; off without its settings |
 | `stripe.js`, `revenuecat.js` | Plain calls to Stripe's and RevenueCat's API |
 | `safety.js` | Which targets are allowed; Web Risk and the blocklist |
 | `mails.js`, `mailer.js` | Mail templates on one shared layout; SMTP |
@@ -207,6 +208,42 @@ counters are in memory and start over when the service restarts.
 The mails share the login limits above. Each also has a link for the browser, so a mail that a stranger asked for
 still lets the owner in on the site. A token expires 90 days after the app was last used.
 
+## Access for the stores' reviewers
+
+The people at Apple and Google who review the app buy in the store's sandbox, which gives no access here, and cannot
+read a code we mail. Two settings, both off when they are missing, let them in while the app is under review:
+
+- `REVENUECAT_SANDBOX_USERS` names the accounts whose sandbox purchases count. Everybody else's still do not.
+- The three `REVIEW_LOGIN_` settings let one address log in to the app with a fixed code of six digits, which is what the
+  app's field takes. Only its hash is in the environment. The mailed code is never sent, so only the fixed one works.
+
+```bash
+node service/review.js qrtool.dk    # prints an address and a code for the review forms, and the settings
+```
+
+The address does not need a mailbox, and no mail is ever sent to it, whatever happens to the account. The service does not
+start when a setting is missing or wrong, when the code is one people guess first, when the id is not in
+`REVENUECAT_SANDBOX_USERS`, or when the address or the id belongs to another account.
+
+- **Nothing tells the address apart.** Asking for a login answers the same and takes as long as the last real mail did, and
+  the limits for mails and wrong guesses are the same. The one difference: while the mail server is down, others get an
+  error. On the site the address is told that a link was sent, but there is none, so the pages stay closed.
+- **What the code opens** is one ordinary account with its own codes. Its targets go through the same checks as others',
+  and `block` works on them. Whoever has the code can make dynamic codes without paying, so give it to the stores only.
+- **The hash does not protect a weak secret.** Six digits can be tried in a second by somebody who has read the environment,
+  who then also has the keys to Stripe and the mail server. It keeps the code out of sight, nothing more.
+- **Twenty wrong guesses a day** lock the address out like any other. That is why it is random: do not publish it.
+- A reviewer may delete the account to test that. It gets the same id at the next login, so purchases still work.
+- The webhook in RevenueCat is set to production events only. The app calls `/account/refresh` after a purchase, so the
+  purchase counts anyway; the end of it is noticed within an hour or so.
+
+To let a tester buy in the sandbox with their own account, add the id from `node service/admin.js app-user <email>`.
+
+**Switching it off again.** Delete the account in the app first, so that no phone stays logged in, then remove the four
+settings and restart. Without the settings the fixed code works no longer, sandbox purchases stop counting the next time the
+subscription is read (within a day, or at `/account/refresh`), and a phone that is still logged in only sees an account
+without a subscription. The log says at every start whether either of them is on.
+
 ## Abuse
 
 - Targets must be public http(s) addresses: no IP addresses, no link shorteners, no other dynamic codes.
@@ -276,7 +313,9 @@ docker exec <container> node service/admin.js block-domain example.com   # toget
 | `REVENUECAT_API_KEY` | Secret v2 key (`sk_...`) with `customer_information:subscriptions:read` |
 | `REVENUECAT_PROJECT_ID` | The project's id in RevenueCat, used in the API's addresses |
 | `REVENUECAT_ENTITLEMENT` | Identifier (lookup key) of the entitlement that gives access |
-| `REVENUECAT_SANDBOX` | `1` lets sandbox purchases give access. Leave it out in production |
+| `REVENUECAT_SANDBOX` | `1` lets everybody's sandbox purchases give access. Leave it out in production |
+| `REVENUECAT_SANDBOX_USERS` | App user ids with commas between them: only their sandbox purchases give access. Not together with `REVENUECAT_SANDBOX` |
+| `REVIEW_LOGIN_EMAIL`, `REVIEW_LOGIN_CODE_HASH`, `REVIEW_LOGIN_APP_USER_ID` | The one account that logs in to the app with a fixed code. All three or none; made by `service/review.js` |
 | `SMTP_URL` | `smtps://user:password@host:465`, URL-encoded |
 | `MAIL_FROM` | e.g. `QR Tool <no-reply@qrtool.dk>` |
 | `ABUSE_EMAIL` | Receives reports and warnings |
