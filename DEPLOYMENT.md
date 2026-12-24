@@ -109,6 +109,18 @@ Slukket, til `LINK_CHECK=1` er sat på `dynamisk`. Så længe svarer `/api/v1/li
 
 **Sluk:** fjern `LINK_CHECK`, og genstart. Trykte koder, konto og betaling er ikke berørt.
 
+### Cloudflares adresser
+
+Serveren kan nås uden om Cloudflare, og så kan hvem som helst skrive `cf-connecting-ip` selv. Tjenesten bruger derfor kun headeren, når den, der forbinder (sidste led i `X-Forwarded-For`, som Traefik skriver), har en af Cloudflares adresser. Ellers tæller grænserne den, der forbinder. Listen står i `service/client-ip.js` med dato og kilde.
+
+**Opdatér den**, når Cloudflare ændrer den, og ellers en gang om året: hent https://www.cloudflare.com/ips-v4 og https://www.cloudflare.com/ips-v6, ret `ranges` og `read`, kør `node --test test/service-client-ip.test.js`, og udrul `dynamisk`.
+
+**Er den forældet**, går intet ned, og trykte koder er ikke berørt. Men alle, der kommer gennem et nyt Cloudflare-område, deler grænse for login, anmeldelser, fortrydelser og tjek af links, så nogle kan få "For mange forsøg". Det samme sker, hvis Traefik ser Dockers egen gateway i stedet for Cloudflare. En privat adresse giver aldrig tillid.
+
+**Loggen** siger højst en gang i døgnet `cf-connecting-ip came from outside Cloudflare's addresses and was not used`. En enkelt gang er det en fremmed, der går uden om. Kommer den hver dag, så sammenlign listen med Cloudflares, og se i Traefiks log, hvilke adresser der forbinder, også over IPv6.
+
+Sundhedstjek uden om Cloudflare virker som før.
+
 ### Tilbagerulning
 
 Er der ingen ny migration i udgaven, så udrul det forrige image. Er der en, så **ret helst fremad** med en ny udgave: ældre kode nægter at starte på en nyere database, og så virker ingen af de trykte koder. Tag altid en backup (punkt 7) før en udrulning med en ny migration.

@@ -27,6 +27,7 @@ they were last changed: move the date in both languages when the meaning changes
 | `server.js` | Starts everything; maintenance every 10 minutes |
 | `app.js` | The pages: scan, login, account, reports, webhooks |
 | `api.js` | The app's JSON API under `/api/v1` |
+| `client-ip.js` | Whose address a limit counts, and Cloudflare's address ranges |
 | `accounts.js`, `logins.js` | The rules for codes, accounts and login, shared by the pages and the API |
 | `billing.js` | Subscriptions from both sources, checkout, portal, webhooks |
 | `review.js` | Access for the stores' reviewers; off without its settings |
@@ -548,7 +549,7 @@ docker exec <container> node service/admin.js block-domain example.com   # toget
 | `WEB_RISK_API_KEY` | Optional, but needed before launch: without it only the local blocklist is used |
 | `LINK_CHECK` | `1` lets the app check scanned links. Without it, or without `WEB_RISK_API_KEY`, the address answers 404 |
 | `LINK_CHECK_DAILY` | The most lookups at Google the app may cause in a day (default 2500) |
-| `CLIENT_IP_HEADER` | Header with the visitor's address for rate limits (default `x-forwarded-for`, last entry). Behind Cloudflare: `cf-connecting-ip` |
+| `CLIENT_IP_HEADER` | Header with the visitor's address for rate limits (default `x-forwarded-for`, last entry). Behind Cloudflare: `cf-connecting-ip`. Any other header than the default only counts when the last entry of `x-forwarded-for` is one of Cloudflare's addresses (`client-ip.js`); otherwise that entry is used |
 | `MAX_CODES` | Codes per account (default 50; also written on the pricing pages) |
 | `SITE_URL`, `PORT` | Defaults `https://qrtool.dk` and 3000 |
 | `MAIL_DIR` | Development instead of `SMTP_URL`: mails are written there as files |

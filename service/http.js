@@ -28,12 +28,23 @@ function readBody(req, limit) {
     });
 }
 
-function createLimiter(now) {
+const CLEAN_MS = 10 * 1000;
+
+// Never more than maxKeys in memory. When it is full of keys that still count, new ones are
+// refused: a stranger who fills it must not get the limits lifted.
+function createLimiter(now, maxKeys = 100000) {
     const hits = new Map();
+    let cleanedAt = -Infinity;
+    const crowded = () => {
+        if (hits.size < maxKeys) return false;
+        if (now() - cleanedAt >= CLEAN_MS) clean();
+        return hits.size >= maxKeys;
+    };
     // Returns the counter, so the caller can give the hit back, or null at the limit.
     const take = (key, max, windowMs = HOUR) => {
         let entry = hits.get(key);
         if (!entry || entry.until <= now()) {
+            if (!entry && crowded()) return null;
             entry = { count: 0, until: now() + windowMs };
             hits.set(key, entry);
         }
@@ -46,9 +57,10 @@ function createLimiter(now) {
         return Boolean(entry && entry.until > now() && entry.count >= max);
     };
     const clean = () => {
+        cleanedAt = now();
         for (const [key, entry] of hits) if (entry.until <= now()) hits.delete(key);
     };
-    return { take, full, clean };
+    return { take, full, clean, crowded };
 }
 
 // What a limit per address counts. One subscriber has a whole /64 of IPv6 addresses.

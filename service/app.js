@@ -6,10 +6,11 @@ const path = require('node:path');
 
 const { createAccounts, dayOf } = require('./accounts');
 const { createApi } = require('./api');
+const { createClientIp } = require('./client-ip');
 const { START_REQUEST } = require('./contract');
 const { emptyLog, withoutSync } = require('./db');
 const { html } = require('./html');
-const { HttpError, createLimiter, networkOf, readBody } = require('./http');
+const { HttpError, createLimiter, readBody } = require('./http');
 const { SESSION_MS, createLogins, parseEmail } = require('./logins');
 const mails = require('./mails');
 const { sameSecret } = require('./revenuecat');
@@ -85,8 +86,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
         return /^(da|nb|nn|no|sv|fo)\b/.test(first) ? 'da' : 'en';
     }
 
-    // The proxy appends the address it saw last, so earlier entries can be forged.
-    const clientIp = req => networkOf(String(req.headers[config.clientIpHeader] || '').split(',').at(-1).trim() || req.socket.remoteAddress);
+    const clientIp = createClientIp({ header: config.clientIpHeader, log, now });
     const api = createApi({ config, billing, safety, accounts, logins, limiter, links, clientIp, reply, log });
 
     async function form(req) {
