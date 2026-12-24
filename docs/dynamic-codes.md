@@ -38,7 +38,7 @@ they were last changed: move the date in both languages when the meaning changes
 | `views.js`, `strings.js`, `static/` | Pages, texts in Danish and English, styles |
 | `shell.js` | Top menu and footer, the same as the site's. Change both when the site's menu changes |
 | `db.js` | Schema. Append to `MIGRATIONS`, never edit an entry |
-| `admin.js` | Command line tool for handling abuse |
+| `admin.js` | Command line tool for abuse, withdrawals and deleting an account for a customer |
 
 ## What a scan does
 
@@ -156,6 +156,54 @@ How to handle one:
    purchase and the withdrawal only when the customer asked for the early start and got the receipt with the contract.
 5. Answer the customer, and run `withdrawal-handled <id>`.
 
+## Deleting an account for a customer
+
+For a customer who writes that they cannot log in and want the account deleted. If they can read mail sent to the account's
+address, they can also log in and delete it themselves, so offer that first.
+
+1. **Make sure that the writer owns the address.** The sender of a mail can be forged, so the mail itself proves nothing. Write a
+   new mail to the address of the account, typed by hand. Do not press reply, because the answer can go somewhere else.
+   Put a random number in it, say that all printed codes stop working for good, and ask them to send the number back.
+   Only go on when it comes back.
+2. If they no longer have that mailbox, do not delete on their word. Whoever deletes an account stops somebody's printed codes for good. Ask for something only
+   the customer has, such as the number, date and amount of an invoice, and compare it with Stripe. If they
+   have nothing, keep the account and tell them why. Do not tell a stranger whether an address has an account.
+3. See what will happen. Type the address on the next line and press Enter. Never write it in the command itself: then it
+   ends up in the shell's history and in the list of processes. Nothing is changed:
+
+   ```bash
+   docker exec -i <container> node service/admin.js delete-account
+   ```
+
+4. Delete it with the account id from step 3, and type the address again:
+
+   ```bash
+   docker exec -i <container> node service/admin.js delete-account --delete <id>
+   ```
+
+5. Answer the customer. The page about deleting says what is kept.
+
+The command follows the same rules as the page and the app: a running subscription at Stripe, or one in a store that still
+renews, must be cancelled first, and the command says so. Stripe and RevenueCat are asked before anything is deleted, and
+when one of them does not answer, nothing is. The customer must cancel in a store themselves. The output only holds ids, numbers and
+states. If a subscription has just ended, the customer may get the usual mail about that.
+
+It runs beside the service, which does not know about it. If the customer opens the payment page in the same second, a checkout
+can be left open for up to 31 minutes. If it is then paid, the log says `subscription … has no account: cancel it in Stripe`.
+
+### Old customers at Stripe
+
+Nothing deletes the customer at Stripe, because the Danish Bookkeeping Act wants the invoices kept for five years **from the
+end of the financial year they belong to**. After that somebody has to do it by hand, once a year after the financial year has ended:
+
+1. In Stripe, find the customers without a running subscription whose last invoice belongs to a financial year that ended more than five
+   years ago. Only take those with `account_id` in their metadata: other products share the Stripe account.
+2. Skip those who still have an account here. The id is the one in the metadata, and this prints 1 for an account that exists:
+   `docker exec <container> node -e "console.log(new (require('node:sqlite').DatabaseSync)('/data/qrtool.db',{readOnly:true}).prepare('SELECT count(*) AS n FROM accounts WHERE id = ? AND stripe_customer_id = ?').get(process.argv[1],process.argv[2]).n)" <account id> <cus_...>`
+3. Remove the personal data. [Deleting the customer](https://docs.stripe.com/api/customers/delete) removes the card, but Stripe
+   can still show the customer's history. [A redaction job](https://docs.stripe.com/privacy/redaction) also removes the name and address from
+   what belongs to the customer. It cannot be undone, and in December 2026 it was a preview one has to ask Stripe for.
+
 ## Purchases in the app (RevenueCat)
 
 The app sells the subscription through the App Store and Google Play, and RevenueCat keeps track of it. The
@@ -214,7 +262,7 @@ behavior it can tie a purchase to the wrong id for good. `DEPLOYMENT.md` has the
   [Google Play requires it](https://support.google.com/googleplay/android-developer/answer/13327111), and the address
   goes in the Data safety form in Play Console. The page names the developer as in the store listing. Change it when the
   service, how long something is kept, or the words on the buttons change. A customer who cannot log in is told to write
-  a mail. There is no command that deletes an account for them, so help them to log in first.
+  a mail: see [Deleting an account for a customer](#deleting-an-account-for-a-customer).
 - **Buying again after that.** With the restore behavior above, an active purchase stays with the app user id that made
   it. Once that customer is deleted, RevenueCat should have nothing that ties the purchase to the old id, so a purchase or a restore
   should belong to the new account. RevenueCat does not document this case: try it in the sandbox before the app sells. For the

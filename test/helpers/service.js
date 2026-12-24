@@ -121,7 +121,7 @@ async function startService(t, env = {}) {
     const billing = createBilling({ db, config, send, log, now, store, stripe: createStripe({ secretKey: 'sk_test_x', fetch: fetchStripe }) });
     const safety = createSafety({ db, log, now, webRisk: createWebRisk({ key: config.webRiskKey, fetch: fetchWebRisk }) });
     const app = createApp({ db, config, billing, safety, store, send, log, now });
-    Object.assign(s, { app, billing, send, now });
+    Object.assign(s, { app, billing, store, send, now });
 
     s.request = async (path, { method = 'GET', data, cookie, headers = {}, body } = {}) => {
         const response = await fetch(origin + path, {

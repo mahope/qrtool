@@ -2,12 +2,21 @@
 'use strict';
 
 // Run inside the container: node service/admin.js <command>
+const readline = require('node:readline');
+
+const { createAccounts } = require('./accounts');
+const { createBilling } = require('./billing');
 const { loadConfig } = require('./config');
 const { openDatabase, transaction } = require('./db');
+const { parseEmail } = require('./logins');
 const { createMailer } = require('./mailer');
 const mails = require('./mails');
+const { createRevenueCat } = require('./revenuecat');
 const { withoutReviewMail } = require('./review');
 const { within } = require('./safety');
+const { createStoreDeletions } = require('./store-deletions');
+const { strings } = require('./strings');
+const { createStripe } = require('./stripe');
 
 const USAGE = `Commands:
   reports                        open reports
@@ -22,9 +31,61 @@ const USAGE = `Commands:
   block-domain <domain>          refuse a domain and its subdomains
   unblock-domain <domain>
   domains                        list refused domains
-  app-user <email>               the account's id for REVENUECAT_SANDBOX_USERS`;
+  app-user <email>               the account's id for REVENUECAT_SANDBOX_USERS
+  delete-account                 what deleting an account would do; the email is read from stdin
+  delete-account --delete <id>   delete it, with the id that the line above printed`;
 
-async function run(db, [command, subject, ...rest], { config, send, print, now = Date.now }) {
+// For a customer who cannot log in. It goes through the same accounts.deleteAccount as the
+// page and the app, so the rules are the same. The email comes on stdin and is never shown,
+// so it does not end up in a process list, a shell history or a log.
+async function deleteAccount(db, options, { config, billing, store = null, print, log, input, now }) {
+    const [flag, id, ...more] = options;
+    if (options.length && (flag !== '--delete' || !/^\d+$/.test(id || '') || more.length)) {
+        throw new Error('Use delete-account, or delete-account --delete <id>. The email is read from stdin, never given as an argument');
+    }
+    const email = parseEmail(await input());
+    if (!email) throw new Error('Give the account\'s email on stdin');
+    const account = db.prepare('SELECT * FROM accounts WHERE email = ?').get(email);
+    if (!account) throw new Error('No account with that address');
+    if (flag && Number(id) !== account.id) throw new Error(`Not deleted: the address belongs to account ${account.id}, not ${id}`);
+
+    const day = ms => new Date(ms).toISOString().slice(0, 10);
+    if (!flag) {
+        const { codes, blocked } = db.prepare("SELECT count(*) AS codes, count(CASE WHEN state = 'blocked' THEN 1 END) AS blocked FROM codes WHERE account_id = ?").get(account.id);
+        const { scans } = db.prepare('SELECT coalesce(sum(count), 0) AS scans FROM scans JOIN codes ON codes.id = code_id WHERE account_id = ?').get(account.id);
+        const kept = db.prepare('SELECT count(*) AS total, count(CASE WHEN handled_at IS NULL THEN 1 END) AS open FROM withdrawals WHERE email = ?').get(email);
+        const lost = billing.paidPeriodLost(account.id);
+        const blocker = billing.deleteBlocker(account.id);
+        print(`Account ${account.id}`);
+        print(`Codes that stop working: ${codes} (${blocked} blocked), scans: ${scans}`);
+        for (const sub of db.prepare('SELECT * FROM subscriptions WHERE account_id = ? ORDER BY id').all(account.id)) {
+            print(`Subscription: ${sub.store || sub.source}, ${sub.status}${sub.cancels ? ', cancelled' : ''}${sub.ends_at ? `, period ends ${day(sub.ends_at)}` : ''}`);
+        }
+        if (lost) print(`Paid time that is lost: until ${day(lost.ends_at)}`);
+        print(`Withdrawals that are kept: ${kept.total} (${kept.open} open)`);
+        print(`Customer at Stripe: ${account.stripe_customer_id ? 'yes, kept there with the invoices' : 'no'}`);
+        print(`Used in the app: ${account.app_used ? 'yes' : 'no'}`);
+        print(blocker ? `Refused as it is now: ${strings.en[blocker]}` : 'Can be deleted, unless Stripe or RevenueCat has newer information: they are asked first');
+        print('Nothing has been changed');
+        return;
+    }
+
+    const storeDeletions = createStoreDeletions({ db, config, store, log, now });
+    const accounts = createAccounts({ db, config, billing, safety: null, storeDeletions, now });
+    let answer;
+    try {
+        answer = await accounts.deleteAccount(account, true);
+    } catch (error) {
+        throw new Error(`Not deleted: ${error.message}`, { cause: error });
+    }
+    if (answer.error) throw new Error(`Not deleted: ${strings.en[answer.error]}`);
+    print(`Account ${account.id} is deleted`);
+    if (db.prepare('SELECT 1 FROM store_deletions WHERE app_user_id = ?').get(account.app_user_id)) {
+        print('The service now deletes the customer at RevenueCat. /health/store-deletions says if it cannot');
+    }
+}
+
+async function run(db, [command, subject, ...rest], { config, send, print, now = Date.now, ...services }) {
     const reason = rest.join(' ').trim();
     const closeReports = slug => db.prepare('UPDATE reports SET handled_at = ? WHERE slug = ? AND handled_at IS NULL').run(now(), slug);
     const lookup = slug => db.prepare('SELECT codes.*, accounts.email, accounts.lang FROM codes JOIN accounts ON accounts.id = codes.account_id WHERE slug = ?').get(slug || '');
@@ -141,16 +202,36 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
             print(account.app_user_id);
             return;
         }
+        case 'delete-account':
+            await deleteAccount(db, [subject, ...rest].filter(value => value !== undefined), { config, print, now, ...services });
+            return;
         default:
             throw new Error(USAGE);
     }
 }
 
+// The first line, so it is enough to type the address and press Enter.
+async function readLine() {
+    const lines = readline.createInterface({ input: process.stdin });
+    for await (const line of lines) {
+        process.stdin.destroy(); // a terminal keeps it open, and the process would wait for it
+        return line;
+    }
+    return '';
+}
+
+// A mail server can repeat the address in its answer, which ends up in an error.
+const withoutAddresses = text => String(text).replace(/[^\s<>@]+@[^\s<>@]+/g, '[address]');
+
 if (require.main === module) {
     const config = loadConfig(process.env);
     const send = withoutReviewMail(createMailer({ smtpUrl: config.mail.smtpUrl, dir: config.mail.dir, from: config.mail.from }), config.review);
-    run(openDatabase(config.databasePath), process.argv.slice(2), { config, send, print: console.log }).catch(error => {
-        console.error(error.message);
+    const db = openDatabase(config.databasePath);
+    const log = line => console.error(withoutAddresses(line));
+    const store = config.revenuecat && createRevenueCat(config.revenuecat);
+    const billing = createBilling({ db, config, send, log, now: Date.now, store, stripe: createStripe(config.stripe) });
+    run(db, process.argv.slice(2), { config, send, billing, store, log, input: readLine, print: console.log }).catch(error => {
+        console.error(withoutAddresses(error.message));
         process.exitCode = 1;
     });
 }

@@ -55,6 +55,9 @@ En egen Dokploy-app ved siden af sitet: `dynamisk` i samme projekt, på samme se
 8. **Tjek:** `curl -fsS https://konto.qrtool.dk/health` giver `ok`. Lav et testkøb, opret en kode, scan den, skift destination, og scan igen.
 9. **Overvågning:** sundhedstjek på begge domæner. Er tjenesten nede, virker ingen af de trykte koder. Overvåg også `https://konto.qrtool.dk/health/withdrawals`: 503 betyder, at en fortrydelse har ventet over en time på sin mail, eller at en sag har været åben i over 10 dage. Se den med `node service/admin.js withdrawals`. Alarmen må ikke gå via den samme mailserver. Sælger appen abonnementer, så overvåg også `https://konto.qrtool.dk/health/store-deletions`: 503 betyder, at slettede konti stadig findes hos RevenueCat, og svaret siger hvorfor.
 
+10. **Sletning for en kunde:** skriver en kunde, at kontoen skal slettes, og kan de ikke selv logge ind, så brug `node service/admin.js delete-account`. Sørg først for, at den, der skriver, ejer mailadressen. Fremgangsmåden står i [Deleting an account for a customer](docs/dynamic-codes.md#deleting-an-account-for-a-customer).
+11. **En gang om året:** kunder hos Stripe skal slettes i hånden, når deres sidste faktura er over fem år gammel, regnet fra regnskabsårets udgang. Intet gør det automatisk. Første gang er tidligst i 2032. Se [Old customers at Stripe](docs/dynamic-codes.md#old-customers-at-stripe).
+
 ### Køb i appen (RevenueCat)
 
 Kan slås til senere. Uden `REVENUECAT_`-variablerne svarer webhooket 404, og resten virker som før. API'et til appen (`/api/v1`) kræver ingen opsætning.
