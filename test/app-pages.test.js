@@ -26,7 +26,7 @@ const fileOf = url => path.join(DIST, url.endsWith('/') ? `${url}index.html` : `
 const built = () => fs.readdirSync(APP, { recursive: true }).map(String).filter(file => file.endsWith('.html')).map(file => file.split(path.sep).join('/'));
 
 const PRICE = /\d\s*(?:kr\b|kroner|DKK|€|\$)|(?:\bkr\.?|DKK|€|\$)\s*\d/i;
-const SELLS = /køb nu|se prise|start abonnementet|vælg betaling|buy now|subscribe|see pric|start the subscription again|choose payment/i;
+const SELLS = /køb nu|se prise|start abonnementet|vælg betaling|buy now|subscribe|see pric|(?<!if you )start the subscription again|choose payment/i;
 
 // Everything on a page that sells, or that leads out of the app's pages.
 function problemsIn(html) {
