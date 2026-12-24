@@ -128,12 +128,17 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
     // Stripe gets the email when the payment page is opened. Without a subscription, an invoice
     // or a payment there is nothing the bookkeeping law wants kept. Any doubt keeps the customer,
     // and never the account: the yearly clean-up at Stripe finds those that are left.
+    // A restart in the middle loses it, so the log says when it begins and ends: begun without an end is one
+    // of those. Without the id, because it belongs to somebody who asked to be deleted.
     async function deleteUnusedCustomer(customer) {
+        const note = text => log(`customer at Stripe of a deleted account: ${text}`);
+        note('clean-up begun');
         try {
             for (const list of [stripe.invoicesOf, stripe.paymentsOf]) {
-                if ((await list(customer)).data.length) return;
+                if ((await list(customer)).data.length) return note('clean-up ended, kept because of an invoice or a payment');
             }
             await stripe.deleteCustomer(customer);
+            note('clean-up ended, deleted');
         } catch (error) {
             log(`${customer} is kept at Stripe although its account is deleted: ${error.message}. Delete it there if it has no invoices or payments`);
         }

@@ -293,7 +293,9 @@ test('deleting an account: the customer at Stripe goes too when nothing was ever
     const unused = await reached();
     assert.deepEqual(unused.deletedCustomers, ['cus_1']);
     assert.ok(unused.checkouts.every(session => session.status === 'expired'), 'nobody can pay any more');
-    assert.deepEqual(unused.logs, []);
+    // Begun without an end is one that a restart lost. Neither line says whose it was.
+    const cleanUp = 'customer at Stripe of a deleted account: clean-up';
+    assert.deepEqual(unused.logs, [`${cleanUp} begun`, `${cleanUp} ended, deleted`]);
 
     for (const setUp of [
         s => s.invoices.push({ id: 'in_1', status: 'void' }),
@@ -301,11 +303,13 @@ test('deleting an account: the customer at Stripe goes too when nothing was ever
         s => s.setSubscription('canceled'),
         s => s.setSubscription('incomplete_expired')
     ]) assert.deepEqual((await reached(setUp)).deletedCustomers, []);
+    const kept = await reached(s => s.invoices.push({ id: 'in_1', status: 'paid' }));
+    assert.deepEqual(kept.logs, [`${cleanUp} begun`, `${cleanUp} ended, kept because of an invoice or a payment`]);
 
     for (const path of ['invoices', 'payment_intents', 'customers/']) {
         const s = await reached(service => { service.stripeRefuses = path; });
         assert.deepEqual(s.deletedCustomers, [], path);
-        assert.match(s.logs.join(), /^cus_1 is kept at Stripe although its account is deleted: Stripe (GET|DELETE) \w+: 403/, path);
+        assert.match(s.logs.at(-1), /^cus_1 is kept at Stripe although its account is deleted: Stripe (GET|DELETE) \w+: 403/, path);
     }
 });
 
@@ -324,6 +328,7 @@ test('deleting an account: the customer at Stripe is not touched when the accoun
     assert.equal((await s.request('/konto/slet', { cookie, data: { confirm: '1' } })).status, 303);
     assert.equal(idOf(s), undefined);
     assert.deepEqual(s.deletedCustomers, []);
+    assert.match(s.logs.at(-1), /clean-up begun$/, 'what the log shows if the service stops now');
     assert.equal((await s.request('/health')).status, 200);
     release();
     await s.billing.settled();
