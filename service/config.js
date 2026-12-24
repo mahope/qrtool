@@ -78,7 +78,8 @@ function loadConfig(env) {
         revenuecat,
         review: readReview(env, revenuecat),
         mail: { smtpUrl: env.SMTP_URL || null, dir: env.MAIL_DIR || null, from: env.MAIL_FROM, abuse: env.ABUSE_EMAIL },
-        webRiskKey: env.WEB_RISK_API_KEY || null
+        webRiskKey: env.WEB_RISK_API_KEY || null,
+        sellerAddress: (env.SELLER_ADDRESS || '').trim() || null
     };
 }
 

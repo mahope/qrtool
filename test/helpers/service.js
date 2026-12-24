@@ -152,7 +152,7 @@ async function startService(t, env = {}) {
 
     s.subscriber = async (email = 'owner@example.com') => {
         const cookie = await s.login(email);
-        await s.request('/konto/abonnement', { cookie, data: { plan: 'year' } });
+        await s.request('/konto/abonnement', { cookie, data: { plan: 'year', start: '1' } });
         await s.setSubscription('active');
         return cookie;
     };

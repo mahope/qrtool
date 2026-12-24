@@ -55,7 +55,7 @@ ${account ? html`<form method="post" action="/konto/sprog"><button name="lang" v
             [t('navMake'), [['text', t('footText')], ['wifi', 'WiFi'], ['vcard', t('footVcard')], ['email', t('footEmail')], ['sms', 'SMS'], ['calendar', t('footCalendar')]]],
             [t('navGuides'), [['guides', t('footAllGuides')], ['restaurants', t('footRestaurants')], ['events', 'Events'], ['cards', t('footCards')]]],
             ['QR Tool', [['scan', t('navScan')], ['pricing', t('footPricing')], ['about', t('footAbout')], ['terms', t('footTerms')], ['privacy', t('privacy')], ['cookies', t('footCookies')],
-                [`${config.baseUrl}/anmeld?lang=${lang}`, t('report')]]],
+                [`${config.baseUrl}/fortryd?lang=${lang}`, t('withdraw')], [`${config.baseUrl}/anmeld?lang=${lang}`, t('report')]]],
             [t('footTools'), [['https://levetidsberegner.dk', 'Levetidsberegner.dk'], ['https://pakkeliste.com', 'Pakkeliste.com']]]
         ];
         const link = ([to, label]) => html`<li><a href="${PATHS[lang][to] ? siteUrl(lang, to) : to}">${label}</a></li>`;

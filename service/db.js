@@ -95,6 +95,27 @@ CREATE TABLE api_tokens (
     account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
     expires_at INTEGER NOT NULL
 ) STRICT;
+`, `
+-- Withdrawals from the contract. Not tied to an account: anybody can send one, and the
+-- statement must outlive the account.
+CREATE TABLE withdrawals (
+    id INTEGER PRIMARY KEY,
+    key TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    email TEXT NOT NULL,
+    receipt_to TEXT NOT NULL,
+    lang TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    receipt_sent INTEGER NOT NULL DEFAULT 0,
+    notice_sent INTEGER NOT NULL DEFAULT 0,
+    handled_at INTEGER
+) STRICT;
+`, `
+-- When the customer last asked for the subscription to begin at once, in which words and for
+-- which plan. Null for purchases made before the question existed.
+ALTER TABLE accounts ADD COLUMN start_requested_at INTEGER;
+ALTER TABLE accounts ADD COLUMN start_request TEXT;
+ALTER TABLE accounts ADD COLUMN start_plan TEXT;
 `];
 
 function transaction(db, fn) {

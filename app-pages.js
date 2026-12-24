@@ -30,8 +30,8 @@ const DONE = {
 
 const urlOf = file => '/' + file.replace(/(^|\/)index\.html$/, '$1').replace(/\.html$/, '');
 const KEPT = new Map(SOURCES.map(file => [urlOf(file), `/app${urlOf(file)}`]));
-// The report form is on the service, whose pages have the menu with prices.
-const REPLACED = { 'https://konto.qrtool.dk/anmeld': 'mailto:kontakt@mahope.dk' };
+// These forms are on the service, whose pages have the menu with prices.
+const REPLACED = { 'https://konto.qrtool.dk/anmeld': 'mailto:kontakt@mahope.dk', 'https://konto.qrtool.dk/fortryd': 'mailto:kontakt@mahope.dk' };
 
 function linkFor(href) {
     if (/^(#|mailto:)/.test(href)) return href;

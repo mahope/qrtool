@@ -31,6 +31,7 @@ they were last changed: move the date in both languages when the meaning changes
 | `billing.js` | Subscriptions from both sources, checkout, portal, webhooks |
 | `review.js` | Access for the stores' reviewers; off without its settings |
 | `stripe.js`, `revenuecat.js` | Plain calls to Stripe's and RevenueCat's API |
+| `withdrawals.js` | The withdrawal function on `/fortryd` |
 | `safety.js` | Which targets are allowed; Web Risk and the blocklist |
 | `mails.js`, `mailer.js` | Mail templates on one shared layout; SMTP |
 | `views.js`, `strings.js`, `static/` | Pages, texts in Danish and English, styles |
@@ -87,6 +88,56 @@ subscription on our prices has no account anyway, the log says `subscription sub
 no account`. Cancel and refund it in Stripe; the service does not do it by itself.
 
 The code accepts test keys only, unless `STRIPE_LIVE_MODE=1` is set together with a live key.
+
+## What the customer is told before and after a purchase
+
+The Danish Consumer Contracts Act ([Consolidated Act no. 1184 of 28 September 2025](https://www.retsinformation.dk/eli/lta/2025/1184))
+decides it: section 8 says what to tell before the purchase, section 13 that it must come again in writing, section 19 that
+the 14 days only start then, and section 25 that a customer who withdraws only pays for the days used if they asked for an
+early start and were told about it.
+
+- `contract.js` holds the text. The account page shows it before the payment, and the first receipt repeats it with the price
+  that was bought. The part on withdrawal is annex 1 and 3 of the act word for word (in English annex I of Directive
+  2011/83/EU), because section 9 accepts exactly that as enough. Do not rewrite it.
+- The customer ticks a box, never ticked in advance, that asks for the subscription to begin at once. Without it there is no
+  checkout. The words, the time and the plan are stored on the account and repeated in the receipt.
+- The act also wants the seller's address and telephone number in both places. They are not in the code. Put them in
+  `SELLER_ADDRESS`; until then the text links to the terms, which is not enough for the mail.
+- Change the prices in `contract.js` when you change them in `strings.js`.
+
+## Withdrawing from the contract
+
+Since 19 June 2026 anyone who sells to consumers online must have a withdrawal function: section 20 a of the Danish
+Consumer Contracts Act ([Act no. 723 of 20 June 2025](https://www.retsinformation.dk/eli/lta/2025/723), article 11a of
+Directive 2011/83/EU). It is at `/fortryd` on `BASE_URL`. The words on the links and on the last button ("Fortryd aftale" and
+"Bekræft fortrydelse", "Withdraw from contract here" and "Confirm withdrawal") are the law's own, so do not change them.
+
+- The customer gives a name, the email on the account and, if they want, another address for the receipt. The law allows
+  no more than that. A login is not needed, because the link must work for somebody who no longer has it.
+- The second step sends the statement. It is stored first; then a receipt with its content and time goes to the customer, and
+  a notice without name or address to `ABUSE_EMAIL`. A mail that fails is tried again every 10 minutes for 7 days.
+- **Nothing is cancelled or refunded by the service**, and nothing tells the visitor whether the address is a customer's. A
+  person checks the deadline, cancels and refunds in Stripe and answers the customer. The law gives 14 days for the refund.
+- One IP address can send 10 an hour, and one address gets 5 receipts a day. The refusal says to write a mail instead.
+- A statement is deleted after 12 months. It is not tied to the account, so it survives when the account is deleted.
+- Purchases in the app are withdrawn from at Apple or Google.
+
+```bash
+docker exec <container> node service/admin.js withdrawals
+docker exec <container> node service/admin.js withdrawal <id>           # name, addresses and the customer at Stripe
+docker exec <container> node service/admin.js withdrawal-handled <id>
+```
+
+How to handle one:
+
+1. `withdrawal <id>` shows the customer at Stripe and whether they asked for the subscription to begin at once.
+2. Check the deadline: 14 days from the purchase. If the customer never got the first receipt with the contract (purchases from
+   before it existed), it is up to 12 months longer.
+3. Cancel the subscription in Stripe **immediately**, not at the end of the period. When Stripe says `canceled`, access ends,
+   the printed codes keep working, and the customer can delete the account at once, although the paid period is not over.
+4. Refund the payment to the same card within 14 days of the withdrawal. You may keep the share for the days between the
+   purchase and the withdrawal only when the customer asked for the early start and got the receipt with the contract.
+5. Answer the customer, and run `withdrawal-handled <id>`.
 
 ## Purchases in the app (RevenueCat)
 
@@ -320,7 +371,8 @@ docker exec <container> node service/admin.js block-domain example.com   # toget
 | `REVIEW_LOGIN_EMAIL`, `REVIEW_LOGIN_CODE_HASH`, `REVIEW_LOGIN_APP_USER_ID` | The one account that logs in to the app with a fixed code. All three or none; made by `service/review.js` |
 | `SMTP_URL` | `smtps://user:password@host:465`, URL-encoded |
 | `MAIL_FROM` | e.g. `QR Tool <no-reply@qrtool.dk>` |
-| `ABUSE_EMAIL` | Receives reports and warnings |
+| `ABUSE_EMAIL` | Receives reports, warnings and notices of withdrawals |
+| `SELLER_ADDRESS` | Optional. The seller's address and telephone number on one line, for the contract on the account page and in the first receipt |
 | `WEB_RISK_API_KEY` | Optional, but needed before launch: without it only the local blocklist is used |
 | `CLIENT_IP_HEADER` | Header with the visitor's address for rate limits (default `x-forwarded-for`, last entry). Behind Cloudflare: `cf-connecting-ip` |
 | `MAX_CODES` | Codes per account (default 50; also written on the pricing pages) |

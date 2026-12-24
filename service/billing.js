@@ -268,7 +268,8 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
         const account = byCustomer.get(object.customer);
         if (!account) return;
         const build = receipt ? mails.receipt : mails.paymentFailed;
-        await send(account.email, build({ lang: account.lang, invoice: object, url: accountUrl, config }));
+        const first = object.billing_reason === 'subscription_create';
+        await send(account.email, build({ lang: account.lang, invoice: object, url: accountUrl, config, bought: first ? account : null }));
         db.prepare('INSERT INTO stripe_events (id, received_at) VALUES (?, ?)').run(event.id, now());
     }
 
