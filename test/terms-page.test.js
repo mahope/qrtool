@@ -42,6 +42,22 @@ test('terms: the page covers purchases on the site and in the app, without price
     }
 });
 
+test('terms: both languages have the same headings, paragraphs and points', () => {
+    const shape = ({ page }) => [...main(read(page)).matchAll(/<(h[1-6]|p|ul|li|a)\b/g)].map(([, tag]) => tag);
+    assert.deepEqual(shape(LANGUAGES[0]), shape(LANGUAGES[1]));
+});
+
+// service/billing.js keeps the account until a Stripe subscription has ended, also when it is cancelled.
+test('terms: both languages and the privacy policies say when an account can be deleted, and where to complain', () => {
+    const says = {
+        'vilkaar.html': [/slette din konto, når abonnementet er opsagt, og den periode, du har betalt, er udløbet/, /Nævnenes Hus, Toldboden 2, 8800 Viborg/, /naevneneshus\.dk/, /Senest ændret \d+\. \w+ 20\d\d/],
+        'en/terms.html': [/delete your account once the subscription is cancelled and the period you have paid for has ended/, /Nævnenes Hus, Toldboden 2, 8800 Viborg/, /naevneneshus\.dk/, /Last changed \d+ \w+ 20\d\d/],
+        'privatlivspolitik.html': [/købt på qrtool\.dk, kan kontoen først slettes, når det er opsagt, og den betalte periode er udløbet/],
+        'en/privacy-policy.html': [/bought on qrtool\.dk, the account can only be deleted once it is cancelled and the period you have paid for has ended/]
+    };
+    for (const [page, points] of Object.entries(says)) for (const point of points) assert.match(main(read(page)), point, page);
+});
+
 test('terms: the pricing pages keep the key points and the old anchor, and link to the terms', () => {
     for (const { pricing, anchor, url, points } of LANGUAGES) {
         const html = read(pricing);
