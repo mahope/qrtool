@@ -262,7 +262,7 @@
         <loc>https://qrtool.dk/vilkaar</loc>
         <xhtml:link rel="alternate" hreflang="da" href="https://qrtool.dk/vilkaar"/>
         <xhtml:link rel="alternate" hreflang="en" href="https://qrtool.dk/en/terms"/>
-        <lastmod>2026-12-23</lastmod>
+        <lastmod>2026-12-24</lastmod>
         <changefreq>yearly</changefreq>
         <priority>0.5</priority>
     </url>
@@ -270,7 +270,7 @@
         <loc>https://qrtool.dk/en/terms</loc>
         <xhtml:link rel="alternate" hreflang="da" href="https://qrtool.dk/vilkaar"/>
         <xhtml:link rel="alternate" hreflang="en" href="https://qrtool.dk/en/terms"/>
-        <lastmod>2026-12-23</lastmod>
+        <lastmod>2026-12-24</lastmod>
         <changefreq>yearly</changefreq>
         <priority>0.5</priority>
     </url>
@@ -294,7 +294,7 @@
         <loc>https://qrtool.dk/priser</loc>
         <xhtml:link rel="alternate" hreflang="da" href="https://qrtool.dk/priser"/>
         <xhtml:link rel="alternate" hreflang="en" href="https://qrtool.dk/en/pricing"/>
-        <lastmod>2026-12-23</lastmod>
+        <lastmod>2026-12-24</lastmod>
         <changefreq>monthly</changefreq>
         <priority>0.7</priority>
     </url>
@@ -302,7 +302,7 @@
         <loc>https://qrtool.dk/en/pricing</loc>
         <xhtml:link rel="alternate" hreflang="da" href="https://qrtool.dk/priser"/>
         <xhtml:link rel="alternate" hreflang="en" href="https://qrtool.dk/en/pricing"/>
-        <lastmod>2026-12-23</lastmod>
+        <lastmod>2026-12-24</lastmod>
         <changefreq>monthly</changefreq>
         <priority>0.7</priority>
     </url>
