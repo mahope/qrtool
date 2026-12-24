@@ -127,6 +127,18 @@ test('app pages: kept out of search, with the ordinary page as canonical', () =>
     assert.doesNotMatch(read(path.join(ROOT, 'robots.txt')), /Disallow:\s*\/app/i);
 });
 
+// Cloudflare swaps every mail address it finds for a script that writes it, unless it is
+// between these two comments, and the seller's address must be there without scripts too.
+test('pages: the seller\'s mail address is kept from Cloudflare\'s email obfuscation', () => {
+    const site = ['vilkaar', 'privatlivspolitik', 'om-qr-tool', 'priser', 'en/terms', 'en/privacy-policy', 'en/about', 'en/pricing'].map(page => `/${page}`);
+    for (const url of [...site, ...EXPECTED]) {
+        const html = read(fileOf(url));
+        assert.equal(html.split('<!--email_off-->').length, html.split('<!--/email_off-->').length, url);
+        assert.doesNotMatch(html.replace(/<!--email_off-->[\s\S]*?<!--\/email_off-->/g, ''), /@mahope\.dk/, url);
+        if (/vilkaar|terms|privat|privacy|om-qr|about|pris|pricing/.test(url)) assert.match(html, /<!--email_off--><a href="mailto:kontakt@mahope\.dk">/, url);
+    }
+});
+
 test('app pages: the contact page gives the mail address', () => {
     for (const url of ['/app/om-qr-tool', '/app/en/about']) assert.match(read(fileOf(url)), /<a href="mailto:kontakt@mahope\.dk">/, url);
 });
