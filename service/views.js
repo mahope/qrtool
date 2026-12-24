@@ -44,10 +44,12 @@ const formats = locale => ({
 const momentText = (ms, lang) => new Intl.DateTimeFormat(lang === 'da' ? 'da-DK' : 'en-GB', { dateStyle: 'long', timeStyle: 'long', timeZone: 'Europe/Copenhagen' }).format(ms);
 const FORMATS = { da: formats('da-DK'), en: formats('en-GB') };
 
+const dateText = (ms, lang) => FORMATS[lang === 'da' ? 'da' : 'en'].date.format(ms);
+const storeName = item => (item.store === 'play_store' ? 'Google Play' : 'App Store');
+
 function createViews(config) {
     const { page, siteUrl } = createShell(config);
 
-    const dateText = (ms, lang) => FORMATS[lang === 'da' ? 'da' : 'en'].date.format(ms);
     const number = (n, lang) => FORMATS[lang === 'da' ? 'da' : 'en'].number.format(n);
 
     const errorText = (t, error) => error && notice('err', t(error), 'alert', 'form-error');
@@ -93,8 +95,6 @@ ${field({ name: 'email', label: t('email'), type: 'email', value: email, invalid
 
     const shortUrl = slug => `${config.redirectUrl}/k/${slug}`;
     const withoutScheme = url => url.replace(/^https?:\/\//, '');
-
-    const storeName = item => (item.store === 'play_store' ? 'Google Play' : 'App Store');
 
     const manageButton = (t, account) => account.stripe_customer_id
         && html`<form method="post" action="/konto/betaling"><button class="btn btn-secondary">${t('manage')}</button></form>`;
@@ -146,7 +146,7 @@ ${account.stripe_customer_id && html`<form method="post" action="/konto/betaling
 ${status(t, code)}${open && html`<span class="scans">${code.total === 1 ? t('scansOne') : t('scansOf', { n: number(code.total, lang) })}</span>`}</a></li>`)}</ul>`;
     }
 
-    function account(user, { subscription, store, storeOpen, open, codes, waiting, deleteBlocker, error, form = {}, deleteError, startMissing }) {
+    function account(user, { subscription, store, storeOpen, open, codes, waiting, deleteBlocker, lost, error, form = {}, deleteError, startMissing }) {
         const { lang } = user;
         const t = translator(lang);
         const create = codes.length >= config.maxCodes
@@ -164,7 +164,7 @@ ${store && storePanel(t, user, store, storeOpen)}
 ${open && html`<section class="create" aria-label="${t('newCode')}">${create}</section>`}
 ${codes.length > 0 ? codeList(t, lang, codes, open) : open && html`<p class="empty">${t('noCodes')}</p>`}
 <details class="danger"${deleteError && raw(' open')}><summary>${t('deleteAccount')}</summary>
-<p>${t('deleteAccountText')}</p>${store?.cancels === 1 && store.ends_at && html`<p>${t('deleteStoreLeft', { store: storeName(store), date: dateText(store.ends_at, lang) })}</p>`}
+<p>${t('deleteAccountText')}</p>${lost && html`<p>${t('deleteStoreLeft', { store: storeName(lost), date: dateText(lost.ends_at, lang) })}</p>`}
 ${deleteError !== deleteBlocker && errorText(t, deleteError)}
 ${!deleteBlocker ? html`<form method="post" action="/konto/slet"><label class="check"><input type="checkbox" name="confirm" value="1" required>${t('deleteAccountConfirm')}</label>
 <button class="btn btn-danger">${t('deleteAccount')}</button></form>` : deleteError ? errorText(t, deleteBlocker) : html`<p>${t(deleteBlocker)}</p>`}</details>`
@@ -284,4 +284,4 @@ ${field({ name: 'receipt', label: t('withdrawReceipt'), type: 'email', value: fo
     return { account, code, confirmLogin, confirmWithdrawal, login, message, report, scanWarning, withdraw, withdrawn };
 }
 
-module.exports = { REASONS, createViews, qrSvg };
+module.exports = { REASONS, createViews, dateText, qrSvg, storeName };

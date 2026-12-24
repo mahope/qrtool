@@ -15,6 +15,7 @@ const mails = require('./mails');
 const { sameSecret } = require('./revenuecat');
 const { checkReviewAccount } = require('./review');
 const { verifyWebhook } = require('./stripe');
+const { createStoreDeletions } = require('./store-deletions');
 const { translator } = require('./strings');
 const { REASONS, createViews, qrSvg } = require('./views');
 const { createWithdrawals } = require('./withdrawals');
@@ -31,12 +32,13 @@ const STATIC = {
     'schibsted-grotesk-latin.woff2': [path.join(__dirname, '../fonts/schibsted-grotesk-latin.woff2'), 'font/woff2']
 };
 
-function createApp({ db, config, billing, safety, send, log = console.error, now = Date.now }) {
+function createApp({ db, config, billing, safety, store = null, send, log = console.error, now = Date.now }) {
     checkReviewAccount(db, config.review);
     const views = createViews(config);
     const limiter = createLimiter(now);
     const logins = createLogins({ db, config, send, limiter, now });
-    const accounts = createAccounts({ db, config, billing, safety, now });
+    const storeDeletions = createStoreDeletions({ db, config, store, log, now });
+    const accounts = createAccounts({ db, config, billing, safety, storeDeletions, now });
     const withdrawals = createWithdrawals({ db, config, send, limiter, log, now });
     const secure = config.baseUrl.startsWith('https:');
     const cookieName = secure ? '__Host-qrtool' : 'qrtool';
@@ -179,7 +181,7 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
     function accountPage(res, account, extra = {}, status = 200) {
         return reply(res, status, views.account(account, {
             codes: accounts.listCodes(account), subscription: billing.liveIn(account.id, 'stripe'), store: billing.unfinishedIn(account.id, 'store'),
-            storeOpen: Boolean(billing.liveIn(account.id, 'store')), open: Boolean(billing.subscriptionOf(account.id)), deleteBlocker: billing.deleteBlocker(account.id), ...extra
+            storeOpen: Boolean(billing.liveIn(account.id, 'store')), open: Boolean(billing.subscriptionOf(account.id)), deleteBlocker: billing.deleteBlocker(account.id), lost: billing.paidPeriodLost(account.id), ...extra
         }));
     }
 
@@ -337,11 +339,11 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
         return reply(res, 200, 'ok', { 'Content-Type': 'text/plain' });
     }
 
-    // Apart from /health, which restarts the container when it fails: this is for a person to look at.
-    function withdrawalHealth(req, res) {
-        const problem = withdrawals.problem();
+    // Apart from /health, which restarts the container when it fails: these are for a person to look at.
+    const healthOf = part => (req, res) => {
+        const problem = part.problem();
         return reply(res, problem ? 503 : 200, problem || 'ok', { 'Content-Type': 'text/plain' });
-    }
+    };
 
     function staticFile(req, res, { file }) {
         if (!Object.hasOwn(STATIC, file)) throw new HttpError(404, 'notFound');
@@ -380,7 +382,8 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
         ['POST', /^\/stripe\/webhook$/, webhook],
         ['POST', /^\/revenuecat\/webhook$/, storeWebhook],
         ['GET', /^\/health$/, health],
-        ['GET', /^\/health\/withdrawals$/, withdrawalHealth],
+        ['GET', /^\/health\/withdrawals$/, healthOf(withdrawals)],
+        ['GET', /^\/health\/store-deletions$/, healthOf(storeDeletions)],
         ['GET', /^\/robots\.txt$/, (req, res) => reply(res, 200, 'User-agent: *\nDisallow: /\n', { 'Content-Type': 'text/plain' })],
         ['GET', /^\/static\/(?<file>[\w.-]+)$/, staticFile]
     ];
@@ -426,6 +429,7 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
             ]);
         }
         await billing.refreshStores();
+        await storeDeletions.maintain();
     }
 
     return { handle, maintain };

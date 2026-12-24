@@ -89,11 +89,16 @@ async function startService(t, env = {}) {
         const threat = s.threats.get(target);
         return Response.json(threat ? { threat: { threatTypes: [threat] } } : {});
     };
-    const fetchRevenueCat = async (url, { headers }) => {
-        s.revenueCatCalls.push({ url, headers });
+    const fetchRevenueCat = async (url, { method = 'GET', headers }) => {
+        s.revenueCatCalls.push({ method, url, headers });
         const down = typeof s.revenueCatDown === 'function' ? s.revenueCatDown(s.revenueCatCalls.length) : s.revenueCatDown;
         if (down) return Response.json({}, { status: 503 });
         const { pathname, searchParams } = new URL(url);
+        if (method === 'DELETE') {
+            if (headers.Authorization !== 'Bearer sk_delete') return Response.json({ type: 'authorization_error' }, { status: 403 });
+            const known = s.customers.delete(pathname.replace('/v2/projects/proj1/customers/', ''));
+            return Response.json(known ? { object: 'customer', deleted_at: s.time } : { type: 'resource_missing' }, { status: known ? 200 : 404 });
+        }
         const [, project, customer] = /^\/v2\/projects\/([^/]+)\/customers\/([^/]+)\/subscriptions$/.exec(pathname) || [];
         const all = project === 'proj1' && s.customers.get(decodeURIComponent(customer));
         if (!all) return Response.json({ type: 'resource_missing' }, { status: 404 });
@@ -114,7 +119,7 @@ async function startService(t, env = {}) {
     const store = config.revenuecat && createRevenueCat({ ...config.revenuecat, now, fetch: fetchRevenueCat });
     const billing = createBilling({ db, config, send, log, now, store, stripe: createStripe({ secretKey: 'sk_test_x', fetch: fetchStripe }) });
     const safety = createSafety({ db, log, now, webRisk: createWebRisk({ key: config.webRiskKey, fetch: fetchWebRisk }) });
-    const app = createApp({ db, config, billing, safety, send, log, now });
+    const app = createApp({ db, config, billing, safety, store, send, log, now });
     Object.assign(s, { app, billing, send, now });
 
     s.request = async (path, { method = 'GET', data, cookie, headers = {}, body } = {}) => {

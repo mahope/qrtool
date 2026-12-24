@@ -31,6 +31,7 @@ they were last changed: move the date in both languages when the meaning changes
 | `billing.js` | Subscriptions from both sources, checkout, portal, webhooks |
 | `review.js` | Access for the stores' reviewers; off without its settings |
 | `stripe.js`, `revenuecat.js` | Plain calls to Stripe's and RevenueCat's API |
+| `store-deletions.js` | Deletes the customer at RevenueCat after the account is deleted |
 | `withdrawals.js` | The withdrawal function on `/fortryd` |
 | `safety.js` | Which targets are allowed; Web Risk and the blocklist |
 | `mails.js`, `mailer.js` | Mail templates on one shared layout; SMTP |
@@ -193,9 +194,22 @@ behavior it can tie a purchase to the wrong id for good. `DEPLOYMENT.md` has the
   day. A mail about an ended subscription that could not be sent is logged and tried again then too. During an
   outage customers keep the access they had.
 - **Deleting the account.** Only the customer can cancel in a store, so the account is kept until the
-  subscription no longer renews. Unlike with Stripe, the rest of a cancelled period does not have to pass. If
-  the customer switches renewal on again afterwards, the log says `which has no account`; the customer must
+  subscription no longer renews. Unlike with Stripe, the rest of a cancelled period does not have to pass. It is
+  lost then, and both the page and the API's `deletion.message` say so first. If the customer switches renewal on again afterwards, the log says `which has no account`; the customer must
   cancel it in the store.
+- **Deleting the customer at RevenueCat.** The account is deleted at once. Its random app user id waits in the table
+  `store_deletions`, and maintenance calls `DELETE /v2/projects/{project}/customers/{appUserId}` until the answer is
+  404: RevenueCat answers 200 when it has [accepted the request](https://www.revenuecat.com/docs/dashboard-and-metrics/customer-profile#delete-customer)
+  and deletes later. The pauses grow from about 10 minutes to 6 hours, and it never gives up. This only covers accounts that have
+  used the app, and not the store reviewers' account, which gets the same id again. It does not cancel a subscription in
+  the App Store or Google Play, which is why the customer has to do that first.
+  It needs `REVENUECAT_DELETE_KEY`. Without it, or when the key is refused, the ids wait and the service runs on.
+  `GET /health/store-deletions` answers 503 with the reason: `REVENUECAT_DELETE_KEY is not set` (somebody is waiting),
+  `REVENUECAT_DELETE_KEY was refused`, or `waiting for over a day`. The log has no ids in it.
+- **Buying again after that.** With the restore behavior above, an active purchase stays with the app user id that made
+  it. Once that customer is deleted, RevenueCat should have nothing that ties the purchase to the old id, so a purchase or a restore
+  should belong to the new account. RevenueCat does not document this case: try it in the sandbox before the app sells. For the
+  first minutes after the deletion the old customer still exists, and a restore on a new account fails; it can be tried again later.
 - **An unknown customer with a running subscription** is treated as an error (a wrong project id looks the same),
   not as an ended subscription.
 - **Switched off again** after use: known store subscriptions keep their access until the paid period ends. Until then
@@ -231,7 +245,8 @@ or `store`, `store` is `app_store`, `play_store` or null, and `plan` is only kno
 with `active: false` while it gives no access but can still charge. Sell only when `canSubscribe` is true.
 For Stripe, `manageUrl` is the account page, which also sells and needs a login in the browser; it is kept for
 older apps. Use `POST /account/manage` instead when `canManagePayment` is true; that is
-every account that has been to Checkout on the site, also after its subscription has ended. `deletion` is `{allowed, code, message}`. `scans` is null without a subscription.
+every account that has been to Checkout on the site, also after its subscription has ended. `deletion` is `{allowed, code, message}`. With `allowed: true`, `message` is null, or says that the rest
+of a paid period from the store is lost: show it before the customer confirms. `scans` is null without a subscription.
 
 An error is `{error: {code, message}}` with a real status. `message` is in the account's language, or the phone's
 before login. The codes:
@@ -260,6 +275,9 @@ account can ask 20 times an hour, and one that has never been to Checkout on the
 deploy `web` right after `dynamisk` the first time (`DEPLOYMENT.md`, "Udgivelsen med fortrydelse og appens sider"). The ordinary portal
 lets the customer switch between month and year and shows both prices, which the stores do not allow an app to lead to. So
 the app has a configuration of its own, `STRIPE_PORTAL_CONFIGURATION_APP`; `DEPLOYMENT.md` says how to make it.
+
+**Mail addresses on the site** are between `<!--email_off-->` and `<!--/email_off-->`. Otherwise Cloudflare replaces them with a
+script, and the seller's address is gone for anyone without JavaScript.
 
 **Pages for the app.** Help, about, privacy, cookies and terms are at `https://qrtool.dk/app/...` without menu, footer,
 prices or links to a sale. `app-pages.js` makes them from the ordinary pages when the site is built:
@@ -385,6 +403,7 @@ docker exec <container> node service/admin.js block-domain example.com   # toget
 | `STRIPE_PORTAL_CONFIGURATION_APP` | Optional `bpc_...` for the portal opened from the app: no switching of plans. Without it the app opens the same portal as the site |
 | `REVENUECAT_WEBHOOK_SECRET` | The exact value of the webhook's Authorization header in RevenueCat, at least 32 characters. Set all four of these or none; without them purchases in the app are off |
 | `REVENUECAT_API_KEY` | Secret v2 key (`sk_...`) with `customer_information:subscriptions:read` |
+| `REVENUECAT_DELETE_KEY` | Optional, but needed before the app sells: a second secret v2 key (`sk_...`) from the same project with only `customer_information:customers:read_write`. It deletes the customers of deleted accounts |
 | `REVENUECAT_PROJECT_ID` | The project's id in RevenueCat, used in the API's addresses |
 | `REVENUECAT_ENTITLEMENT` | Identifier (lookup key) of the entitlement that gives access |
 | `REVENUECAT_SANDBOX` | `1` lets everybody's sandbox purchases give access. Leave it out in production |

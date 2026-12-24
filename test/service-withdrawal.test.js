@@ -432,7 +432,7 @@ test('withdrawal: a wrong field is named and tied to its message, and every fail
 
 test('database: the migrations are never changed, and older code refuses a newer database', t => {
     const hash = sql => crypto.createHash('sha256').update(sql).digest('hex').slice(0, 16);
-    assert.deepEqual(MIGRATIONS.map(hash), ['0ee39c59cead7f07', '3ca1c91166611ca2', '5ce9941440ea7adc', '79a0d9b1b3d189a1', '21fc59fb7e16efd7']);
+    assert.deepEqual(MIGRATIONS.map(hash), ['0ee39c59cead7f07', '3ca1c91166611ca2', '5ce9941440ea7adc', '79a0d9b1b3d189a1', '21fc59fb7e16efd7', 'c1a3af8308f1b934']);
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qrtool-newer-'));
     t.after(() => fs.rmSync(dir, { recursive: true }));
     const file = path.join(dir, 'new.db');

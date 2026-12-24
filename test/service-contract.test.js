@@ -187,6 +187,19 @@ test('contract: the price in the first receipt is the one charged, not the one i
     assert.doesNotMatch(s.mails.at(-1).text, /DKK 29/);
 });
 
+test('contract: an invoice without an amount gives the receipt both prices, never 0 or NaN', async t => {
+    const s = await startService(t);
+    const cookie = await s.login('owner@example.com');
+    await s.request('/konto/abonnement', { cookie, data: { plan: 'month', start: '1' } });
+    const line = monthInvoice.lines.data[0];
+    for (const [i, amount] of [null, undefined, '', '0', 'x'].entries()) {
+        await s.event('invoice.paid', { ...monthInvoice, lines: { data: [{ ...line, pricing: { ...line.pricing, unit_amount_decimal: amount } }] } }, { id: `evt_${i}` });
+        assert.equal(s.mails.length, i + 2);
+        assert.match(s.mails.at(-1).text, /29 kr\. pr\. måned eller 199 kr\. pr\. år/, String(amount));
+        assert.doesNotMatch(s.mails.at(-1).text, /NaN|(?<![\d.,])0 kr/, String(amount));
+    }
+});
+
 test('contract: the prices are the same on the buttons, in the contract and on the pricing pages', async t => {
     const s = await startService(t);
     const root = path.join(__dirname, '..');

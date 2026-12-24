@@ -45,11 +45,16 @@ function loadConfig(env) {
     if (storeOn && absent.length) throw new Error(`Missing environment variables: ${absent.join(', ')} (set all REVENUECAT_ settings or none)`);
     if (storeOn && env.REVENUECAT_WEBHOOK_SECRET.length < 32) throw new Error('REVENUECAT_WEBHOOK_SECRET must be at least 32 characters');
     if (storeOn && !env.REVENUECAT_API_KEY.startsWith('sk_')) throw new Error('REVENUECAT_API_KEY is not a secret key (sk_...)');
+    // Optional and apart from the other key, which can only read: this one may delete customers.
+    const deleteKey = env.REVENUECAT_DELETE_KEY || null;
+    if (deleteKey && !storeOn) throw new Error('REVENUECAT_DELETE_KEY needs the other REVENUECAT_ settings');
+    if (deleteKey && !deleteKey.startsWith('sk_')) throw new Error('REVENUECAT_DELETE_KEY is not a secret key (sk_...)');
     const sandboxUsers = readSandboxUsers(env);
     if (sandboxUsers.length && !storeOn) throw new Error('REVENUECAT_SANDBOX_USERS needs the other REVENUECAT_ settings');
     const revenuecat = storeOn ? {
         webhookSecret: env.REVENUECAT_WEBHOOK_SECRET,
         apiKey: env.REVENUECAT_API_KEY,
+        deleteKey,
         entitlement: env.REVENUECAT_ENTITLEMENT,
         projectId: env.REVENUECAT_PROJECT_ID,
         sandbox: env.REVENUECAT_SANDBOX === '1',

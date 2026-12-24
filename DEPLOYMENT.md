@@ -53,7 +53,7 @@ En egen Dokploy-app ved siden af sitet: `dynamisk` i samme projekt, på samme se
 7. **Backup:** kopiér databasen dagligt med SQLites egen backup, ikke ved at kopiere filen, mens tjenesten kører. I drift gør en Dokploy-schedule det kl. 03:20, og volumet sendes til Object Storage kl. 03:35 (30 kopier):
    `docker exec <container> node -e "const s=require('node:sqlite');s.backup(new s.DatabaseSync('/data/qrtool.db'),'/data/backup.db').then(()=>console.log('ok'))"`
 8. **Tjek:** `curl -fsS https://konto.qrtool.dk/health` giver `ok`. Lav et testkøb, opret en kode, scan den, skift destination, og scan igen.
-9. **Overvågning:** sundhedstjek på begge domæner. Er tjenesten nede, virker ingen af de trykte koder. Overvåg også `https://konto.qrtool.dk/health/withdrawals`: 503 betyder, at en fortrydelse har ventet over en time på sin mail, eller at en sag har været åben i over 10 dage. Se den med `node service/admin.js withdrawals`. Alarmen må ikke gå via den samme mailserver.
+9. **Overvågning:** sundhedstjek på begge domæner. Er tjenesten nede, virker ingen af de trykte koder. Overvåg også `https://konto.qrtool.dk/health/withdrawals`: 503 betyder, at en fortrydelse har ventet over en time på sin mail, eller at en sag har været åben i over 10 dage. Se den med `node service/admin.js withdrawals`. Alarmen må ikke gå via den samme mailserver. Sælger appen abonnementer, så overvåg også `https://konto.qrtool.dk/health/store-deletions`: 503 betyder, at slettede konti stadig findes hos RevenueCat, og svaret siger hvorfor.
 
 ### Køb i appen (RevenueCat)
 
@@ -61,19 +61,21 @@ Kan slås til senere. Uden `REVENUECAT_`-variablerne svarer webhooket 404, og re
 
 1. **Butikkerne:** ét abonnement pr. måned og ét pr. år i App Store Connect (samme subscription group) og i Google Play. Slå henstand ved betalingsfejl (grace period) til begge steder, og lad Family Sharing være slået fra.
 2. **RevenueCat:** ét projekt med begge apps, ét entitlement med alle fire produkter og en offering til appen. Vælg ["Transfer if there are no active subscriptions"](https://www.revenuecat.com/docs/projects/restore-behavior#transfer-if-there-are-no-active-subscriptions) under Restore behavior: et aktivt abonnement bliver på den konto, der købte det. Slå server notifications til for både Apple og Google; ellers kommer opsigelser og refunderinger sent. Lad **"Track new purchases from server-to-server notifications"** være slået **fra** for begge. RevenueCat [fraråder den sammen med denne regel](https://www.revenuecat.com/docs/projects/restore-behavior#considerations-for-enabling-track-new-purchases-from-server-to-server-notifications): kommer butikkens besked før appens, kan købet havne på en forkert konto, og så får kunden aldrig adgang. Appen melder selv alle køb, så den er ikke nødvendig.
-3. **API-nøgle:** en hemmelig v2-nøgle, der kun kan læse abonnementer (`customer_information:subscriptions:read`).
+3. **API-nøgle:** en hemmelig v2-nøgle, der kun kan læse abonnementer (`customer_information:subscriptions:read`). Lav en nøgle mere i det samme projekt til `REVENUECAT_DELETE_KEY`, kun med `customer_information:customers:read_write` (kunder, læs og skriv). Den sletter kunden hos RevenueCat, når en konto bliver slettet. De er delt i to, så nøglen, der bruges hele tiden, stadig kun kan læse: den anden kan også give gratis adgang og flytte køb.
 4. **Webhook** (kræver RevenueCats Pro-plan): `https://konto.qrtool.dk/revenuecat/webhook`, kun produktion, alle hændelser. Lav en tilfældig hemmelighed på mindst 32 tegn, og sæt præcis den samme værdi som Authorization-header i RevenueCat og i `REVENUECAT_WEBHOOK_SECRET`.
-5. **Variabler:** sæt alle fire på én gang. Mangler én, starter tjenesten ikke, og så virker de trykte koder heller ikke, så tjek `/health` med det samme.
-6. **Tjek:** loggen siger `purchases in the app on`. Send en testhændelse fra RevenueCat (skal give 200). Afprøv køb i sandkassen på en testinstans med `REVENUECAT_SANDBOX=1`, aldrig i produktion: ellers kan enhver med en testkonto få gratis adgang. I produktion bruges `REVENUECAT_SANDBOX_USERS` med de enkelte konti.
+5. **Variabler:** sæt alle fire på én gang, og `REVENUECAT_DELETE_KEY` med det samme. Uden den kører tjenesten, men slettede konti bliver liggende hos RevenueCat, og det siger loggen ved start. Mangler en af de fire, starter tjenesten ikke, og så virker de trykte koder heller ikke, så tjek `/health` med det samme.
+6. **Tjek:** loggen siger `purchases in the app on`. Send en testhændelse fra RevenueCat (skal give 200). Afprøv køb i sandkassen på en testinstans med `REVENUECAT_SANDBOX=1`, aldrig i produktion: ellers kan enhver med en testkonto få gratis adgang. I produktion bruges `REVENUECAT_SANDBOX_USERS` med de enkelte konti. Prøv også dette i sandkassen: køb, opsig, slet kontoen, vent, til `/health/store-deletions` er `ok`, og kunden er væk i RevenueCat, og køb eller gendan så på en ny konto. Købet skal høre til den nye.
 7. **Butikkernes anmeldere:** kør `node service/review.js qrtool.dk`, sæt de fire variabler, og skriv adressen og koden i App Store Connect og Play Console. Fjern dem igen, når appen er godkendt. Se [Access for the stores' reviewers](docs/dynamic-codes.md#access-for-the-stores-reviewers).
 
 ### Tilbagerulning
 
 Er der ingen ny migration i udgaven, så udrul det forrige image. Er der en, så **ret helst fremad** med en ny udgave: ældre kode nægter at starte på en nyere database, og så virker ingen af de trykte koder. Tag altid en backup (punkt 7) før en udrulning med en ny migration.
 
-Migration 3 (appen og RevenueCat), 4 (fortrydelser) og 5 (ønsket om straksstart) tilføjer kun kolonner og tabeller, så den gamle kode kan køre på databasen, når versionsnummeret sættes tilbage. Prøvet fra 5 til 3 og frem igen uden datatab. Gendan ikke en backup i stedet: så mangler de koder, køb og fortrydelser, der er kommet til siden, og en kode, der er trykt i mellemtiden, dør.
+Migration 3 (appen og RevenueCat), 4 (fortrydelser), 5 (ønsket om straksstart) og 6 (sletning hos RevenueCat) tilføjer kun kolonner og tabeller, så den gamle kode kan køre på databasen, når versionsnummeret sættes tilbage. Prøvet fra 5 til 3 og fra 6 til 5 og frem igen uden datatab. Gendan ikke en backup i stedet: så mangler de koder, køb og fortrydelser, der er kommet til siden, og en kode, der er trykt i mellemtiden, dør.
 
-Fra version 5 til den udgave, der kørte før (version 3):
+**Fra version 6 til 5:** følg punkt 3-6 herunder med `= 5` i punkt 4 og `= 6`, før den nye udgave udrulles igen. `web` behøver ikke at blive rullet tilbage. Den gamle udgave sletter ikke kunder hos RevenueCat. De, der venter, bliver slettet, når den nye kører igen, men konti, der bliver slettet imens, skal slettes i hånden i RevenueCat.
+
+**Fra version 5 til 3**, udgaven fra før fortrydelserne:
 
 1. Rul `web` tilbage først, ellers fører "Fortryd aftale" til en 404-side.
 2. Skriv åbne fortrydelser ned: `docker exec <container> node service/admin.js withdrawals`. Den gamle udgave viser dem ikke og sender ikke det, der venter. Fortrydelser skal imens komme på mail.
