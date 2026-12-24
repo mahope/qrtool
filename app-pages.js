@@ -48,7 +48,7 @@ function adaptMain(main, file) {
     if (marks.length % 2 || marks.some((mark, i) => mark.includes('/') !== (i % 2 === 1))) throw new Error(`${file}: a web:only region is not closed`);
     return main
         .replace(/<!-- web:only -->[\s\S]*?<!-- \/web:only -->/g, '')
-        .replace(/<!-- app:only\s([\s\S]*?)-->/g, '$1')
+        .replace(/<!-- app:only\s+([\s\S]*?)\s*-->/g, '$1')
         // "Front page / Guides / Events" starts at Guides here, and a trail without links says nothing.
         .replace(/(<nav class="breadcrumb"[^>]*>)<a href="\/(?:en\/)?">[^<]*<\/a> \/ /, '$1')
         .replace(/<nav class="breadcrumb"[^>]*>(?:(?!<a )[\s\S])*?<\/nav>/, '')
