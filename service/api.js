@@ -81,7 +81,7 @@ function createApi({ config, billing, safety, accounts, logins, limiter, clientI
         if (code.state === 'blocked') return t('blockedNotice');
         if (code.state !== 'flagged') return null;
         if (!safety.canClear(code)) return t('flaggedStays');
-        return open ? `${t('flaggedNotice')} ${t('flaggedRecheck')}` : t('flaggedEnded');
+        return open ? `${t('flaggedNotice')} ${t('flaggedRecheck')}` : t('flaggedEndedApi');
     }
 
     // Without a subscription the owner does not see numbers, as on the pages.
@@ -179,6 +179,21 @@ function createApi({ config, billing, safety, accounts, logins, limiter, clientI
         return json(res, 200, accountJson(account));
     }
 
+    // For a subscription bought on the site: the app opens the portal without a login
+    // there. It returns to a page in dist/app/ (app-pages.js), because /konto also sells.
+    async function manage(account, req, res) {
+        if (!account.stripe_customer_id) throw new HttpError(409, 'nothingToManage');
+        if (!limiter.take(`manage:${account.id}`, 20)) throw new HttpError(429, 'tooMany');
+        let url;
+        try {
+            url = await billing.portalUrl(account, `${config.siteUrl}/app/${account.lang === 'da' ? 'faerdig' : 'en/done'}`);
+        } catch (error) {
+            log(`customer portal not opened: ${error.message}`);
+            throw new HttpError(502, 'portalDown');
+        }
+        return json(res, 200, { url });
+    }
+
     const routes = [
         ['POST', /^\/login$/, requestLogin],
         ['POST', /^\/login\/verify$/, verifyLogin],
@@ -190,6 +205,7 @@ function createApi({ config, billing, safety, accounts, logins, limiter, clientI
         ['PATCH', /^\/account$/, member(setLanguage)],
         ['DELETE', /^\/account$/, member(deleteAccount)],
         ['POST', /^\/account\/refresh$/, member(refresh)],
+        ['POST', /^\/account\/manage$/, member(manage)],
         ['GET', /^\/codes$/, member((account, req, res) =>
             json(res, 200, { codes: accounts.listCodes(account).map(code => codeJson(account, code, code.total)) }))],
         ['POST', /^\/codes$/, member(createCode)],

@@ -143,6 +143,7 @@ the RevenueCat settings, but then `canSubscribe` is false and `/account/refresh`
 | `GET /account` | | `{email, lang, appUserId, maxCodes, subscription, canSubscribe, deletion}` |
 | `PATCH /account` | `{lang}` | the account |
 | `POST /account/refresh` | | the account, read again from RevenueCat; call it after a purchase or restore |
+| `POST /account/manage` | | `{url}`: a short-lived link to the account's own customer portal at Stripe |
 | `DELETE /account?confirm=1` | | 204 |
 | `GET /codes` | | `{codes: [code]}` |
 | `POST /codes` | `{name, target}` | 201 code |
@@ -154,7 +155,8 @@ the RevenueCat settings, but then `canSubscribe` is false and `/account/refresh`
 `subscription` is null or `{active, source, store, status, plan, endsAt, renews, manageUrl}`: `source` is `stripe`
 or `store`, `store` is `app_store`, `play_store` or null, and `plan` is only known for Stripe. It is also shown
 with `active: false` while it gives no access but can still charge. Sell only when `canSubscribe` is true.
-`deletion` is `{allowed, code, message}`. `scans` is null without a subscription.
+For Stripe, `manageUrl` is the account page, which also sells and needs a login in the browser; it is kept for
+older apps. Use `POST /account/manage` instead when `source` is `stripe`. `deletion` is `{allowed, code, message}`. `scans` is null without a subscription.
 
 An error is `{error: {code, message}}` with a real status. `message` is in the account's language, or the phone's
 before login. The codes:
@@ -165,10 +167,33 @@ before login. The codes:
 | 401 | `unauthorized`: the token is missing, expired or logged out |
 | 403 | `need_subscription`, `blocked_notice`, `delete_blocked` |
 | 404 | `not_found`, also for another account's code |
-| 409 | `max_reached`, `delete_account_first`, `delete_store_first` |
+| 409 | `max_reached`, `delete_account_first`, `delete_store_first`, `nothing_to_manage` |
 | 410 | `code_expired` |
 | 413, 500 | `error` |
 | 429 | `too_many`, `too_many_codes`, `already_sent`, `still_sending` |
+| 502 | `portal_down`: Stripe did not answer, or refused |
+
+**No sales outside the stores.** The App Store and Google Play do not let an app lead to a purchase elsewhere, so no text
+from the API asks for one (`flaggedEndedApi` in `strings.js` is the app's edition of a text on the pages), and
+`test/service-api.test.js` checks it.
+
+**Managing a subscription from the site.** `POST /account/manage` opens the same portal as the button on the account page,
+for the Stripe customer of the account the token belongs to. Whoever has the link is logged in at Stripe as that
+customer, so ask for it when the customer presses the button, open it at once in the browser and never store or log it. An
+account can ask 20 times an hour, and one that has never been to Checkout on the site gets `nothing_to_manage`. The portal returns to
+`/app/faerdig` or `/app/en/done` on `SITE_URL`, which says to go back to the app. Those pages must be live before the
+service that uses them, so deploy `web` before `dynamisk`. Switching between month and year in the portal depends on
+`STRIPE_PORTAL_CONFIGURATION`.
+
+**Pages for the app.** Help, about, privacy, cookies and terms are at `https://qrtool.dk/app/...` without menu, footer,
+prices or links to a sale. `app-pages.js` makes them from the ordinary pages when the site is built:
+
+| | Danish | English |
+|---|---|---|
+| Help | `/app/guides/` | `/app/en/guides/` |
+| About and contact | `/app/om-qr-tool` | `/app/en/about` |
+| Privacy policy | `/app/privatlivspolitik` | `/app/en/privacy-policy` |
+| Terms | `/app/vilkaar` | `/app/en/terms` |
 
 **Guessing the code.** A code lasts 15 minutes, works once and allows 5 wrong guesses, and only together with the
 `loginId` from the same request, so a stranger's guesses do not use up the owner's code. One IP address gets 30
