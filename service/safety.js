@@ -5,6 +5,10 @@ const { transaction } = require('./db');
 
 const MAX_TARGET_LENGTH = 2000;
 const RECHECK_MS = 24 * 60 * 60 * 1000;
+// The longest Google lets a warning be shown when the answer does not say (Service Specific Terms, "Web Risk").
+const NO_EXPIRY_MS = 30 * 60 * 1000;
+const MAX_REMEMBERED = 1000;
+const RETRY_MS = 60 * 1000;
 const BLOCKLISTED = { threat: 'BLOCKLIST', checked: true };
 const THREATS = ['MALWARE', 'SOCIAL_ENGINEERING', 'UNWANTED_SOFTWARE'];
 
@@ -35,17 +39,34 @@ function parseTarget(input, ownHosts) {
     return { url: url.href };
 }
 
+// Google answers {} for a clean address. Everything else that is not a warning in the form
+// it describes is not an answer, and must never be taken for a clean one.
+function readAnswer(body) {
+    const fail = () => { throw new Error('Web Risk: unexpected answer'); };
+    if (!body || typeof body !== 'object' || Array.isArray(body)) fail();
+    if (!Object.keys(body).length) return { threat: null, expires: null };
+    const { threatTypes, expireTime } = body.threat || {};
+    if (body.error || !Array.isArray(threatTypes) || typeof threatTypes[0] !== 'string' || !/^[A-Z_]+$/.test(threatTypes[0])) fail();
+    const expires = expireTime === undefined ? null : Date.parse(expireTime);
+    if (Number.isNaN(expires)) fail();
+    return { threat: threatTypes[0], expires };
+}
+
 // Google's Safe Browsing API is for non-commercial use only; Web Risk is the
 // same data for paid products.
 function createWebRisk({ key, fetch = globalThis.fetch }) {
     if (!key) return null;
-    return async function lookup(target) {
+    // { threat, expires }: expires is when the answer may no longer be shown, null when Google
+    // does not say. Only uris:search: a single call to threatLists.computeDiff on the same Google
+    // account makes every uris:search a hundred times as expensive.
+    return async function lookup(target, signal = AbortSignal.timeout(5000)) {
         const query = new URLSearchParams([...THREATS.map(t => ['threatTypes', t]), ['uri', target]]);
         const response = await fetch(`https://webrisk.googleapis.com/v1/uris:search?${query}`, {
-            headers: { 'X-Goog-Api-Key': key }, signal: AbortSignal.timeout(5000)
+            headers: { 'X-Goog-Api-Key': key }, signal
         });
         if (!response.ok) throw new Error(`Web Risk: ${response.status}`);
-        return (await response.json()).threat?.threatTypes?.[0] || null;
+        // What JSON.parse says can quote the answer.
+        return readAnswer(await response.json().catch(error => { if (error instanceof SyntaxError) return null; throw error; }));
     };
 }
 
@@ -65,14 +86,31 @@ function createSafety({ db, webRisk, log, now }) {
     const renewReason = db.prepare(`UPDATE codes SET state_reason = ?
         WHERE id = ? AND target = ? AND state = 'flagged' AND state_by = 'auto'`);
 
+    // Google's warnings while they may be shown, for the warning page and the app. Only in memory.
+    const remembered = new Map(); // target -> { threat, expires }
+    // Returns the warning, or null when it has already expired.
+    function remember(target, { threat, expires }) {
+        const entry = { threat, expires: expires ?? now() + NO_EXPIRY_MS };
+        if (entry.expires <= now()) return null;
+        if (remembered.size >= MAX_REMEMBERED) remembered.delete(remembered.keys().next().value);
+        remembered.set(target, entry);
+        return entry;
+    }
+    const known = target => {
+        const entry = remembered.get(target);
+        return entry?.expires > now() ? entry : null;
+    };
+
     // { threat, checked }: checked is false when Web Risk is unreachable, so the
     // sweep below tries again. The answer can be old when it arrives: pass it
     // through recheck() in the transaction that acts on it.
-    async function check(target) {
+    async function check(target, signal) {
         if (refused(target)) return BLOCKLISTED;
         if (!webRisk) return { threat: null, checked: true };
         try {
-            return { threat: await webRisk(target), checked: true };
+            const found = await webRisk(target, signal);
+            if (found.threat) remember(target, found);
+            return { threat: found.threat, checked: true };
         } catch (error) {
             log(`target check failed: ${error.message}`);
             return { threat: null, checked: false };
@@ -107,6 +145,34 @@ function createSafety({ db, webRisk, log, now }) {
         return false;
     }
 
+    // What to tell somebody who scans a code that Google once warned about. Google does not allow
+    // an old answer to be shown, so it is asked again when the last one has expired.
+    // { threat }: a warning to show; { ours }: we refuse the domain; { clean }: the warning is
+    // lifted; {}: we do not know.
+    const asking = new Map(); // target -> { answer, at }: many scans at once are one question
+    async function renew(code) {
+        if (refused(code.target)) return { ours: true };
+        const entry = known(code.target);
+        if (entry) return { threat: entry.threat };
+        if (!webRisk) return {};
+        let question = asking.get(code.target);
+        if (!question || question.at <= now() - RETRY_MS) {
+            question = { at: now(), answer: check(code.target, AbortSignal.timeout(2000)) };
+            asking.set(code.target, question);
+        }
+        const result = await question.answer;
+        if (!result.checked) return {};
+        asking.delete(code.target);
+        transaction(db, () => record(code, result));
+        if (result.threat) return known(code.target) ? { threat: result.threat } : {};
+        return { clean: true };
+    }
+
+    function forget() {
+        for (const [target, { expires }] of remembered) if (expires <= now()) remembered.delete(target);
+        for (const [target, { at }] of asking) if (at <= now() - RETRY_MS) asking.delete(target);
+    }
+
     // Sites turn bad after the code is made, so targets are checked again daily.
     // A target a person released is not flagged again until it has been clean once:
     // then the mistake is corrected at Google, and a later hit is news.
@@ -123,7 +189,7 @@ function createSafety({ db, webRisk, log, now }) {
         return flagged;
     }
 
-    return { check, recheck, canClear, sweep };
+    return { check, recheck, refused, canClear, sweep, renew, remember, known, forget };
 }
 
-module.exports = { createSafety, createWebRisk, parseTarget, within };
+module.exports = { SHORTENERS, createSafety, createWebRisk, parseTarget, within };

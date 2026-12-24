@@ -27,6 +27,7 @@ they were last changed: move the date in both languages when the meaning changes
 | `server.js` | Starts everything; maintenance every 10 minutes |
 | `app.js` | The pages: scan, login, account, reports, webhooks |
 | `api.js` | The app's JSON API under `/api/v1` |
+| `client-ip.js` | Whose address a limit counts, and Cloudflare's address ranges |
 | `accounts.js`, `logins.js` | The rules for codes, accounts and login, shared by the pages and the API |
 | `billing.js` | Subscriptions from both sources, checkout, portal, webhooks |
 | `review.js` | Access for the stores' reviewers; off without its settings |
@@ -34,6 +35,7 @@ they were last changed: move the date in both languages when the meaning changes
 | `store-deletions.js` | Deletes the customer at RevenueCat after the account is deleted |
 | `withdrawals.js` | The withdrawal function on `/fortryd` |
 | `safety.js` | Which targets are allowed; Web Risk and the blocklist |
+| `links.js` | The app's check of scanned links; off without `LINK_CHECK=1` |
 | `mails.js`, `mailer.js` | Mail templates on one shared layout; SMTP |
 | `views.js`, `strings.js`, `static/` | Pages, texts in Danish and English, styles |
 | `shell.js` | Top menu and footer, the same as the site's. Change both when the site's menu changes |
@@ -70,6 +72,17 @@ where a one-hour window would allow 5 per window but could keep the customer out
 with the first request, so 60 minutes that begin late in one window can hold a few more than 20, and with a
 one-hour window nearly twice 5. A mail counts from the moment sending starts and is given back if it fails, so
 while the mail server hangs, a request can be refused although nothing has arrived yet.
+
+**Networks.** For IPv6, "one IP address" is a /64 network, which one subscriber has. The /48 around it, which one rented server can have,
+gets ten times as much for login, wrong codes, reports and withdrawals, and twice as much for the link check. A /64 at its own limit uses up nothing of its /48.
+
+**When the memory is full.** The counters are in memory: at most 50,000 networks and 100,000 addresses or accounts of each kind. A stranger with many networks can fill that, and must
+then neither keep new customers out nor lift a limit:
+
+- Login, the forms (reports and withdrawals) and the link check each have their own memory, and networks are never in the same one as email addresses and accounts.
+- When there is no room, the oldest network is forgotten. That stranger has plenty of others anyway.
+- Of email addresses and accounts the least used is forgotten, never one that has reached its limit. New ones are only refused if every one of the 100,000 has reached its limit.
+- The log says so once a day for each kind, without addresses, and `GET /health/limits` answers 503 with the kind for an hour after it last happened.
 
 The refusal page says so: while any mail to the address is still on its way, it asks the visitor to check the
 inbox in a moment and try again, and only afterwards does it point to the links already sent.
@@ -133,7 +146,7 @@ Directive 2011/83/EU). It is at `/fortryd` on `BASE_URL`. The words on the links
   receipts an hour go to addresses without an account. The rest wait; the withdrawal counts and the notice is sent at once.
 - **Nothing is cancelled or refunded by the service**, and nothing tells the visitor whether the address is a customer's. A
   person checks the deadline, cancels and refunds in Stripe and answers the customer. The law gives 14 days for the refund.
-- One IP address (for IPv6 one /64 network) can send 10 an hour, and one address gets 5 receipts a day unless its owner is
+- One IP address (see [Login limits](#login-limits) for IPv6) can send 10 an hour, and one address gets 5 receipts a day unless its owner is
   logged in. The refusal says to write a mail instead, and so does every error on the page. The log says that it happened.
 - A statement is deleted after 12 months, handled or not; the backups hold it up to 30 days more. It is not tied to the account, so it survives when the account is deleted.
 - Purchases in the app are withdrawn from at Apple or Google.
@@ -214,15 +227,22 @@ can be left open for up to 31 minutes. If it is then paid, the log says `subscri
 ### Customers at Stripe
 
 Stripe gets the email when the payment page is opened. When an account is deleted, its customer at Stripe is deleted too if there is no
-subscription, invoice or payment there, whatever its state. Otherwise it stays, because the Danish Bookkeeping Act wants the invoices kept for five years **from the
+subscription, invoice or payment there, whatever its state. That happens in the background, so the customer does not wait for Stripe. Otherwise it stays, because the Danish Bookkeeping Act wants the invoices kept for five years **from the
 end of the financial year they belong to** (section 12).
 
 The key needs `Customers: write`, `Invoices: read` and `PaymentIntents: read` for this. Without them, or when Stripe does not answer, the account is
 deleted and the customer stays, and the log says `cus_… is kept at Stripe although its account is deleted`. It is not tried again.
 
+A restart in the middle loses the clean-up, and the customer stays. So the log says `customer at Stripe of a deleted account: clean-up begun`, and then either `clean-up ended` or the line above. Begun
+without an end is one that was lost. The line has no id, and there is no queue as for RevenueCat, whose table only holds app user ids; one for Stripe needs a migration. The yearly clean-up finds
+these customers: they have an email but no subscription, invoice or payment.
+
 So somebody has to clean up by hand, once a year after the financial year has ended:
 
-1. In Stripe, take the customers with `account_id` in their metadata: other products share the Stripe account. Keep those with a running subscription.
+1. In Stripe, take the customers with `product` = `qrtool` in their metadata: other products share the Stripe account, and one of them can also
+   write an `account_id`. Keep those with a running subscription.
+   Customers from before `product` was added at the end of December 2026 only have an `account_id`. Look at each by hand: the request that made it, in the log in Stripe's
+   Dashboard, has an idempotency key that begins with `qrtool-customer-`. If you cannot see that it is ours, leave it.
 2. Skip those who still have an account here. The id is the one in the metadata, and this prints 1 for an account that exists:
    `docker exec <container> node -e "console.log(new (require('node:sqlite').DatabaseSync)('/data/qrtool.db',{readOnly:true}).prepare('SELECT count(*) AS n FROM accounts WHERE id = ? AND stripe_customer_id = ?').get(process.argv[1],process.argv[2]).n)" <account id> <cus_...>`
 3. **Without any invoice or payment:** delete them now.
@@ -323,6 +343,7 @@ the RevenueCat settings, but then `canSubscribe` is false and `/account/refresh`
 | `PATCH /codes/{id}` | `{name?, target?}` | the code |
 | `DELETE /codes/{id}?confirm=1` | | 204 |
 | `GET /codes/{id}/scans` | | `{total, recent, days: [{day, count}]}`; the last 30 days that had scans |
+| `POST /links/check` | `{url}` | `{result, warning, redirect}`, without a token; see [Checking scanned links](#checking-scanned-links) |
 
 `subscription` is null or `{active, source, store, status, plan, endsAt, renews, manageUrl}`: `source` is `stripe`
 or `store`, `store` is `app_store`, `play_store` or null, and `plan` is only known for Stripe. It is also shown
@@ -340,7 +361,7 @@ before login. The codes:
 | 400 | `bad_request`, `email_invalid`, `code_wrong`, `name_missing`, `target_missing`, `target_invalid`, `target_protocol`, `target_too_long`, `target_loop`, `target_shortener`, `target_threat`, `confirm_missing` |
 | 401 | `unauthorized`: the token is missing, expired or logged out |
 | 403 | `need_subscription`, `blocked_notice`, `delete_blocked` |
-| 404 | `not_found`, also for another account's code |
+| 404 | `not_found`, also for another account's code, and for `/links/check` when it is off |
 | 409 | `max_reached`, `delete_account_first`, `delete_store_first`, `nothing_to_manage` |
 | 410 | `code_expired` |
 | 413, 500 | `error` |
@@ -423,6 +444,53 @@ RevenueCat, and the service does not start with one that is. Without the setting
 subscription is read (within a day, or at `/account/refresh`), and a phone that is still logged in only sees an account
 without a subscription. The log says at every start whether either of them is on.
 
+## Checking scanned links
+
+The app asks `POST /links/check` about the link in a code somebody has scanned. Off unless `LINK_CHECK=1` and `WEB_RISK_API_KEY` are
+set; the answer is then 404, and the app says "could not be checked". `links.js` has the rules.
+
+**The answer.** `result` is `none` (no known warnings), `warning` or `unknown` (could not be checked). Anything that goes wrong is
+`unknown`, never `none`. `warning` is null or `{type, source, expiresAt}`. With `source: "google"` the `type` is `social_engineering`,
+`malware` or `unwanted_software`; with `source: "qrtool"` it is `blocked`: a domain we refuse, or a code we have stopped. `redirect` is null, or
+`{pointsTo}` for a short link; `pointsTo` is null when we could not see where it leads, and then `result` is not `none`.
+
+**Privacy.** Nothing says who asks. The address never reaches the database, the log or an error, and a test holds that. In memory there
+are only warnings until they expire, the counts for the hour and the day, and a count per network for a day. A login in the address and what comes after `#` are
+removed before Google is asked.
+
+**Short links.** Only the hosts in `REDIRECTORS` are followed: headers only, no cookies, at most five steps. The first address that is not on the
+list is checked and not visited. Each step is looked up in DNS once, every address found must be public, and the connection goes to that address
+and not to the name. We ask with `HEAD`, from our server and with our own `User-Agent`, so a link that treats phones differently can show us another
+address than the phone gets: never promise more than "points to". A code on `REDIRECT_BASE_URL` is read in the database, so it does not count as a scan.
+
+**Money.** Web Risk's `uris:search` is [free up to 100,000 lookups a month](https://cloud.google.com/web-risk/pricing), then $0.50 per 1,000 (read
+24 December 2026). `LINK_CHECK_DAILY` is the most the app may use in a day; the default 2,500 is 77,500 a month, and leaves room for the daily check of
+about 700 dynamic codes. With more codes, or a higher limit, there will be a bill. A short link costs two lookups. An hour gets at most 12 % of the day (300), so a
+burst cannot use the day up. Over a limit the app gets `unknown`, the log says so once, and the dynamic codes are still checked. The counts start over
+when the service restarts, so many restarts in a day can cost money; a budget alert at Google tells.
+
+> **Never call `threatLists.computeDiff` on this Google account**, from here or from another project on the same billing account. It moves
+> `uris:search` to $50 per 1,000, for the dynamic codes too.
+
+**Limits.** One network gets 100 checks in ten minutes and 800 a day, because mobile networks let many customers share one address. For IPv6 a network is a /64, and the /48
+around it gets 200 and 1,600, because one rented server can have a whole /48. One network, or one /48, can cause at most half of an hour's lookups, so it cannot switch the check off for everybody.
+At most 50,000 networks are counted at a time; when it is full, the oldest is forgotten. The limits for the hour and the day are kept apart, so they still hold. 20 checks run at once, and only `application/json` is taken, so a page elsewhere cannot spend its visitors' limits. An answer is about one address and only holds our own
+verdict, never Google's answer or a list. That keeps it from being a free lookup service for others.
+
+**Watch it.** `/health/link-check` is 503 when a limit is reached, when Web Risk has failed three times in a row within the last hour, or when there was no room for more networks within the last hour. It says which, and never an
+address. It is `ok` when the check is off.
+
+**Google's terms.** The [Service Specific Terms](https://cloud.google.com/terms/service-terms), section "Web Risk", let us show a warning about a particular site when
+the answer from Google is used before it expires, or within 30 minutes when it does not say, and with attribution and a conspicuous notice that the protection cannot be guaranteed. So `expiresAt` is
+always set for Google's warnings, and the app takes the warning down when it passes. The app must also follow [Google's rules for warnings](https://docs.cloud.google.com/web-risk/docs/user-warnings):
+"may be" and never "is", "Advisory provided by Google" with a link, a link to read more, and the notice before the check is switched on. A warning from
+us (`source: "qrtool"`) must not name Google.
+[Web Risk's overview](https://docs.cloud.google.com/web-risk/docs/overview) also says that "the information returned by the Web Risk must not be redistributed". The terms do not repeat it.
+We read it as a ban on sharing the list or the answers as data; the app and this service are together our "Customer Application", and it shows one warning about
+one address. That is our own reading (24 December 2026) and not an answer from Google.
+
+**On and off.** `DEPLOYMENT.md` has the steps. Test with [Google's own test addresses](https://testsafebrowsing.appspot.com/), never with a real scam.
+
 ## Abuse
 
 - Targets must be public http(s) addresses: no IP addresses, no link shorteners, no other dynamic codes.
@@ -443,9 +511,11 @@ without a subscription. The log says at every start whether either of them is on
   was missing, and a later daily check found that one bad too, no mail was sent about it, and after `release` the
   owner can change back to it. A reason in `show` other than the one in the mail can be a sign of this, but the reason
   can also be the same. If both conditions hold, refuse the original host with `block-domain` first, and then run
-  `release`. The host's address is in the mail, because `show` only prints the current target. The warning page shows
-  the current host name and links to Google's advisory, although Google has not assessed the new target.
+  `release`. The host's address is in the mail, because `show` only prints the current target.
   A warning set with `flag` needs `release`. The owner is only told that a save can lift the warning when it can.
+- The warning page only shows Google's answer while it may be shown: until its expiry, or 30 minutes when it has none. Then the next scan asks Google again
+  about the current target. Clean lifts the warning at once, as the daily check does. When there is no answer, or no key, the visitor sees "We cannot check the address
+  right now" with the address, no mention of Google and a link to continue, and is not sent on. That is also shown first after a restart if Google does not answer.
 - If Web Risk gives another reason for a target that already has an automatic warning, the reason is updated
   without a new mail, also when the owner has changed the target since the warning was set. The blocklist never
   replaces a reason from Web Risk.
@@ -501,7 +571,9 @@ docker exec <container> node service/admin.js block-domain example.com   # toget
 | `MAIL_FROM` | e.g. `QR Tool <no-reply@qrtool.dk>` |
 | `ABUSE_EMAIL` | Receives reports, warnings and notices of withdrawals |
 | `WEB_RISK_API_KEY` | Optional, but needed before launch: without it only the local blocklist is used |
-| `CLIENT_IP_HEADER` | Header with the visitor's address for rate limits (default `x-forwarded-for`, last entry). Behind Cloudflare: `cf-connecting-ip` |
+| `LINK_CHECK` | `1` lets the app check scanned links. Without it, or without `WEB_RISK_API_KEY`, the address answers 404 |
+| `LINK_CHECK_DAILY` | The most lookups at Google the app may cause in a day (default 2500) |
+| `CLIENT_IP_HEADER` | Header with the visitor's address for rate limits (default `x-forwarded-for`, last entry). Behind Cloudflare: `cf-connecting-ip`. Any other header than the default only counts when the last entry of `x-forwarded-for` is one of Cloudflare's addresses (`client-ip.js`); otherwise that entry is used |
 | `MAX_CODES` | Codes per account (default 50; also written on the pricing pages) |
 | `SITE_URL`, `PORT` | Defaults `https://qrtool.dk` and 3000 |
 | `MAIL_DIR` | Development instead of `SMTP_URL`: mails are written there as files |

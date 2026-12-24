@@ -6,10 +6,11 @@ const path = require('node:path');
 
 const { createAccounts, dayOf } = require('./accounts');
 const { createApi } = require('./api');
+const { createClientIp } = require('./client-ip');
 const { START_REQUEST } = require('./contract');
 const { emptyLog, withoutSync } = require('./db');
 const { html } = require('./html');
-const { HttpError, createLimiter, networkOf, readBody } = require('./http');
+const { HttpError, createLimiter, createNetworkLimiter, readBody } = require('./http');
 const { SESSION_MS, createLogins, parseEmail } = require('./logins');
 const mails = require('./mails');
 const { sameSecret } = require('./revenuecat');
@@ -32,14 +33,22 @@ const STATIC = {
     'schibsted-grotesk-latin.woff2': [path.join(__dirname, '../fonts/schibsted-grotesk-latin.woff2'), 'font/woff2']
 };
 
-function createApp({ db, config, billing, safety, store = null, send, log = console.error, now = Date.now }) {
+function createApp({ db, config, billing, safety, links = null, store = null, send, log = console.error, now = Date.now, maxKeys }) {
     checkReviewAccount(db, config.review);
     const views = createViews(config);
-    const limiter = createLimiter(now);
-    const logins = createLogins({ db, config, send, limiter, now });
+    // Login has its own, and networks are apart from addresses, so nobody can fill one from another.
+    const memory = name => ({ name, log, ...(maxKeys && { maxKeys }) });
+    const limits = {
+        loginNetworks: createNetworkLimiter(now, memory('networks at login')),
+        loginEmails: createLimiter(now, memory('email addresses at login')),
+        formNetworks: createNetworkLimiter(now, memory('networks at the forms')),
+        receipts: createLimiter(now, memory('email addresses for receipts')),
+        accounts: createLimiter(now, memory('accounts in the app'))
+    };
+    const logins = createLogins({ db, config, send, networks: limits.loginNetworks, emails: limits.loginEmails, now });
     const storeDeletions = createStoreDeletions({ db, config, store, log, now });
     const accounts = createAccounts({ db, config, billing, safety, storeDeletions, now });
-    const withdrawals = createWithdrawals({ db, config, send, limiter, log, now });
+    const withdrawals = createWithdrawals({ db, config, send, log, now });
     const secure = config.baseUrl.startsWith('https:');
     const cookieName = secure ? '__Host-qrtool' : 'qrtool';
     const origins = [...new Set([config.baseUrl, config.redirectUrl])];
@@ -85,9 +94,8 @@ function createApp({ db, config, billing, safety, store = null, send, log = cons
         return /^(da|nb|nn|no|sv|fo)\b/.test(first) ? 'da' : 'en';
     }
 
-    // The proxy appends the address it saw last, so earlier entries can be forged.
-    const clientIp = req => networkOf(String(req.headers[config.clientIpHeader] || '').split(',').at(-1).trim() || req.socket.remoteAddress);
-    const api = createApi({ config, billing, safety, accounts, logins, limiter, clientIp, reply, log });
+    const clientIp = createClientIp({ header: config.clientIpHeader, log, now });
+    const api = createApi({ config, billing, safety, accounts, logins, limiter: limits.accounts, links, clientIp, reply, log });
 
     async function form(req) {
         const { origin } = req.headers;
@@ -99,7 +107,7 @@ function createApp({ db, config, billing, safety, store = null, send, log = cons
 
     // A code keeps opening its target after the subscription ends: it may be
     // printed on something nobody can change. Only the owner's editing and numbers stop.
-    function scan(req, res, { slug }, lang) {
+    async function scan(req, res, { slug }, lang) {
         const code = statements.codeBySlug.get(slug);
         const t = translator(lang);
         const refuse = (status, key) => reply(res, status, views.message(lang, { title: t(`${key}Title`), text: t(`${key}Text`), tone: key === 'blocked' && 'err' }));
@@ -115,8 +123,20 @@ function createApp({ db, config, billing, safety, store = null, send, log = cons
                 log(`scan not counted: ${error.message}`); // the visitor still gets through
             }
         }
-        if (code.state === 'flagged') return reply(res, 200, views.scanWarning(lang, code));
-        return reply(res, 302, '', { Location: code.target, 'Referrer-Policy': 'no-referrer' });
+        const go = target => reply(res, 302, '', { Location: target, 'Referrer-Policy': 'no-referrer' });
+        if (code.state !== 'flagged') return go(code.target);
+        if (code.state_by === 'admin' || code.state_reason === 'BLOCKLIST') return reply(res, 200, views.scanWarning(lang, code));
+
+        let verdict = {};
+        try {
+            verdict = await safety.renew(code);
+        } catch (error) {
+            log(`warning not renewed: ${error.message}`);
+        }
+        if (verdict.ours || verdict.threat) return reply(res, 200, views.scanWarning(lang, code, verdict.threat));
+        const current = verdict.clean && statements.codeBySlug.get(slug);
+        if (current?.state === 'active') return go(current.target);
+        return reply(res, 200, views.scanUnchecked(lang, code));
     }
 
     // ---------------------------------------------------------------- login
@@ -253,7 +273,7 @@ function createApp({ db, config, billing, safety, store = null, send, log = cons
         if (!REASONS.includes(values.reason)) return fail('reportReasonMissing');
         const contact = values.contact ? parseEmail(values.contact) : null;
         if (values.contact && !contact) return fail('emailInvalid');
-        if (!limiter.take(`report:${clientIp(req)}`, 10)) throw new HttpError(429, 'tooMany');
+        if (!limits.formNetworks.take('report', clientIp(req), 10)) throw new HttpError(429, 'tooMany');
         const code = statements.codeBySlug.get(slug);
         if (!code && !statements.retired.get(slug)) return fail('reportSlugUnknown');
         const details = String(values.details || '').slice(0, 2000);
@@ -300,7 +320,7 @@ function createApp({ db, config, billing, safety, store = null, send, log = cons
         // the address of somebody who is logged in: a stranger may have used up its receipts.
         // The refusal says how to withdraw anyway: the right does not wait.
         const own = logins.sessionAccount(sessionValue(req))?.email === values.receiptTo;
-        const allowed = limiter.take(`withdraw-ip:${clientIp(req)}`, 10) && (own || limiter.take(`withdraw:${values.receiptTo}`, 5, DAY));
+        const allowed = limits.formNetworks.take('withdraw', clientIp(req), 10) && (own || limits.receipts.take(values.receiptTo, 5, DAY));
         if (!allowed) {
             log('withdrawal refused: limit reached, the visitor was asked to write a mail');
             const t = translator(lang);
@@ -384,6 +404,8 @@ function createApp({ db, config, billing, safety, store = null, send, log = cons
         ['GET', /^\/health$/, health],
         ['GET', /^\/health\/withdrawals$/, healthOf(withdrawals)],
         ['GET', /^\/health\/store-deletions$/, healthOf(storeDeletions)],
+        ['GET', /^\/health\/limits$/, healthOf({ problem: () => Object.values(limits).map(limiter => limiter.problem()).find(Boolean) || null })],
+        ['GET', /^\/health\/link-check$/, healthOf(links || { problem: () => null })],
         ['GET', /^\/robots\.txt$/, (req, res) => reply(res, 200, 'User-agent: *\nDisallow: /\n', { 'Content-Type': 'text/plain' })],
         ['GET', /^\/static\/(?<file>[\w.-]+)$/, staticFile]
     ];
@@ -418,7 +440,9 @@ function createApp({ db, config, billing, safety, store = null, send, log = cons
         logins.clean();
         db.prepare('DELETE FROM reports WHERE handled_at <= ?').run(now() - REPORT_KEEP_MS);
         db.prepare('DELETE FROM stripe_events WHERE received_at <= ?').run(now() - 90 * DAY);
-        limiter.clean();
+        for (const limiter of Object.values(limits)) limiter.clean();
+        links?.forget();
+        safety.forget();
         emptyLog(db); // what was deleted since the last round
         await withdrawals.maintain();
         for (const slug of await safety.sweep()) {

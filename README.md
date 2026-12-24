@@ -12,7 +12,7 @@ Lavet af [Mahoje](https://mahoje.dk)
 - **Download:** PNG, JPG, SVG, WebP og PDF, 256-2048 px eller en valgfri printstørrelse i mm.
 - **Batch:** op til 100 koder som ZIP eller print-ark i PDF, evt. importeret fra CSV.
 - **Scanner:** `/scan-qr-kode` læser koder fra kamera eller billede.
-- **Dynamiske koder (betalt):** skift linket efter tryk og tæl scanninger. Kører som en selvstændig tjeneste i `service/`, se [docs/dynamic-codes.md](docs/dynamic-codes.md).
+- **Dynamiske koder (betalt):** skift linket efter tryk og tæl scanninger. Kører som en selvstændig tjeneste i `service/`, se [docs/dynamic-codes.md](docs/dynamic-codes.md). Tjenesten kan også tjekke links, som appen scanner, hos Google Web Risk (slukket som udgangspunkt). Sitets egen scanner sender intet.
 - **Historik (tilvalg), lys/mørk tema og PWA** med offline-side.
 
 Brugen er beskrevet i [docs/features.md](docs/features.md).

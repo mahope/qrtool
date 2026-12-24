@@ -213,18 +213,33 @@ ${subscription && scansSection(t, lang, { days, total, recent })}
         });
     }
 
+    // Google asks for its name and a page to read more on, and only on warnings that come from Google:
+    // https://docs.cloud.google.com/web-risk/docs/user-warnings
+    const READ_MORE = {
+        SOCIAL_ENGINEERING: 'https://www.antiphishing.org/',
+        MALWARE: 'https://developers.google.com/search/docs/monitor-debug/security/malware',
+        UNWANTED_SOFTWARE: 'https://www.google.com/about/unwanted-software-policy.html'
+    };
+
     // The one place with a filled color: nobody may miss it.
-    function scanWarning(lang, item) {
+    // threat is what Google says now, or empty when the warning is ours.
+    function scanStop(lang, item, name, threat) {
         const t = translator(lang);
+        const readMore = threat && Object.hasOwn(READ_MORE, threat) && READ_MORE[threat];
         return page({
-            lang, title: t('warningTitle'), bleed: true,
-            body: html`<div class="alarm"><div class="wrap">${icon('warn')}<h1>${t('warningTitle')}</h1><p>${t('warningText')}</p></div></div>
+            lang, title: t(`${name}Title`), bleed: true,
+            body: html`<div class="alarm"><div class="wrap">${icon('warn')}<h1>${t(`${name}Title`)}</h1><p>${t(`${name}Text`)}</p></div></div>
 <div class="wrap after-alarm"><p>${t('warningTarget')}<br><strong class="host">${new URL(item.target).hostname}</strong></p><p>${t('warningAdvice')}</p>
 <div class="actions"><a class="btn btn-secondary" href="${config.baseUrl}/anmeld?kode=${item.slug}&amp;lang=${lang}">${t('reportCode')}</a>
 <a class="continue" href="${item.target}" rel="noreferrer nofollow">${t('warningContinue')}</a></div>
-${item.state_by === 'auto' && item.state_reason !== 'BLOCKLIST' && html`<p class="hint"><a href="https://cloud.google.com/web-risk/docs/advisory" rel="noreferrer">${t('googleAdvisory')}</a></p>`}</div>`
+${readMore && html`<p class="hint"><a href="${readMore}" rel="noreferrer">${t(`readMore_${threat}`)}</a></p>`}
+${threat && html`<p class="hint"><a href="https://cloud.google.com/web-risk/docs/advisory" rel="noreferrer">${t('googleAdvisory')}</a></p>`}</div>`
         });
     }
+
+    const scanWarning = (lang, item, threat) => scanStop(lang, item, 'warning', threat);
+    // Google's last answer has expired and there is no new one, so nothing is said about the page.
+    const scanUnchecked = (lang, item) => scanStop(lang, item, 'unchecked');
 
     function report(lang, { slug = '', error, form = {} } = {}) {
         const t = translator(lang);
@@ -281,7 +296,7 @@ ${field({ name: 'receipt', label: t('withdrawReceipt'), type: 'email', value: fo
         });
     }
 
-    return { account, code, confirmLogin, confirmWithdrawal, login, message, report, scanWarning, withdraw, withdrawn };
+    return { account, code, confirmLogin, confirmWithdrawal, login, message, report, scanUnchecked, scanWarning, withdraw, withdrawn };
 }
 
 module.exports = { REASONS, createViews, dateText, qrSvg, storeName };

@@ -3,6 +3,7 @@
 const { isIPv6 } = require('node:net');
 
 const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 
 // key names the text in strings.js, and values fill its placeholders.
 class HttpError extends Error {
@@ -28,13 +29,49 @@ function readBody(req, limit) {
     });
 }
 
-function createLimiter(now) {
-    const hits = new Map();
+const CLEAN_MS = 10 * 1000;
+
+// Never more than maxKeys in memory, and never closed to new ones because it is full: a stranger
+// who fills it would keep every new customer out. The keys that no longer count go first. Then
+// either the oldest one goes (for networks, of which a stranger has plenty), or the least used
+// one, never one that has reached its limit: that is for the limits on a mail address or an
+// account, which nobody may lift by filling the memory. So keep the two kinds apart.
+function createLimiter(now, { maxKeys = 100000, evict = 'least used', name = 'keys', log = () => {} } = {}) {
+    const hits = new Map(); // the oldest first
+    let cleanedAt = -Infinity;
+    let fullAt = -Infinity;
+    let loggedAt = -Infinity;
+
+    function leastUsed() {
+        let least = null;
+        for (const [key, entry] of hits) {
+            if (entry.count >= entry.max || entry.count >= least?.count) continue;
+            least = { key, count: entry.count };
+            if (least.count <= 1) break;
+        }
+        return least?.key;
+    }
+
+    // Returns whether there is room for one more.
+    function makeRoom() {
+        if (hits.size < maxKeys) return true;
+        if (now() - cleanedAt >= CLEAN_MS) clean();
+        if (hits.size < maxKeys) return true;
+        fullAt = now();
+        if (now() - loggedAt >= DAY) {
+            loggedAt = now();
+            log(`the memory for limits is full of ${name}, so some are forgotten early`);
+        }
+        return hits.delete(evict === 'oldest' ? hits.keys().next().value : leastUsed());
+    }
+
     // Returns the counter, so the caller can give the hit back, or null at the limit.
     const take = (key, max, windowMs = HOUR) => {
         let entry = hits.get(key);
         if (!entry || entry.until <= now()) {
-            entry = { count: 0, until: now() + windowMs };
+            hits.delete(key); // to come last again
+            if (!makeRoom()) return null;
+            entry = { count: 0, max, until: now() + windowMs };
             hits.set(key, entry);
         }
         if (entry.count >= max) return null;
@@ -45,10 +82,37 @@ function createLimiter(now) {
         const entry = hits.get(key);
         return Boolean(entry && entry.until > now() && entry.count >= max);
     };
-    const clean = () => {
+    function clean() {
+        cleanedAt = now();
         for (const [key, entry] of hits) if (entry.until <= now()) hits.delete(key);
-    };
-    return { take, full, clean };
+    }
+    // What a monitor outside the service needs to hear, or null. Never a key.
+    const problem = () => (now() - fullAt < HOUR ? `too many ${name}` : null);
+    return { take, full, clean, problem };
+}
+
+// The /48 around an IPv6 network, which one rented server can have. Anything else is its own.
+const widerThan = network => network.replace(/^((?:[^:]+:){2}[^:]+):[^:]+::\/64$/, '$1::/48');
+
+// Limits per network, as networkOf gives it. The /48 around an IPv6 network has a limit too, or
+// its 65,536 networks would be as many visitors. It is higher, because a mobile network can
+// have many customers in one, and a network at its own limit uses up nothing of it.
+function createNetworkLimiter(now, options) {
+    const limiter = createLimiter(now, { maxKeys: 50000, ...options, evict: 'oldest' });
+    // Returns { giveBack }, or null at the limit.
+    function take(name, network, max, { windowMs = HOUR, around = 10 * max } = {}) {
+        const key = of => `${name} ${windowMs} ${of}`;
+        if (limiter.full(key(network), max)) return null;
+        const wide = widerThan(network);
+        const counters = [];
+        for (const [of, limit] of wide === network ? [[network, max]] : [[wide, around], [network, max]]) {
+            const counter = limiter.take(key(of), limit, windowMs);
+            if (!counter) return null;
+            counters.push(counter);
+        }
+        return { giveBack: () => { for (const counter of counters) counter.count -= 1; } };
+    }
+    return { take, clean: limiter.clean, problem: limiter.problem };
 }
 
 // What a limit per address counts. One subscriber has a whole /64 of IPv6 addresses.
@@ -61,4 +125,4 @@ function networkOf(address) {
     return `${groups.slice(0, 4).map(group => parseInt(group, 16).toString(16)).join(':')}::/64`;
 }
 
-module.exports = { HttpError, createLimiter, networkOf, readBody };
+module.exports = { HttpError, createLimiter, createNetworkLimiter, networkOf, readBody, widerThan };

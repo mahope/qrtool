@@ -133,13 +133,21 @@ test('app pages: what the site keeps in the browser is not told to the app\'s us
         assert.doesNotMatch(inApp, site, `app/${file}`);
     }
     const policy = {
-        'privatlivspolitik.html': [/QR-historik er slået fra som standard/, /Historikken er slået til fra start/, /højst 100 koder/, /Adgangskoden bliver fjernet fra en WiFi-kode/, /Slår du den fra, bliver den slettet/, /ikke med i telefonens sikkerhedskopi/, /Billederne fra kameraet bliver ikke gemt/],
-        'en/privacy-policy.html': [/QR history is off by default/, /The history is on from the start/, /at most 100 codes/, /The password is removed from a WiFi code/, /If you turn it off, it is deleted/, /not in the phone's backup/, /The pictures from the camera are not kept/]
+        'privatlivspolitik.html': [/QR-historik er slået fra som standard/, /Historikken er slået til fra start/, /højst 100 koder/, /Adgangskoden bliver fjernet fra en WiFi-kode/, /Slår du den fra, bliver den slettet/, /ikke med i telefonens sikkerhedskopi/, /Billederne fra kameraet bliver ikke gemt/, /ikke er noget køb. Det er normalt højst 14 dage/, /På Android ligger filen i appen i mindst en time/,
+            /spørger Google Web Risk/, /Google får linket, men intet om dig/, /peger på, men vi besøger den ikke/, /husker den også din IP-adresse i cirka et døgn/, /nogle farlige sider bliver ikke fundet/],
+        'en/privacy-policy.html': [/QR history is off by default/, /The history is on from the start/, /at most 100 codes/, /The password is removed from a WiFi code/, /If you turn it off, it is deleted/, /not in the phone's backup/, /The pictures from the camera are not kept/, /there is no purchase. That is normally at most 14 days/, /On Android the file stays in the app for at least an hour/,
+            /asks Google Web Risk/, /Google gets the link, but nothing about you/, /points to, but we do not visit it/, /remembers your IP address for about a day/, /some risky sites may not be identified/]
     };
     for (const [file, [onSite, ...inApp]] of Object.entries(policy)) {
         assert.match(shown(read(path.join(DIST, file))), onSite, file);
         for (const words of inApp) assert.match(shown(read(path.join(APP, file))), words, `app/${file}`);
     }
+    // The app sends scanned links to be checked, the site's scanner sends nothing.
+    for (const file of ['om-qr-tool.html', 'en/about.html']) {
+        assert.match(shown(read(path.join(APP, file))), /bortset fra links, når appen tjekker dem|except links when the app checks them/, `app/${file}`);
+        assert.doesNotMatch(shown(read(path.join(DIST, file))), /når appen tjekker|when the app checks/, file);
+    }
+    for (const file of ['privatlivspolitik.html', 'en/privacy-policy.html']) assert.doesNotMatch(shown(read(path.join(DIST, file))), /Tjek af links|Checking links/, file);
 });
 
 test('app pages: kept out of search, with the ordinary page as canonical', () => {

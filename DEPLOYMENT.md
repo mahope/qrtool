@@ -50,10 +50,10 @@ En egen Dokploy-app ved siden af sitet: `dynamisk` i samme projekt, på samme se
 4. **Betalingsfejl:** sæt Stripe til at annullere abonnementet, når alle forsøg er brugt. Så kan ejeren ikke længere ændre koder eller se scanninger, og ejeren får besked. De trykte koder virker stadig. Vælg aldrig "leave the subscription past-due": så beholder ejeren adgangen for altid uden betaling.
 5. **Webhook:** `https://konto.qrtool.dk/stripe/webhook` med API-version `2026-12-16.endive` og hændelserne `customer.subscription.created`, `.updated`, `.deleted`, `.paused`, `.resumed`, `invoice.paid` og `invoice.payment_failed`.
 6. **Variabler:** se tabellen i [docs/dynamic-codes.md](docs/dynamic-codes.md). Start med testnøgler. Live kræver både en live-nøgle og `STRIPE_LIVE_MODE=1`.
-7. **Backup:** kopiér databasen dagligt med SQLites egen backup, ikke ved at kopiere filen, mens tjenesten kører. I drift gør en Dokploy-schedule det kl. 03:20, og volumet sendes til Object Storage kl. 03:35 (30 kopier):
+7. **Backup:** kopiér databasen dagligt med SQLites egen backup, ikke ved at kopiere filen, mens tjenesten kører. I drift gør en Dokploy-schedule det kl. 03:20 (se "Hver nat" nedenfor), og volumet sendes til Object Storage kl. 03:35 (30 kopier). I hånden:
    `docker exec <container> node -e "const s=require('node:sqlite');s.backup(new s.DatabaseSync('/data/qrtool.db'),'/data/backup.db').then(()=>console.log('ok'))"`
 8. **Tjek:** `curl -fsS https://konto.qrtool.dk/health` giver `ok`. Lav et testkøb, opret en kode, scan den, skift destination, og scan igen.
-9. **Overvågning:** sundhedstjek på begge domæner. Er tjenesten nede, virker ingen af de trykte koder. Overvåg også `https://konto.qrtool.dk/health/withdrawals`: 503 betyder, at en fortrydelse har ventet over en time på sin mail, eller at en sag har været åben i over 10 dage. Se den med `node service/admin.js withdrawals`. Alarmen må ikke gå via den samme mailserver. Sælger appen abonnementer, så overvåg også `https://konto.qrtool.dk/health/store-deletions`: 503 betyder, at slettede konti stadig findes hos RevenueCat, og svaret siger hvorfor.
+9. **Overvågning:** sundhedstjek på begge domæner. Er tjenesten nede, virker ingen af de trykte koder. Overvåg også `https://konto.qrtool.dk/health/withdrawals`: 503 betyder, at en fortrydelse har ventet over en time på sin mail, eller at en sag har været åben i over 10 dage. Se den med `node service/admin.js withdrawals`. Alarmen må ikke gå via den samme mailserver. Sælger appen abonnementer, så overvåg også `https://konto.qrtool.dk/health/store-deletions`: 503 betyder, at slettede konti stadig findes hos RevenueCat, og svaret siger hvorfor. Overvåg også `https://konto.qrtool.dk/health/limits`: 503 betyder, at tællerne for login, formularer eller appen har været fulde inden for den sidste time, og svaret siger hvilke. Kunderne kommer stadig ind, men nogen prøver sandsynligvis at omgå grænserne.
 
 10. **Sletning for en kunde:** skriver en kunde, at kontoen skal slettes, og kan de ikke selv logge ind, så brug `node service/admin.js delete-account`. Sørg først for, at den, der skriver, ejer mailadressen. Fremgangsmåden står i [Deleting an account for a customer](docs/dynamic-codes.md#deleting-an-account-for-a-customer).
 11. **En gang om året:** ryd op i kunder hos Stripe, hvis konto er slettet. Dem uden faktura og betaling slettes med det samme (tjenesten gør det selv, når den kan), og dem med faktura, når der er gået fem år fra udgangen af det regnskabsår, den sidste hører til. Se [Customers at Stripe](docs/dynamic-codes.md#customers-at-stripe).
@@ -72,8 +72,13 @@ Fra og med udgaven med `secure_delete` skriver tjenesten nuller over det, der sl
 4. Tag en ny backup med kommandoen i punkt 7. Den overskriver `/data/backup.db`, som ellers stadig har det slettede.
 5. De gamle kopier i Object Storage forsvinder af sig selv efter 30 dage. Slet kopier, der er taget i hånden, også `foer-tilbagerulning.db` med `-shm` og `-wal`, senest 30 dage efter, at de er taget.
 
-**Hver nat:** ret Dokploy-schedulen kl. 03:20, så den skriver databasen om lige før backuppen. SQLite kan efterlade enkelte kopier, når den flytter rækker, og siden lover, at de er ude af sikkerhedskopierne efter 30 dage. Backuppen skal tages, også hvis det første fejler, derfor `;`:
-`docker exec <container> sh -c "node service/admin.js compact; node -e \"const s=require('node:sqlite');s.backup(new s.DatabaseSync('/data/qrtool.db'),'/data/backup.db').then(()=>console.log('ok'))\""`
+**Hver nat:** ret Dokploy-schedulen kl. 03:20, så den skriver databasen om lige før backuppen. SQLite kan efterlade enkelte kopier, når den flytter rækker, og siden lover, at de er ude af sikkerhedskopierne efter 30 dage. Backuppen skal tages, også hvis det første fejler, og så skal schedulen stadig melde fejl:
+
+```sh
+node service/admin.js compact; c=$?; node -e "const s=require('node:sqlite');s.backup(new s.DatabaseSync('/data/qrtool.db'),'/data/backup.db').then(()=>console.log('ok'))" && exit $c
+```
+
+Schedulen ligger på selve appen i Dokploy med `sh` som shell, så skriv linjen præcis sådan: Dokploy sætter selv `docker exec` og `sh -c` foran. Står `ok` i loggen, er backuppen taget, også når kørslen er rød. Så er det `compact`, der fejlede; kør den igen i hånden.
 
 ### Køb i appen (RevenueCat)
 
@@ -89,6 +94,36 @@ Kan slås til senere. Uden `REVENUECAT_`-variablerne svarer webhooket 404, og re
    Den læser kun og skal skrive 200. 403 er et forkert projekt eller en manglende rettighed, og 404 er et forkert projekt-id. RevenueCat skriver ikke, om et forkert projekt-id altid kan kendes fra en slettet kunde, så spring ikke tjekket over.
    Afprøv køb i sandkassen på en testinstans med `REVENUECAT_SANDBOX=1`, aldrig i produktion: ellers kan enhver med en testkonto få gratis adgang. I produktion bruges `REVENUECAT_SANDBOX_USERS` med de enkelte konti. Prøv også dette i sandkassen: køb, opsig, slet kontoen, vent, til `/health/store-deletions` er `ok`, og kunden er væk i RevenueCat, og køb eller gendan så på en ny konto. Købet skal høre til den nye.
 7. **Butikkernes anmeldere:** kør `node service/review.js qrtool.dk`, sæt de fire variabler, og skriv adressen og koden i App Store Connect og Play Console. Fjern dem igen, når appen er godkendt. Lav altid nye med scriptet, når adgangen slås til igen, og brug aldrig de gamle: er det gamle id ved at blive slettet hos RevenueCat, starter tjenesten ikke. Se [Access for the stores' reviewers](docs/dynamic-codes.md#access-for-the-stores-reviewers).
+
+### Tjek af scannede links i appen
+
+Slukket, til `LINK_CHECK=1` er sat på `dynamisk`. Så længe svarer `/api/v1/links/check` 404, og appen skriver "Kunne ikke tjekkes". Reglerne, prisen og Googles vilkår står i [Checking scanned links](docs/dynamic-codes.md#checking-scanned-links).
+
+1. **Først:** udrul `dynamisk` og så `web`, så politikken for appen fortæller om tjekket, før det tændes.
+2. **Google:** `WEB_RISK_API_KEY` er den samme som til de dynamiske koder. Kald aldrig `threatLists.computeDiff` på kontoen; det gør hvert opslag 100 gange så dyrt. Sæt kvoten "ComputeThreatListDiff requests per minute" til 0, "SearchUris requests per minute" ned til 300 og en budgetalarm i Google Cloud. Google har ingen kvote pr. døgn for `uris:search`, og tjenestens egen tæller starter forfra ved genstart.
+3. **Tænd:** sæt `LINK_CHECK=1`, og genstart. Loggen siger `the app's link check is on, at most 2500 lookups a day`. Siger den `off: WEB_RISK_API_KEY is not set`, mangler nøglen.
+4. **Tjek** med Googles egen testadresse. Svaret skal have `"result":"warning"`, `"type":"malware"` og et `expiresAt`:
+   `curl -sS https://konto.qrtool.dk/api/v1/links/check -H 'Content-Type: application/json' -d '{"url":"http://testsafebrowsing.appspot.com/s/malware.html"}'`
+   Prøv også `https://example.com/` (`none`) og en af dine egne koder (`redirect.pointsTo`), og se, at kodens tal ikke stiger.
+5. **Overvåg** `https://konto.qrtool.dk/health/link-check`: 503 betyder, at loftet for timen eller dagen er nået, eller at Google ikke svarer; svaret siger hvilket. Er loftet nået, bruger flere tjekket end ventet, eller også prøver nogen at slukke det. Hæv `LINK_CHECK_DAILY` bevidst; over 100.000 opslag om måneden i alt koster det.
+
+**Sluk:** fjern `LINK_CHECK`, og genstart. Trykte koder, konto og betaling er ikke berørt.
+
+### Cloudflares adresser
+
+Serveren kan nås uden om Cloudflare, og så kan hvem som helst skrive `cf-connecting-ip` selv. Tjenesten bruger derfor kun headeren, når den, der forbinder (sidste led i `X-Forwarded-For`, som Traefik skriver), har en af Cloudflares adresser. Ellers tæller grænserne den, der forbinder. Listen står i `service/client-ip.js` med dato og kilde.
+
+**Opdatér den**, når Cloudflare ændrer den, og ellers en gang om året: hent https://www.cloudflare.com/ips-v4 og https://www.cloudflare.com/ips-v6, ret `ranges` og `read`, kør `node --test test/service-client-ip.test.js`, og udrul `dynamisk`.
+
+**Er den forældet**, går intet ned, og trykte koder er ikke berørt. Men alle, der kommer gennem et nyt Cloudflare-område, deler grænse for login, anmeldelser, fortrydelser og tjek af links, så nogle kan få "For mange forsøg". Det samme sker, hvis Traefik ser Dockers egen gateway i stedet for Cloudflare. En privat adresse giver aldrig tillid.
+
+**Loggen** siger højst en gang i døgnet `cf-connecting-ip came from outside Cloudflare's addresses and was not used`. En enkelt gang er det en fremmed, der går uden om. Kommer den hver dag, så sammenlign listen med Cloudflares, og se i Traefiks log, hvilke adresser der forbinder, også over IPv6.
+
+**Ved hver udrulning af `dynamisk`:** log ind én gang gennem `https://konto.qrtool.dk/login`, og læs loggen for `came from outside Cloudflare's addresses`. Kommer linjen, mens der kun er almindelige besøg, ser Traefik ikke Cloudflares adresser, og alle kunder deler én grænse på 20 login i timen. Rul tilbage, og find årsagen.
+
+**Kun A-poster.** `konto.qrtool.dk` og `go.qrtool.dk` har kun A-poster til serveren bag Cloudflare. Cloudflare forbinder derfor over IPv4, hvor Traefik ser den rigtige modpart (målt 24/12-2026: 213 forbindelser fra Cloudflare, 1 direkte, ingen fra Dockers adresser). De må først få en AAAA-post, når det er bekræftet i Traefiks log, at den ser rigtige IPv6-modparter og ikke Dockers gateway. Læs loggen som ovenfor bagefter.
+
+Sundhedstjek uden om Cloudflare virker som før.
 
 ### Tilbagerulning
 

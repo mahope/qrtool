@@ -1,5 +1,6 @@
 'use strict';
 
+const { createLimiter } = require('./http');
 const mails = require('./mails');
 const { parseEmail } = require('./logins');
 
@@ -18,7 +19,8 @@ const KEY = /^[0-9a-f-]{36}$/;
 // of anyone who sells to consumers online (docs/dynamic-codes.md). It takes the statement,
 // answers with a receipt and tells the operator. It never cancels or refunds anything, and
 // it never says whether an address is a customer's: the page is open to everybody.
-function createWithdrawals({ db, config, send, limiter, log, now }) {
+function createWithdrawals({ db, config, send, log, now }) {
+    const strangers = createLimiter(now); // one key, so nobody can fill it
     const byKey = db.prepare('SELECT * FROM withdrawals WHERE key = ?');
     const byId = db.prepare('SELECT * FROM withdrawals WHERE id = ?');
     const accountOf = db.prepare('SELECT stripe_customer_id FROM accounts WHERE email = ?');
@@ -84,7 +86,7 @@ function createWithdrawals({ db, config, send, limiter, log, now }) {
         const row = byId.get(id);
         tried.set(id, now());
         // Past the limit the receipt waits for the next round. The withdrawal itself counts.
-        const mayReceipt = () => accountOf.get(row.receipt_to) || limiter.take('withdraw-strangers', STRANGERS_PER_HOUR);
+        const mayReceipt = () => accountOf.get(row.receipt_to) || strangers.take('receipts', STRANGERS_PER_HOUR);
         await Promise.all([
             row.receipt_sent || (mayReceipt() && mailOnce(row, 'receipt_sent', row.receipt_to, mails.withdrawalReceipt({ lang: row.lang, withdrawal: row, config }))),
             row.notice_sent || mailOnce(row, 'notice_sent', config.mail.abuse,

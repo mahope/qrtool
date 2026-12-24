@@ -66,7 +66,8 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
             const created = await stripe.createCustomer({
                 email: account.email,
                 preferred_locales: [account.lang],
-                metadata: { account_id: account.id }
+                // Other products share the Stripe account, and the yearly clean-up looks for this.
+                metadata: { product: 'qrtool', account_id: account.id }
             }, `qrtool-customer-${account.id}-${account.created_at}`);
             customer = created.id;
             db.prepare('UPDATE accounts SET stripe_customer_id = ? WHERE id = ?').run(customer, account.id);
@@ -94,6 +95,7 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
     // because a webhook may still be on its way. An error from either keeps the account.
     // An id is used again when the newest account is deleted, so while this waits it can
     // become somebody else's: only the id and the email together are the account.
+    const cleaning = new Set();
     async function closeAccount({ id: accountId, email }, remove) {
         const exists = () => byId.get(accountId)?.email === email;
         if (!exists()) return null;
@@ -110,22 +112,33 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
             for (const sub of data.filter(({ status }) => !FINISHED.includes(status))) await syncSubscription(sub.id);
         }
         await syncStore(accountId);
-        if (unused && exists() && !deleteBlocker(accountId)) await deleteUnusedCustomer(accountId, customer);
         const blocker = exists() ? deleteBlocker(accountId) : null;
-        if (!blocker) remove();
-        return blocker;
+        if (blocker) return blocker;
+        const mine = exists();
+        remove();
+        // After the account: if that fails, it still has a customer it can pay with.
+        // Nobody waits for it: the account is gone, and Stripe may be slow.
+        if (unused && mine && !byCustomer.get(customer)) {
+            const work = deleteUnusedCustomer(customer).finally(() => cleaning.delete(work));
+            cleaning.add(work);
+        }
+        return null;
     }
 
     // Stripe gets the email when the payment page is opened. Without a subscription, an invoice
     // or a payment there is nothing the bookkeeping law wants kept. Any doubt keeps the customer,
     // and never the account: the yearly clean-up at Stripe finds those that are left.
-    async function deleteUnusedCustomer(accountId, customer) {
+    // A restart in the middle loses it, so the log says when it begins and ends: begun without an end is one
+    // of those. Without the id, because it belongs to somebody who asked to be deleted.
+    async function deleteUnusedCustomer(customer) {
+        const note = text => log(`customer at Stripe of a deleted account: ${text}`);
+        note('clean-up begun');
         try {
             for (const list of [stripe.invoicesOf, stripe.paymentsOf]) {
-                if ((await list(customer)).data.length) return;
+                if ((await list(customer)).data.length) return note('clean-up ended, kept because of an invoice or a payment');
             }
             await stripe.deleteCustomer(customer);
-            db.prepare('UPDATE accounts SET stripe_customer_id = NULL WHERE id = ? AND stripe_customer_id = ?').run(accountId, customer);
+            note('clean-up ended, deleted');
         } catch (error) {
             log(`${customer} is kept at Stripe although its account is deleted: ${error.message}. Delete it there if it has no invoices or payments`);
         }
@@ -316,6 +329,7 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
     }
 
     return {
+        settled: () => Promise.all(cleaning), // when customers at Stripe are deleted or kept
         deleteBlocker, handleStoreEvent, liveIn, paidPeriodLost, portalUrl, refreshStores, subscriptionOf, unfinishedIn,
         refreshStore: accountId => inTurn(() => syncStore(accountId)),
         checkoutUrl: (accountId, plan) => inTurn(() => startCheckout(accountId, plan)),
