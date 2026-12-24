@@ -42,31 +42,61 @@ docker run --rm -p 127.0.0.1::80 qrtool   # find porten med `docker ps`
 
 En egen Dokploy-app ved siden af sitet: `dynamisk` i samme projekt, på samme server som sitet. Den har været i drift siden 22/12-2026 med Stripe i live-tilstand, og den udrulles manuelt fra `master`. Byggekonteksten skal være `.`, så `service/Dockerfile` kan se `lib/`, `fonts/` og `icon.svg`. Begge domæner går gennem Cloudflares proxy, derfor `CLIENT_IP_HEADER=cf-connecting-ip`, og Cloudflares e-mail-omskrivning er slået fra for de to værter. Ellers vises kundens egen adresse som "[email protected]".
 
-**Rækkefølge.** `priser.html` linker til `konto.qrtool.dk`, og et push til `master` udgiver sitet med det samme. Tjenesten skal derfor køre, før ændringen merges.
+**Rækkefølge.** Sitet linker til `konto.qrtool.dk`. Får tjenesten nye sider, som sitet linker til, så udrul `dynamisk` først og `web` lige efter. En merge udruller ingen af dem.
 
 1. **DNS:** `konto.qrtool.dk` (konto og betaling) og `go.qrtool.dk` (adressen i de trykte koder) peger på Dokploy-serveren. Adressen i trykte koder kan aldrig ændres bagefter.
 2. **App:** byg `service/Dockerfile` med repoets rod som kontekst, port 3000, begge domæner, sundhedstjek på `/health` og et volume på `/data`. Kør præcis én instans: SQLite og kald-grænserne hører til én proces.
-3. **Stripe:** ét produkt med to priser i DKK, 29 kr. pr. måned og 199 kr. pr. år, begge med `tax_behavior=inclusive`. Slå Stripe Tax til. Tjenesten sørger selv for, at en konto kun har ét abonnement. Slå ikke "Limit customers to 1 subscription" til på en Stripe-konto, der deles med andre produkter: Stripe kan genkende kunden på mailadressen og ville spærre for køb af et andet produkt. Kundeportalen skal tillade kortskift, fakturaer, opsigelse ved periodens udløb og skift mellem de to priser, men ikke pause. Deles Stripe-kontoen med andre produkter, så opret en egen portalkonfiguration (`bpc_...`) og sæt den i `STRIPE_PORTAL_CONFIGURATION`; ellers bruges kontoens standardportal. Tjenesten sender selv kvitteringer. På den delte konto er Stripes egne også slået til (22/12-2026), fordi andre produkter har brug for dem, så kunden får to.
+3. **Stripe:** ét produkt med to priser i DKK, 29 kr. pr. måned og 199 kr. pr. år, begge med `tax_behavior=inclusive`. Slå Stripe Tax til. Tjenesten sørger selv for, at en konto kun har ét abonnement. Slå ikke "Limit customers to 1 subscription" til på en Stripe-konto, der deles med andre produkter: Stripe kan genkende kunden på mailadressen og ville spærre for køb af et andet produkt. Kundeportalen skal tillade kortskift, fakturaer, opsigelse ved periodens udløb og skift mellem de to priser, men ikke pause. Deles Stripe-kontoen med andre produkter, så opret en egen portalkonfiguration (`bpc_...`) og sæt den i `STRIPE_PORTAL_CONFIGURATION`; ellers bruges kontoens standardportal. Appen skal have sin egen uden planskift, se "Portalen til appen" nedenfor. Tjenesten sender selv kvitteringer. På den delte konto er Stripes egne også slået til (22/12-2026), fordi andre produkter har brug for dem, så kunden får to.
 4. **Betalingsfejl:** sæt Stripe til at annullere abonnementet, når alle forsøg er brugt. Så kan ejeren ikke længere ændre koder eller se scanninger, og ejeren får besked. De trykte koder virker stadig. Vælg aldrig "leave the subscription past-due": så beholder ejeren adgangen for altid uden betaling.
 5. **Webhook:** `https://konto.qrtool.dk/stripe/webhook` med API-version `2026-12-16.endive` og hændelserne `customer.subscription.created`, `.updated`, `.deleted`, `.paused`, `.resumed`, `invoice.paid` og `invoice.payment_failed`.
 6. **Variabler:** se tabellen i [docs/dynamic-codes.md](docs/dynamic-codes.md). Start med testnøgler. Live kræver både en live-nøgle og `STRIPE_LIVE_MODE=1`.
 7. **Backup:** kopiér databasen dagligt med SQLites egen backup, ikke ved at kopiere filen, mens tjenesten kører. I drift gør en Dokploy-schedule det kl. 03:20, og volumet sendes til Object Storage kl. 03:35 (30 kopier):
    `docker exec <container> node -e "const s=require('node:sqlite');s.backup(new s.DatabaseSync('/data/qrtool.db'),'/data/backup.db').then(()=>console.log('ok'))"`
 8. **Tjek:** `curl -fsS https://konto.qrtool.dk/health` giver `ok`. Lav et testkøb, opret en kode, scan den, skift destination, og scan igen.
-9. **Overvågning:** sundhedstjek på begge domæner. Er tjenesten nede, virker ingen af de trykte koder.
+9. **Overvågning:** sundhedstjek på begge domæner. Er tjenesten nede, virker ingen af de trykte koder. Overvåg også `https://konto.qrtool.dk/health/withdrawals`: 503 betyder, at en fortrydelse har ventet over en time på sin mail, eller at en sag har været åben i over 10 dage. Se den med `node service/admin.js withdrawals`. Alarmen må ikke gå via den samme mailserver.
 
 ### Køb i appen (RevenueCat)
 
 Kan slås til senere. Uden `REVENUECAT_`-variablerne svarer webhooket 404, og resten virker som før. API'et til appen (`/api/v1`) kræver ingen opsætning.
 
 1. **Butikkerne:** ét abonnement pr. måned og ét pr. år i App Store Connect (samme subscription group) og i Google Play. Slå henstand ved betalingsfejl (grace period) til begge steder, og lad Family Sharing være slået fra.
-2. **RevenueCat:** ét projekt med begge apps, ét entitlement med alle fire produkter og en offering til appen. Vælg "Transfer to new App User ID" under Restore behavior, og slå server notifications til for både Apple og Google; ellers kommer opsigelser og refunderinger sent.
+2. **RevenueCat:** ét projekt med begge apps, ét entitlement med alle fire produkter og en offering til appen. Vælg ["Transfer if there are no active subscriptions"](https://www.revenuecat.com/docs/projects/restore-behavior#transfer-if-there-are-no-active-subscriptions) under Restore behavior: et aktivt abonnement bliver på den konto, der købte det. Slå server notifications til for både Apple og Google; ellers kommer opsigelser og refunderinger sent. Lad **"Track new purchases from server-to-server notifications"** være slået **fra** for begge. RevenueCat [fraråder den sammen med denne regel](https://www.revenuecat.com/docs/projects/restore-behavior#considerations-for-enabling-track-new-purchases-from-server-to-server-notifications): kommer butikkens besked før appens, kan købet havne på en forkert konto, og så får kunden aldrig adgang. Appen melder selv alle køb, så den er ikke nødvendig.
 3. **API-nøgle:** en hemmelig v2-nøgle, der kun kan læse abonnementer (`customer_information:subscriptions:read`).
 4. **Webhook** (kræver RevenueCats Pro-plan): `https://konto.qrtool.dk/revenuecat/webhook`, kun produktion, alle hændelser. Lav en tilfældig hemmelighed på mindst 32 tegn, og sæt præcis den samme værdi som Authorization-header i RevenueCat og i `REVENUECAT_WEBHOOK_SECRET`.
 5. **Variabler:** sæt alle fire på én gang. Mangler én, starter tjenesten ikke, og så virker de trykte koder heller ikke, så tjek `/health` med det samme.
-6. **Tjek:** loggen siger `purchases in the app on`. Send en testhændelse fra RevenueCat (skal give 200). Afprøv køb i sandkassen på en testinstans med `REVENUECAT_SANDBOX=1`, aldrig i produktion: ellers kan enhver med en testkonto få gratis adgang.
+6. **Tjek:** loggen siger `purchases in the app on`. Send en testhændelse fra RevenueCat (skal give 200). Afprøv køb i sandkassen på en testinstans med `REVENUECAT_SANDBOX=1`, aldrig i produktion: ellers kan enhver med en testkonto få gratis adgang. I produktion bruges `REVENUECAT_SANDBOX_USERS` med de enkelte konti.
+7. **Butikkernes anmeldere:** kør `node service/review.js qrtool.dk`, sæt de fire variabler, og skriv adressen og koden i App Store Connect og Play Console. Fjern dem igen, når appen er godkendt. Se [Access for the stores' reviewers](docs/dynamic-codes.md#access-for-the-stores-reviewers).
 
-**Tilbagerulning:** udrul det forrige image. Migration 3 (appen og RevenueCat) tilføjer kun kolonner og tabeller. Databasens version tælles op ved migrationer, og ældre kode nægter at starte på en nyere database, så tag en backup før en udrulning med en ny migration.
+### Tilbagerulning
+
+Er der ingen ny migration i udgaven, så udrul det forrige image. Er der en, så **ret helst fremad** med en ny udgave: ældre kode nægter at starte på en nyere database, og så virker ingen af de trykte koder. Tag altid en backup (punkt 7) før en udrulning med en ny migration.
+
+Migration 3 (appen og RevenueCat), 4 (fortrydelser) og 5 (ønsket om straksstart) tilføjer kun kolonner og tabeller, så den gamle kode kan køre på databasen, når versionsnummeret sættes tilbage. Prøvet fra 5 til 3 og frem igen uden datatab. Gendan ikke en backup i stedet: så mangler de koder, køb og fortrydelser, der er kommet til siden, og en kode, der er trykt i mellemtiden, dør.
+
+Fra version 5 til den udgave, der kørte før (version 3):
+
+1. Rul `web` tilbage først, ellers fører "Fortryd aftale" til en 404-side.
+2. Skriv åbne fortrydelser ned: `docker exec <container> node service/admin.js withdrawals`. Den gamle udgave viser dem ikke og sender ikke det, der venter. Fortrydelser skal imens komme på mail.
+3. Tag en backup under et andet navn, så den fra før udgivelsen ikke bliver overskrevet: kommandoen i punkt 7 med `/data/foer-tilbagerulning.db` i stedet for `/data/backup.db`.
+4. Hav det forrige image klar til udrulning. Sæt så versionen, og udrul straks:
+   `docker exec <container> node -e "new (require('node:sqlite').DatabaseSync)('/data/qrtool.db').exec('PRAGMA user_version = 3')"`
+   Den nye udgave kører videre, for den læser kun versionen ved start. Kør ikke `admin.js` efter dette punkt, og genstart ikke den nye udgave: begge vil lave migrationerne igen og fejle på tabeller, der findes. Sker det, så sæt versionen til 5 igen.
+5. Tjek `/health` og en trykt kode.
+6. Før den nye udgave udrulles igen: samme kommando med `= 5`, umiddelbart før. Ellers fejler den med "table withdrawals already exists".
+
+En automatisk løsning, hvor gammel kode accepterer en nyere database, er fravalgt: den ville ikke hjælpe den udgave, der allerede kører, og den kan ikke selv vide, om en senere migration kun tilføjer.
+
+### Udgivelsen med fortrydelse og appens sider
+
+Én udgivelse med begge apps lige efter hinanden. Databasen går fra version 3 til 5.
+
+1. Sæt "Senest ændret" og "Last changed" i vilkårene til udrulningsdagen, kør sitemap-scriptet, og merge til `master`.
+2. Tag en backup (punkt 7), kopiér den ud af serveren, for den daglige backup kl. 03:20 overskriver den, og se, at databasen har version 3:
+   `docker exec <container> node -e "console.log(new (require('node:sqlite').DatabaseSync)('/data/qrtool.db').prepare('PRAGMA user_version').get())"`
+3. **Variabler:** ingen nye er nødvendige. Lad `STRIPE_PORTAL_CONFIGURATION_APP` være tom, til portalen findes, og de fire til anmelderne være tomme, til appen sendes til godkendelse. `REVENUECAT_SANDBOX` må aldrig sættes i produktion.
+4. Udrul `dynamisk`. Tjek `/health`, `/health/withdrawals`, `/fortryd?lang=da` og `/fortryd?lang=en` på `konto.qrtool.dk` (alle 200), en trykt kode, og at databasen har version 5.
+5. Udrul `web` straks efter. Indtil da giver tjenestens links til `/app/`-siderne 404. Tjek `/`, `/vilkaar`, `/en/terms`, `/app/vilkaar` og `/app/faerdig`.
+6. Sæt overvågning på `/health/withdrawals` (punkt 9).
 
 ## CI (Forgejo Actions)
 
@@ -108,3 +138,29 @@ DNS, TLS-certifikat, Dokploy-indstillinger, Stripe (produkt, priser, portal, web
 
 <!-- udgiv-test 3 (5/11-26): harmløs ændring til test af den automatiske udgivelse -->
 <!-- udgiv-test 4 (8/11-26): harmløs ændring til test af den automatiske udgivelse -->
+
+## Portalen til appen
+
+Butikkerne tillader ikke, at appen fører til et køb. Derfor skal den portal, appen åbner, ikke vise planer og priser. Opret én ekstra konfiguration. Det ændrer ikke den, der findes. Nøglen skal være den samme slags (test eller live) som i `STRIPE_SECRET_KEY`, og den skal have skriveadgang til kundeportalen.
+
+```bash
+read -rsp 'Stripe-nøgle: ' KEY; echo
+curl -sS -K <(printf 'user = "%s:"\n' "$KEY") https://api.stripe.com/v1/billing_portal/configurations \
+  -H 'Stripe-Version: 2026-12-16.endive' \
+  -d 'name=QR Tool, appen' \
+  -d 'business_profile[terms_of_service_url]=https://qrtool.dk/app/vilkaar' \
+  -d 'business_profile[privacy_policy_url]=https://qrtool.dk/app/privatlivspolitik' \
+  -d 'features[payment_method_update][enabled]=true' \
+  -d 'features[invoice_history][enabled]=true' \
+  -d 'features[customer_update][enabled]=true' \
+  -d 'features[customer_update][allowed_updates][]=name' \
+  -d 'features[customer_update][allowed_updates][]=address' \
+  -d 'features[customer_update][allowed_updates][]=tax_id' \
+  -d 'features[subscription_cancel][enabled]=true' \
+  -d 'features[subscription_cancel][mode]=at_period_end' \
+  -d 'features[subscription_update][enabled]=false' \
+  -d 'login_page[enabled]=false'
+unset KEY
+```
+
+Sæt svarets `id` (`bpc_...`) i `STRIPE_PORTAL_CONFIGURATION_APP`, og genstart `dynamisk`. Links til vilkår og politik skal pege på siderne under `/app/`; er de tomme, bruger Stripe kontoens egne. Åbn portalen fra appen bagefter, og se efter, at der ikke er planer at skifte til.

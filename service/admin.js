@@ -6,6 +6,7 @@ const { loadConfig } = require('./config');
 const { openDatabase, transaction } = require('./db');
 const { createMailer } = require('./mailer');
 const mails = require('./mails');
+const { withoutReviewMail } = require('./review');
 const { within } = require('./safety');
 
 const USAGE = `Commands:
@@ -15,9 +16,13 @@ const USAGE = `Commands:
   block <slug> <reason>          stop the code and mail the owner the reason
   release <slug>                 lift a warning or a block for the current target
   handled <report id>            close a report without action
+  withdrawals                    withdrawals from the contract that are not handled
+  withdrawal <id>                who sent it and when
+  withdrawal-handled <id>        close it, after the refund and the answer
   block-domain <domain>          refuse a domain and its subdomains
   unblock-domain <domain>
-  domains                        list refused domains`;
+  domains                        list refused domains
+  app-user <email>               the account's id for REVENUECAT_SANDBOX_USERS`;
 
 async function run(db, [command, subject, ...rest], { config, send, print, now = Date.now }) {
     const reason = rest.join(' ').trim();
@@ -30,6 +35,7 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
     };
     const setState = (code, state, why) => db.prepare('UPDATE codes SET state = ?, state_by = ?, state_reason = ?, released_target = ? WHERE id = ?')
         .run(state, state === 'active' ? null : 'admin', why, state === 'active' ? code.target : null, code.id);
+    const receiptProblem = w => ({ 0: 'receipt not sent', 2: 'receipt refused by the mail server' })[w.receipt_sent];
     const domain = () => {
         const value = String(subject || '').toLowerCase();
         if (!/^([a-z0-9-]+\.)+[a-z0-9-]{2,}$/.test(value)) throw new Error('Give a domain such as example.com');
@@ -84,6 +90,29 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
             print(`Report ${subject} closed`);
             return;
         }
+        case 'withdrawals':
+            for (const w of db.prepare('SELECT * FROM withdrawals WHERE handled_at IS NULL ORDER BY id').all()) {
+                const days = Math.floor((now() - w.created_at) / 86400000);
+                const notes = [days && `open for ${days} days`, receiptProblem(w), !w.notice_sent && 'notice not sent'].filter(Boolean).join(', ');
+                print(`#${w.id} ${new Date(w.created_at).toISOString()}${notes && ` ${notes}`}`);
+            }
+            return;
+        case 'withdrawal': {
+            const w = db.prepare('SELECT * FROM withdrawals WHERE id = ?').get(Number(subject));
+            if (!w) throw new Error(`No withdrawal ${subject}`);
+            const { stripe_customer_id: customer, start_requested_at: start, start_plan: plan } = db.prepare('SELECT * FROM accounts WHERE email = ?').get(w.email) || {};
+            print(`#${w.id} ${new Date(w.created_at).toISOString()}${w.handled_at ? ' (handled)' : ''}\nName: ${w.name}\nAccount: ${w.email}\nReply to: ${w.receipt_to}\nLanguage: ${w.lang}\nStripe: ${customer || '-'}\nAsked to begin at once: ${start ? `${new Date(start).toISOString()} (${plan})` : 'no'}\nReceipt: ${({ 0: 'not sent', 1: 'sent', 2: 'refused by the mail server' })[w.receipt_sent]}`);
+            return;
+        }
+        case 'withdrawal-handled': {
+            const { changes } = db.prepare('UPDATE withdrawals SET handled_at = ? WHERE id = ? AND handled_at IS NULL').run(now(), Number(subject));
+            if (!changes) throw new Error(`No open withdrawal ${subject}`);
+            print(`Withdrawal ${subject} closed`);
+            if (db.prepare('SELECT receipt_sent FROM withdrawals WHERE id = ?').get(Number(subject)).receipt_sent !== 1) {
+                print('The receipt was never sent and is not tried again. The law requires one: send the customer what they wrote and the time');
+            }
+            return;
+        }
         case 'block-domain':
             // One step for the running service: a save in between would trust a release that is about to end.
             transaction(db, () => {
@@ -106,6 +135,12 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
         case 'domains':
             for (const row of db.prepare('SELECT domain FROM blocked_domains ORDER BY domain').all()) print(row.domain);
             return;
+        case 'app-user': {
+            const account = db.prepare('SELECT app_user_id FROM accounts WHERE email = ?').get(String(subject || '').toLowerCase());
+            if (!account) throw new Error('No account with that address');
+            print(account.app_user_id);
+            return;
+        }
         default:
             throw new Error(USAGE);
     }
@@ -113,7 +148,7 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
 
 if (require.main === module) {
     const config = loadConfig(process.env);
-    const send = createMailer({ smtpUrl: config.mail.smtpUrl, dir: config.mail.dir, from: config.mail.from });
+    const send = withoutReviewMail(createMailer({ smtpUrl: config.mail.smtpUrl, dir: config.mail.dir, from: config.mail.from }), config.review);
     run(openDatabase(config.databasePath), process.argv.slice(2), { config, send, print: console.log }).catch(error => {
         console.error(error.message);
         process.exitCode = 1;

@@ -9,7 +9,7 @@ const { encodeForm, verifyWebhook } = require('../service/stripe');
 test('checkout: the chosen plan, automatic tax and the pinned API version are sent', async t => {
     const s = await startService(t);
     const cookie = await s.login('owner@example.com');
-    const answer = await s.request('/konto/abonnement', { cookie, data: { plan: 'month' } });
+    const answer = await s.request('/konto/abonnement', { cookie, data: { plan: 'month', start: '1' } });
     assert.equal(answer.location, 'https://checkout.stripe.com/c/test');
     const [customer, checkout] = s.stripeCalls;
     assert.equal(customer.params.email, 'owner@example.com');
@@ -21,7 +21,7 @@ test('checkout: the chosen plan, automatic tax and the pinned API version are se
     assert.equal(checkout.params['automatic_tax[enabled]'], 'true');
     assert.equal(checkout.params['customer_update[address]'], 'auto');
     assert.equal(checkout.params['tax_id_collection[enabled]'], 'true');
-    await s.request('/konto/abonnement', { cookie, data: { plan: 'year' } });
+    await s.request('/konto/abonnement', { cookie, data: { plan: 'year', start: '1' } });
     assert.equal(s.stripeCalls.length, 3, 'the customer is only created once');
     assert.equal(s.stripeCalls[2].params['line_items[0][price]'], 'price_year');
     assert.equal((await s.request('/konto/abonnement', { cookie, data: { plan: 'free' } })).status, 400);
@@ -30,7 +30,7 @@ test('checkout: the chosen plan, automatic tax and the pinned API version are se
 test('checkout alone gives no access: only the webhook does', async t => {
     const s = await startService(t);
     const cookie = await s.login('owner@example.com');
-    await s.request('/konto/abonnement', { cookie, data: { plan: 'year' } });
+    await s.request('/konto/abonnement', { cookie, data: { plan: 'year', start: '1' } });
     const back = await s.request('/konto?betaling=modtaget', { cookie });
     assert.match(back.text, /ved at bekræfte betalingen/);
     assert.equal((await s.createCode(cookie)).answer.status, 403);
@@ -41,16 +41,33 @@ test('checkout alone gives no access: only the webhook does', async t => {
 test('a subscriber is sent to the portal instead of a second checkout', async t => {
     const s = await startService(t);
     const cookie = await s.subscriber();
-    const answer = await s.request('/konto/abonnement', { cookie, data: { plan: 'month' } });
+    const answer = await s.request('/konto/abonnement', { cookie, data: { plan: 'month', start: '1' } });
     assert.equal(answer.location, 'https://billing.stripe.com/p/test');
     const portal = s.stripeCalls.find(call => call.path === 'billing_portal/sessions');
     assert.equal(portal.params.configuration, undefined, 'without the setting the account default is used');
 });
 
+test('the two ways to the portal on the site come back to the account page', async t => {
+    const s = await startService(t);
+    const cookie = await s.subscriber();
+    for (const [path, data] of [['/konto/abonnement', { plan: 'month' }], ['/konto/betaling', {}]]) {
+        const before = s.stripeCalls.length;
+        assert.equal((await s.request(path, { cookie, data })).location, 'https://billing.stripe.com/p/test', path);
+        const { path: called, params } = s.stripeCalls[before];
+        assert.equal(called, 'billing_portal/sessions', path);
+        assert.deepEqual(params, { customer: 'cus_1', locale: 'da', return_url: `${s.origin}/konto` }, path);
+    }
+    // Somebody who never went to Checkout has nothing at Stripe.
+    const calls = s.stripeCalls.length;
+    const stranger = await s.login('new@example.com');
+    assert.equal((await s.request('/konto/betaling', { cookie: stranger, data: {} })).location, '/konto');
+    assert.equal(s.stripeCalls.length, calls);
+});
+
 test('the portal uses the configuration from STRIPE_PORTAL_CONFIGURATION', async t => {
     const s = await startService(t, { STRIPE_PORTAL_CONFIGURATION: 'bpc_qrtool' });
     const cookie = await s.subscriber();
-    await s.request('/konto/abonnement', { cookie, data: { plan: 'month' } });
+    await s.request('/konto/abonnement', { cookie, data: { plan: 'month', start: '1' } });
     const portal = s.stripeCalls.find(call => call.path === 'billing_portal/sessions');
     assert.equal(portal.params.configuration, 'bpc_qrtool');
 });
@@ -221,14 +238,15 @@ test('config: a live key needs STRIPE_LIVE_MODE, and settings are checked at sta
     assert.equal(loadConfig({ ...ENV, STRIPE_SECRET_KEY: 'sk_live_x', STRIPE_LIVE_MODE: '1' }).stripe.live, true);
     assert.throws(() => loadConfig({ ...ENV, BASE_URL: 'http://konto.example.com' }), /https/);
     assert.throws(() => loadConfig({ ...ENV, STRIPE_PRICE_YEAR: '' }), /STRIPE_PRICE_YEAR/);
-    assert.throws(() => loadConfig({ ...ENV, STRIPE_PORTAL_CONFIGURATION: 'price_year' }), /STRIPE_PORTAL_CONFIGURATION/);
+    assert.throws(() => loadConfig({ ...ENV, STRIPE_PORTAL_CONFIGURATION: 'price_year' }), /STRIPE_PORTAL_CONFIGURATION is not/);
+    assert.throws(() => loadConfig({ ...ENV, STRIPE_PORTAL_CONFIGURATION_APP: 'price_year' }), /STRIPE_PORTAL_CONFIGURATION_APP is not/);
 });
 
 test('deleting the account closes an open checkout, so it cannot be paid afterwards', async t => {
     const s = await startService(t);
     const cookie = await s.login('owner@example.com');
-    await s.request('/konto/abonnement', { cookie, data: { plan: 'month' } });
-    await s.request('/konto/abonnement', { cookie, data: { plan: 'year' } });
+    await s.request('/konto/abonnement', { cookie, data: { plan: 'month', start: '1' } });
+    await s.request('/konto/abonnement', { cookie, data: { plan: 'year', start: '1' } });
     assert.equal((await s.request('/konto/slet', { cookie, data: { confirm: '1' } })).status, 303);
     assert.deepEqual(s.checkouts.map(session => session.status), ['expired', 'expired']);
     assert.equal(s.db.prepare('SELECT count(*) AS n FROM accounts').get().n, 0);
@@ -237,7 +255,7 @@ test('deleting the account closes an open checkout, so it cannot be paid afterwa
 test('an account that has paid is kept although the webhook has not arrived', async t => {
     const s = await startService(t);
     const cookie = await s.login('owner@example.com');
-    await s.request('/konto/abonnement', { cookie, data: { plan: 'year' } });
+    await s.request('/konto/abonnement', { cookie, data: { plan: 'year', start: '1' } });
     s.checkouts[0].status = 'complete';
     s.subscriptions.set('sub_1', {
         id: 'sub_1', customer: 'cus_1', status: 'active', cancel_at: null, cancel_at_period_end: false,
@@ -251,7 +269,7 @@ test('an account that has paid is kept although the webhook has not arrived', as
 test('an account is kept when Stripe cannot confirm that nothing will be charged', async t => {
     const s = await startService(t);
     const cookie = await s.login('owner@example.com');
-    await s.request('/konto/abonnement', { cookie, data: { plan: 'year' } });
+    await s.request('/konto/abonnement', { cookie, data: { plan: 'year', start: '1' } });
     s.stripeDown = true;
     assert.equal((await s.request('/konto/slet', { cookie, data: { confirm: '1' } })).status, 500);
     assert.equal(s.db.prepare('SELECT count(*) AS n FROM accounts').get().n, 1);
@@ -260,7 +278,7 @@ test('an account is kept when Stripe cannot confirm that nothing will be charged
 test('a checkout started while the account is being deleted leaves nothing to pay', { timeout: 10000 }, async t => {
     const s = await startService(t);
     const cookie = await s.login('owner@example.com');
-    await s.request('/konto/abonnement', { cookie, data: { plan: 'year' } });
+    await s.request('/konto/abonnement', { cookie, data: { plan: 'year', start: '1' } });
     // The dangerous moment: the open checkouts are closed, but the account still
     // exists. The deletion is held there until the new checkout has been asked for.
     const checkoutsClosed = Promise.withResolvers();
@@ -279,7 +297,7 @@ test('a checkout started while the account is being deleted leaves nothing to pa
     };
     const deletion = s.request('/konto/slet', { cookie, data: { confirm: '1' } });
     await checkoutsClosed.promise;
-    const checkout = s.request('/konto/abonnement', { cookie, data: { plan: 'year' } });
+    const checkout = s.request('/konto/abonnement', { cookie, data: { plan: 'year', start: '1' } });
     const answers = await Promise.all([deletion, checkout]);
     assert.deepEqual(s.checkouts.map(session => session.status), ['expired'], 'no checkout was opened behind the deletion');
     assert.deepEqual(answers.map(({ status, location }) => [status, location]), [[303, '/'], [303, '/']]);

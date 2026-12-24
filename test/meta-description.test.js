@@ -62,6 +62,7 @@ function social(html, property) {
 const NO_SOCIAL_TAGS = new Set([
     'privatlivspolitik.html', 'en/privacy-policy.html',
     'cookiepolitik.html', 'en/cookie-policy.html',
+    'vilkaar.html', 'en/terms.html',
 ]);
 
 test('og:description and twitter:description are the same text on every page', () => {

@@ -86,7 +86,8 @@ test('mails: both languages have a text version, a hosted logo, dark mode and st
     const code = { name: '<b>Menu</b>', target: 'https://example.com/' };
     for (const lang of ['da', 'en']) {
         const all = [mails.login({ lang, url, config }), mails.loginCode({ lang, code: '012345', url, config }), mails.receipt({ lang, invoice, url, config }), mails.paymentFailed({ lang, invoice, url, config }),
-            mails.ended({ lang, count: 2, url, config }), mails.codeBlocked({ lang, code, reason: 'x', url, config })];
+            mails.ended({ lang, count: 2, url, config }), mails.codeBlocked({ lang, code, reason: 'x', url, config }),
+            mails.withdrawalReceipt({ lang, withdrawal: { id: 1, name: '<b>Menu</b>', email: 'a@example.com', created_at: 0 }, config })];
         for (const mail of all) {
             assert.match(mail.html, /<img src="https:\/\/konto\.example\.com\/static\/mail-logo\.png" width="48" height="48" alt="QR Tool"/);
             assert.match(mail.html, /prefers-color-scheme:dark/);
@@ -103,6 +104,7 @@ test('mails: both languages have a text version, a hosted logo, dark mode and st
 test('mailer: speaks SMTP, encodes Danish and never puts the password in an error', async t => {
     const received = [];
     let refuse = false;
+    let address = '250 ok';
     const server = net.createServer(socket => {
         let data = false;
         let buffer = '';
@@ -119,6 +121,7 @@ test('mailer: speaks SMTP, encodes Danish and never puts the password in an erro
                 } else if (line === 'DATA') { data = true; socket.write('354 go\r\n'); }
                 else if (line.startsWith('EHLO')) socket.write('250-test\r\n250 AUTH PLAIN\r\n');
                 else if (line.startsWith('AUTH')) socket.write(refuse ? '535 no\r\n' : '235 ok\r\n');
+                else if (line.startsWith('RCPT')) socket.write(`${address}\r\n`);
                 else if (line === 'QUIT') socket.end('221 bye\r\n');
                 else socket.write('250 ok\r\n');
             }
@@ -134,8 +137,13 @@ test('mailer: speaks SMTP, encodes Danish and never puts the password in an erro
     assert.ok(received.includes(`AUTH PLAIN ${Buffer.from('\0user\0s@crt').toString('base64')}`));
     assert.ok(received.includes(Buffer.from(mail.text).toString('base64')));
     assert.ok(received.some(line => line.startsWith('Subject: =?UTF-8?B?')));
+    // Only the address itself being refused is for good.
+    for (const [answer, refused] of [['550 no such user', true], ['450 try later', false]]) {
+        address = answer;
+        await assert.rejects(send('owner@example.com', mail), error => error.refused === refused && /SMTP RCPT/.test(error.message));
+    }
     refuse = true;
-    await assert.rejects(send('owner@example.com', mail), error => /SMTP AUTH: 535/.test(error.message) && !/crt/.test(error.message));
+    await assert.rejects(send('owner@example.com', mail), error => /SMTP AUTH: 535/.test(error.message) && !error.refused && !/crt/.test(error.message));
     await assert.rejects(send('a@example.com\r\nBcc: b@example.com', mail), /Line break/);
     await assert.rejects(createMailer({ smtpUrl: 'smtp://mail.example.com:25', from: 'a@example.com' })('b@example.com', mail), /smtps/);
 });

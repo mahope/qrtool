@@ -33,7 +33,7 @@ function read(sub, entitlement, time) {
 }
 
 // RevenueCat's REST API v2. It is asked with the account's random app user id, never an email.
-function createRevenueCat({ apiKey, projectId, entitlement, sandbox, now = Date.now, fetch = globalThis.fetch }) {
+function createRevenueCat({ apiKey, projectId, entitlement, sandbox, sandboxUsers = [], now = Date.now, fetch = globalThis.fetch }) {
     async function get(path) {
         const response = await fetch(`${ORIGIN}${path}`, {
             headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' }, signal: AbortSignal.timeout(15000)
@@ -47,7 +47,8 @@ function createRevenueCat({ apiKey, projectId, entitlement, sandbox, now = Date.
 
     // All the customer's store subscriptions, or null when RevenueCat does not know the customer.
     async function subscriptionsOf(appUserId) {
-        const query = new URLSearchParams({ limit: 100, ...(!sandbox && { environment: 'production' }) });
+        const withSandbox = sandbox || sandboxUsers.includes(appUserId);
+        const query = new URLSearchParams({ limit: 100, ...(!withSandbox && { environment: 'production' }) });
         const base = `/v2/projects/${encodeURIComponent(projectId)}/customers/${encodeURIComponent(appUserId)}/subscriptions`;
         const found = [];
         let path = `${base}?${query}`;
@@ -61,7 +62,7 @@ function createRevenueCat({ apiKey, projectId, entitlement, sandbox, now = Date.
             if (path && !path.startsWith('/v2/')) throw new Error('RevenueCat: unexpected next page');
         }
         return found
-            .filter(sub => (sandbox || sub.environment === 'production') && (STORES.includes(sub.store) || (sandbox && sub.store === 'test_store')))
+            .filter(sub => (withSandbox || sub.environment === 'production') && (STORES.includes(sub.store) || (sandbox && sub.store === 'test_store')))
             .map(sub => read(sub, entitlement, now()));
     }
 

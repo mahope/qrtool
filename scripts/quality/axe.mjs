@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 
-export const AXE_PAGES = ['/', '/wifi-qr-kode', '/vcard-qr-kode', '/scan-qr-kode', '/guides/', '/guides/qr-koder-til-restauranter', '/om-qr-tool', '/404-findes-ikke', '/en/'];
+export const AXE_PAGES = ['/', '/wifi-qr-kode', '/vcard-qr-kode', '/scan-qr-kode', '/guides/', '/guides/qr-koder-til-restauranter', '/om-qr-tool', '/404-findes-ikke', '/en/', '/app/guides/', '/app/guides/qr-koder-til-restauranter', '/app/om-qr-tool', '/app/en/privacy-policy', '/app/vilkaar', '/app/faerdig'];
 const VIEWPORTS = [[390, 844], [1440, 900]];
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
 

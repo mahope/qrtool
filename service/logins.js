@@ -24,6 +24,7 @@ function parseEmail(input) {
 // Login by mail, for the pages (link and cookie) and the app (code and token).
 // The two kinds of keys are in separate tables, so neither opens the other's door.
 function createLogins({ db, config, send, limiter, now }) {
+    const { review } = config; // null, unless the stores are reviewing the app (review.js)
     const sending = new Map(); // address -> login mails the mail server has not answered for
     const wrongCodes = email => `wrong-code:${email}`;
     const session = db.prepare(`SELECT accounts.* FROM sessions JOIN accounts ON accounts.id = sessions.account_id
@@ -84,7 +85,7 @@ function createLogins({ db, config, send, limiter, now }) {
     function openAccount({ email, lang }) {
         db.prepare(`INSERT INTO accounts (email, lang, app_user_id, created_at) VALUES (?, ?, ?, ?)
             ON CONFLICT (email) DO UPDATE SET app_user_id = excluded.app_user_id WHERE app_user_id IS NULL`)
-            .run(email, lang, crypto.randomUUID(), now());
+            .run(email, lang, email === review?.email ? review.appUserId : crypto.randomUUID(), now());
         return db.prepare('SELECT * FROM accounts WHERE email = ?').get(email);
     }
 
@@ -101,6 +102,14 @@ function createLogins({ db, config, send, limiter, now }) {
         });
     }
 
+    // For the stores' reviewers the fixed code replaces the mailed one, which nobody has seen.
+    // Everything around it is the same: the login id, the 15 minutes and every limit.
+    function isRight(row, loginId, given) {
+        const code = given.replace(/\s/g, '');
+        if (row.email === review?.email) return review.isCode(code);
+        return sha256(`${loginId}:${code}`) === row.code_hash;
+    }
+
     // Returns the app's token. The counters are taken first and given back after a right code.
     function useCode(loginId, code, ip) {
         const ipSlot = limiter.take(`wrong-code-ip:${ip}`, 30);
@@ -109,7 +118,7 @@ function createLogins({ db, config, send, limiter, now }) {
         if (!row) throw new HttpError(410, 'codeExpired');
         const slot = limiter.take(wrongCodes(row.email), WRONG_CODES_PER_DAY, DAY);
         if (!slot) throw new HttpError(429, 'tooManyCodes');
-        if (sha256(`${loginId}:${code.replace(/\s/g, '')}`) !== row.code_hash) {
+        if (!isRight(row, loginId, code)) {
             db.prepare('UPDATE login_codes SET attempts = attempts + 1 WHERE hash = ?').run(row.hash);
             throw new HttpError(400, 'codeWrong');
         }
