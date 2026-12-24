@@ -7,7 +7,7 @@ const path = require('node:path');
 const { createAccounts, dayOf } = require('./accounts');
 const { createApi } = require('./api');
 const { START_REQUEST } = require('./contract');
-const { withoutSync } = require('./db');
+const { emptyLog, withoutSync } = require('./db');
 const { html } = require('./html');
 const { HttpError, createLimiter, networkOf, readBody } = require('./http');
 const { SESSION_MS, createLogins, parseEmail } = require('./logins');
@@ -419,6 +419,7 @@ function createApp({ db, config, billing, safety, store = null, send, log = cons
         db.prepare('DELETE FROM reports WHERE handled_at <= ?').run(now() - REPORT_KEEP_MS);
         db.prepare('DELETE FROM stripe_events WHERE received_at <= ?').run(now() - 90 * DAY);
         limiter.clean();
+        emptyLog(db); // what was deleted since the last round
         await withdrawals.maintain();
         for (const slug of await safety.sweep()) {
             const code = statements.codeBySlug.get(slug);

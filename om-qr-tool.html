@@ -164,11 +164,13 @@
                     </div>
                     <div class="feature-item">
                         <h3>Privatliv først</h3>
-                        <p>Alle QR-koder genereres lokalt i din browser. Jeg sender aldrig dine data til servere. Kun anonymiseret statistik via Umami, selvhostet af Mahope på vores egen server i EU, uden cookies eller lagring af persondata.</p>
+                        <!-- web:only --><p>Alle QR-koder genereres lokalt i din browser. Jeg sender aldrig dine data til servere. Kun anonymiseret statistik via Umami, selvhostet af Mahope på vores egen server i EU, uden cookies eller lagring af persondata.</p><!-- /web:only -->
+                        <!-- app:only <p>Det, du scanner, og de gratis koder, du laver, bliver på telefonen. Appen har ingen statistik over, hvad du gør.</p> -->
                     </div>
                     <div class="feature-item">
                         <h3>Historik</h3>
-                        <p>Historik er valgfri og slået fra som standard: Nye QR-koder gemmes kun lokalt på din enhed, når du aktivt tillader det via afkrydsningsfeltet for dit nuværende besøg (nulstilles ved genindlæsning eller navigation). Når historik er slået til, gemmes de første 200 tegn af op til 20 ikke-favoritter plus favoritter. Fjerner du fluebenet, gemmes nye koder ikke længere - eksisterende poster slettes ikke. <em>Ryd historik</em>-knappen sletter hele historikken.</p>
+                        <!-- web:only --><p>Historik er valgfri og slået fra som standard: Nye QR-koder gemmes kun lokalt på din enhed, når du aktivt tillader det via afkrydsningsfeltet for dit nuværende besøg (nulstilles ved genindlæsning eller navigation). Når historik er slået til, gemmes de første 200 tegn af op til 20 ikke-favoritter plus favoritter. Fjerner du fluebenet, gemmes nye koder ikke længere - eksisterende poster slettes ikke. <em>Ryd historik</em>-knappen sletter hele historikken.</p><!-- /web:only -->
+                        <!-- app:only <p>Appen husker op til 100 koder på telefonen. Du kan slette dem eller slå historikken fra under "Mere". WiFi-adgangskoder bliver ikke gemt.</p> -->
                     </div>
                 </div>
             </article>
@@ -200,8 +202,8 @@
                     <li><strong>PNG:</strong> Standardformatet til skærm og print</li>
                     <li><strong>SVG:</strong> Vektorer, der er skarpe i enhver størrelse</li>
                     <li><strong>PDF:</strong> Vektorer på A4 eller i præcis det mål, du vælger</li>
-                    <li><strong>JPG:</strong> Komprimeret format til mindre filstørrelse</li>
-                    <li><strong>WebP:</strong> Små filer til hjemmesider</li>
+                    <!-- web:only --><li><strong>JPG:</strong> Komprimeret format til mindre filstørrelse</li><!-- /web:only -->
+                    <!-- web:only --><li><strong>WebP:</strong> Små filer til hjemmesider</li><!-- /web:only -->
                 </ul>
             </article>
 
@@ -223,6 +225,7 @@
             </article>
             <!-- /web:only -->
 
+            <!-- web:only -->
             <article class="content-block">
                 <h2>Teknologien bag QR Tool</h2>
 
@@ -260,6 +263,7 @@
                     </div>
                 </div>
             </article>
+            <!-- /web:only -->
 
             <article class="content-block">
                 <h2>Om mig</h2>
@@ -292,6 +296,8 @@
                     <li><strong>E-mail:</strong> <!--email_off--><a href="mailto:kontakt@mahope.dk">kontakt@mahope.dk</a><!--/email_off--></li>
                     <li><strong>Svartid:</strong> 1-2 hverdage</li>
                 </ul>
+
+                <p>Vil du slette din konto, så se <a href="/slet-konto">hvordan du gør</a>.</p>
 
                 <p><strong>Feedback velkommen:</strong> Jeg sætter stor pris på at høre fra brugere om deres oplevelse med QR Tool. Del gerne ideer eller forslag til forbedringer!</p>
             </article>

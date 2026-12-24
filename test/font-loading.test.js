@@ -11,8 +11,8 @@ const FONT = '/fonts/schibsted-grotesk-latin.woff2';
 const STANDALONE = new Set(['offline.html']);
 const sitePages = pages.filter(file => !STANDALONE.has(file));
 
-test('there are 35 pages to check', () => {
-    assert.equal(sitePages.length, 35);
+test('there are 37 pages to check', () => {
+    assert.equal(sitePages.length, 37);
     assert.deepEqual(pages.filter(file => STANDALONE.has(file)), ['offline.html']);
 });
 

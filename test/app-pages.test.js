@@ -17,9 +17,9 @@ const { DONE, SOURCES, render, urlOf } = require('../app-pages');
 
 const EXPECTED = [
     '/app/guides/', '/app/guides/qr-koder-til-restauranter', '/app/guides/qr-koder-til-events', '/app/guides/visitkort-med-qr-kode',
-    '/app/om-qr-tool', '/app/privatlivspolitik', '/app/cookiepolitik', '/app/vilkaar', '/app/faerdig',
+    '/app/om-qr-tool', '/app/privatlivspolitik', '/app/cookiepolitik', '/app/vilkaar', '/app/slet-konto', '/app/faerdig',
     '/app/en/guides/', '/app/en/guides/qr-codes-for-restaurants', '/app/en/guides/qr-codes-for-events', '/app/en/guides/business-cards-with-qr-code',
-    '/app/en/about', '/app/en/privacy-policy', '/app/en/cookie-policy', '/app/en/terms', '/app/en/done'
+    '/app/en/about', '/app/en/privacy-policy', '/app/en/cookie-policy', '/app/en/terms', '/app/en/delete-account', '/app/en/done'
 ];
 
 const fileOf = url => path.join(DIST, url.endsWith('/') ? `${url}index.html` : `${url}.html`);
@@ -34,8 +34,10 @@ const SITE_SALE = /konto\.qrtool\.dk|(?:køb|buy|bought|purchase)[^.]*qrtool\.dk
 const LEGAL = {
     '/app/vilkaar': ['uanset om du køber det på qrtool.dk eller i appen', 'Køb på qrtool.dk'],
     '/app/en/terms': ['whether you buy it on qrtool.dk or in the app', 'Buying on qrtool.dk'],
-    '/app/privatlivspolitik': ['Fortryder du aftalen på konto.qrtool.dk, gemmer vi', 'Køber du dynamiske koder på konto.qrtool.dk, er Mahope', 'På konto.qrtool.dk er du logget ind', 'Har du et abonnement købt på qrtool.dk, kan kontoen først slettes'],
-    '/app/en/privacy-policy': ['If you withdraw from the contract at konto.qrtool.dk, we store', 'If you buy dynamic codes at konto.qrtool.dk, Mahope', 'At konto.qrtool.dk you stay logged in', 'If you have a subscription bought on qrtool.dk, the account can only be deleted'],
+    '/app/privatlivspolitik': ['Fortryder du aftalen på konto.qrtool.dk, gemmer vi', 'På konto.qrtool.dk er du logget ind', 'Har du et abonnement købt på qrtool.dk, kan kontoen først slettes'],
+    '/app/en/privacy-policy': ['If you withdraw from the contract at konto.qrtool.dk, we store', 'At konto.qrtool.dk you stay logged in', 'If you have a subscription bought on qrtool.dk, the account can only be deleted'],
+    '/app/slet-konto': ['købt på qrtool.dk'],
+    '/app/en/delete-account': ['bought on qrtool.dk'],
     '/app/cookiepolitik': ['Logger du ind på konto.qrtool.dk, sætter vi én nødvendig cookie'],
     '/app/en/cookie-policy': ['If you log in at konto.qrtool.dk, we set one necessary cookie']
 };
@@ -68,6 +70,8 @@ function problemsIn(html, url) {
     if (SITE_SALE.test(rest)) problems.push(`points to the sale on the site: ${SITE_SALE.exec(rest)[0]}`);
     return problems;
 }
+
+const unfold = html => html.replace(/<!-- web:only -->[\s\S]*?<!-- \/web:only -->/g, '').replace(/<!-- app:only\s+([\s\S]*?)\s*-->/g, '$1');
 
 test('app pages: every address the app opens is built, and nothing else', () => {
     const urls = built().map(file => `/app${urlOf(file)}`);
@@ -105,11 +109,36 @@ test('app pages: a sales link added to an ordinary page does not reach the app',
     assert.throws(() => render(source.replace('</main>', '<!-- web:only --></main>'), 'vilkaar.html'), /not closed/);
 });
 
-test('app pages: the policies and terms keep every word of the ordinary page', () => {
+test('app pages: the policies and terms keep every word of the ordinary page that is not marked', () => {
     const words = html => /<main[\s\S]*<\/main>/.exec(html)[0].replace(/<!--\/?email_off-->|<\/?a\b[^>]*>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     for (const file of ['privatlivspolitik.html', 'cookiepolitik.html', 'vilkaar.html', 'en/privacy-policy.html', 'en/cookie-policy.html', 'en/terms.html']) {
         const trail = html => html.replace(/<nav class="breadcrumb"[\s\S]*?<\/nav>/, '');
-        assert.equal(words(read(path.join(APP, file))), words(trail(read(path.join(ROOT, file)))), file);
+        assert.equal(words(read(path.join(APP, file))), words(trail(unfold(read(path.join(ROOT, file))))), file);
+        if (/vilkaar|terms/.test(file)) assert.doesNotMatch(read(path.join(ROOT, file)), /(?:web|app):only/, 'the terms are the same for everybody');
+    }
+});
+
+// The site's history is off until it is asked for and can hold WiFi passwords. The app's is
+// on, holds more and takes the passwords out. The app's side of it is in the app's own
+// repository (app/keep.blood, app/state.blood), so its numbers are written out here.
+test('app pages: what the site keeps in the browser is not told to the app\'s users, nor the other way round', () => {
+    const shown = html => /<main[\s\S]*<\/main>/.exec(html)[0].replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    const site = /localStorage|Umami|JavaScript|WebP|slået fra som standard|off by default|ikke-favoritter|non-favorites|(?<!cookies )i din browser|(?<!cookies )in your browser|din browsers indstillinger|your browser's settings|WiFi-adgangskoder fra|WiFi passwords from/i;
+    const app = /slået til fra start|on from the start|højst 100 koder|at most 100 codes|op til 100 koder på telefonen|up to 100 codes on the phone|Appen (?:har ingen|bruger ingen|gemmer|husker)|The app (?:has no|uses no|keeps|remembers)/;
+    for (const file of ['privatlivspolitik.html', 'cookiepolitik.html', 'om-qr-tool.html', 'en/privacy-policy.html', 'en/cookie-policy.html', 'en/about.html']) {
+        const [onSite, inApp] = [shown(read(path.join(DIST, file))), shown(read(path.join(APP, file)))];
+        assert.match(onSite, site, file);
+        assert.doesNotMatch(onSite, app, file);
+        assert.match(inApp, app, `app/${file}`);
+        assert.doesNotMatch(inApp, site, `app/${file}`);
+    }
+    const policy = {
+        'privatlivspolitik.html': [/QR-historik er slået fra som standard/, /Historikken er slået til fra start/, /højst 100 koder/, /Adgangskoden bliver fjernet fra en WiFi-kode/, /Slår du den fra, bliver den slettet/, /ikke med i telefonens sikkerhedskopi/, /Billederne fra kameraet bliver ikke gemt/],
+        'en/privacy-policy.html': [/QR history is off by default/, /The history is on from the start/, /at most 100 codes/, /The password is removed from a WiFi code/, /If you turn it off, it is deleted/, /not in the phone's backup/, /The pictures from the camera are not kept/]
+    };
+    for (const [file, [onSite, ...inApp]] of Object.entries(policy)) {
+        assert.match(shown(read(path.join(DIST, file))), onSite, file);
+        for (const words of inApp) assert.match(shown(read(path.join(APP, file))), words, `app/${file}`);
     }
 });
 
@@ -130,12 +159,12 @@ test('app pages: kept out of search, with the ordinary page as canonical', () =>
 // Cloudflare swaps every mail address it finds for a script that writes it, unless it is
 // between these two comments, and the seller's address must be there without scripts too.
 test('pages: the seller\'s mail address is kept from Cloudflare\'s email obfuscation', () => {
-    const site = ['vilkaar', 'privatlivspolitik', 'om-qr-tool', 'priser', 'en/terms', 'en/privacy-policy', 'en/about', 'en/pricing'].map(page => `/${page}`);
+    const site = ['slet-konto', 'en/delete-account', 'vilkaar', 'privatlivspolitik', 'om-qr-tool', 'priser', 'en/terms', 'en/privacy-policy', 'en/about', 'en/pricing'].map(page => `/${page}`);
     for (const url of [...site, ...EXPECTED]) {
         const html = read(fileOf(url));
         assert.equal(html.split('<!--email_off-->').length, html.split('<!--/email_off-->').length, url);
         assert.doesNotMatch(html.replace(/<!--email_off-->[\s\S]*?<!--\/email_off-->/g, ''), /@mahope\.dk/, url);
-        if (/vilkaar|terms|privat|privacy|om-qr|about|pris|pricing/.test(url)) assert.match(html, /<!--email_off--><a href="mailto:kontakt@mahope\.dk">/, url);
+        if (/slet-konto|delete-account|vilkaar|terms|privat|privacy|om-qr|about|pris|pricing/.test(url)) assert.match(html, /<!--email_off--><a href="mailto:kontakt@mahope\.dk">/, url);
     }
 });
 

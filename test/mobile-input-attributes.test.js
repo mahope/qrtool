@@ -76,8 +76,8 @@ const parsed = files.map(file => ({
     groups: fieldGroups(fs.readFileSync(file, 'utf8'))
 }));
 
-test('finds all 36 HTML files (35 pages and the service worker offline fallback, which has no fields)', () => {
-    assert.equal(files.length, 36);
+test('finds all 38 HTML files (37 pages and the service worker offline fallback, which has no fields)', () => {
+    assert.equal(files.length, 38);
 });
 
 test('every listed field carries the required attributes', () => {

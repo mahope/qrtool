@@ -38,7 +38,7 @@ they were last changed: move the date in both languages when the meaning changes
 | `views.js`, `strings.js`, `static/` | Pages, texts in Danish and English, styles |
 | `shell.js` | Top menu and footer, the same as the site's. Change both when the site's menu changes |
 | `db.js` | Schema. Append to `MIGRATIONS`, never edit an entry |
-| `admin.js` | Command line tool for handling abuse |
+| `admin.js` | Command line tool for abuse, withdrawals and deleting an account for a customer |
 
 ## What a scan does
 
@@ -156,6 +156,81 @@ How to handle one:
    purchase and the withdrawal only when the customer asked for the early start and got the receipt with the contract.
 5. Answer the customer, and run `withdrawal-handled <id>`.
 
+Handle it before the account is deleted. Afterwards `withdrawal <id>` cannot say who the customer at Stripe is, or whether they asked
+for the early start: look the address up in Stripe, and look at the first receipt.
+
+## Deleting an account for a customer
+
+For a customer who writes that they cannot log in and want the account deleted. If they can read mail sent to the account's
+address, they can also log in and delete it themselves, so offer that first.
+
+1. **Make sure that the writer owns the address.** The sender of a mail can be forged, so the mail itself proves nothing. Write a
+   new mail to the address of the account, typed by hand. Do not press reply, because the answer can go somewhere else.
+   Say that all printed codes stop working for good, and ask them to send a code back: make a new one each time with
+   `openssl rand -hex 8`, take it only once, and only within 7 days. Go on when it comes back.
+2. **If they no longer have that mailbox**, do not delete on their word. Whoever deletes an account stops somebody's printed codes
+   for good, and an invoice is also known to a bookkeeper, a former employee or anybody it was forwarded to. So all of this is needed:
+   - At least **two** things that fit, and never two from the same invoice: an invoice (number, date and amount), the last four digits and expiry of the card,
+     or the destinations of several of the codes.
+     Bought in the app, there is no invoice from us: ask for the order number and date on the store's receipt, which you can look up in
+     RevenueCat or the store's console, and for the destinations of several of the codes.
+     Without a subscription and without codes there is nothing to compare, so the account stays.
+   - A mail to the account's address about the request, how to object, and that it will be deleted in 14 days. **Wait the 14 days.** Any objection stops it.
+
+   Give the same answer whether the address has an account or not, also when you refuse: "If the address has an account,
+   we need the following to delete it", and never "the account" or what did not fit.
+3. See what will happen. Type the address on the next line and press Enter. Never write it in the command itself: then it
+   ends up in the shell's history and in the list of processes. Nothing is changed:
+
+   ```bash
+   docker exec -i <container> node service/admin.js delete-account
+   ```
+
+4. Delete it with the account id from step 3, and type the address again:
+
+   ```bash
+   docker exec -i <container> node service/admin.js delete-account --delete <id>
+   ```
+
+5. Answer the customer. The page about deleting says what is kept.
+
+The command follows the same rules as the page and the app: a running subscription at Stripe, or one in a store that still
+renews, must be cancelled first, and the command says so. Stripe and RevenueCat are asked before anything is deleted, and
+when one of them does not answer, nothing is. The customer must cancel in a store themselves. The output only holds ids, numbers and
+states. If a subscription has just ended, the customer may get the usual mail about that.
+
+It runs beside the service, which does not know about it. If the customer opens the payment page in the same second, a checkout
+can be left open for up to 31 minutes. If it is then paid, the log says `subscription … has no account: cancel it in Stripe`.
+
+### What is left in the files
+
+- SQLite leaves deleted rows in the file until their place is used again, and a backup copies them too. So every connection from `openDatabase` has
+  `secure_delete`, which writes zeros over them, and the service empties the log beside the database (`-wal`) every 10 minutes.
+- That misses a few copies which SQLite leaves when it moves rows between pages (6 of 2,654 deleted accounts in a test with random writes).
+  `node service/admin.js compact` rewrites the file without them. Run it every night before the backup: the promise of 30 days counts on it.
+  It holds the database while it runs, so a scan waits. That is milliseconds as long as the file is small.
+- Copies somebody makes by hand are not in any clean-up. Delete them within 30 days.
+
+### Customers at Stripe
+
+Stripe gets the email when the payment page is opened. When an account is deleted, its customer at Stripe is deleted too if there is no
+subscription, invoice or payment there, whatever its state. Otherwise it stays, because the Danish Bookkeeping Act wants the invoices kept for five years **from the
+end of the financial year they belong to** (section 12).
+
+The key needs `Customers: write`, `Invoices: read` and `PaymentIntents: read` for this. Without them, or when Stripe does not answer, the account is
+deleted and the customer stays, and the log says `cus_… is kept at Stripe although its account is deleted`. It is not tried again.
+
+So somebody has to clean up by hand, once a year after the financial year has ended:
+
+1. In Stripe, take the customers with `account_id` in their metadata: other products share the Stripe account. Keep those with a running subscription.
+2. Skip those who still have an account here. The id is the one in the metadata, and this prints 1 for an account that exists:
+   `docker exec <container> node -e "console.log(new (require('node:sqlite').DatabaseSync)('/data/qrtool.db',{readOnly:true}).prepare('SELECT count(*) AS n FROM accounts WHERE id = ? AND stripe_customer_id = ?').get(process.argv[1],process.argv[2]).n)" <account id> <cus_...>`
+3. **Without any invoice or payment:** delete them now.
+4. **With invoices or payments:** wait until the last one belongs to a financial year that ended more than five years ago.
+5. [Deleting the customer](https://docs.stripe.com/api/customers/delete) removes the card, but Stripe
+   can still show the customer's history. [A redaction job](https://docs.stripe.com/privacy/redaction) also removes the name and address from
+   what belongs to the customer. It cannot be undone, and in December 2026 it was a preview one has to ask Stripe for.
+
 ## Purchases in the app (RevenueCat)
 
 The app sells the subscription through the App Store and Google Play, and RevenueCat keeps track of it. The
@@ -209,6 +284,12 @@ behavior it can tie a purchase to the wrong id for good. `DEPLOYMENT.md` has the
   A key that belongs to another project than `REVENUECAT_PROJECT_ID` gets an
   [`authorization_error`](https://www.revenuecat.com/docs/api-v2#tag/Error-Handling/Error-Types), so it counts as refused. That `resource_missing` can never
   mean the project is not documented, so `DEPLOYMENT.md` has a check of the key and the id.
+- **The public page about deleting.** `https://qrtool.dk/slet-konto` and `https://qrtool.dk/en/delete-account` say how
+  to delete the account without the app, what is deleted, and what is kept for how long.
+  [Google Play requires it](https://support.google.com/googleplay/android-developer/answer/13327111), and the address
+  goes in the Data safety form in Play Console. The page names the developer as in the store listing. Change it when the
+  service, how long something is kept, or the words on the buttons change. A customer who cannot log in is told to write
+  a mail: see [Deleting an account for a customer](#deleting-an-account-for-a-customer).
 - **Buying again after that.** With the restore behavior above, an active purchase stays with the app user id that made
   it. Once that customer is deleted, RevenueCat should have nothing that ties the purchase to the old id, so a purchase or a restore
   should belong to the new account. RevenueCat does not document this case: try it in the sandbox before the app sells. For the
@@ -282,8 +363,10 @@ the app has a configuration of its own, `STRIPE_PORTAL_CONFIGURATION_APP`; `DEPL
 **Mail addresses on the site** are between `<!--email_off-->` and `<!--/email_off-->`, and so is everything in the body of the service's pages. Otherwise Cloudflare replaces them with a
 script, and the seller's address is gone for anyone without JavaScript.
 
-**Pages for the app.** Help, about, privacy, cookies and terms are at `https://qrtool.dk/app/...` without menu, footer,
-prices or links to a sale. `app-pages.js` makes them from the ordinary pages when the site is built:
+**Pages for the app.** Help, about, privacy, cookies, terms and deleting the account are at `https://qrtool.dk/app/...` without menu, footer,
+prices or links to a sale. `app-pages.js` makes them from the ordinary pages when the site is built. The app and the site keep different things
+(the app's history is on from the start), so what is true of only one of them is marked `web:only` or `app:only` in the ordinary page. Change the app's
+text there when the app changes what it keeps:
 
 | | Danish | English |
 |---|---|---|
@@ -291,6 +374,7 @@ prices or links to a sale. `app-pages.js` makes them from the ordinary pages whe
 | About and contact | `/app/om-qr-tool` | `/app/en/about` |
 | Privacy policy | `/app/privatlivspolitik` | `/app/en/privacy-policy` |
 | Terms | `/app/vilkaar` | `/app/en/terms` |
+| Deleting the account | `/app/slet-konto` | `/app/en/delete-account` |
 
 **Guessing the code.** A code lasts 15 minutes, works once and allows 5 wrong guesses, and only together with the
 `loginId` from the same request, so a stranger's guesses do not use up the owner's code. One IP address gets 30

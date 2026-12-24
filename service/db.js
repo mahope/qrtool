@@ -126,6 +126,8 @@ CREATE TABLE store_deletions (
 ) STRICT;
 `];
 
+const BUSY_MS = 5000;
+
 function transaction(db, fn) {
     db.exec('BEGIN IMMEDIATE');
     try {
@@ -152,10 +154,30 @@ function withoutSync(db, fn) {
     }
 }
 
+// The log beside the database (-wal) keeps old pages until they are written over, and the
+// file backup of the volume takes it along. Emptied without waiting: when another process
+// is reading, this returns false and the next call does it.
+function emptyLog(db) {
+    db.exec('PRAGMA busy_timeout = 0');
+    try {
+        return db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get().busy === 0;
+    } finally {
+        db.exec(`PRAGMA busy_timeout = ${BUSY_MS}`);
+    }
+}
+
+// Rewrites the whole file with only what is in it now. secure_delete misses the copies
+// SQLite leaves behind when it moves rows between pages; this does not.
+function compact(db) {
+    db.exec('VACUUM');
+    return emptyLog(db);
+}
+
 function openDatabase(file) {
     const db = new DatabaseSync(file);
-    // The admin CLI opens the same file while the service runs.
-    db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;');
+    // The admin CLI opens the same file while the service runs. Without secure_delete a
+    // deleted email stays in the file, and in every backup, until its place is used again.
+    db.exec(`PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_timeout = ${BUSY_MS}; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;`);
     transaction(db, () => {
         const { user_version: version } = db.prepare('PRAGMA user_version').get();
         if (version > MIGRATIONS.length) throw new Error(`Database is at version ${version}, newer than this code`);
@@ -165,4 +187,4 @@ function openDatabase(file) {
     return db;
 }
 
-module.exports = { MIGRATIONS, openDatabase, transaction, withoutSync };
+module.exports = { MIGRATIONS, compact, emptyLog, openDatabase, transaction, withoutSync };

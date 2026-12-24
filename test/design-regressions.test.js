@@ -33,7 +33,7 @@ test('no shadows, gradients or uppercase labels', () => {
 });
 
 test('policy pages keep the shared body font', () => {
-    for (const file of ['privatlivspolitik.html', 'cookiepolitik.html', 'en/privacy-policy.html', 'en/cookie-policy.html', 'vilkaar.html', 'en/terms.html']) {
+    for (const file of ['privatlivspolitik.html', 'cookiepolitik.html', 'en/privacy-policy.html', 'en/cookie-policy.html', 'vilkaar.html', 'en/terms.html', 'slet-konto.html', 'en/delete-account.html']) {
         const html = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
         assert.doesNotMatch(html, /body\s*\{[^}]*font-family:/, file);
         assert.match(html, /href="\/style.css/);

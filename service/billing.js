@@ -92,8 +92,13 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
     // Runs remove() only when nothing can be charged afterwards; otherwise returns the
     // reason. Open checkouts are closed first, and Stripe and RevenueCat are asked,
     // because a webhook may still be on its way. An error from either keeps the account.
-    async function closeAccount(accountId, remove) {
-        const customer = byId.get(accountId)?.stripe_customer_id;
+    // An id is used again when the newest account is deleted, so while this waits it can
+    // become somebody else's: only the id and the email together are the account.
+    async function closeAccount({ id: accountId, email }, remove) {
+        const exists = () => byId.get(accountId)?.email === email;
+        if (!exists()) return null;
+        const customer = byId.get(accountId).stripe_customer_id;
+        let unused = false;
         if (customer) {
             let page;
             do {
@@ -101,12 +106,29 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
                 for (const session of page.data) await stripe.expireCheckout(session.id);
             } while (page.has_more);
             const { data } = await stripe.subscriptionsOf(customer);
+            unused = data.length === 0;
             for (const sub of data.filter(({ status }) => !FINISHED.includes(status))) await syncSubscription(sub.id);
         }
         await syncStore(accountId);
-        const blocker = deleteBlocker(accountId);
+        if (unused && exists() && !deleteBlocker(accountId)) await deleteUnusedCustomer(accountId, customer);
+        const blocker = exists() ? deleteBlocker(accountId) : null;
         if (!blocker) remove();
         return blocker;
+    }
+
+    // Stripe gets the email when the payment page is opened. Without a subscription, an invoice
+    // or a payment there is nothing the bookkeeping law wants kept. Any doubt keeps the customer,
+    // and never the account: the yearly clean-up at Stripe finds those that are left.
+    async function deleteUnusedCustomer(accountId, customer) {
+        try {
+            for (const list of [stripe.invoicesOf, stripe.paymentsOf]) {
+                if ((await list(customer)).data.length) return;
+            }
+            await stripe.deleteCustomer(customer);
+            db.prepare('UPDATE accounts SET stripe_customer_id = NULL WHERE id = ? AND stripe_customer_id = ?').run(accountId, customer);
+        } catch (error) {
+            log(`${customer} is kept at Stripe although its account is deleted: ${error.message}. Delete it there if it has no invoices or payments`);
+        }
     }
 
     // The portal's link logs whoever opens it in as the customer, so it is never logged.
@@ -297,7 +319,7 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
         deleteBlocker, handleStoreEvent, liveIn, paidPeriodLost, portalUrl, refreshStores, subscriptionOf, unfinishedIn,
         refreshStore: accountId => inTurn(() => syncStore(accountId)),
         checkoutUrl: (accountId, plan) => inTurn(() => startCheckout(accountId, plan)),
-        closeAccount: (accountId, remove) => inTurn(() => closeAccount(accountId, remove)),
+        closeAccount: (account, remove) => inTurn(() => closeAccount(account, remove)),
         handleEvent: event => inTurn(() => process(event))
     };
 }

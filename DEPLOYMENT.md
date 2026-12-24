@@ -55,6 +55,26 @@ En egen Dokploy-app ved siden af sitet: `dynamisk` i samme projekt, på samme se
 8. **Tjek:** `curl -fsS https://konto.qrtool.dk/health` giver `ok`. Lav et testkøb, opret en kode, scan den, skift destination, og scan igen.
 9. **Overvågning:** sundhedstjek på begge domæner. Er tjenesten nede, virker ingen af de trykte koder. Overvåg også `https://konto.qrtool.dk/health/withdrawals`: 503 betyder, at en fortrydelse har ventet over en time på sin mail, eller at en sag har været åben i over 10 dage. Se den med `node service/admin.js withdrawals`. Alarmen må ikke gå via den samme mailserver. Sælger appen abonnementer, så overvåg også `https://konto.qrtool.dk/health/store-deletions`: 503 betyder, at slettede konti stadig findes hos RevenueCat, og svaret siger hvorfor.
 
+10. **Sletning for en kunde:** skriver en kunde, at kontoen skal slettes, og kan de ikke selv logge ind, så brug `node service/admin.js delete-account`. Sørg først for, at den, der skriver, ejer mailadressen. Fremgangsmåden står i [Deleting an account for a customer](docs/dynamic-codes.md#deleting-an-account-for-a-customer).
+11. **En gang om året:** ryd op i kunder hos Stripe, hvis konto er slettet. Dem uden faktura og betaling slettes med det samme (tjenesten gør det selv, når den kan), og dem med faktura, når der er gået fem år fra udgangen af det regnskabsår, den sidste hører til. Se [Customers at Stripe](docs/dynamic-codes.md#customers-at-stripe).
+
+### Slettede oplysninger i databasefilen
+
+Fra og med udgaven med `secure_delete` skriver tjenesten nuller over det, der slettes. Det, der blev slettet før, ligger stadig i filen og kommer med i hver backup, til databasen er skrevet om én gang.
+
+**Én gang, når udgaven er udrullet på `dynamisk`:**
+
+1. Tag en backup (punkt 7), og se, at den skriver `ok`.
+2. Skriv databasen om. Det må gerne ske, mens tjenesten kører:
+   `docker exec <container> node service/admin.js compact`
+   Den skal skrive `Nothing deleted is left in the database or its log`. Skriver den, at loggen var i brug, eller `database is locked`, så kør den igen. Går den galt, er databasen uændret.
+3. Tjek `/health` og en trykt kode.
+4. Tag en ny backup med kommandoen i punkt 7. Den overskriver `/data/backup.db`, som ellers stadig har det slettede.
+5. De gamle kopier i Object Storage forsvinder af sig selv efter 30 dage. Slet kopier, der er taget i hånden, også `foer-tilbagerulning.db` med `-shm` og `-wal`, senest 30 dage efter, at de er taget.
+
+**Hver nat:** ret Dokploy-schedulen kl. 03:20, så den skriver databasen om lige før backuppen. SQLite kan efterlade enkelte kopier, når den flytter rækker, og siden lover, at de er ude af sikkerhedskopierne efter 30 dage. Backuppen skal tages, også hvis det første fejler, derfor `;`:
+`docker exec <container> sh -c "node service/admin.js compact; node -e \"const s=require('node:sqlite');s.backup(new s.DatabaseSync('/data/qrtool.db'),'/data/backup.db').then(()=>console.log('ok'))\""`
+
 ### Køb i appen (RevenueCat)
 
 Kan slås til senere. Uden `REVENUECAT_`-variablerne svarer webhooket 404, og resten virker som før. API'et til appen (`/api/v1`) kræver ingen opsætning.

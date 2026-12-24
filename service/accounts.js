@@ -120,20 +120,24 @@ function createAccounts({ db, config, billing, safety, storeDeletions, now }) {
         return {};
     }
 
-    // {} or { error, status }
+    // { gone } or { error, status }. gone: somebody else deleted it while this waited.
     async function deleteAccount(account, confirmed) {
         // Only Stripe's word is final here: news of a cancellation in a store can be
         // hours old, so closeAccount asks before it refuses.
         if (billing.deleteBlocker(account.id) === 'deleteAccountFirst') return { error: 'deleteAccountFirst', status: 409 };
         if (!confirmed) return { error: 'confirmMissing', status: 400 };
-        const blocker = await billing.closeAccount(account.id, () => transaction(db, () => {
+        let gone = true;
+        const blocker = await billing.closeAccount(account, () => transaction(db, () => {
+            // The admin command runs beside the service, so only here is it certain whose id it is.
+            if (!db.prepare('SELECT 1 FROM accounts WHERE id = ? AND email = ?').get(account.id, account.email)) return;
+            gone = false;
             db.prepare(`${RETIRE} account_id = ?`).run(account.id);
             db.prepare('DELETE FROM login_tokens WHERE email = ?').run(account.email);
             db.prepare('DELETE FROM login_codes WHERE email = ?').run(account.email);
             storeDeletions.add(account.id);
             db.prepare('DELETE FROM accounts WHERE id = ?').run(account.id);
         }));
-        return blocker ? { error: blocker, status: 409 } : {};
+        return blocker ? { error: blocker, status: 409 } : { gone };
     }
 
     const setLanguage = (account, lang) => db.prepare('UPDATE accounts SET lang = ? WHERE id = ?').run(lang, account.id);
