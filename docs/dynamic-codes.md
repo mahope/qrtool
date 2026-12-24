@@ -156,6 +156,11 @@ The app sells the subscription through the App Store and Google Play, and Revenu
 app must log in to RevenueCat with the account's `appUserId` before it shows a price. That id is a random
 UUID, and the only thing RevenueCat gets from this service; never set the email as an attribute.
 
+RevenueCat's restore behavior is "Transfer if there are no active subscriptions": an active subscription stays with the
+account that bought it, and only one that has ended moves when it is restored on another account. Apple's and Google's
+server notifications are on, but "Track new purchases from server-to-server notifications" is off, because with this
+behavior it can tie a purchase to the wrong id for good. `DEPLOYMENT.md` has the settings.
+
 `POST /revenuecat/webhook` follows the same rule as Stripe: the event only says which accounts changed (a
 `TRANSFER` names both sides), and the state is read from
 `GET /v2/projects/{project}/customers/{appUserId}/subscriptions`. The purchase must have the entitlement in

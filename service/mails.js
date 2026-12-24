@@ -8,6 +8,7 @@ const FONT = "font-family:'Schibsted Grotesk',Arial,Helvetica,sans-serif";
 const COMPANY = 'QR Tool, Mahope, CVR 39413892';
 
 // `quiet` gives an outlined button, for a mail where something else is the main thing.
+// `note` is a text, or a list of { text, label, url }: a paragraph each, ending in a link.
 function layout({ lang, subject, preheader, heading, paragraphs, code, rows = [], button, quiet = false, note, sections = [], config }) {
     const p = text => html`<p class="fg" style="margin:0 0 16px;color:#0d0f12">${text}</p>`;
     const row = ([label, value]) => html`<tr>
@@ -17,6 +18,7 @@ function layout({ lang, subject, preheader, heading, paragraphs, code, rows = []
     const table = lines => lines.length > 0 && html`<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="margin:0 0 24px">${lines.map(row)}</table>`;
     const section = part => html`<h2 class="fg" style="margin:32px 0 12px;${raw(FONT)};font-size:18px;line-height:24px;font-weight:600;color:#0d0f12">${part.heading}</h2>
 ${table(part.rows || [])}${(part.paragraphs || []).map(line => html`<p class="fg" style="margin:0 0 12px;font-size:14px;line-height:21px;color:#0d0f12;word-break:break-word;overflow-wrap:anywhere">${line}</p>`)}`;
+    const notes = [note || []].flat().map(part => part.text ? part : { text: part });
     const document = html`<!DOCTYPE html>
 <html lang="${lang}" dir="ltr" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
 <head>
@@ -65,7 +67,7 @@ ${table(rows)}
 ${button && html`<table role="presentation" border="0" cellpadding="0" cellspacing="0"><tr>
 <td${quiet ? raw(' class="quiet" style="border:1px solid #868d96;border-radius:8px;mso-padding-alt:12px 20px"') : raw(' bgcolor="#ffe14d" style="background-color:#ffe14d;border-radius:8px;mso-padding-alt:12px 20px"')}><a href="${button.url}" style="display:block;border-radius:8px;padding:12px 20px;${raw(FONT)};font-size:16px;line-height:20px;font-weight:600;color:#0d0f12;text-decoration:none">${button.label}</a></td>
 </tr></table>`}
-${note && html`<p class="muted" style="margin:24px 0 0;font-size:14px;line-height:21px;color:#5f656e">${note}</p>`}
+${notes.map((part, i) => html`<p class="muted" style="margin:${i ? 12 : 24}px 0 0;font-size:14px;line-height:21px;color:#5f656e">${part.text}${part.url && html` <a class="muted" href="${part.url}" style="color:#5f656e;text-decoration:underline">${part.label}</a>`}</p>`)}
 ${sections.map(section)}
 </td></tr>
 </table>
@@ -82,7 +84,7 @@ ${sections.map(section)}
         heading, ...paragraphs, code,
         rows.length > 0 && lines(rows),
         button && `${button.label}:\n${button.url}`,
-        note, ...sections.flatMap(part => [part.heading, part.rows && lines(part.rows), ...(part.paragraphs || [])]), `--\n${COMPANY}`
+        ...notes.map(part => part.url ? `${part.text} ${part.label}: ${part.url}` : part.text), ...sections.flatMap(part => [part.heading, part.rows && lines(part.rows), ...(part.paragraphs || [])]), `--\n${COMPANY}`
     ].filter(Boolean).join('\n\n');
     return { subject, html: document.toString(), text: `${text}\n` };
 }
@@ -167,8 +169,12 @@ function receipt({ lang, invoice, url, config, bought }) {
         ].filter(Boolean),
         button: { url: invoice.hosted_invoice_url || url, label: da ? 'Se fakturaen' : 'View the invoice' },
         // The withdrawal period only starts when the buyer has this in writing.
-        note: da ? `Abonnementet fornyes automatisk. Du kan opsige det på din konto: ${url} Har du købt som forbruger, kan du fortryde aftalen inden 14 dage, efter at du indgik den og fik den på mail: ${config.baseUrl}/fortryd?lang=da`
-            : `The subscription renews automatically. You can cancel it in your account: ${url} If you bought as a consumer, you can withdraw from the contract within 14 days of making it and receiving it by email: ${config.baseUrl}/fortryd?lang=en`
+        note: [
+            da ? { text: 'Abonnementet fornyes automatisk, til du opsiger det.', label: 'Opsig på din konto', url }
+                : { text: 'The subscription renews automatically until you cancel it.', label: 'Cancel in your account', url },
+            da ? { text: 'Har du købt som forbruger, kan du fortryde aftalen inden 14 dage, efter at du indgik den og fik den på mail.', label: 'Fortryd aftale', url: `${config.baseUrl}/fortryd?lang=da` }
+                : { text: 'If you bought as a consumer, you can withdraw from the contract within 14 days of making it and receiving it by email.', label: 'Withdraw from contract here', url: `${config.baseUrl}/fortryd?lang=en` }
+        ]
     });
 }
 

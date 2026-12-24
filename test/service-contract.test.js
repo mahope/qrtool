@@ -12,6 +12,7 @@ const { DatabaseSync } = require('node:sqlite');
 const { startService } = require('./helpers/service');
 const { run: admin } = require('../service/admin');
 const { MIGRATIONS, openDatabase } = require('../service/db');
+const { receipt } = require('../service/mails');
 
 const text = html => html.replace(/<[^>]+>/g, ' ').replace(/&#39;/g, '\'').replace(/\s+/g, ' ');
 const checkouts = s => s.stripeCalls.filter(call => call.path === 'checkout/sessions').length;
@@ -113,4 +114,17 @@ test('contract: an older database gets the columns and keeps its accounts', t =>
     const db = openDatabase(file);
     assert.deepEqual({ ...db.prepare('SELECT email, start_requested_at, start_request, start_plan FROM accounts').get() }, { email: 'a@example.com', start_requested_at: null, start_request: null, start_plan: null });
     db.close();
+});
+
+test('receipt: the renewal and the right of withdrawal are two paragraphs, each with its own link', () => {
+    const config = { baseUrl: 'https://konto.example.com', siteUrl: 'https://example.com' };
+    const url = `${config.baseUrl}/konto`;
+    for (const [lang, cancel, withdraw] of [['da', 'Opsig på din konto', 'Fortryd aftale'], ['en', 'Cancel in your account', 'Withdraw from contract here']]) {
+        const mail = receipt({ lang, invoice: { amount_paid: 19900, currency: 'dkk' }, url, config });
+        const links = [[cancel, url], [withdraw, `${config.baseUrl}/fortryd?lang=${lang}`]];
+        for (const [label, target] of links) {
+            assert.match(mail.html, new RegExp(`<p class="muted"[^>]*>[^<]+<a [^>]*href="${target.replace('?', '\\?')}"[^>]*>${label}</a></p>`));
+            assert.ok(mail.text.split('\n\n').some(part => part.endsWith(`${label}: ${target}`)), `${label} ends its own paragraph`);
+        }
+    }
 });
