@@ -80,7 +80,7 @@ Migration 3 (appen og RevenueCat), 4 (fortrydelser), 5 (ønsket om straksstart) 
 
 - Gem backuppen fra punkt 3. Den har id'erne på de konti, der fandtes ved tilbagerulningen. Når den nye udgave kører igen, viser denne kommando dem, der er slettet siden:
   `docker exec <container> node -e "const d=new (require('node:sqlite').DatabaseSync)('/data/qrtool.db',{readOnly:true});d.exec('ATTACH \'/data/foer-tilbagerulning.db\' AS f');for(const r of d.prepare('SELECT app_user_id FROM f.accounts WHERE app_used = 1 EXCEPT SELECT app_user_id FROM accounts').all())console.log(r.app_user_id)"`
-- Slet de kunder i RevenueCat (nederst på kundens side), undtagen anmeldernes id, og slet så backuppen.
+- Slet de kunder i RevenueCat (nederst på kundens side), undtagen anmeldernes id, og slet så backuppen: `foer-tilbagerulning.db` og, hvis de findes, `foer-tilbagerulning.db-shm` og `foer-tilbagerulning.db-wal`.
 - En konto, der er både oprettet og slettet under tilbagerulningen, er ikke i backuppen. Find den i RevenueCat blandt de kunder, der er oprettet i perioden: det er dem, hvis id ikke findes i tabellen `accounts`.
 
 **Fra version 5 til 3**, udgaven fra før fortrydelserne:
