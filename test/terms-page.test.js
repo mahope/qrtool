@@ -58,6 +58,40 @@ test('terms: both languages and the privacy policies say when an account can be 
     for (const [page, points] of Object.entries(says)) for (const point of points) assert.match(main(read(page)), point, page);
 });
 
+// Promises to people who have paid (decided 24 December 2026), so both languages must keep all of them.
+const PROMISES = {
+    'vilkaar.html': [
+        /Rørmaen 14, 5270 Odense N/,
+        /beholder den pris, du købte abonnementet til, så længe det kører uden afbrydelse/,
+        /får du en mail mindst 6 måneder før/, /De trykte koder virker, til vi lukker/, /betalt for tid efter lukningen, betaler vi den tilbage/
+    ],
+    'en/terms.html': [
+        /Rørmaen 14, 5270 Odense N/,
+        /keep the price you bought the subscription at for as long as it runs without a break/,
+        /get an email at least 6 months before/, /The printed codes work until we close/, /paid for time after we close, we pay it back/
+    ]
+};
+
+test('terms: the price, the notice before closing and the money back are promised in both languages, also in the app', () => {
+    for (const [page, points] of Object.entries(PROMISES)) {
+        for (const file of [page, `dist/app/${page}`]) for (const point of points) assert.match(main(read(file)), point, file);
+    }
+});
+
+test('terms: both languages say who sells in the stores, and what happens after a withdrawal', () => {
+    const says = {
+        'vilkaar.html': [/Apple Distribution International Ltd\./, /Google Commerce Limited/, /senest 14 dage efter, at vi har fået din besked/, /samme betalingsmiddel/, /betale for de dage, der er gået/],
+        'en/terms.html': [/Apple Distribution International Ltd\./, /Google Commerce Limited/, /no later than 14 days after we got your message/, /same means of payment/, /pay for the days that have passed/]
+    };
+    for (const [page, points] of Object.entries(says)) for (const point of points) assert.match(main(read(page)), point, page);
+});
+
+test('terms: the seller\'s address is on the terms and on no other page', () => {
+    const found = fs.readdirSync(path.join(ROOT, 'dist'), { recursive: true }).map(String)
+        .filter(file => /\.(html|js|json|xml|txt)$/.test(file) && read(path.join('dist', file)).includes('Rørmaen'));
+    assert.deepEqual(found.map(file => file.split(path.sep).join('/')).sort(), ['app/en/terms.html', 'app/vilkaar.html', 'en/terms.html', 'vilkaar.html']);
+});
+
 test('terms: the pricing pages keep the key points and the old anchor, and link to the terms', () => {
     for (const { pricing, anchor, url, points } of LANGUAGES) {
         const html = read(pricing);
