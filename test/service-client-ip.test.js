@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const net = require('node:net');
 const { CLOUDFLARE, createClientIp, isCloudflare, readAddress } = require('../service/client-ip');
-const { createLimiter, networkOf } = require('../service/http');
+const { networkOf } = require('../service/http');
 const { startService } = require('./helpers/service');
 
 const BEHIND = { CLIENT_IP_HEADER: 'cf-connecting-ip' };
@@ -99,16 +99,4 @@ test('login limit: a new cf-connecting-ip each time does not get around it, but 
     for (let i = 100; i < 125; i += 1) assert.equal((await ask(EDGE, i)).status, 202, 'visitors behind Cloudflare do not share a limit');
     assert.equal((await s.request('/health', { headers: { 'X-Forwarded-For': DIRECT } })).status, 200);
     assert.equal((await s.request('/health')).status, 200, 'the container\'s own check');
-});
-
-test('limiter: at most so many keys, closed when it is full, open again when they expire', () => {
-    let time = 0;
-    const limiter = createLimiter(() => time, 3);
-    for (const key of ['a', 'b', 'c']) assert.ok(limiter.take(key, 5, HOUR));
-    assert.equal(limiter.take('d', 5, HOUR), null);
-    assert.ok(limiter.crowded());
-    assert.ok(limiter.take('a', 5, HOUR), 'those already there go on');
-    time = HOUR;
-    assert.ok(limiter.take('d', 5, HOUR));
-    assert.ok(!limiter.crowded());
 });

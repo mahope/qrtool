@@ -73,6 +73,17 @@ with the first request, so 60 minutes that begin late in one window can hold a f
 one-hour window nearly twice 5. A mail counts from the moment sending starts and is given back if it fails, so
 while the mail server hangs, a request can be refused although nothing has arrived yet.
 
+**Networks.** For IPv6, "one IP address" is a /64 network, which one subscriber has. The /48 around it, which one rented server can have,
+gets ten times as much for login, wrong codes, reports and withdrawals, and twice as much for the link check. A /64 at its own limit uses up nothing of its /48.
+
+**When the memory is full.** The counters are in memory: at most 50,000 networks and 100,000 addresses or accounts of each kind. A stranger with many networks can fill that, and must
+then neither keep new customers out nor lift a limit:
+
+- Login, the forms (reports and withdrawals) and the link check each have their own memory, and networks are never in the same one as email addresses and accounts.
+- When there is no room, the oldest network is forgotten. That stranger has plenty of others anyway.
+- Of email addresses and accounts the least used is forgotten, never one that has reached its limit. New ones are only refused if every one of the 100,000 has reached its limit.
+- The log says so once a day for each kind, without addresses, and `GET /health/limits` answers 503 with the kind for an hour after it last happened.
+
 The refusal page says so: while any mail to the address is still on its way, it asks the visitor to check the
 inbox in a moment and try again, and only afterwards does it point to the links already sent.
 
@@ -135,7 +146,7 @@ Directive 2011/83/EU). It is at `/fortryd` on `BASE_URL`. The words on the links
   receipts an hour go to addresses without an account. The rest wait; the withdrawal counts and the notice is sent at once.
 - **Nothing is cancelled or refunded by the service**, and nothing tells the visitor whether the address is a customer's. A
   person checks the deadline, cancels and refunds in Stripe and answers the customer. The law gives 14 days for the refund.
-- One IP address (for IPv6 one /64 network) can send 10 an hour, and one address gets 5 receipts a day unless its owner is
+- One IP address (see [Login limits](#login-limits) for IPv6) can send 10 an hour, and one address gets 5 receipts a day unless its owner is
   logged in. The refusal says to write a mail instead, and so does every error on the page. The log says that it happened.
 - A statement is deleted after 12 months, handled or not; the backups hold it up to 30 days more. It is not tied to the account, so it survives when the account is deleted.
 - Purchases in the app are withdrawn from at Apple or Google.
@@ -221,6 +232,10 @@ end of the financial year they belong to** (section 12).
 
 The key needs `Customers: write`, `Invoices: read` and `PaymentIntents: read` for this. Without them, or when Stripe does not answer, the account is
 deleted and the customer stays, and the log says `cus_… is kept at Stripe although its account is deleted`. It is not tried again.
+
+A restart in the middle loses the clean-up, and the customer stays. So the log says `customer at Stripe of a deleted account: clean-up begun`, and then either `clean-up ended` or the line above. Begun
+without an end is one that was lost. The line has no id, and there is no queue as for RevenueCat, whose table only holds app user ids; one for Stripe needs a migration. The yearly clean-up finds
+these customers: they have an email but no subscription, invoice or payment.
 
 So somebody has to clean up by hand, once a year after the financial year has ended:
 
@@ -459,10 +474,10 @@ when the service restarts, so many restarts in a day can cost money; a budget al
 
 **Limits.** One network gets 100 checks in ten minutes and 800 a day, because mobile networks let many customers share one address. For IPv6 a network is a /64, and the /48
 around it gets 200 and 1,600, because one rented server can have a whole /48. One network, or one /48, can cause at most half of an hour's lookups, so it cannot switch the check off for everybody.
-At most 50,000 networks are counted at a time; when it is full, new ones are refused. 20 checks run at once, and only `application/json` is taken, so a page elsewhere cannot spend its visitors' limits. An answer is about one address and only holds our own
+At most 50,000 networks are counted at a time; when it is full, the oldest is forgotten. The limits for the hour and the day are kept apart, so they still hold. 20 checks run at once, and only `application/json` is taken, so a page elsewhere cannot spend its visitors' limits. An answer is about one address and only holds our own
 verdict, never Google's answer or a list. That keeps it from being a free lookup service for others.
 
-**Watch it.** `/health/link-check` is 503 when a limit is reached, when Web Risk has failed three times in a row within the last hour, or when too many networks ask at once. It says which, and never an
+**Watch it.** `/health/link-check` is 503 when a limit is reached, when Web Risk has failed three times in a row within the last hour, or when there was no room for more networks within the last hour. It says which, and never an
 address. It is `ok` when the check is off.
 
 **Google's terms.** The [Service Specific Terms](https://cloud.google.com/terms/service-terms), section "Web Risk", let us show a warning about a particular site when

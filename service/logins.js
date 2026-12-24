@@ -23,7 +23,8 @@ function parseEmail(input) {
 
 // Login by mail, for the pages (link and cookie) and the app (code and token).
 // The two kinds of keys are in separate tables, so neither opens the other's door.
-function createLogins({ db, config, send, limiter, now }) {
+// networks and emails are limiters (http.js), one for each kind of key.
+function createLogins({ db, config, send, networks, emails, now }) {
     const { review } = config; // null, unless the stores are reviewing the app (review.js)
     const sending = new Map(); // address -> login mails the mail server has not answered for
     const wrongCodes = email => `wrong-code:${email}`;
@@ -34,13 +35,13 @@ function createLogins({ db, config, send, limiter, now }) {
 
     // Sends a login mail within the limits. build() stores what the mail needs and returns it.
     async function sendMail(email, ip, build) {
-        if (!limiter.take(`login-ip:${ip}`, 20)) throw new HttpError(429, 'tooMany');
+        if (!networks.take('login', ip, 20)) throw new HttpError(429, 'tooMany');
         // Anyone can ask for links to someone else's address. The window is as long
         // as a link lives, so an owner who is refused still has working links in the
         // inbox. The slot is taken before sending, or parallel requests would pass
         // the limit, and given back if the mail fails. Until then nothing may have
         // arrived, so the refusal must not say that links were sent.
-        const slot = limiter.take(`login:${email}`, 5, LOGIN_MS);
+        const slot = emails.take(`login:${email}`, 5, LOGIN_MS);
         if (!slot) throw new HttpError(429, sending.has(email) ? 'stillSending' : 'alreadySent', { email });
         const mail = build();
         sending.set(email, (sending.get(email) || 0) + 1);
@@ -69,7 +70,7 @@ function createLogins({ db, config, send, limiter, now }) {
     // and a stranger's guesses never use up the owner's code. The mail has a link for
     // the browser too: these mails share the limit, and a refusal promises a working link.
     async function sendCode(email, lang, ip) {
-        if (limiter.full(wrongCodes(email), WRONG_CODES_PER_DAY)) throw new HttpError(429, 'tooManyCodes');
+        if (emails.full(wrongCodes(email), WRONG_CODES_PER_DAY)) throw new HttpError(429, 'tooManyCodes');
         const loginId = randomToken();
         await sendMail(email, ip, () => {
             const code = String(crypto.randomInt(1e6)).padStart(6, '0');
@@ -112,17 +113,17 @@ function createLogins({ db, config, send, limiter, now }) {
 
     // Returns the app's token. The counters are taken first and given back after a right code.
     function useCode(loginId, code, ip) {
-        const ipSlot = limiter.take(`wrong-code-ip:${ip}`, 30);
-        if (!ipSlot) throw new HttpError(429, 'tooMany');
+        const networkSlot = networks.take('wrong code', ip, 30);
+        if (!networkSlot) throw new HttpError(429, 'tooMany');
         const row = db.prepare('SELECT * FROM login_codes WHERE hash = ? AND expires_at > ? AND attempts < ?').get(sha256(loginId), now(), CODE_ATTEMPTS);
         if (!row) throw new HttpError(410, 'codeExpired');
-        const slot = limiter.take(wrongCodes(row.email), WRONG_CODES_PER_DAY, DAY);
+        const slot = emails.take(wrongCodes(row.email), WRONG_CODES_PER_DAY, DAY);
         if (!slot) throw new HttpError(429, 'tooManyCodes');
         if (!isRight(row, loginId, code)) {
             db.prepare('UPDATE login_codes SET attempts = attempts + 1 WHERE hash = ?').run(row.hash);
             throw new HttpError(400, 'codeWrong');
         }
-        ipSlot.count -= 1;
+        networkSlot.giveBack();
         slot.count -= 1;
         const token = randomToken();
         transaction(db, () => {

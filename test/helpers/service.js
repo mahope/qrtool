@@ -33,7 +33,7 @@ const storeSubscription = (time, changes = {}) => ({
     management_url: 'https://apps.apple.com/account/subscriptions', ...changes
 });
 
-async function startService(t, env = {}, { linkDeadlineMs = 30000 } = {}) {
+async function startService(t, env = {}, { linkDeadlineMs = 30000, maxKeys } = {}) {
     const server = http.createServer((req, res) => app.handle(req, res));
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
@@ -138,14 +138,14 @@ async function startService(t, env = {}, { linkDeadlineMs = 30000 } = {}) {
     const safety = createSafety({ db, log, now, webRisk });
     const answerOf = value => (typeof value === 'function' ? value() : value);
     const links = config.linkCheck && createLinks({
-        db, config, safety, webRisk, log, now, deadlineMs: linkDeadlineMs, maxAtOnce: 3,
+        db, config, safety, webRisk, log, now, deadlineMs: linkDeadlineMs, maxAtOnce: 3, maxKeys,
         resolve: async host => answerOf(s.addresses.get(host)) || ['93.184.215.14'],
         head: async (url, address) => {
             s.visits.push({ url: url.href, address });
             return answerOf(s.redirects.get(url.href)) || null;
         }
     });
-    const app = createApp({ db, config, billing, safety, links, store, send, log, now });
+    const app = createApp({ db, config, billing, safety, links, store, send, log, now, maxKeys });
     Object.assign(s, { app, billing, links, safety, store, send, now });
 
     s.request = async (path, { method = 'GET', data, cookie, headers = {}, body } = {}) => {

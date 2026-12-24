@@ -12,7 +12,7 @@ const { Resolver } = require('node:dns').promises;
 const http = require('node:http');
 const https = require('node:https');
 const net = require('node:net');
-const { createLimiter } = require('./http');
+const { createLimiter, createNetworkLimiter, widerThan } = require('./http');
 const { SHORTENERS, within } = require('./safety');
 
 const HOUR = 60 * 60 * 1000;
@@ -20,7 +20,6 @@ const DAY = 24 * HOUR;
 const TEN_MINUTES = 10 * 60 * 1000;
 const MAX_LENGTH = 2000;
 const MAX_HOPS = 5;
-const MAX_NETWORKS = 50000;
 const MAX_INTERIM = 5;
 
 // The customer of these cannot choose the address in the code, so it hides where it leads.
@@ -86,9 +85,6 @@ function readRedirect(url, address, signal) {
     });
 }
 
-// The /48 around an IPv6 network, which one rented server can have. An IPv4 address is its own.
-const widerThan = network => network.replace(/^((?:[^:]+:){2}[^:]+):[^:]+::\/64$/, '$1::/48');
-
 const resolve4 = host => new Resolver({ timeout: 1000, tries: 1 }).resolve4(host);
 
 const untilAborted = (signal, promise) => Promise.race([promise, new Promise((resolve, reject) => {
@@ -101,14 +97,13 @@ const UNKNOWN = { result: 'unknown' };
 const warn = (type, source, expires = null) => ({ result: 'warning', warning: { type, source, expiresAt: expires && new Date(expires).toISOString() } });
 const OURS = warn('blocked', 'qrtool');
 
-function createLinks({ db, config, safety, webRisk, log, now, resolve = resolve4, head = readRedirect, deadlineMs = 2500, maxAtOnce = 20 }) {
+function createLinks({ db, config, safety, webRisk, log, now, resolve = resolve4, head = readRedirect, deadlineMs = 2500, maxAtOnce = 20, maxKeys }) {
     const redirectHost = new URL(config.redirectUrl).host;
     const codeBySlug = db.prepare('SELECT target, state, state_by, state_reason FROM codes WHERE slug = ?');
     const retired = db.prepare('SELECT blocked FROM retired_slugs WHERE slug = ?');
     const { daily, hourly } = config.linkCheck;
-    const budget = createLimiter(now);
-    // Apart from the logins' limiter, so that nobody can fill that one from here.
-    const networks = createLimiter(now, MAX_NETWORKS);
+    const budget = createLimiter(now); // a few fixed names, apart from the networks
+    const networks = createNetworkLimiter(now, { name: 'networks that check links', log, ...(maxKeys && { maxKeys }) });
     let running = 0;
     let failures = 0; // at Google, in a row
     let failedAt = 0;
@@ -116,16 +111,12 @@ function createLinks({ db, config, safety, webRisk, log, now, resolve = resolve4
     const logSometimes = (message, quietMs = TEN_MINUTES) => budget.take(message, 1, quietMs) && log(message);
 
     // Whether this network may ask now.
-    function allow(network) {
-        const wide = widerThan(network);
-        const take = (key, max, windowMs) => networks.take(`${windowMs} ${key}`, max, windowMs);
-        return Boolean((wide === network || (take(wide, 200, TEN_MINUTES) && take(wide, 1600, DAY)))
-            && take(network, 100, TEN_MINUTES) && take(network, 800, DAY));
-    }
+    const allow = network => Boolean(networks.take('check', network, 100, { windowMs: TEN_MINUTES, around: 200 })
+        && networks.take('check', network, 800, { windowMs: DAY, around: 1600 }));
 
     // One network gets at most half of an hour's lookups, so it cannot switch the check off for everybody.
     function mayLookUp(network) {
-        if (!networks.take(`share ${widerThan(network)}`, Math.ceil(hourly / 2), HOUR)) return false;
+        if (!networks.take('share', widerThan(network), Math.ceil(hourly / 2))) return false;
         for (const [name, max, windowMs] of [['hour', hourly, HOUR], ['day', daily, DAY]]) {
             if (budget.take(name, max, windowMs)) continue;
             logSometimes(`link check: the limit of ${max} lookups in ${name === 'day' ? 'a day' : 'an hour'} is reached, so the app is told that links could not be checked`, windowMs);
@@ -139,7 +130,7 @@ function createLinks({ db, config, safety, webRisk, log, now, resolve = resolve4
         if (budget.full('day', daily)) return 'the limit for the day is reached';
         if (budget.full('hour', hourly)) return 'the limit for the hour is reached';
         if (failures >= 3 && now() - failedAt < HOUR) return 'Web Risk does not answer';
-        return networks.crowded() ? 'too many networks at once' : null;
+        return networks.problem();
     }
 
     const slugOf = url => (url.host === redirectHost && /^\/k\/([a-z0-9]+)\/?$/.exec(url.pathname)?.[1]) || null;
