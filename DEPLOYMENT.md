@@ -46,7 +46,7 @@ En egen Dokploy-app ved siden af sitet: `dynamisk` i samme projekt, på samme se
 
 1. **DNS:** `konto.qrtool.dk` (konto og betaling) og `go.qrtool.dk` (adressen i de trykte koder) peger på Dokploy-serveren. Adressen i trykte koder kan aldrig ændres bagefter.
 2. **App:** byg `service/Dockerfile` med repoets rod som kontekst, port 3000, begge domæner, sundhedstjek på `/health` og et volume på `/data`. Kør præcis én instans: SQLite og kald-grænserne hører til én proces.
-3. **Stripe:** ét produkt med to priser i DKK, 29 kr. pr. måned og 199 kr. pr. år, begge med `tax_behavior=inclusive`. Slå Stripe Tax til. Tjenesten sørger selv for, at en konto kun har ét abonnement. Slå ikke "Limit customers to 1 subscription" til på en Stripe-konto, der deles med andre produkter: Stripe kan genkende kunden på mailadressen og ville spærre for køb af et andet produkt. Kundeportalen skal tillade kortskift, fakturaer, opsigelse ved periodens udløb og skift mellem de to priser, men ikke pause. Deles Stripe-kontoen med andre produkter, så opret en egen portalkonfiguration (`bpc_...`) og sæt den i `STRIPE_PORTAL_CONFIGURATION`; ellers bruges kontoens standardportal. Tjenesten sender selv kvitteringer. På den delte konto er Stripes egne også slået til (22/12-2026), fordi andre produkter har brug for dem, så kunden får to.
+3. **Stripe:** ét produkt med to priser i DKK, 29 kr. pr. måned og 199 kr. pr. år, begge med `tax_behavior=inclusive`. Slå Stripe Tax til. Tjenesten sørger selv for, at en konto kun har ét abonnement. Slå ikke "Limit customers to 1 subscription" til på en Stripe-konto, der deles med andre produkter: Stripe kan genkende kunden på mailadressen og ville spærre for køb af et andet produkt. Kundeportalen skal tillade kortskift, fakturaer, opsigelse ved periodens udløb og skift mellem de to priser, men ikke pause. Deles Stripe-kontoen med andre produkter, så opret en egen portalkonfiguration (`bpc_...`) og sæt den i `STRIPE_PORTAL_CONFIGURATION`; ellers bruges kontoens standardportal. Appen skal have sin egen uden planskift, se "Portalen til appen" nedenfor. Tjenesten sender selv kvitteringer. På den delte konto er Stripes egne også slået til (22/12-2026), fordi andre produkter har brug for dem, så kunden får to.
 4. **Betalingsfejl:** sæt Stripe til at annullere abonnementet, når alle forsøg er brugt. Så kan ejeren ikke længere ændre koder eller se scanninger, og ejeren får besked. De trykte koder virker stadig. Vælg aldrig "leave the subscription past-due": så beholder ejeren adgangen for altid uden betaling.
 5. **Webhook:** `https://konto.qrtool.dk/stripe/webhook` med API-version `2026-12-16.endive` og hændelserne `customer.subscription.created`, `.updated`, `.deleted`, `.paused`, `.resumed`, `invoice.paid` og `invoice.payment_failed`.
 6. **Variabler:** se tabellen i [docs/dynamic-codes.md](docs/dynamic-codes.md). Start med testnøgler. Live kræver både en live-nøgle og `STRIPE_LIVE_MODE=1`.
@@ -64,7 +64,8 @@ Kan slås til senere. Uden `REVENUECAT_`-variablerne svarer webhooket 404, og re
 3. **API-nøgle:** en hemmelig v2-nøgle, der kun kan læse abonnementer (`customer_information:subscriptions:read`).
 4. **Webhook** (kræver RevenueCats Pro-plan): `https://konto.qrtool.dk/revenuecat/webhook`, kun produktion, alle hændelser. Lav en tilfældig hemmelighed på mindst 32 tegn, og sæt præcis den samme værdi som Authorization-header i RevenueCat og i `REVENUECAT_WEBHOOK_SECRET`.
 5. **Variabler:** sæt alle fire på én gang. Mangler én, starter tjenesten ikke, og så virker de trykte koder heller ikke, så tjek `/health` med det samme.
-6. **Tjek:** loggen siger `purchases in the app on`. Send en testhændelse fra RevenueCat (skal give 200). Afprøv køb i sandkassen på en testinstans med `REVENUECAT_SANDBOX=1`, aldrig i produktion: ellers kan enhver med en testkonto få gratis adgang.
+6. **Tjek:** loggen siger `purchases in the app on`. Send en testhændelse fra RevenueCat (skal give 200). Afprøv køb i sandkassen på en testinstans med `REVENUECAT_SANDBOX=1`, aldrig i produktion: ellers kan enhver med en testkonto få gratis adgang. I produktion bruges `REVENUECAT_SANDBOX_USERS` med de enkelte konti.
+7. **Butikkernes anmeldere:** kør `node service/review.js qrtool.dk`, sæt de fire variabler, og skriv adressen og koden i App Store Connect og Play Console. Fjern dem igen, når appen er godkendt. Se [Access for the stores' reviewers](docs/dynamic-codes.md#access-for-the-stores-reviewers).
 
 **Tilbagerulning:** udrul det forrige image. Migration 3 (appen og RevenueCat) tilføjer kun kolonner og tabeller. Databasens version tælles op ved migrationer, og ældre kode nægter at starte på en nyere database, så tag en backup før en udrulning med en ny migration.
 
@@ -108,3 +109,29 @@ DNS, TLS-certifikat, Dokploy-indstillinger, Stripe (produkt, priser, portal, web
 
 <!-- udgiv-test 3 (5/11-26): harmløs ændring til test af den automatiske udgivelse -->
 <!-- udgiv-test 4 (8/11-26): harmløs ændring til test af den automatiske udgivelse -->
+
+## Portalen til appen
+
+Butikkerne tillader ikke, at appen fører til et køb. Derfor skal den portal, appen åbner, ikke vise planer og priser. Opret én ekstra konfiguration. Det ændrer ikke den, der findes. Nøglen skal være den samme slags (test eller live) som i `STRIPE_SECRET_KEY`, og den skal have skriveadgang til kundeportalen.
+
+```bash
+read -rsp 'Stripe-nøgle: ' KEY; echo
+curl -sS -K <(printf 'user = "%s:"\n' "$KEY") https://api.stripe.com/v1/billing_portal/configurations \
+  -H 'Stripe-Version: 2026-12-16.endive' \
+  -d 'name=QR Tool, appen' \
+  -d 'business_profile[terms_of_service_url]=https://qrtool.dk/app/vilkaar' \
+  -d 'business_profile[privacy_policy_url]=https://qrtool.dk/app/privatlivspolitik' \
+  -d 'features[payment_method_update][enabled]=true' \
+  -d 'features[invoice_history][enabled]=true' \
+  -d 'features[customer_update][enabled]=true' \
+  -d 'features[customer_update][allowed_updates][]=name' \
+  -d 'features[customer_update][allowed_updates][]=address' \
+  -d 'features[customer_update][allowed_updates][]=tax_id' \
+  -d 'features[subscription_cancel][enabled]=true' \
+  -d 'features[subscription_cancel][mode]=at_period_end' \
+  -d 'features[subscription_update][enabled]=false' \
+  -d 'login_page[enabled]=false'
+unset KEY
+```
+
+Sæt svarets `id` (`bpc_...`) i `STRIPE_PORTAL_CONFIGURATION_APP`, og genstart `dynamisk`. Links til vilkår og politik skal pege på siderne under `/app/`; er de tomme, bruger Stripe kontoens egne. Åbn portalen fra appen bagefter, og se efter, at der ikke er planer at skifte til.

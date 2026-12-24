@@ -4,6 +4,9 @@ A dynamic code holds a short address (`https://go.qrtool.dk/k/<slug>`) instead o
 The service in `service/` sends the visitor on, so the owner can change the link after printing and
 see how many times the code was scanned. DKK 29 per month, or DKK 199 per year (about 17 per month).
 Setup and deployment are described in [DEPLOYMENT.md](../DEPLOYMENT.md).
+The subscription terms are in `vilkaar.html` and `en/terms.html`; the app links to them, and they hold no prices.
+The pricing pages repeat the seller, renewal, cancellation and withdrawal points, so change both. The terms say when
+they were last changed: move the date in both languages when the meaning changes.
 
 ## Why a separate small service
 
@@ -26,6 +29,7 @@ Setup and deployment are described in [DEPLOYMENT.md](../DEPLOYMENT.md).
 | `api.js` | The app's JSON API under `/api/v1` |
 | `accounts.js`, `logins.js` | The rules for codes, accounts and login, shared by the pages and the API |
 | `billing.js` | Subscriptions from both sources, checkout, portal, webhooks |
+| `review.js` | Access for the stores' reviewers; off without its settings |
 | `stripe.js`, `revenuecat.js` | Plain calls to Stripe's and RevenueCat's API |
 | `safety.js` | Which targets are allowed; Web Risk and the blocklist |
 | `mails.js`, `mailer.js` | Mail templates on one shared layout; SMTP |
@@ -138,9 +142,10 @@ the RevenueCat settings, but then `canSubscribe` is false and `/account/refresh`
 | `POST /login` | `{email, lang?}` | 202 `{loginId, expiresIn}`; mails a 6-digit code |
 | `POST /login/verify` | `{loginId, code}` | `{token}` |
 | `POST /logout` | | 204 |
-| `GET /account` | | `{email, lang, appUserId, maxCodes, subscription, canSubscribe, deletion}` |
+| `GET /account` | | `{email, lang, appUserId, maxCodes, subscription, canManagePayment, canSubscribe, deletion}` |
 | `PATCH /account` | `{lang}` | the account |
 | `POST /account/refresh` | | the account, read again from RevenueCat; call it after a purchase or restore |
+| `POST /account/manage` | | `{url}`: a short-lived link to the account's own customer portal at Stripe |
 | `DELETE /account?confirm=1` | | 204 |
 | `GET /codes` | | `{codes: [code]}` |
 | `POST /codes` | `{name, target}` | 201 code |
@@ -152,7 +157,9 @@ the RevenueCat settings, but then `canSubscribe` is false and `/account/refresh`
 `subscription` is null or `{active, source, store, status, plan, endsAt, renews, manageUrl}`: `source` is `stripe`
 or `store`, `store` is `app_store`, `play_store` or null, and `plan` is only known for Stripe. It is also shown
 with `active: false` while it gives no access but can still charge. Sell only when `canSubscribe` is true.
-`deletion` is `{allowed, code, message}`. `scans` is null without a subscription.
+For Stripe, `manageUrl` is the account page, which also sells and needs a login in the browser; it is kept for
+older apps. Use `POST /account/manage` instead when `canManagePayment` is true; that is
+every account that has been to Checkout on the site, also after its subscription has ended. `deletion` is `{allowed, code, message}`. `scans` is null without a subscription.
 
 An error is `{error: {code, message}}` with a real status. `message` is in the account's language, or the phone's
 before login. The codes:
@@ -163,10 +170,34 @@ before login. The codes:
 | 401 | `unauthorized`: the token is missing, expired or logged out |
 | 403 | `need_subscription`, `blocked_notice`, `delete_blocked` |
 | 404 | `not_found`, also for another account's code |
-| 409 | `max_reached`, `delete_account_first`, `delete_store_first` |
+| 409 | `max_reached`, `delete_account_first`, `delete_store_first`, `nothing_to_manage` |
 | 410 | `code_expired` |
 | 413, 500 | `error` |
 | 429 | `too_many`, `too_many_codes`, `already_sent`, `still_sending` |
+| 502 | `portal_down`: Stripe did not answer, or refused |
+
+**No sales outside the stores.** The App Store and Google Play do not let an app lead to a purchase elsewhere, so no text
+from the API asks for one (`flaggedEndedApi` in `strings.js` is the app's edition of a text on the pages), and
+`test/service-api.test.js` checks it.
+
+**Managing a subscription from the site.** `POST /account/manage` opens the same portal as the button on the account page,
+for the Stripe customer of the account the token belongs to. Whoever has the link is logged in at Stripe as that
+customer, so ask for it when the customer presses the button, open it at once in the browser and never store or log it. An
+account can ask 20 times an hour, and one that has never been to Checkout on the site gets `nothing_to_manage`. The portal returns to
+`/app/faerdig` or `/app/en/done` on `SITE_URL`, which says to go back to the app. Those pages must be live before the
+service that uses them, so deploy `web` before `dynamisk`. The ordinary portal
+lets the customer switch between month and year and shows both prices, which the stores do not allow an app to lead to. So
+the app has a configuration of its own, `STRIPE_PORTAL_CONFIGURATION_APP`; `DEPLOYMENT.md` says how to make it.
+
+**Pages for the app.** Help, about, privacy, cookies and terms are at `https://qrtool.dk/app/...` without menu, footer,
+prices or links to a sale. `app-pages.js` makes them from the ordinary pages when the site is built:
+
+| | Danish | English |
+|---|---|---|
+| Help | `/app/guides/` | `/app/en/guides/` |
+| About and contact | `/app/om-qr-tool` | `/app/en/about` |
+| Privacy policy | `/app/privatlivspolitik` | `/app/en/privacy-policy` |
+| Terms | `/app/vilkaar` | `/app/en/terms` |
 
 **Guessing the code.** A code lasts 15 minutes, works once and allows 5 wrong guesses, and only together with the
 `loginId` from the same request, so a stranger's guesses do not use up the owner's code. One IP address gets 30
@@ -177,6 +208,42 @@ counters are in memory and start over when the service restarts.
 
 The mails share the login limits above. Each also has a link for the browser, so a mail that a stranger asked for
 still lets the owner in on the site. A token expires 90 days after the app was last used.
+
+## Access for the stores' reviewers
+
+The people at Apple and Google who review the app buy in the store's sandbox, which gives no access here, and cannot
+read a code we mail. Two settings, both off when they are missing, let them in while the app is under review:
+
+- `REVENUECAT_SANDBOX_USERS` names the accounts whose sandbox purchases count. Everybody else's still do not.
+- The three `REVIEW_LOGIN_` settings let one address log in to the app with a fixed code of six digits, which is what the
+  app's field takes. Only its hash is in the environment. The mailed code is never sent, so only the fixed one works.
+
+```bash
+node service/review.js qrtool.dk    # prints an address and a code for the review forms, and the settings
+```
+
+The address does not need a mailbox, and no mail is ever sent to it, whatever happens to the account. The service does not
+start when a setting is missing or wrong, when the code is one people guess first, when the id is not in
+`REVENUECAT_SANDBOX_USERS`, or when the address or the id belongs to another account.
+
+- **Nothing tells the address apart.** Asking for a login answers the same and takes as long as the last real mail did, and
+  the limits for mails and wrong guesses are the same. The one difference: while the mail server is down, others get an
+  error. On the site the address is told that a link was sent, but there is none, so the pages stay closed.
+- **What the code opens** is one ordinary account with its own codes. Its targets go through the same checks as others',
+  and `block` works on them. Whoever has the code can make dynamic codes without paying, so give it to the stores only.
+- **The hash does not protect a weak secret.** Six digits can be tried in a second by somebody who has read the environment,
+  who then also has the keys to Stripe and the mail server. It keeps the code out of sight, nothing more.
+- **Twenty wrong guesses a day** lock the address out like any other. That is why it is random: do not publish it.
+- A reviewer may delete the account to test that. It gets the same id at the next login, so purchases still work.
+- The webhook in RevenueCat is set to production events only. The app calls `/account/refresh` after a purchase, so the
+  purchase counts anyway; the end of it is noticed within an hour or so.
+
+To let a tester buy in the sandbox with their own account, add the id from `node service/admin.js app-user <email>`.
+
+**Switching it off again.** Delete the account in the app first, so that no phone stays logged in, then remove the four
+settings and restart. Without the settings the fixed code works no longer, sandbox purchases stop counting the next time the
+subscription is read (within a day, or at `/account/refresh`), and a phone that is still logged in only sees an account
+without a subscription. The log says at every start whether either of them is on.
 
 ## Abuse
 
@@ -241,13 +308,16 @@ docker exec <container> node service/admin.js block-domain example.com   # toget
 | `REDIRECT_BASE_URL` | Address in printed codes, e.g. `https://go.qrtool.dk` (default: `BASE_URL`). Never change it after launch |
 | `DATABASE_PATH` | SQLite file (`/data/qrtool.db` in the image) |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Test keys unless `STRIPE_LIVE_MODE=1` |
-| `STRIPE_PRICE_MONTH`, `STRIPE_PRICE_YEAR` | Price ids. The amounts on the pages are written in `strings.js` and the two pricing pages |
+| `STRIPE_PRICE_MONTH`, `STRIPE_PRICE_YEAR` | Price ids. The amounts on the pages are written in `strings.js` and the two pricing pages. The terms promise that a customer keeps the price they bought at, so a new price is only for new purchases: never move a running subscription to it |
 | `STRIPE_PORTAL_CONFIGURATION` | Optional `bpc_...` for the customer portal. Set it when the Stripe account's default portal belongs to other products |
+| `STRIPE_PORTAL_CONFIGURATION_APP` | Optional `bpc_...` for the portal opened from the app: no switching of plans. Without it the app opens the same portal as the site |
 | `REVENUECAT_WEBHOOK_SECRET` | The exact value of the webhook's Authorization header in RevenueCat, at least 32 characters. Set all four of these or none; without them purchases in the app are off |
 | `REVENUECAT_API_KEY` | Secret v2 key (`sk_...`) with `customer_information:subscriptions:read` |
 | `REVENUECAT_PROJECT_ID` | The project's id in RevenueCat, used in the API's addresses |
 | `REVENUECAT_ENTITLEMENT` | Identifier (lookup key) of the entitlement that gives access |
-| `REVENUECAT_SANDBOX` | `1` lets sandbox purchases give access. Leave it out in production |
+| `REVENUECAT_SANDBOX` | `1` lets everybody's sandbox purchases give access. Leave it out in production |
+| `REVENUECAT_SANDBOX_USERS` | App user ids with commas between them: only their sandbox purchases give access. Not together with `REVENUECAT_SANDBOX` |
+| `REVIEW_LOGIN_EMAIL`, `REVIEW_LOGIN_CODE_HASH`, `REVIEW_LOGIN_APP_USER_ID` | The one account that logs in to the app with a fixed code. All three or none; made by `service/review.js` |
 | `SMTP_URL` | `smtps://user:password@host:465`, URL-encoded |
 | `MAIL_FROM` | e.g. `QR Tool <no-reply@qrtool.dk>` |
 | `ABUSE_EMAIL` | Receives reports and warnings |

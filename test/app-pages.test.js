@@ -1,0 +1,132 @@
+'use strict';
+
+// The app opens these pages, and the App Store and Google Play do not let an app lead
+// to a purchase outside them. So dist/app/ must have no way to a page that sells:
+// every link stays inside dist/app/ or opens a mail.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const ROOT = path.join(__dirname, '..');
+const DIST = path.join(ROOT, 'dist');
+const APP = path.join(DIST, 'app');
+const read = file => fs.readFileSync(file, 'utf8');
+const { DONE, SOURCES, render, urlOf } = require('../app-pages');
+
+const EXPECTED = [
+    '/app/guides/', '/app/guides/qr-koder-til-restauranter', '/app/guides/qr-koder-til-events', '/app/guides/visitkort-med-qr-kode',
+    '/app/om-qr-tool', '/app/privatlivspolitik', '/app/cookiepolitik', '/app/vilkaar', '/app/faerdig',
+    '/app/en/guides/', '/app/en/guides/qr-codes-for-restaurants', '/app/en/guides/qr-codes-for-events', '/app/en/guides/business-cards-with-qr-code',
+    '/app/en/about', '/app/en/privacy-policy', '/app/en/cookie-policy', '/app/en/terms', '/app/en/done'
+];
+
+const fileOf = url => path.join(DIST, url.endsWith('/') ? `${url}index.html` : `${url}.html`);
+const built = () => fs.readdirSync(APP, { recursive: true }).map(String).filter(file => file.endsWith('.html')).map(file => file.split(path.sep).join('/'));
+
+const PRICE = /\d\s*(?:kr\b|kroner|DKK|€|\$)|(?:\bkr\.?|DKK|€|\$)\s*\d/i;
+const SELLS = /køb nu|se prise|start abonnementet|vælg betaling|buy now|subscribe|see pric|(?<!if you )start the subscription again|choose payment/i;
+
+// Pointing to the sale on the site is not allowed either, also without a link. The terms
+// and policies must say what applies to a purchase there, in exactly these words.
+const SITE_SALE = /konto\.qrtool\.dk|(?:køb|buy|bought|purchase)[^.]*qrtool\.dk|qrtool\.dk[^.]*(?:køb|buy|bought|purchase|billig|cheap)/i;
+const LEGAL = {
+    '/app/vilkaar': ['uanset om du køber det på qrtool.dk eller i appen', 'Køb på qrtool.dk'],
+    '/app/en/terms': ['whether you buy it on qrtool.dk or in the app', 'Buying on qrtool.dk'],
+    '/app/privatlivspolitik': ['Køber du dynamiske koder på konto.qrtool.dk, er Mahope', 'På konto.qrtool.dk er du logget ind', 'Har du et abonnement købt på qrtool.dk, kan kontoen først slettes'],
+    '/app/en/privacy-policy': ['If you buy dynamic codes at konto.qrtool.dk, Mahope', 'At konto.qrtool.dk you stay logged in', 'If you have a subscription bought on qrtool.dk, the account can only be deleted'],
+    '/app/cookiepolitik': ['Logger du ind på konto.qrtool.dk, sætter vi én nødvendig cookie'],
+    '/app/en/cookie-policy': ['If you log in at konto.qrtool.dk, we set one necessary cookie']
+};
+
+// Everything on a page that sells, or that leads out of the app's pages.
+function problemsIn(html, url) {
+    const problems = [];
+    for (const [, href] of html.matchAll(/\b(?:href|action|src|content)\s*=\s*["']?([^"'\s>]*)/gi)) {
+        if (/priser|pricing|konto\.qrtool|stripe/i.test(href)) problems.push(`sells: ${href}`);
+    }
+    for (const [tag] of html.matchAll(/<(?:a|area)\s[^>]*>/gi)) {
+        const href = /\shref="([^"]*)"/.exec(tag)?.[1];
+        if (href === undefined) problems.push(`link without address: ${tag}`);
+        else if (href.startsWith('#')) {
+            if (!html.includes(`id="${href.slice(1)}"`)) problems.push(`no such anchor: ${href}`);
+        } else if (!href.startsWith('mailto:')) {
+            const [address, anchor] = href.split('#');
+            if (!EXPECTED.includes(address)) problems.push(`leaves the app's pages: ${href}`);
+            else if (anchor && !read(fileOf(address)).includes(`id="${anchor}"`)) problems.push(`no such anchor: ${href}`);
+        }
+    }
+    for (const [tag] of html.matchAll(/<(?:script|form|button|input|iframe|header|footer)\b|http-equiv="refresh"|\bon\w+="|class="(?:site-nav|topbar|site-menu)/gi)) problems.push(`not for the app: ${tag}`);
+    const text = (/<body[\s\S]*<\/body>/.exec(html)?.[0] ?? html).replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ');
+    for (const pattern of [PRICE, SELLS]) if (pattern.test(text)) problems.push(`text: ${pattern.exec(text)[0]}`);
+    let rest = text.replace(/\s+/g, ' ');
+    for (const words of LEGAL[url] || []) {
+        if (rest.split(words).length !== 2) problems.push(`allowed words must be there once: ${words}`);
+        rest = rest.replace(words, '');
+    }
+    if (SITE_SALE.test(rest)) problems.push(`points to the sale on the site: ${SITE_SALE.exec(rest)[0]}`);
+    return problems;
+}
+
+test('app pages: every address the app opens is built, and nothing else', () => {
+    const urls = built().map(file => `/app${urlOf(file)}`);
+    assert.deepEqual(urls.sort(), [...EXPECTED].sort());
+});
+
+test('app pages: every address in the documentation, which the app is built from, exists', () => {
+    const documented = new Set([...read(path.join(ROOT, 'docs', 'dynamic-codes.md')).matchAll(/`(\/app\/[^`]+)`/g)].map(([, url]) => url));
+    assert.ok(documented.size >= 10, 'the documentation no longer lists the addresses');
+    assert.deepEqual([...documented].filter(url => !EXPECTED.includes(url)), []);
+});
+
+test('app pages: no page sells or links out of the app\'s pages', () => {
+    const problems = EXPECTED.flatMap(url => problemsIn(read(fileOf(url)), url).map(problem => `${url}: ${problem}`));
+    assert.deepEqual(problems, []);
+});
+
+test('app pages: the check above finds a sales link, a price and a menu', () => {
+    const clean = read(fileOf('/app/vilkaar'));
+    const planted = [
+        '<a href="/priser">Priser</a>', '<a href="/en/pricing">x</a>', '<a href="https://konto.qrtool.dk/konto">x</a>', '<a href="/">x</a>', '<a href="/vilkaar">x</a>',
+        '<a class="x" href=\'https://example.com\'>x</a>', '<a href="#findes-ikke">x</a>', '<p>29 kr. pr. måned</p>', '<p>DKK 199 per year</p>', '<p>Start abonnementet igen.</p>',
+        '<p>Køb dynamiske koder på konto.qrtool.dk, det er billigere end i appen.</p>', '<p>Buy it on qrtool.dk instead.</p>', '<p>On qrtool.dk it is cheaper.</p>',
+        '<form action="/x">', '<script src="/x.js"></script>', '<header class="topbar">'
+    ];
+    assert.deepEqual(problemsIn(clean, '/app/vilkaar'), []);
+    for (const html of planted) assert.notDeepEqual(problemsIn(clean.replace('</main>', `${html}</main>`), '/app/vilkaar'), [], html);
+});
+
+test('app pages: a sales link added to an ordinary page does not reach the app', () => {
+    const source = read(path.join(ROOT, 'vilkaar.html'));
+    const withLink = render(source.replace('</main>', '<p>Se <a href="/priser">her</a> og <a href="https://konto.qrtool.dk/">der</a>.</p></main>'), 'vilkaar.html');
+    assert.match(withLink, /<p>Se her og der\.<\/p>/);
+    assert.throws(() => render(source.replace('</main>', '<a class="btn btn-primary" href="/priser">Vælg</a></main>'), 'vilkaar.html'), /web:only/);
+    assert.throws(() => render(source.replace('</main>', '<!-- web:only --></main>'), 'vilkaar.html'), /not closed/);
+});
+
+test('app pages: the policies and terms keep every word of the ordinary page', () => {
+    const words = html => /<main[\s\S]*<\/main>/.exec(html)[0].replace(/<\/?a\b[^>]*>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    for (const file of ['privatlivspolitik.html', 'cookiepolitik.html', 'vilkaar.html', 'en/privacy-policy.html', 'en/cookie-policy.html', 'en/terms.html']) {
+        const trail = html => html.replace(/<nav class="breadcrumb"[\s\S]*?<\/nav>/, '');
+        assert.equal(words(read(path.join(APP, file))), words(trail(read(path.join(ROOT, file)))), file);
+    }
+});
+
+test('app pages: kept out of search, with the ordinary page as canonical', () => {
+    const sitemap = read(path.join(ROOT, 'sitemap.xml'));
+    assert.ok(!sitemap.includes('qrtool.dk/app/'));
+    for (const file of [...SOURCES, ...Object.keys(DONE)]) {
+        const html = read(path.join(APP, file));
+        assert.match(html, /<meta name="robots" content="noindex">/, file);
+        assert.match(html, file.startsWith('en/') ? /<html lang="en">/ : /<html lang="da">/, file);
+        const canonical = /<link rel="canonical" href="([^"]*)">/.exec(html)?.[1];
+        assert.equal(canonical, SOURCES.includes(file) ? `https://qrtool.dk${urlOf(file)}` : undefined, file);
+    }
+    // robots.txt must not hide them, or a search engine never sees the noindex.
+    assert.doesNotMatch(read(path.join(ROOT, 'robots.txt')), /Disallow:\s*\/app/i);
+});
+
+test('app pages: the contact page gives the mail address', () => {
+    for (const url of ['/app/om-qr-tool', '/app/en/about']) assert.match(read(fileOf(url)), /<a href="mailto:kontakt@mahope\.dk">/, url);
+});

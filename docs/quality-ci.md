@@ -6,7 +6,7 @@ Workflowen `.forgejo/workflows/quality.yml` kører på pull requests (og manuelt
 
 | Måling | Sider | Budget |
 |---|---|---|
-| axe (WCAG 2.2 AA og best practice), 390 og 1440 px, standardtema og skiftet tema | 9 sider, se `scripts/quality/axe.mjs` | 0 fund med alvorlighed critical eller serious |
+| axe (WCAG 2.2 AA og best practice), 390 og 1440 px, standardtema og skiftet tema | 9 sider og 6 af appens, se `scripts/quality/axe.mjs` | 0 fund med alvorlighed critical eller serious |
 | Vandret overløb ved 320 og 390 px (`scrollWidth` mod vinduets bredde) | alle sider i `sitemap.xml` plus 404 | 0 px |
 | Lighthouse mobil (én kørsel pr. side) | `/`, `/wifi-qr-kode`, `/scan-qr-kode`, `/guides/qr-koder-til-restauranter` | CLS højst 0,02, tilgængelighed mindst 95, JavaScript overført højst 80 KB på forsiden (0 KB fejler også, for så er målingen gået galt) |
 

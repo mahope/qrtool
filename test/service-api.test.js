@@ -2,7 +2,10 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { STORE_ENV, startService } = require('./helpers/service');
+const { strings } = require('../service/strings');
 
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
@@ -185,6 +188,7 @@ test('the account: a Stripe subscription is reported so the app does not sell an
     const fresh = (await s.api('GET', '/account', { token })).json;
     assert.equal(fresh.subscription, null);
     assert.equal(fresh.canSubscribe, true);
+    assert.equal(fresh.canManagePayment, false);
     assert.equal(fresh.maxCodes, 3);
     assert.match(fresh.appUserId, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     assert.deepEqual(fresh.deletion, { allowed: true, code: null, message: null });
@@ -206,7 +210,108 @@ test('the account: a Stripe subscription is reported so the app does not sell an
     assert.equal(unpaid.subscription.active, false);
     assert.equal(unpaid.canSubscribe, false);
     await s.setSubscription('canceled');
-    assert.equal((await s.api('GET', '/account', { token })).json.canSubscribe, true);
+    const ended = (await s.api('GET', '/account', { token })).json;
+    assert.equal(ended.canSubscribe, true);
+    assert.equal(ended.canManagePayment, true, 'the invoices are still at Stripe');
+});
+
+test('manage: the app gets a link to the account\'s own Stripe portal, and comes back to a page that sells nothing', async t => {
+    const s = await startService(t);
+    const { token } = await appSubscriber(s);
+    const other = await s.appLogin('other@example.com', 'en');
+    s.db.prepare("UPDATE accounts SET stripe_customer_id = 'cus_other' WHERE email = 'other@example.com'").run();
+
+    for (const [key, customer, lang, done] of [[token, 'cus_1', 'da', '/app/faerdig'], [other, 'cus_other', 'en', '/app/en/done']]) {
+        const answer = await s.api('POST', '/account/manage', { token: key, body: { customer: 'cus_stranger', return_url: 'https://example.com' } });
+        assert.equal(answer.status, 200);
+        assert.deepEqual(answer.json, { url: 'https://billing.stripe.com/p/test' });
+        assert.equal(answer.headers.get('cache-control'), 'no-store');
+        const { path, params } = s.stripeCalls.at(-1);
+        assert.equal(path, 'billing_portal/sessions');
+        assert.deepEqual(params, { customer, locale: lang, return_url: `https://qrtool.dk${done}` });
+    }
+    assert.deepEqual(s.logs, []);
+    assert.equal((await s.api('GET', '/account', { token })).json.subscription.manageUrl, `${s.origin}/konto`, 'older apps still get it');
+});
+
+// The stores do not let an app lead to a purchase, and the ordinary portal shows both plans with prices.
+test('manage: the app gets its own portal configuration, and the account page keeps the ordinary one', async t => {
+    const portals = async env => {
+        const s = await startService(t, env);
+        const { cookie, token } = await appSubscriber(s);
+        const before = s.stripeCalls.length;
+        assert.equal((await s.api('POST', '/account/manage', { token })).status, 200);
+        await s.request('/konto/betaling', { cookie, data: {} });
+        await s.request('/konto/abonnement', { cookie, data: { plan: 'month' } });
+        return s.stripeCalls.slice(before).filter(call => call.path === 'billing_portal/sessions').map(call => call.params.configuration);
+    };
+    assert.deepEqual(await portals({ STRIPE_PORTAL_CONFIGURATION: 'bpc_site', STRIPE_PORTAL_CONFIGURATION_APP: 'bpc_app' }), ['bpc_app', 'bpc_site', 'bpc_site']);
+    assert.deepEqual(await portals({ STRIPE_PORTAL_CONFIGURATION_APP: 'bpc_app' }), ['bpc_app', undefined, undefined]);
+    assert.deepEqual(await portals({ STRIPE_PORTAL_CONFIGURATION: 'bpc_site' }), ['bpc_site', 'bpc_site', 'bpc_site'], 'without it, the app gets what it got before');
+});
+
+test('manage: needs a login and a Stripe customer, has a limit, and says when Stripe is down', async t => {
+    const s = await startService(t);
+    const { cookie, token } = await appSubscriber(s);
+    const portals = () => s.stripeCalls.filter(call => call.path === 'billing_portal/sessions').length;
+    const manage = options => s.api('POST', '/account/manage', options);
+
+    assert.equal((await manage({})).status, 401);
+    assert.equal((await manage({ headers: { Cookie: cookie } })).status, 401);
+    assert.equal((await s.api('GET', '/account/manage', { token })).status, 404);
+    const none = await manage({ token: await s.appLogin('new@example.com') });
+    assert.equal(none.status, 409);
+    assert.equal(none.json.error.code, 'nothing_to_manage');
+    assert.equal(portals(), 0);
+
+    s.stripeDown = true;
+    const down = await manage({ token });
+    assert.equal(down.status, 502);
+    assert.equal(down.json.error.code, 'portal_down');
+    assert.equal(s.logs.length, 1);
+    assert.match(s.logs[0], /^customer portal not opened: Stripe POST billing_portal: 503/);
+    assert.doesNotMatch(s.logs[0], /https?:|cus_1|owner@/);
+
+    s.stripeDown = false;
+    for (let i = 0; i < 19; i++) assert.equal((await manage({ token })).status, 200);
+    const limited = await manage({ token });
+    assert.equal(limited.status, 429);
+    assert.equal(limited.json.error.code, 'too_many');
+    assert.equal(portals(), 20);
+    const other = await s.appLogin('other@example.com');
+    s.db.prepare("UPDATE accounts SET stripe_customer_id = 'cus_other' WHERE email = 'other@example.com'").run();
+    assert.equal((await manage({ token: other })).status, 200, 'the limit is per account');
+    s.time += 60 * MINUTE;
+    assert.equal((await manage({ token })).status, 200);
+});
+
+test('a warning on a code after the subscription ended does not ask the app\'s user to buy', async t => {
+    const s = await startService(t);
+    const { cookie, token } = await appSubscriber(s);
+    const { id } = await s.createCode(cookie);
+    s.db.prepare("UPDATE codes SET state = 'flagged', state_by = 'auto', state_reason = 'SOCIAL_ENGINEERING' WHERE id = ?").run(id);
+    await s.setSubscription('canceled');
+    for (const [lang, warning, buy] of [['da', /markeret som mulig svindel.*kontakt@mahope\.dk\.$/, /start abonnementet igen/], ['en', /marked as possible fraud.*kontakt@mahope\.dk\.$/, /start the subscription again/]]) {
+        await s.api('PATCH', '/account', { token, body: { lang } });
+        const { notice } = (await s.api('GET', `/codes/${id}`, { token })).json;
+        assert.match(notice, warning);
+        assert.doesNotMatch(notice, /abonnement|subscription/);
+        assert.match((await s.request(`/konto/koder/${id}`, { cookie })).text, buy, 'the site still says how');
+    }
+});
+
+// Every text the API can send: the notices, the errors in api.js and what accounts.js and logins.js refuse with.
+test('no text from the API asks for a purchase or leads to the site', () => {
+    const source = ['api', 'accounts', 'logins', 'safety', 'http', 'billing'].map(name => fs.readFileSync(path.join(__dirname, `../service/${name}.js`), 'utf8')).join('\n');
+    const quoted = new Set([...source.matchAll(/'([a-z]\w+)'/g)].map(match => match[1]));
+    quoted.delete('confirm'); // the query parameter, not the text confirmText
+    for (const [lang, texts] of Object.entries(strings)) {
+        const sent = [...quoted].map(key => [`${key}Api`, key, `${key}Text`].find(name => Object.hasOwn(texts, name))).filter(Boolean);
+        for (const known of ['flaggedEndedApi', 'needSubscription', 'tooManyCodes', 'tooManyText', 'nothingToManage', 'portalDown', 'deleteStoreFirst']) assert.ok(sent.includes(known), known);
+        for (const key of sent) {
+            assert.doesNotMatch(texts[key], /start abonnementet|start the subscription|betal \d|pay dkk|\d kr\.|dkk \d|qrtool\.dk|browser/i, `${lang}.${key}`);
+        }
+    }
 });
 
 test('codes: create, list, change, count and delete, as on the pages', async t => {

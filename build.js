@@ -15,7 +15,7 @@ const copyItems = [
     'index.html', 'offline.html', 'wifi-qr-kode.html', 'om-qr-tool.html', 'privatlivspolitik.html',
     'cookiepolitik.html', '404.html', 'vcard-qr-kode.html', 'email-qr-kode.html',
     'sms-qr-kode.html', 'kalender-qr-kode.html', 'tekst-qr-kode.html',
-    'scan-qr-kode.html', 'priser.html',
+    'scan-qr-kode.html', 'priser.html', 'vilkaar.html',
     'style.css', 'app.js', 'sw.js',
     'sitemap.xml', 'robots.txt', 'manifest.json', 'icon.svg', 'icon-maskable.svg', 'ads.txt',
     '.htaccess',
@@ -48,6 +48,9 @@ for (const item of copyItems) {
         copyRecursive(src, path.join(DIST, item));
     }
 }
+
+// Written before the stamping below, so these pages get the cache-busting token too.
+require('./app-pages').writeAppPages(ROOT, DIST);
 
 // Minify the first-party CSS/JS in place (jszip and jsQR are already minified).
 // One in-process esbuild call: starting `npx esbuild` per file took most of the build.

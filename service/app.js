@@ -11,6 +11,7 @@ const { HttpError, createLimiter, readBody } = require('./http');
 const { SESSION_MS, createLogins, parseEmail } = require('./logins');
 const mails = require('./mails');
 const { sameSecret } = require('./revenuecat');
+const { checkReviewAccount } = require('./review');
 const { verifyWebhook } = require('./stripe');
 const { translator } = require('./strings');
 const { REASONS, createViews, qrSvg } = require('./views');
@@ -28,6 +29,7 @@ const STATIC = {
 };
 
 function createApp({ db, config, billing, safety, send, log = console.error, now = Date.now }) {
+    checkReviewAccount(db, config.review);
     const views = createViews(config);
     const limiter = createLimiter(now);
     const logins = createLogins({ db, config, send, limiter, now });

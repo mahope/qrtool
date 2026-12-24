@@ -11,12 +11,12 @@ const PATHS = {
     da: {
         home: '/', scan: '/scan-qr-kode', pricing: '/priser', guides: '/guides/', text: '/tekst-qr-kode', wifi: '/wifi-qr-kode', vcard: '/vcard-qr-kode',
         email: '/email-qr-kode', sms: '/sms-qr-kode', calendar: '/kalender-qr-kode', restaurants: '/guides/qr-koder-til-restauranter', events: '/guides/qr-koder-til-events',
-        cards: '/guides/visitkort-med-qr-kode', about: '/om-qr-tool', privacy: '/privatlivspolitik', cookies: '/cookiepolitik'
+        cards: '/guides/visitkort-med-qr-kode', about: '/om-qr-tool', terms: '/vilkaar', privacy: '/privatlivspolitik', cookies: '/cookiepolitik'
     },
     en: {
         home: '/en/', scan: '/en/scan-qr-code', pricing: '/en/pricing', guides: '/en/guides/', text: '/en/text-qr-code', wifi: '/en/wifi-qr-code', vcard: '/en/vcard-qr-code',
         email: '/en/email-qr-code', sms: '/en/sms-qr-code', calendar: '/en/calendar-qr-code', restaurants: '/en/guides/qr-codes-for-restaurants', events: '/en/guides/qr-codes-for-events',
-        cards: '/en/guides/business-cards-with-qr-code', about: '/en/about', privacy: '/en/privacy-policy', cookies: '/en/cookie-policy'
+        cards: '/en/guides/business-cards-with-qr-code', about: '/en/about', terms: '/en/terms', privacy: '/en/privacy-policy', cookies: '/en/cookie-policy'
     }
 };
 
@@ -54,7 +54,7 @@ ${account ? html`<form method="post" action="/konto/sprog"><button name="lang" v
         const columns = [
             [t('navMake'), [['text', t('footText')], ['wifi', 'WiFi'], ['vcard', t('footVcard')], ['email', t('footEmail')], ['sms', 'SMS'], ['calendar', t('footCalendar')]]],
             [t('navGuides'), [['guides', t('footAllGuides')], ['restaurants', t('footRestaurants')], ['events', 'Events'], ['cards', t('footCards')]]],
-            ['QR Tool', [['scan', t('navScan')], ['pricing', t('footPricing')], ['about', t('footAbout')], ['privacy', t('privacy')], ['cookies', t('footCookies')],
+            ['QR Tool', [['scan', t('navScan')], ['pricing', t('footPricing')], ['about', t('footAbout')], ['terms', t('footTerms')], ['privacy', t('privacy')], ['cookies', t('footCookies')],
                 [`${config.baseUrl}/anmeld?lang=${lang}`, t('report')]]],
             [t('footTools'), [['https://levetidsberegner.dk', 'Levetidsberegner.dk'], ['https://pakkeliste.com', 'Pakkeliste.com']]]
         ];

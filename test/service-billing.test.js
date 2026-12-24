@@ -47,6 +47,23 @@ test('a subscriber is sent to the portal instead of a second checkout', async t 
     assert.equal(portal.params.configuration, undefined, 'without the setting the account default is used');
 });
 
+test('the two ways to the portal on the site come back to the account page', async t => {
+    const s = await startService(t);
+    const cookie = await s.subscriber();
+    for (const [path, data] of [['/konto/abonnement', { plan: 'month' }], ['/konto/betaling', {}]]) {
+        const before = s.stripeCalls.length;
+        assert.equal((await s.request(path, { cookie, data })).location, 'https://billing.stripe.com/p/test', path);
+        const { path: called, params } = s.stripeCalls[before];
+        assert.equal(called, 'billing_portal/sessions', path);
+        assert.deepEqual(params, { customer: 'cus_1', locale: 'da', return_url: `${s.origin}/konto` }, path);
+    }
+    // Somebody who never went to Checkout has nothing at Stripe.
+    const calls = s.stripeCalls.length;
+    const stranger = await s.login('new@example.com');
+    assert.equal((await s.request('/konto/betaling', { cookie: stranger, data: {} })).location, '/konto');
+    assert.equal(s.stripeCalls.length, calls);
+});
+
 test('the portal uses the configuration from STRIPE_PORTAL_CONFIGURATION', async t => {
     const s = await startService(t, { STRIPE_PORTAL_CONFIGURATION: 'bpc_qrtool' });
     const cookie = await s.subscriber();
@@ -221,7 +238,8 @@ test('config: a live key needs STRIPE_LIVE_MODE, and settings are checked at sta
     assert.equal(loadConfig({ ...ENV, STRIPE_SECRET_KEY: 'sk_live_x', STRIPE_LIVE_MODE: '1' }).stripe.live, true);
     assert.throws(() => loadConfig({ ...ENV, BASE_URL: 'http://konto.example.com' }), /https/);
     assert.throws(() => loadConfig({ ...ENV, STRIPE_PRICE_YEAR: '' }), /STRIPE_PRICE_YEAR/);
-    assert.throws(() => loadConfig({ ...ENV, STRIPE_PORTAL_CONFIGURATION: 'price_year' }), /STRIPE_PORTAL_CONFIGURATION/);
+    assert.throws(() => loadConfig({ ...ENV, STRIPE_PORTAL_CONFIGURATION: 'price_year' }), /STRIPE_PORTAL_CONFIGURATION is not/);
+    assert.throws(() => loadConfig({ ...ENV, STRIPE_PORTAL_CONFIGURATION_APP: 'price_year' }), /STRIPE_PORTAL_CONFIGURATION_APP is not/);
 });
 
 test('deleting the account closes an open checkout, so it cannot be paid afterwards', async t => {

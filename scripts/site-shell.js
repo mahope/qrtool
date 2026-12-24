@@ -4,7 +4,7 @@
 // The parts every page shares: top menu, footer and the generator tool.
 // The HTML files in the repo are complete static pages. This script writes the
 // shared parts into the regions between <!-- shell:NAME --> and
-// <!-- /shell:NAME -->, so a change is made here once and not in 33 files.
+// <!-- /shell:NAME -->, so a change is made here once and not in every file.
 //
 //   node scripts/site-shell.js          write the regions
 //   node scripts/site-shell.js --check  fail if a page is out of date
@@ -33,6 +33,7 @@ const PAGES = [
     { da: 'om-qr-tool.html', en: 'en/about.html' },
     { da: 'privatlivspolitik.html', en: 'en/privacy-policy.html' },
     { da: 'cookiepolitik.html', en: 'en/cookie-policy.html' },
+    { da: 'vilkaar.html', en: 'en/terms.html' },
     { da: '404.html' }
 ];
 
@@ -142,6 +143,7 @@ function footer(lang) {
         ['QR Tool', [
             [u.scan, x('Scan en kode', 'Scan a code')], [u.dynamic, x('Dynamiske koder og priser', 'Dynamic codes and pricing')],
             [x('/om-qr-tool', '/en/about'), x('Om QR Tool', 'About QR Tool')],
+            [x('/vilkaar', '/en/terms'), x('Vilkår', 'Terms')],
             [x('/privatlivspolitik', '/en/privacy-policy'), x('Privatlivspolitik', 'Privacy policy')],
             [x('/cookiepolitik', '/en/cookie-policy'), x('Cookiepolitik', 'Cookie policy')]
         ]],
