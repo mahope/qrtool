@@ -47,7 +47,7 @@
         <div class="page-head">
             <h1>Privatlivspolitik</h1>
         </div>
-        <p>Opdateret 23. december 2026.</p>
+        <p>Opdateret 24. december 2026.</p>
         <p>Vi tager dit privatliv alvorligt. Denne side beskriver, hvilke oplysninger der behandles, og hvilke valg du har. Tjenesten er designet til at virke uden at indsamle persondata ud over det, der er nødvendigt for at levere tjenesten.</p>
         <h2>Hvad gemmes lokalt</h2>
         <p>Indstillinger som tema, skriftstørrelse og kontrast gemmes sammen med din historik over QR-koder i din browsers localStorage. qrtool.dk sætter ingen cookies. Disse data forlader ikke din enhed.</p>
@@ -56,7 +56,7 @@
         <p>Historikken kan indeholde følsomme oplysninger, f.eks. WiFi-adgangskoder fra WiFi-QR-koder eller kontaktoplysninger fra vCard-koder. Undgå derfor at slå historik til på delte eller offentlige enheder, og slet historikken, når du er færdig.</p>
         <h2>Statistik og serverlog</h2>
         <p>Vi bruger Umami til anonym besøgsstatistik. Mahope driver det på vores egen server i EU, og det bruger ingen cookies. Din browser sender sidens adresse og titel, hvilken side du kom fra, sprog, skærmstørrelse og de links til andre sites og til filer, du klikker på. Som ved alle kald til en server følger din IP-adresse og browsertype med. Det, du skriver i en gratis kode, og det, du scanner, sendes ikke med.</p>
-        <p>Når din browser henter en side eller en fil, skriver vores webserver en linje i sin log med IP-adresse, tidspunkt, adressen på det hentede, siden du kom fra, og browser. Blokerer browseren noget af sikkerhedsgrunde, kan den også sende en rapport om det med side og browser. Det bruger vi til drift og fejlsøgning.</p>
+        <p>Al trafik til qrtool.dk og underdomænerne går gennem Cloudflare, som derfor også får din IP-adresse. Når din browser henter en side eller en fil, skriver vores webserver en linje i sin log med IP-adresse, tidspunkt, adressen på det hentede, siden du kom fra, og browser. Blokerer browseren noget af sikkerhedsgrunde, kan den også sende en rapport om det med side og browser. Det bruger vi til drift og fejlsøgning.</p>
         <p>Loggen på webserveren har ingen fast frist. Den slettes, når serveren ryddes op, efter at en ny udgave af siden har erstattet den gamle. En kopi af linjerne sendes til vores centrale log. IP-adresserne fjernes, før kopien sendes, og den slettes efter 180 dage.</p>
         <h2 id="dynamiske-koder">Konto og dynamiske QR-koder</h2>
         <p>Statiske koder kræver ingen konto, og deres indhold bliver i din browser. Køber du dynamiske koder på konto.qrtool.dk, er Mahope, CVR 39413892, dataansvarlig for det, der gemmes på vores server i EU for at kunne levere aftalen:</p>
@@ -65,7 +65,7 @@
         <li>dine koder med navn, destination og antal scanninger pr. dag</li>
         <li>abonnementets status, hvor det er købt, og dit kundenummer hos Stripe</li>
         <li>et tilfældigt nummer til din konto, som bruges ved køb i appen</li>
-        </ul><p>Når nogen scanner en dynamisk kode, sender vi dem videre og lægger én til dagens antal. Tjenesten gemmer ikke IP-adresse, placering, telefon eller andet om den, der scanner.</p>
+        </ul><p>Når nogen scanner en dynamisk kode, sender vi dem videre og lægger én til dagens antal. Tjenesten gemmer ikke IP-adresse, placering, telefon eller andet om den, der scanner. Cloudflare får dog IP-adressen, fordi trafikken går den vej.</p>
         <p>Stripe behandler betalingen og får dine betalings- og fakturaoplysninger. Vi ser ikke dit kortnummer. For at opdage svindel sender vi kodens destination til Google Web Risk, uden oplysninger om dig eller den, der scanner. Køber du abonnementet i QR Tool-appen, betaler du til Apple (App Store) eller Google (Google Play), som behandler dine betalingsoplysninger efter deres egne vilkår. RevenueCat, Inc. i USA holder styr på købet for os. De får kontoens tilfældige nummer, oplysninger om købet og tekniske oplysninger fra appen, men ikke din e-mail, dine koder eller tal for scanninger. Vi får at vide, om abonnementet er aktivt, og hvornår det udløber, men ikke dit kortnummer.</p>
         <p>Anmelder du en kode, gemmer vi anmeldelsen og din e-mail, hvis du skriver den, i op til 12 måneder, efter at sagen er lukket.</p>
         <p>Et loginlink og en loginkode gælder i 15 minutter. På konto.qrtool.dk er du logget ind i 30 dage, eller til du logger ud, med en nødvendig cookie (se <a href="/cookiepolitik">cookiepolitikken</a>). I appen er du logget ind, til du logger ud eller ikke har brugt den i 90 dage. Konto og koder gemmes, til du sletter dem på din konto eller i appen. Er abonnementet købt i appen, skal du opsige det i App Store eller Google Play, før kontoen kan slettes. Apple, Google og RevenueCat beholder deres egne oplysninger om købet. Fakturaer gemmes i fem år efter bogføringsloven.</p>
