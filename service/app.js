@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -14,6 +15,7 @@ const { sameSecret } = require('./revenuecat');
 const { verifyWebhook } = require('./stripe');
 const { translator } = require('./strings');
 const { REASONS, createViews, qrSvg } = require('./views');
+const { createWithdrawals } = require('./withdrawals');
 
 const DAY = 24 * 60 * 60 * 1000;
 const REPORT_KEEP_MS = 365 * DAY;
@@ -32,6 +34,7 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
     const limiter = createLimiter(now);
     const logins = createLogins({ db, config, send, limiter, now });
     const accounts = createAccounts({ db, config, billing, safety, now });
+    const withdrawals = createWithdrawals({ db, config, send, log, now });
     const secure = config.baseUrl.startsWith('https:');
     const cookieName = secure ? '__Host-qrtool' : 'qrtool';
     const origins = [...new Set([config.baseUrl, config.redirectUrl])];
@@ -264,6 +267,35 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
         }
     }
 
+    // ---------------------------------------------------------------- withdrawal
+
+    // Open without a login, and filled in for a customer who has one.
+    function showWithdrawal(req, res, params, lang) {
+        const email = logins.sessionAccount(sessionValue(req))?.email;
+        return reply(res, 200, views.withdraw(lang, { form: { email } }));
+    }
+
+    // Three buttons lead here: on to the confirmation, back to the form, and the confirmation itself.
+    async function withdraw(req, res) {
+        const data = await form(req);
+        const lang = data.get('lang') === 'en' ? 'en' : 'da';
+        const typed = Object.fromEntries(data);
+        const { values, error, field } = withdrawals.read(typed);
+        if (error) return reply(res, 400, views.withdraw(lang, { error, field, form: typed }));
+        const step = data.get('step');
+        if (step === 'change') return reply(res, 200, views.withdraw(lang, { form: typed }));
+        const key = data.get('key');
+        if (step !== 'confirm' || !withdrawals.isKey(key)) return reply(res, 200, views.confirmWithdrawal(lang, { ...values, key: crypto.randomUUID() }));
+        // The receipt goes to an address nobody has proved is theirs, so both have a limit.
+        // The refusal says how to withdraw anyway: the right does not wait.
+        const allowed = limiter.take(`withdraw-ip:${clientIp(req)}`, 10) && limiter.take(`withdraw:${values.receiptTo}`, 5, DAY);
+        if (!allowed) {
+            const t = translator(lang);
+            return reply(res, 429, views.message(lang, { title: t('tooManyTitle'), text: t('withdrawTooMany') }));
+        }
+        return reply(res, 200, views.withdrawn(lang, await withdrawals.submit(values, lang, key)));
+    }
+
     // ---------------------------------------------------------------- the rest
 
     async function webhook(req, res) {
@@ -326,6 +358,8 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
         ['GET', /^\/anmeld$/, (req, res, params, lang, url) =>
             reply(res, 200, views.report(lang, { slug: (url.searchParams.get('kode') || '').replace(/[^a-z0-9]/g, '').slice(0, 7) }))],
         ['POST', /^\/anmeld$/, sendReport],
+        ['GET', /^\/fortryd$/, showWithdrawal],
+        ['POST', /^\/fortryd$/, withdraw],
         ['POST', /^\/stripe\/webhook$/, webhook],
         ['POST', /^\/revenuecat\/webhook$/, storeWebhook],
         ['GET', /^\/health$/, health],
@@ -362,6 +396,7 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
         db.prepare('DELETE FROM reports WHERE handled_at <= ?').run(now() - REPORT_KEEP_MS);
         db.prepare('DELETE FROM stripe_events WHERE received_at <= ?').run(now() - 90 * DAY);
         limiter.clean();
+        await withdrawals.maintain();
         for (const slug of await safety.sweep()) {
             const code = statements.codeBySlug.get(slug);
             // The owner may have deleted or corrected it while later codes were looked up.

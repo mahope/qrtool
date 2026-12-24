@@ -89,6 +89,10 @@ function date(ms, lang) {
     return new Intl.DateTimeFormat(lang === 'da' ? 'da-DK' : 'en-GB', { dateStyle: 'long', timeZone: 'Europe/Copenhagen' }).format(ms);
 }
 
+function moment(ms, lang) {
+    return new Intl.DateTimeFormat(lang === 'da' ? 'da-DK' : 'en-GB', { dateStyle: 'long', timeStyle: 'long', timeZone: 'Europe/Copenhagen' }).format(ms);
+}
+
 function login({ lang, url, config }) {
     const da = lang === 'da';
     return layout({
@@ -139,8 +143,9 @@ function receipt({ lang, invoice, url, config }) {
             invoice.number && [da ? 'Fakturanummer' : 'Invoice number', invoice.number]
         ].filter(Boolean),
         button: { url: invoice.hosted_invoice_url || url, label: da ? 'Se fakturaen' : 'View the invoice' },
-        note: da ? `Abonnementet fornyes automatisk. Du kan opsige det på din konto: ${url}`
-            : `The subscription renews automatically. You can cancel it in your account: ${url}`
+        // The withdrawal period only starts when the buyer has this in writing.
+        note: da ? `Abonnementet fornyes automatisk. Du kan opsige det på din konto: ${url} Har du købt som forbruger, kan du fortryde aftalen inden 14 dage, efter at du indgik den: ${config.baseUrl}/fortryd?lang=da`
+            : `The subscription renews automatically. You can cancel it in your account: ${url} If you bought as a consumer, you can withdraw from the contract within 14 days of making it: ${config.baseUrl}/fortryd?lang=en`
     });
 }
 
@@ -207,4 +212,41 @@ function abuseNotice({ heading, rows, config }) {
     });
 }
 
-module.exports = { abuseNotice, codeBlocked, login, loginCode, ended, paymentFailed, receipt };
+// Section 20 a of the Danish Consumer Contracts Act: the receipt holds the content of the
+// statement and the date and time it was sent. It does not promise a refund: a person decides.
+function withdrawalReceipt({ lang, withdrawal, config }) {
+    const da = lang === 'da';
+    const time = moment(withdrawal.created_at, lang);
+    return layout({
+        lang, config,
+        subject: da ? 'Kvittering: vi har modtaget din fortrydelse' : 'Receipt: we have received your withdrawal',
+        preheader: da ? `Du sendte den ${time}.` : `You sent it on ${time}.`,
+        heading: da ? 'Vi har modtaget din fortrydelse' : 'We have received your withdrawal',
+        paragraphs: da
+            ? ['Du har skrevet, at du fortryder aftalen om abonnementet på dynamiske QR-koder, købt på qrtool.dk. Gem mailen som kvittering.',
+                'Et menneske behandler den og skriver til dig. Har du fortrydelsesret, betaler vi tilbage efter forbrugeraftalelovens regler, senest 14 dage efter at vi modtog fortrydelsen.']
+            : ['You have stated that you withdraw from the contract for the subscription for dynamic QR codes, bought on qrtool.dk. Keep this email as your receipt.',
+                'A person handles it and writes to you. If you have a right of withdrawal, we pay you back under the rules of the Danish Consumer Contracts Act, no later than 14 days after we received the withdrawal.'],
+        rows: [
+            [da ? 'Sendt' : 'Sent', time], [da ? 'Navn' : 'Name', withdrawal.name],
+            [da ? 'E-mail på kontoen' : 'Email on the account', withdrawal.email], [da ? 'Nummer' : 'Number', String(withdrawal.id)]
+        ],
+        note: da ? 'Er det ikke dig, der har sendt den, så skriv til kontakt@mahope.dk. Vi ændrer intet, før et menneske har set på det.'
+            : 'If you did not send it, write to kontakt@mahope.dk. We change nothing until a person has looked at it.'
+    });
+}
+
+// Internal. Without the name and the address, so they are only kept in one place.
+function withdrawalNotice({ withdrawal, customer, config }) {
+    const heading = `Fortrydelse nr. ${withdrawal.id}: behandl den inden 14 dage`;
+    return layout({
+        lang: 'da', config, heading, subject: heading,
+        preheader: 'En kunde har fortrudt aftalen om abonnementet.',
+        paragraphs: [`Se navn og e-mail i containeren med: node service/admin.js withdrawal ${withdrawal.id}`,
+            'Tjek i Stripe, om fristen er overholdt. Opsig så abonnementet, betal tilbage, og svar kunden. Tjenesten gør det ikke selv.',
+            `Luk sagen med: node service/admin.js withdrawal-handled ${withdrawal.id}`],
+        rows: [['Sendt', moment(withdrawal.created_at, 'da')], ['Kunde i Stripe', customer || 'Ingen konto med den e-mail har været ved kassen']]
+    });
+}
+
+module.exports = { abuseNotice, codeBlocked, login, loginCode, ended, paymentFailed, receipt, withdrawalNotice, withdrawalReceipt };

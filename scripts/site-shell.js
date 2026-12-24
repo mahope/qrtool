@@ -143,7 +143,8 @@ function footer(lang) {
             [u.scan, x('Scan en kode', 'Scan a code')], [u.dynamic, x('Dynamiske koder og priser', 'Dynamic codes and pricing')],
             [x('/om-qr-tool', '/en/about'), x('Om QR Tool', 'About QR Tool')],
             [x('/privatlivspolitik', '/en/privacy-policy'), x('Privatlivspolitik', 'Privacy policy')],
-            [x('/cookiepolitik', '/en/cookie-policy'), x('Cookiepolitik', 'Cookie policy')]
+            [x('/cookiepolitik', '/en/cookie-policy'), x('Cookiepolitik', 'Cookie policy')],
+            [`https://konto.qrtool.dk/fortryd?lang=${lang}`, x('Fortryd aftale', 'Withdraw from contract here')]
         ]],
         [x('Andre værktøjer', 'Other tools'), [
             ['https://levetidsberegner.dk', 'Levetidsberegner.dk'], ['https://pakkeliste.com', 'Pakkeliste.com']

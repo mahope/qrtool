@@ -15,6 +15,9 @@ const USAGE = `Commands:
   block <slug> <reason>          stop the code and mail the owner the reason
   release <slug>                 lift a warning or a block for the current target
   handled <report id>            close a report without action
+  withdrawals                    withdrawals from the contract that are not handled
+  withdrawal <id>                who sent it and when
+  withdrawal-handled <id>        close it, after the refund and the answer
   block-domain <domain>          refuse a domain and its subdomains
   unblock-domain <domain>
   domains                        list refused domains`;
@@ -82,6 +85,24 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
             const { changes } = db.prepare('UPDATE reports SET handled_at = ? WHERE id = ? AND handled_at IS NULL').run(now(), Number(subject));
             if (!changes) throw new Error(`No open report ${subject}`);
             print(`Report ${subject} closed`);
+            return;
+        }
+        case 'withdrawals':
+            for (const w of db.prepare('SELECT * FROM withdrawals WHERE handled_at IS NULL ORDER BY id').all()) {
+                print(`#${w.id} ${new Date(w.created_at).toISOString()}${w.receipt_sent ? '' : ' (receipt not sent)'}`);
+            }
+            return;
+        case 'withdrawal': {
+            const w = db.prepare('SELECT * FROM withdrawals WHERE id = ?').get(Number(subject));
+            if (!w) throw new Error(`No withdrawal ${subject}`);
+            const { stripe_customer_id: customer } = db.prepare('SELECT stripe_customer_id FROM accounts WHERE email = ?').get(w.email) || {};
+            print(`#${w.id} ${new Date(w.created_at).toISOString()}${w.handled_at ? ' (handled)' : ''}\nName: ${w.name}\nAccount: ${w.email}\nReply to: ${w.receipt_to}\nLanguage: ${w.lang}\nStripe: ${customer || '-'}`);
+            return;
+        }
+        case 'withdrawal-handled': {
+            const { changes } = db.prepare('UPDATE withdrawals SET handled_at = ? WHERE id = ? AND handled_at IS NULL').run(now(), Number(subject));
+            if (!changes) throw new Error(`No open withdrawal ${subject}`);
+            print(`Withdrawal ${subject} closed`);
             return;
         }
         case 'block-domain':

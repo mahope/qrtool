@@ -27,6 +27,7 @@ Setup and deployment are described in [DEPLOYMENT.md](../DEPLOYMENT.md).
 | `accounts.js`, `logins.js` | The rules for codes, accounts and login, shared by the pages and the API |
 | `billing.js` | Subscriptions from both sources, checkout, portal, webhooks |
 | `stripe.js`, `revenuecat.js` | Plain calls to Stripe's and RevenueCat's API |
+| `withdrawals.js` | The withdrawal function on `/fortryd` |
 | `safety.js` | Which targets are allowed; Web Risk and the blocklist |
 | `mails.js`, `mailer.js` | Mail templates on one shared layout; SMTP |
 | `views.js`, `strings.js`, `static/` | Pages, texts in Danish and English, styles |
@@ -83,6 +84,29 @@ subscription on our prices has no account anyway, the log says `subscription sub
 no account`. Cancel and refund it in Stripe; the service does not do it by itself.
 
 The code accepts test keys only, unless `STRIPE_LIVE_MODE=1` is set together with a live key.
+
+## Withdrawing from the contract
+
+Since 19 June 2026 anyone who sells to consumers online must have a withdrawal function: section 20 a of the Danish
+Consumer Contracts Act ([Act no. 723 of 20 June 2025](https://www.retsinformation.dk/eli/lta/2025/723), article 11a of
+Directive 2011/83/EU). It is at `/fortryd` on `BASE_URL`. The words on the links and on the last button ("Fortryd aftale" and
+"Bekræft fortrydelse", "Withdraw from contract here" and "Confirm withdrawal") are the law's own, so do not change them.
+
+- The customer gives a name, the email on the account and, if they want, another address for the receipt. The law allows
+  no more than that. A login is not needed, because the link must work for somebody who no longer has it.
+- The second step sends the statement. It is stored first; then a receipt with its content and time goes to the customer, and
+  a notice without name or address to `ABUSE_EMAIL`. A mail that fails is tried again every 10 minutes for 7 days.
+- **Nothing is cancelled or refunded by the service**, and nothing tells the visitor whether the address is a customer's. A
+  person checks the deadline, cancels and refunds in Stripe and answers the customer. The law gives 14 days for the refund.
+- One IP address can send 10 an hour, and one address gets 5 receipts a day. The refusal says to write a mail instead.
+- A statement is deleted after 12 months. It is not tied to the account, so it survives when the account is deleted.
+- Purchases in the app are withdrawn from at Apple or Google.
+
+```bash
+docker exec <container> node service/admin.js withdrawals
+docker exec <container> node service/admin.js withdrawal <id>           # name, addresses and the customer at Stripe
+docker exec <container> node service/admin.js withdrawal-handled <id>
+```
 
 ## Purchases in the app (RevenueCat)
 
@@ -250,7 +274,7 @@ docker exec <container> node service/admin.js block-domain example.com   # toget
 | `REVENUECAT_SANDBOX` | `1` lets sandbox purchases give access. Leave it out in production |
 | `SMTP_URL` | `smtps://user:password@host:465`, URL-encoded |
 | `MAIL_FROM` | e.g. `QR Tool <no-reply@qrtool.dk>` |
-| `ABUSE_EMAIL` | Receives reports and warnings |
+| `ABUSE_EMAIL` | Receives reports, warnings and notices of withdrawals |
 | `WEB_RISK_API_KEY` | Optional, but needed before launch: without it only the local blocklist is used |
 | `CLIENT_IP_HEADER` | Header with the visitor's address for rate limits (default `x-forwarded-for`, last entry). Behind Cloudflare: `cf-connecting-ip` |
 | `MAX_CODES` | Codes per account (default 50; also written on the pricing pages) |

@@ -39,6 +39,8 @@ const formats = locale => ({
     date: new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'Europe/Copenhagen' }),
     number: new Intl.NumberFormat(locale)
 });
+// With seconds: the time a withdrawal was sent must be on its receipt.
+const momentText = (ms, lang) => new Intl.DateTimeFormat(lang === 'da' ? 'da-DK' : 'en-GB', { dateStyle: 'long', timeStyle: 'long', timeZone: 'Europe/Copenhagen' }).format(ms);
 const FORMATS = { da: formats('da-DK'), en: formats('en-GB') };
 
 function createViews(config) {
@@ -112,7 +114,7 @@ ${field({ name: 'email', label: t('email'), type: 'email', value: email, invalid
             return row(t('subscription'), html`${subscription.status === 'past_due' && notice('warn', t('pastDue'))}
 <p><strong>${t(plan)}</strong></p>
 ${subscription.ends_at && html`<p class="hint">${t(subscription.cancels ? 'ends' : 'renews', { date: dateText(subscription.ends_at, lang) })}</p>`}`,
-            manageButton(t, account));
+            html`${manageButton(t, account)}<p><a href="/fortryd?lang=${lang}">${t('withdraw')}</a></p>`);
         }
         const ended = !waiting && codes.length > 0;
         return html`<section class="offer${ended && ' ended'}">${waiting && notice('ok', t('waiting'), 'status')}
@@ -122,6 +124,7 @@ ${ended && html`<div class="offer-text"><h2>${t('endedTitle')}</h2><p>${t('ended
 <button class="btn btn-primary" name="plan" value="year">${t('buyYear')}</button>
 <button class="btn btn-secondary" name="plan" value="month">${t('buyMonth')}</button></form>
 <p class="hint">${t('yearNote')}</p>
+<p class="hint">${t('withdrawOffer')} <a href="/fortryd?lang=${lang}">${t('withdraw')}</a></p>
 ${account.stripe_customer_id && html`<form method="post" action="/konto/betaling"><button class="link">${t('manage')}</button></form>`}</div></section>`;
     }
 
@@ -226,7 +229,48 @@ ${field({ name: 'contact', label: t('reportContact'), type: 'email', value: form
         });
     }
 
-    return { account, code, confirmLogin, login, message, report, scanWarning };
+    function withdraw(lang, { error, field: wrong, form = {} } = {}) {
+        const t = translator(lang);
+        return page({
+            lang, title: t('withdraw'), switchLang: `/fortryd?lang=${lang === 'da' ? 'en' : 'da'}`,
+            body: html`<div class="sheet"><h1>${t('withdraw')}</h1><p>${t('withdrawIntro')}</p>
+<form class="stack" method="post" action="/fortryd"><input type="hidden" name="lang" value="${lang}">${errorText(t, error)}
+${field({ name: 'name', label: t('withdrawName'), value: form.name, invalid: wrong === 'name', attrs: 'required autocomplete="name" maxlength="100"' })}
+${field({ name: 'email', label: t('withdrawEmail'), hint: t('withdrawEmailHint'), type: 'email', value: form.email, invalid: wrong === 'email', attrs: 'required autocomplete="email" maxlength="254"' })}
+${field({ name: 'receipt', label: t('withdrawReceipt'), type: 'email', value: form.receipt, invalid: wrong === 'receipt', attrs: 'maxlength="254"' })}
+<button class="btn btn-primary">${t('withdrawNext')}</button></form>
+<div class="fact"><h2>${t('withdrawAppTitle')}</h2><p>${t('withdrawAppText')}</p>
+<p class="actions"><a href="https://reportaproblem.apple.com" rel="noreferrer">App Store</a><a href="https://support.google.com/googleplay/answer/2479637" rel="noreferrer">Google Play</a></p></div>
+<p class="hint">${t('withdrawPrivacy')} <a href="${siteUrl(lang, 'privacy')}">${t('privacy')}</a></p></div>`
+        });
+    }
+
+    const withdrawalFacts = (t, { name, email, receiptTo }) => [
+        [t('withdrawContract'), t('withdrawContractText')], [t('withdrawName'), name], [t('withdrawEmail'), email], [t('withdrawReceiptTo'), receiptTo]
+    ].map(([label, value]) => html`<div class="fact"><h2>${label}</h2><p>${value}</p></div>`);
+
+    function confirmWithdrawal(lang, values) {
+        const t = translator(lang);
+        const { name, email, receiptTo, key } = values;
+        return page({
+            lang, title: t('withdrawCheck'),
+            body: html`<div class="sheet"><h1>${t('withdrawCheck')}</h1><p>${t('withdrawStatement')}</p>${withdrawalFacts(t, values)}
+<form class="actions" method="post" action="/fortryd">${Object.entries({ lang, name, email, receipt: receiptTo === email ? '' : receiptTo, key }).map(([k, value]) => html`<input type="hidden" name="${k}" value="${value}">`)}
+<button class="btn btn-primary" name="step" value="confirm">${t('withdrawConfirm')}</button>
+<button class="btn btn-secondary" name="step" value="change">${t('withdrawChange')}</button></form></div>`
+        });
+    }
+
+    function withdrawn(lang, row) {
+        const t = translator(lang);
+        return page({
+            lang, title: t('withdrawnTitle'),
+            body: html`<div class="sheet"><h1>${t('withdrawnTitle')}</h1><p>${t('withdrawnText', { time: momentText(row.created_at, lang), email: row.receipt_to })}</p>
+<p>${t('withdrawnNext')}</p></div>`
+        });
+    }
+
+    return { account, code, confirmLogin, confirmWithdrawal, login, message, report, scanWarning, withdraw, withdrawn };
 }
 
 module.exports = { REASONS, createViews, qrSvg };
