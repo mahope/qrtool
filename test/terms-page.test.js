@@ -61,12 +61,12 @@ test('terms: both languages and the privacy policies say when an account can be 
 // Promises to people who have paid (decided 24 December 2026), so both languages must keep all of them.
 const PROMISES = {
     'vilkaar.html': [
-        /Rørmaen 14, 5270 Odense N/,
+        /Rørmaen 14, 5270 Odense N, telefon 32 33 13 13\./, /Skifter du mellem måned og år, får du den pris, der gælder på det tidspunkt, og den beholder du derefter/,
         /beholder den pris, du købte abonnementet til, så længe det kører uden afbrydelse/,
         /får du en mail mindst 6 måneder før/, /De trykte koder virker, til vi lukker/, /betalt for tid efter lukningen, betaler vi den tilbage/
     ],
     'en/terms.html': [
-        /Rørmaen 14, 5270 Odense N/,
+        /Rørmaen 14, 5270 Odense N, Denmark, telephone \+45 32 33 13 13\./, /If you switch between month and year, you get the price at that time, and you keep it from then on/,
         /keep the price you bought the subscription at for as long as it runs without a break/,
         /get an email at least 6 months before/, /The printed codes work until we close/, /paid for time after we close, we pay it back/
     ]
@@ -86,10 +86,12 @@ test('terms: both languages say who sells in the stores, and what happens after 
     for (const [page, points] of Object.entries(says)) for (const point of points) assert.match(main(read(page)), point, page);
 });
 
-test('terms: the seller\'s address is on the terms and on no other page', () => {
-    const found = fs.readdirSync(path.join(ROOT, 'dist'), { recursive: true }).map(String)
-        .filter(file => /\.(html|js|json|xml|txt)$/.test(file) && read(path.join('dist', file)).includes('Rørmaen'));
-    assert.deepEqual(found.map(file => file.split(path.sep).join('/')).sort(), ['app/en/terms.html', 'app/vilkaar.html', 'en/terms.html', 'vilkaar.html']);
+// The contract on the account page and in the first receipt has them too (test/service-contract.test.js).
+test('terms: the seller\'s address and telephone number are on the terms and in the contract, and nowhere else', () => {
+    const found = dir => fs.readdirSync(path.join(ROOT, dir), { recursive: true }).map(String)
+        .filter(file => /\.(html|js|json|xml|txt|css)$/.test(file) && /Rørmaen|32\s?33\s?13\s?13/.test(read(path.join(dir, file)))).map(file => file.split(path.sep).join('/')).sort();
+    assert.deepEqual(found('dist'), ['app/en/terms.html', 'app/vilkaar.html', 'en/terms.html', 'vilkaar.html']);
+    assert.deepEqual(found('service'), ['contract.js']);
 });
 
 test('terms: the pricing pages keep the key points and the old anchor, and link to the terms', () => {

@@ -24,14 +24,14 @@ const firstInvoice = {
 // What both the page and the mail must hold, in the words of annex 1 and 3 where the act has words.
 const TOLD = {
     da: [
-        'op til 3 dynamiske QR-koder', 'inkl. moms', 'fornyes automatisk', 'Der er ingen binding', 'Du opsiger på din konto', 'Med kort gennem Stripe', 'Mahope, CVR 39413892', 'kontakt@mahope.dk', 'Købelovens regler om mangler',
+        'op til 3 dynamiske QR-koder', 'inkl. moms', 'fornyes automatisk', 'Der er ingen binding', 'Du opsiger på din konto', 'Med kort gennem Stripe', 'Mahope, CVR 39413892, Rørmaen 14, 5270 Odense N, telefon 32 33 13 13.', 'meddele os (Mahope, Rørmaen 14, 5270 Odense N, telefon 32 33 13 13, kontakt@mahope.dk)', 'Købelovens regler om mangler',
         'Toldboden 2, 8800 Viborg', 'De har ret til at træde tilbage fra denne aftale uden begrundelse inden for 14 dage.', '14 dage efter den dag, hvor aftalen blev indgået.', '/fortryd?lang=da',
-        'skal De betale os et beløb, som står i forhold til omfanget af de ydelser, der er leveret', 'Standardfortrydelsesformular', 'Forbrugerens navn:'
+        'skal De betale os et beløb, som står i forhold til omfanget af de ydelser, der er leveret', 'Standardfortrydelsesformular', 'Forbrugerens navn:', 'Du beholder prisen, så længe abonnementet kører uden afbrydelse', 'Skifter du mellem måned og år, får du den pris, der gælder på det tidspunkt, og den beholder du derefter'
     ],
     en: [
-        'up to 3 dynamic QR codes', 'including VAT', 'renews automatically', 'There is no minimum period', 'You cancel in your account', 'By card through Stripe', '(CVR) 39413892', 'kontakt@mahope.dk', 'Danish Sale of Goods Act',
+        'up to 3 dynamic QR codes', 'including VAT', 'renews automatically', 'There is no minimum period', 'You cancel in your account', 'By card through Stripe', '(CVR) 39413892, Rørmaen 14, 5270 Odense N, Denmark, telephone +45 32 33 13 13.', 'inform us (Mahope, Rørmaen 14, 5270 Odense N, Denmark, telephone +45 32 33 13 13, kontakt@mahope.dk)', 'Danish Sale of Goods Act',
         'Toldboden 2, 8800 Viborg', 'You have the right to withdraw from this contract within 14 days without giving any reason.', '14 days from the day of the conclusion of the contract.', '/fortryd?lang=en',
-        'you shall pay us an amount which is in proportion to what has been provided', 'Model withdrawal form', 'Name of consumer:'
+        'you shall pay us an amount which is in proportion to what has been provided', 'Model withdrawal form', 'Name of consumer:', 'You keep the price for as long as the subscription runs without a break', 'If you switch between month and year, you get the price at that time, and you keep it from then on'
     ]
 };
 
@@ -89,11 +89,11 @@ test('contract: the first receipt holds the whole contract and the request, late
         assert.doesNotMatch(first.text, /29 kr\. pr\. måned|DKK 29 per month/, 'only the price that was bought');
         assert.ok(first.html.length < 60000, 'Gmail cuts long mails');
         await s.event('invoice.paid', { ...firstInvoice, billing_reason: 'subscription_cycle' }, { id: 'evt_2' });
-        assert.ok(!s.mails.at(-1).text.includes(TOLD[lang][10]));
+        assert.doesNotMatch(s.mails.at(-1).text, /Rørmaen|32 33 13 13|Standardfortrydelsesformular|Model withdrawal form/);
     }
 });
 
-test('contract: a purchase begun before the box existed is confirmed without a request nobody made', async t => {
+test('contract: a payment without a stored request is confirmed without claiming one', async t => {
     const s = await startService(t);
     await s.subscriber();
     s.db.exec('UPDATE accounts SET start_requested_at = NULL, start_request = NULL, start_plan = NULL');
@@ -101,20 +101,6 @@ test('contract: a purchase begun before the box existed is confirmed without a r
     const mail = s.mails.at(-1).text;
     assert.match(mail, /De har ret til at træde tilbage/);
     assert.doesNotMatch(mail, /Du bad om|Jeg beder om|null/);
-});
-
-test('contract: the address of the seller comes from the environment and is otherwise a link to the terms', async t => {
-    const page = async env => {
-        const s = await startService(t, env);
-        return text((await s.request('/konto', { cookie: await s.login('a@example.com') })).text);
-    };
-    const without = await page({});
-    assert.match(without, /Adressen står i vilkårene: https:\/\/qrtool\.dk\/vilkaar/);
-    assert.match(without, /meddele os \(Mahope, kontakt@mahope\.dk\)/);
-    const withIt = await page({ SELLER_ADDRESS: 'Prøvevej 1, 1000 Prøveby' });
-    assert.match(withIt, /CVR 39413892, Prøvevej 1, 1000 Prøveby/);
-    assert.match(withIt, /meddele os \(Mahope, Prøvevej 1, 1000 Prøveby, kontakt@mahope\.dk\)/);
-    assert.doesNotMatch(withIt, /Adressen står i vilkårene/);
 });
 
 test('contract: an older database gets the columns and keeps its accounts', t => {

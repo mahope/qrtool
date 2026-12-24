@@ -112,7 +112,7 @@ CREATE TABLE withdrawals (
 ) STRICT;
 `, `
 -- When the customer last asked for the subscription to begin at once, in which words and for
--- which plan. Null for purchases made before the question existed.
+-- which plan. Null until then.
 ALTER TABLE accounts ADD COLUMN start_requested_at INTEGER;
 ALTER TABLE accounts ADD COLUMN start_request TEXT;
 ALTER TABLE accounts ADD COLUMN start_plan TEXT;

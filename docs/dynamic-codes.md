@@ -101,8 +101,8 @@ early start and were told about it.
   2011/83/EU), because section 9 accepts exactly that as enough. Do not rewrite it.
 - The customer ticks a box, never ticked in advance, that asks for the subscription to begin at once. Without it there is no
   checkout. The words, the time and the plan are stored on the account and repeated in the receipt.
-- The act also wants the seller's address and telephone number in both places. They are not in the code. Put them in
-  `SELLER_ADDRESS`; until then the text links to the terms, which is not enough for the mail.
+- The act also wants the seller's address and telephone number in both places. They are written in `contract.js` and not in
+  the environment, so the service cannot sell without them. Change them on the two terms pages too.
 - Change the prices in `contract.js` when you change them in `strings.js`.
 
 ## Withdrawing from the contract
@@ -131,8 +131,8 @@ docker exec <container> node service/admin.js withdrawal-handled <id>
 How to handle one:
 
 1. `withdrawal <id>` shows the customer at Stripe and whether they asked for the subscription to begin at once.
-2. Check the deadline: 14 days from the purchase. If the customer never got the first receipt with the contract (purchases from
-   before it existed), it is up to 12 months longer.
+2. Check the deadline: 14 days from the purchase, or from the day the first receipt with the contract reached the customer if
+   that was later.
 3. Cancel the subscription in Stripe **immediately**, not at the end of the period. When Stripe says `canceled`, access ends,
    the printed codes keep working, and the customer can delete the account at once, although the paid period is not over.
 4. Refund the payment to the same card within 14 days of the withdrawal. You may keep the share for the days between the
@@ -359,7 +359,7 @@ docker exec <container> node service/admin.js block-domain example.com   # toget
 | `REDIRECT_BASE_URL` | Address in printed codes, e.g. `https://go.qrtool.dk` (default: `BASE_URL`). Never change it after launch |
 | `DATABASE_PATH` | SQLite file (`/data/qrtool.db` in the image) |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Test keys unless `STRIPE_LIVE_MODE=1` |
-| `STRIPE_PRICE_MONTH`, `STRIPE_PRICE_YEAR` | Price ids. The amounts on the pages are written in `strings.js` and the two pricing pages. The terms promise that a customer keeps the price they bought at, so a new price is only for new purchases: never move a running subscription to it |
+| `STRIPE_PRICE_MONTH`, `STRIPE_PRICE_YEAR` | Price ids. The amounts on the pages are written in `strings.js` and the two pricing pages. The terms promise that a customer keeps the price they bought at, so a new price is only for new purchases: never move a running subscription to it. Only a customer who switches between month and year gets the price of that day |
 | `STRIPE_PORTAL_CONFIGURATION` | Optional `bpc_...` for the customer portal. Set it when the Stripe account's default portal belongs to other products |
 | `STRIPE_PORTAL_CONFIGURATION_APP` | Optional `bpc_...` for the portal opened from the app: no switching of plans. Without it the app opens the same portal as the site |
 | `REVENUECAT_WEBHOOK_SECRET` | The exact value of the webhook's Authorization header in RevenueCat, at least 32 characters. Set all four of these or none; without them purchases in the app are off |
@@ -372,7 +372,6 @@ docker exec <container> node service/admin.js block-domain example.com   # toget
 | `SMTP_URL` | `smtps://user:password@host:465`, URL-encoded |
 | `MAIL_FROM` | e.g. `QR Tool <no-reply@qrtool.dk>` |
 | `ABUSE_EMAIL` | Receives reports, warnings and notices of withdrawals |
-| `SELLER_ADDRESS` | Optional. The seller's address and telephone number on one line, for the contract on the account page and in the first receipt |
 | `WEB_RISK_API_KEY` | Optional, but needed before launch: without it only the local blocklist is used |
 | `CLIENT_IP_HEADER` | Header with the visitor's address for rate limits (default `x-forwarded-for`, last entry). Behind Cloudflare: `cf-connecting-ip` |
 | `MAX_CODES` | Codes per account (default 50; also written on the pricing pages) |

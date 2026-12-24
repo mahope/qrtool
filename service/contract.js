@@ -9,6 +9,9 @@ const PRICE = {
     en: { month: 'DKK 29 per month', year: 'DKK 199 per year', or: ' or ', vat: 'including VAT' }
 };
 
+// Here and not in the environment: the act wants both in the contract, so no setting may be able to leave them out.
+const ADDRESS = { da: 'Rørmaen 14, 5270 Odense N, telefon 32 33 13 13', en: 'Rørmaen 14, 5270 Odense N, Denmark, telephone +45 32 33 13 13' };
+
 // The words the customer ticks. They are stored with the time (section 13, part 3).
 const START_REQUEST = {
     da: 'Jeg beder om, at abonnementet begynder med det samme, før de 14 dages fortrydelsesfrist er gået. Fortryder jeg, kan jeg komme til at betale for de dage, der er gået. Når aftalen er helt opfyldt, har jeg ikke længere fortrydelsesret.',
@@ -19,28 +22,26 @@ const START_REQUEST = {
 function contract({ lang, plan = null, config }) {
     const da = lang === 'da';
     const price = PRICE[lang];
-    const address = config.sellerAddress;
-    const terms = `${config.siteUrl}${da ? '/vilkaar' : '/en/terms'}`;
-    const seller = ['Mahope', address, 'kontakt@mahope.dk'].filter(Boolean).join(', ');
+    const seller = `Mahope, ${ADDRESS[lang]}, kontakt@mahope.dk`;
     const withdraw = `${config.baseUrl}/fortryd?lang=${lang}`;
     const prices = plan ? price[plan] : `${price.month}${price.or}${price.year}`;
     return [{
         heading: da ? 'Aftalen' : 'The contract',
         rows: da ? [
             ['Du køber', `Abonnement på op til ${config.maxCodes} dynamiske QR-koder. Du kan skifte, hvor en trykt kode fører hen, og se antal scanninger pr. dag.`],
-            ['Pris', `${prices} ${price.vat}. Der er ingen andre udgifter.`],
+            ['Pris', `${prices} ${price.vat}. Der er ingen andre udgifter. Du beholder prisen, så længe abonnementet kører uden afbrydelse. Skifter du mellem måned og år, får du den pris, der gælder på det tidspunkt, og den beholder du derefter.`],
             ['Betaling', 'Med kort gennem Stripe, når du køber, og hver gang abonnementet fornyes.'],
             ['Løbetid', 'Abonnementet begynder, når du har betalt, og fornyes automatisk hver måned eller hvert år efter det, du vælger. Der er ingen binding. Du opsiger på din konto, og det gælder fra udløbet af den periode, du har betalt.'],
             ['Det kræver', 'En e-mail til at logge ind med og en almindelig browser. Den, der scanner, skal have internet.'],
-            ['Sælger', `${address ? `Mahope, CVR 39413892, ${address}` : `Mahope, CVR 39413892. Adressen står i vilkårene: ${terms}`}. Skriv til kontakt@mahope.dk.`],
+            ['Sælger', `Mahope, CVR 39413892, ${ADDRESS.da}. Skriv til kontakt@mahope.dk.`],
             ['Fejl og klage', 'Købelovens regler om mangler kan finde anvendelse. Skriv først til kontakt@mahope.dk. Finder vi ikke en løsning, kan du klage til Mæglingsteamet for Forbrugerklager, Nævnenes Hus, Toldboden 2, 8800 Viborg, naevneneshus.dk. Nævnet afgør selv, om det kan behandle klagen, og har bl.a. beløbsgrænser.']
         ] : [
             ['You buy', `A subscription for up to ${config.maxCodes} dynamic QR codes. You can change where a printed code leads and see the number of scans per day.`],
-            ['Price', `${prices} ${price.vat}. There are no other costs.`],
+            ['Price', `${prices} ${price.vat}. There are no other costs. You keep the price for as long as the subscription runs without a break. If you switch between month and year, you get the price at that time, and you keep it from then on.`],
             ['Payment', 'By card through Stripe, when you buy and each time the subscription renews.'],
             ['Duration', 'The subscription begins when you have paid and renews automatically every month or every year, depending on what you choose. There is no minimum period. You cancel in your account, and it takes effect at the end of the period you have paid for.'],
             ['You need', 'An email address to log in with and an ordinary browser. The person scanning needs internet access.'],
-            ['Seller', `${address ? `Mahope, Danish company number (CVR) 39413892, ${address}` : `Mahope, Danish company number (CVR) 39413892. The address is in the terms: ${terms}`}. Write to kontakt@mahope.dk.`],
+            ['Seller', `Mahope, Danish company number (CVR) 39413892, ${ADDRESS.en}. Write to kontakt@mahope.dk.`],
             ['Faults and complaints', 'The rules on faults in the Danish Sale of Goods Act may apply. Write to kontakt@mahope.dk first. If we do not find a solution, you can complain to Mæglingsteamet for Forbrugerklager, Nævnenes Hus, Toldboden 2, 8800 Viborg, Denmark, naevneneshus.dk. The board decides whether it can handle the complaint and has, among other things, limits on the price.']
         ]
     }, {
