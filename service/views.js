@@ -213,16 +213,27 @@ ${subscription && scansSection(t, lang, { days, total, recent })}
         });
     }
 
+    // Google asks for its name and a page to read more on, and only on warnings that come from Google:
+    // https://docs.cloud.google.com/web-risk/docs/user-warnings
+    const READ_MORE = {
+        SOCIAL_ENGINEERING: 'https://www.antiphishing.org/',
+        MALWARE: 'https://developers.google.com/search/docs/monitor-debug/security/malware',
+        UNWANTED_SOFTWARE: 'https://www.google.com/about/unwanted-software-policy.html'
+    };
+
     // The one place with a filled color: nobody may miss it.
     function scanWarning(lang, item) {
         const t = translator(lang);
+        const fromGoogle = item.state_by === 'auto' && item.state_reason !== 'BLOCKLIST';
+        const readMore = fromGoogle && Object.hasOwn(READ_MORE, item.state_reason) && READ_MORE[item.state_reason];
         return page({
             lang, title: t('warningTitle'), bleed: true,
             body: html`<div class="alarm"><div class="wrap">${icon('warn')}<h1>${t('warningTitle')}</h1><p>${t('warningText')}</p></div></div>
 <div class="wrap after-alarm"><p>${t('warningTarget')}<br><strong class="host">${new URL(item.target).hostname}</strong></p><p>${t('warningAdvice')}</p>
 <div class="actions"><a class="btn btn-secondary" href="${config.baseUrl}/anmeld?kode=${item.slug}&amp;lang=${lang}">${t('reportCode')}</a>
 <a class="continue" href="${item.target}" rel="noreferrer nofollow">${t('warningContinue')}</a></div>
-${item.state_by === 'auto' && item.state_reason !== 'BLOCKLIST' && html`<p class="hint"><a href="https://cloud.google.com/web-risk/docs/advisory" rel="noreferrer">${t('googleAdvisory')}</a></p>`}</div>`
+${readMore && html`<p class="hint"><a href="${readMore}" rel="noreferrer">${t(`readMore_${item.state_reason}`)}</a></p>`}
+${fromGoogle && html`<p class="hint"><a href="https://cloud.google.com/web-risk/docs/advisory" rel="noreferrer">${t('googleAdvisory')}</a></p>`}</div>`
         });
     }
 

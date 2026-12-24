@@ -205,11 +205,12 @@ function createApi({ config, billing, safety, accounts, logins, limiter, links, 
     }
 
     // Without a login, and nothing says who asks. Always one address, and only our own verdict
-    // on it: the limits keep this from being a free Web Risk for others.
+    // on it: the limits keep this from being a free Web Risk for others. They leave room for
+    // mobile networks, where many customers share one address.
     async function checkLink(req, res) {
         if (!links) throw new HttpError(404, 'notFound');
         const ip = clientIp(req);
-        if (!limiter.take(`link:${ip}`, 30, 10 * 60 * 1000) || !limiter.take(`link day:${ip}`, 200, 24 * 60 * 60 * 1000)) throw new HttpError(429, 'tooMany');
+        if (!limiter.take(`link:${ip}`, 100, 10 * 60 * 1000) || !limiter.take(`link day:${ip}`, 800, 24 * 60 * 60 * 1000)) throw new HttpError(429, 'tooMany');
         const answer = await links.check(texts(await readJson(req), 'url').url);
         if (!answer) throw new HttpError(400, 'badRequest');
         return json(res, 200, answer);

@@ -273,19 +273,19 @@ test('link check: a domain we refuse is our own warning and does not cost a look
 
 // ------------------------------------------------------------------ limits
 
-test('limits: 30 in ten minutes and 200 a day from one network', async t => {
+test('limits: 100 in ten minutes and 800 a day from one network', async t => {
     const s = await start(t);
     const until429 = async ip => {
         for (let n = 0; ; n += 1) if ((await check(s, 'https://example.com/', ip)).status === 429) return n;
     };
-    assert.equal(await until429('192.0.2.1'), 30);
+    assert.equal(await until429('192.0.2.1'), 100);
     assert.equal((await check(s, 'https://example.com/', '192.0.2.2')).status, 200, 'others are not affected');
-    let total = 30;
-    for (let round = 0; round < 6; round += 1) {
+    let total = 100;
+    for (let round = 0; round < 8; round += 1) {
         s.time += 10 * 60 * 1000;
         total += await until429('192.0.2.1');
     }
-    assert.equal(total, 200);
+    assert.equal(total, 800);
 });
 
 test('limits: the day ends in "could not be checked" with one line in the log, and the dynamic codes go on', async t => {

@@ -454,7 +454,7 @@ dynamic codes are still checked. The count starts over when the service restarts
 > **Never call `threatLists.computeDiff` on this Google account**, from here or from another project on the same billing account. It moves
 > `uris:search` to $50 per 1,000, for the dynamic codes too.
 
-**Limits.** One network gets 30 checks in ten minutes and 200 a day, and 20 checks run at once. An answer is about one address and only holds our own
+**Limits.** One network gets 100 checks in ten minutes and 800 a day, because mobile networks let many customers share one address, and 20 checks run at once. An answer is about one address and only holds our own
 verdict, never Google's answer or a list. That keeps it from being a free lookup service for others.
 
 **Google's terms.** The [Service Specific Terms](https://cloud.google.com/terms/service-terms), section "Web Risk", let us show a warning about a particular site when

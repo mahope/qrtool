@@ -734,3 +734,29 @@ test('the operator can see who to answer, and reports of deleted codes are kept'
     assert.equal(unknown.status, 400);
     assert.match(unknown.text, /findes ikke/);
 });
+
+// https://docs.cloud.google.com/web-risk/docs/user-warnings
+test('warning page: Google is named, with a page to read more on, only when the warning is from Google', async t => {
+    const s = await startService(t);
+    const { id, slug } = await s.createCode(await s.subscriber());
+    const links = async (by, reason, lang) => {
+        s.db.prepare("UPDATE codes SET state = 'flagged', state_by = ?, state_reason = ? WHERE id = ?").run(by, reason, id);
+        const { status, text } = await s.request(`/k/${slug}?lang=${lang}`);
+        assert.equal(status, 200);
+        return [...text.matchAll(/<p class="hint"><a href="([^"]+)" rel="noreferrer">([^<]+)<\/a>/g)].map(([, url, words]) => [url, words]);
+    };
+    const advisory = 'https://cloud.google.com/web-risk/docs/advisory';
+    for (const [reason, url, da, en] of [
+        ['SOCIAL_ENGINEERING', 'https://www.antiphishing.org/', 'svindelsider', 'scam pages'],
+        ['MALWARE', 'https://developers.google.com/search/docs/monitor-debug/security/malware', 'skadelige sider', 'harmful pages'],
+        ['UNWANTED_SOFTWARE', 'https://www.google.com/about/unwanted-software-policy.html', 'uønskede programmer', 'unwanted software']
+    ]) {
+        assert.deepEqual(await links('auto', reason, 'da'), [[url, `Læs mere om ${da} (på engelsk)`], [advisory, 'Advarsel fra Google (Advisory provided by Google)']]);
+        assert.deepEqual(await links('auto', reason, 'en'), [[url, `Read more about ${en}`], [advisory, 'Advisory provided by Google']]);
+    }
+    assert.deepEqual((await links('auto', 'SOMETHING_NEW', 'en')).map(([url]) => url), [advisory]);
+    for (const lang of ['da', 'en']) {
+        assert.deepEqual(await links('auto', 'BLOCKLIST', lang), []);
+        assert.deepEqual(await links('admin', 'MALWARE', lang), [], 'a person can write anything as the reason');
+    }
+});
