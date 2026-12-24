@@ -35,6 +35,7 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
     };
     const setState = (code, state, why) => db.prepare('UPDATE codes SET state = ?, state_by = ?, state_reason = ?, released_target = ? WHERE id = ?')
         .run(state, state === 'active' ? null : 'admin', why, state === 'active' ? code.target : null, code.id);
+    const receiptProblem = w => ({ 0: 'receipt not sent', 2: 'receipt refused by the mail server' })[w.receipt_sent];
     const domain = () => {
         const value = String(subject || '').toLowerCase();
         if (!/^([a-z0-9-]+\.)+[a-z0-9-]{2,}$/.test(value)) throw new Error('Give a domain such as example.com');
@@ -92,7 +93,7 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
         case 'withdrawals':
             for (const w of db.prepare('SELECT * FROM withdrawals WHERE handled_at IS NULL ORDER BY id').all()) {
                 const days = Math.floor((now() - w.created_at) / 86400000);
-                const notes = [days && `open for ${days} days`, !w.receipt_sent && 'receipt not sent', !w.notice_sent && 'notice not sent'].filter(Boolean).join(', ');
+                const notes = [days && `open for ${days} days`, receiptProblem(w), !w.notice_sent && 'notice not sent'].filter(Boolean).join(', ');
                 print(`#${w.id} ${new Date(w.created_at).toISOString()}${notes && ` ${notes}`}`);
             }
             return;
@@ -100,14 +101,14 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
             const w = db.prepare('SELECT * FROM withdrawals WHERE id = ?').get(Number(subject));
             if (!w) throw new Error(`No withdrawal ${subject}`);
             const { stripe_customer_id: customer, start_requested_at: start, start_plan: plan } = db.prepare('SELECT * FROM accounts WHERE email = ?').get(w.email) || {};
-            print(`#${w.id} ${new Date(w.created_at).toISOString()}${w.handled_at ? ' (handled)' : ''}\nName: ${w.name}\nAccount: ${w.email}\nReply to: ${w.receipt_to}\nLanguage: ${w.lang}\nStripe: ${customer || '-'}\nAsked to begin at once: ${start ? `${new Date(start).toISOString()} (${plan})` : 'no'}`);
+            print(`#${w.id} ${new Date(w.created_at).toISOString()}${w.handled_at ? ' (handled)' : ''}\nName: ${w.name}\nAccount: ${w.email}\nReply to: ${w.receipt_to}\nLanguage: ${w.lang}\nStripe: ${customer || '-'}\nAsked to begin at once: ${start ? `${new Date(start).toISOString()} (${plan})` : 'no'}\nReceipt: ${({ 0: 'not sent', 1: 'sent', 2: 'refused by the mail server' })[w.receipt_sent]}`);
             return;
         }
         case 'withdrawal-handled': {
             const { changes } = db.prepare('UPDATE withdrawals SET handled_at = ? WHERE id = ? AND handled_at IS NULL').run(now(), Number(subject));
             if (!changes) throw new Error(`No open withdrawal ${subject}`);
             print(`Withdrawal ${subject} closed`);
-            if (!db.prepare('SELECT receipt_sent FROM withdrawals WHERE id = ?').get(Number(subject)).receipt_sent) {
+            if (db.prepare('SELECT receipt_sent FROM withdrawals WHERE id = ?').get(Number(subject)).receipt_sent !== 1) {
                 print('The receipt was never sent and is not tried again. The law requires one: send the customer what they wrote and the time');
             }
             return;

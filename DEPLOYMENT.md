@@ -77,7 +77,7 @@ Fra version 5 til den udgave, der kørte før (version 3):
 
 1. Rul `web` tilbage først, ellers fører "Fortryd aftale" til en 404-side.
 2. Skriv åbne fortrydelser ned: `docker exec <container> node service/admin.js withdrawals`. Den gamle udgave viser dem ikke og sender ikke det, der venter. Fortrydelser skal imens komme på mail.
-3. Tag en backup (punkt 7).
+3. Tag en backup under et andet navn, så den fra før udgivelsen ikke bliver overskrevet: kommandoen i punkt 7 med `/data/foer-tilbagerulning.db` i stedet for `/data/backup.db`.
 4. Hav det forrige image klar til udrulning. Sæt så versionen, og udrul straks:
    `docker exec <container> node -e "new (require('node:sqlite').DatabaseSync)('/data/qrtool.db').exec('PRAGMA user_version = 3')"`
    Den nye udgave kører videre, for den læser kun versionen ved start. Kør ikke `admin.js` efter dette punkt, og genstart ikke den nye udgave: begge vil lave migrationerne igen og fejle på tabeller, der findes. Sker det, så sæt versionen til 5 igen.
@@ -91,7 +91,7 @@ En automatisk løsning, hvor gammel kode accepterer en nyere database, er fraval
 Én udgivelse med begge apps lige efter hinanden. Databasen går fra version 3 til 5.
 
 1. Sæt "Senest ændret" og "Last changed" i vilkårene til udrulningsdagen, kør sitemap-scriptet, og merge til `master`.
-2. Tag en backup (punkt 7), og se, at databasen har version 3:
+2. Tag en backup (punkt 7), kopiér den ud af serveren, for den daglige backup kl. 03:20 overskriver den, og se, at databasen har version 3:
    `docker exec <container> node -e "console.log(new (require('node:sqlite').DatabaseSync)('/data/qrtool.db').prepare('PRAGMA user_version').get())"`
 3. **Variabler:** ingen nye er nødvendige. Lad `STRIPE_PORTAL_CONFIGURATION_APP` være tom, til portalen findes, og de fire til anmelderne være tomme, til appen sendes til godkendelse. `REVENUECAT_SANDBOX` må aldrig sættes i produktion.
 4. Udrul `dynamisk`. Tjek `/health`, `/health/withdrawals`, `/fortryd?lang=da` og `/fortryd?lang=en` på `konto.qrtool.dk` (alle 200), en trykt kode, og at databasen har version 5.

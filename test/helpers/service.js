@@ -42,7 +42,7 @@ async function startService(t, env = {}) {
 
     const s = {
         origin, config, db: openDatabase(config.databasePath), mails: [], logs: [], time: Date.UTC(2027, 0, 15, 12),
-        threats: new Map(), webRiskDown: false, stripeDown: false, mailDown: false, mailHang: null, waits: [], subscriptions: new Map(), checkouts: [], stripeCalls: [],
+        threats: new Map(), webRiskDown: false, stripeDown: false, mailDown: false, refusedAddress: null, mailHang: null, waits: [], subscriptions: new Map(), checkouts: [], stripeCalls: [],
         customers: new Map(), revenueCatCalls: [], // app user id -> subscriptions at RevenueCat
         revenueCatDown: false, // or a function that gets the call's number, counted from 1, and says if that call fails
         beforeStripe: null, // async path => {}: lets a test hold back one of Stripe's answers
@@ -106,6 +106,7 @@ async function startService(t, env = {}) {
     const send = withoutReviewMail(async (to, mail) => {
         await s.mailHang; // a promise here keeps every mail on its way until it settles
         if (s.mailDown) throw new Error('mail server down');
+        if (to === s.refusedAddress) throw Object.assign(new Error('SMTP RCPT: 550'), { refused: true });
         s.mails.push({ to, ...mail });
     }, config.review, async ms => { s.waits.push(ms); });
     const log = line => s.logs.push(line);

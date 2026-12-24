@@ -343,7 +343,7 @@ test('withdrawal: each mail is sent once, also when maintenance runs meanwhile o
         await s.app.maintain();
     }
     assert.equal(s.mails.length, 4);
-    assert.match(s.logs.join('\n'), /withdrawal 2: mail sent, but not noted: disk full/);
+    assert.match(s.logs.join('\n'), /withdrawal 2: mail done, but not noted: disk full/);
     assert.doesNotMatch(s.logs.join('\n'), /not sent/);
     s.db.exec('DROP TRIGGER full');
     s.time += 10 * MINUTE;
@@ -440,4 +440,27 @@ test('database: the migrations are never changed, and older code refuses a newer
     db.exec(`PRAGMA user_version = ${MIGRATIONS.length + 1}`);
     db.close();
     assert.throws(() => openDatabase(file), /newer than this code/);
+});
+
+test('withdrawal: a receipt address the mail server refuses for good ends the attempts and the alarm, but stays in sight', async t => {
+    const s = await startService(t);
+    s.refusedAddress = 'made-up@example.com';
+    await withdraw(s, { receipt: 'made-up@example.com' });
+    assert.equal(rows(s)[0].notice_sent, 1);
+    assert.match(s.logs.join(), /withdrawal 1: the mail server refused the address for the receipt/);
+    s.time += 2 * HOUR;
+    assert.equal((await s.request('/health/withdrawals')).status, 200);
+    s.logs.length = 0;
+    await s.app.maintain();
+    assert.deepEqual(s.logs, [], 'not tried again');
+    assert.match(await say(s, 'withdrawals'), /^#1 .*receipt refused by the mail server/);
+    assert.match(await say(s, 'withdrawal', '1'), /Receipt: refused by the mail server/);
+    s.time += 10 * DAY;
+    assert.equal((await s.request('/health/withdrawals')).text, 'open for over 10 days', 'somebody must still handle it');
+    assert.match(await say(s, 'withdrawal-handled', '1'), /receipt was never sent/);
+    // Our own address refused is our own mistake: that must keep the alarm on.
+    s.refusedAddress = 'abuse@example.com';
+    await withdraw(s);
+    s.time += 2 * HOUR;
+    assert.equal((await s.request('/health/withdrawals')).text, 'mail waiting');
 });

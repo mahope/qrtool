@@ -91,16 +91,20 @@ The code accepts test keys only, unless `STRIPE_LIVE_MODE=1` is set together wit
 
 ## What the customer is told before and after a purchase
 
-The Danish Consumer Contracts Act ([Consolidated Act no. 1184 of 28 September 2025](https://www.retsinformation.dk/eli/lta/2025/1184))
+The Danish Consumer Contracts Act ([Consolidated Act no. 1184 of 28 September 2025](https://www.retsinformation.dk/eli/lta/2025/1184),
+read together with [Act no. 723 of 20 June 2025](https://www.retsinformation.dk/eli/lta/2025/723), which changed it from 19 June 2026)
 decides it: section 8 says what to tell before the purchase, section 13 that it must come again in writing, section 19 that
 the 14 days only start then, and section 25 that a customer who withdraws only pays for the days used if they asked for an
 early start and were told about it.
 
 - `contract.js` holds the text. The account page shows it before the payment, and the first receipt repeats it with the price
-  that was bought. The part on withdrawal is annex 1 and 3 of the act word for word (in English annex I of Directive
-  2011/83/EU), because section 9 accepts exactly that as enough. Do not rewrite it.
+  that was bought. The part on withdrawal is annex 1 and 3 of the act word for word, with the
+  paragraph on withdrawing online that Act no. 723 put in annex 1 (in English annex I of Directive 2011/83/EU as amended by
+  Directive (EU) 2023/2673), because section 9 accepts exactly that as enough. Do not rewrite it.
 - The customer ticks a box, never ticked in advance, that asks for the subscription to begin at once. Without it there is no
-  checkout. The words, the time and the plan are stored on the account and repeated in the receipt.
+  checkout. The words and the time are stored on the account and repeated in the receipt; with several requests, the last.
+- The period and the price in the receipt come from the paid invoice, not from what was asked for: two tabs can hold two
+  checkouts. `start_plan` holds the plan last asked for until the first payment, and the plan that was paid after it.
 - The act also wants the seller's address and telephone number in both places. They are written in `contract.js` and not in
   the environment, so the service cannot sell without them. Change them on the two terms pages too.
 - Change the prices in `contract.js` when you change them in `strings.js`.
@@ -116,7 +120,8 @@ Directive 2011/83/EU). It is at `/fortryd` on `BASE_URL`. The words on the links
   no more than that. A login is not needed, because the link must work for somebody who no longer has it.
 - The second step sends the statement. It is stored first; then a receipt with its content and time goes to the customer, and
   a notice without name or address to `ABUSE_EMAIL`. A mail that fails is tried again every 10 minutes for a day and then
-  once an hour, until it is sent or the case is closed. After a day every attempt writes `withdrawal <id>: has waited …` in
+  once an hour, until it is sent or the case is closed. A receipt address the mail server refuses for good (5xx
+  to `RCPT TO`) is not tried again and gives no alarm; `admin.js` shows it, and the customer must be answered another way. After a day every attempt writes `withdrawal <id>: has waited …` in
   the log.
 - `GET /health/withdrawals` answers 503 when a mail has waited for over an hour or a case has been open for over 10 days, and
   says which of the two. Let a monitor watch it: when the mail is down, a mail cannot tell you. It holds no personal data
@@ -290,7 +295,7 @@ node service/review.js qrtool.dk    # prints an address and a code for the revie
 ```
 
 The address does not need a mailbox, and no mail is ever sent to it, whatever happens to the account. The service does not
-start when a setting is missing or wrong, when the code is one people guess first, when the id is not in
+start when a setting is missing or wrong, when the code is one people guess first (a run, or at most three different digits), when the id is not in
 `REVENUECAT_SANDBOX_USERS`, or when the address or the id belongs to another account.
 
 - **Nothing tells the address apart.** Asking for a login answers the same and takes as long as the last real mail did, and

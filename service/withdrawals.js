@@ -9,6 +9,9 @@ const KEEP_MS = 365 * DAY;
 const OVERDUE_MS = 10 * DAY; // the refund is due 14 days after the withdrawal
 const MAILS_PER_ROUND = 10; // a mail server that hangs must not hold up the rest of the maintenance
 const STRANGERS_PER_HOUR = 50; // receipts to addresses that have no account
+// In receipt_sent and notice_sent, where 0 is waiting.
+const SENT = 1;
+const REFUSED = 2;
 const KEY = /^[0-9a-f-]{36}$/;
 
 // The withdrawal function that section 20 a of the Danish Consumer Contracts Act requires
@@ -23,7 +26,7 @@ function createWithdrawals({ db, config, send, limiter, log, now }) {
     const oldest = db.prepare(`SELECT MIN(created_at) AS opened, MIN(CASE WHEN receipt_sent = 0 OR notice_sent = 0 THEN created_at END) AS unsent
         FROM withdrawals WHERE handled_at IS NULL`);
     const onTheWay = new Set(); // mails being sent now
-    const notNoted = new Set(); // mails that were sent, but the database could not be told
+    const notNoted = new Map(); // mails that are done with, but the database could not be told
     let tried = new Map(); // id -> when its mails were last tried
 
     // Stricter than for a login: the address is shown in a mail to somebody else.
@@ -53,16 +56,23 @@ function createWithdrawals({ db, config, send, limiter, log, now }) {
                 try {
                     await send(to, mail);
                 } catch (error) {
-                    log(`withdrawal ${row.id}: mail not sent, tried again later: ${error.message}`);
-                    return;
+                    // Anybody can type an address that does not exist, so it must not keep the alarm on.
+                    // Our own address refusing the notice is another matter.
+                    if (error.refused && column === 'receipt_sent') {
+                        log(`withdrawal ${row.id}: the mail server refused the address for the receipt, which is not tried again: ${error.message}`);
+                        notNoted.set(job, REFUSED);
+                    } else {
+                        log(`withdrawal ${row.id}: mail not sent, tried again later: ${error.message}`);
+                        return;
+                    }
                 }
-                notNoted.add(job);
+                if (!notNoted.has(job)) notNoted.set(job, SENT);
             }
             try {
-                db.prepare(`UPDATE withdrawals SET ${column} = 1 WHERE id = ?`).run(row.id);
+                db.prepare(`UPDATE withdrawals SET ${column} = ? WHERE id = ?`).run(notNoted.get(job), row.id);
                 notNoted.delete(job);
             } catch (error) {
-                log(`withdrawal ${row.id}: mail sent, but not noted: ${error.message}`);
+                log(`withdrawal ${row.id}: mail done, but not noted: ${error.message}`);
             }
         } finally {
             onTheWay.delete(job);

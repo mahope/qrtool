@@ -89,7 +89,9 @@ async function sendSmtp(smtpUrl, { from, to, message }) {
     async function command(step, line, expected) {
         if (line !== null) socket.write(`${line}\r\n`);
         const answer = await reply();
-        if (!answer.startsWith(expected)) throw new Error(`SMTP ${step}: ${answer.slice(0, 3)}`);
+        if (answer.startsWith(expected)) return;
+        // refused: this address will never take the mail, so trying again is no use.
+        throw Object.assign(new Error(`SMTP ${step}: ${answer.slice(0, 3)}`), { refused: step === 'RCPT' && answer.startsWith('5') });
     }
     try {
         await command('greeting', null, '220');

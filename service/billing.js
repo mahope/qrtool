@@ -110,6 +110,15 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
         return session.url;
     }
 
+    const planOf = price => Object.keys(config.stripe.prices).find(key => config.stripe.prices[key] === price) || null;
+
+    // What an invoice charged for, or null when the price is not one of ours.
+    function paidOn(invoice) {
+        const pricing = invoice.lines?.data?.at(-1)?.pricing;
+        const plan = planOf(pricing?.price_details?.price);
+        return plan && { plan, amount: Number(pricing.unit_amount_decimal) };
+    }
+
     // Events can arrive late or in the wrong order, so the event only says which
     // subscription changed and the current state is read from Stripe.
     async function syncSubscription(id) {
@@ -117,7 +126,7 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
         const customer = typeof sub.customer === 'string' ? sub.customer : sub.customer.id;
         const found = byCustomer.get(customer);
         const item = sub.items.data[0];
-        const plan = Object.keys(config.stripe.prices).find(key => config.stripe.prices[key] === item?.price.id) || null;
+        const plan = planOf(item?.price.id);
         if (!found) {
             // Not cancelled here: a person decides. Other products can share the
             // Stripe account, so only our own prices are mentioned.
@@ -268,8 +277,11 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
         const account = byCustomer.get(object.customer);
         if (!account) return;
         const build = receipt ? mails.receipt : mails.paymentFailed;
-        const first = object.billing_reason === 'subscription_create';
-        await send(account.email, build({ lang: account.lang, invoice: object, url: accountUrl, config, bought: first ? account : null }));
+        const first = receipt && object.billing_reason === 'subscription_create';
+        const paid = first ? paidOn(object) : null;
+        // The account holds the plan last asked for. With two tabs open, that can be another than the one paid.
+        if (paid && account.start_requested_at) db.prepare('UPDATE accounts SET start_plan = ? WHERE id = ?').run(paid.plan, account.id);
+        await send(account.email, build({ lang: account.lang, invoice: object, url: accountUrl, config, bought: first ? account : null, paid }));
         db.prepare('INSERT INTO stripe_events (id, received_at) VALUES (?, ?)').run(event.id, now());
     }
 

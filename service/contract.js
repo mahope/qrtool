@@ -5,8 +5,8 @@
 // receipt show the same text, so the two cannot differ. docs/dynamic-codes.md has the sources.
 
 const PRICE = {
-    da: { month: '29 kr. pr. måned', year: '199 kr. pr. år', or: ' eller ', vat: 'inkl. moms' },
-    en: { month: 'DKK 29 per month', year: 'DKK 199 per year', or: ' or ', vat: 'including VAT' }
+    da: { month: '29 kr. pr. måned', year: '199 kr. pr. år', or: ' eller ', per: { month: 'pr. måned', year: 'pr. år' }, vat: 'inkl. moms' },
+    en: { month: 'DKK 29 per month', year: 'DKK 199 per year', or: ' or ', per: { month: 'per month', year: 'per year' }, vat: 'including VAT' }
 };
 
 // Here and not in the environment: the act wants both in the contract, so no setting may be able to leave them out.
@@ -18,13 +18,19 @@ const START_REQUEST = {
     en: 'I ask for the subscription to begin at once, before the 14-day withdrawal period has ended. If I withdraw, I may have to pay for the days that have passed. Once the contract has been fully performed, I no longer have a right of withdrawal.'
 };
 
-// Sections of { heading, rows, paragraphs }. Without a plan, both prices are shown.
-function contract({ lang, plan = null, config }) {
+const amountText = (minor, lang) => {
+    const amount = minor % 100 ? (minor / 100).toFixed(2) : String(minor / 100);
+    return lang === 'da' ? `${amount.replace('.', ',')} kr.` : `DKK ${amount}`;
+};
+
+// Sections of { heading, rows, paragraphs }. `paid` is the { plan, amount } of the first invoice, the amount in
+// øre. Before the purchase there is none, and both prices are shown.
+function contract({ lang, paid = null, config }) {
     const da = lang === 'da';
     const price = PRICE[lang];
     const seller = `Mahope, ${ADDRESS[lang]}, kontakt@mahope.dk`;
     const withdraw = `${config.baseUrl}/fortryd?lang=${lang}`;
-    const prices = plan ? price[plan] : `${price.month}${price.or}${price.year}`;
+    const prices = paid ? `${amountText(paid.amount, lang)} ${price.per[paid.plan]}` : `${price.month}${price.or}${price.year}`;
     return [{
         heading: da ? 'Aftalen' : 'The contract',
         rows: da ? [
@@ -46,18 +52,19 @@ function contract({ lang, plan = null, config }) {
         ]
     }, {
         // Annex 1 to the act, word for word, filled in for a service. That is what section 9 accepts as enough.
+        // Act no. 723 of 2025 rewrote the part about withdrawing online, which Consolidated Act no. 1184 does not have.
         heading: da ? 'Fortrydelsesret' : 'Right of withdrawal',
         paragraphs: da ? [
             'De har ret til at træde tilbage fra denne aftale uden begrundelse inden for 14 dage.',
             'Fortrydelsesfristen udløber 14 dage efter den dag, hvor aftalen blev indgået.',
             `For at udøve fortrydelsesretten skal De meddele os (${seller}) Deres beslutning om at fortryde denne aftale i en utvetydig erklæring (f.eks. ved postbesørget brev eller e-mail). De kan benytte den vedhæftede standardfortrydelsesformular, men det er ikke obligatorisk.`,
-            `De har også mulighed for at udfylde og indsende fortrydelsesformularen eller en hvilken som helst anden utvetydig meddelelse på vores hjemmeside ${withdraw}. Hvis De anvender denne mulighed, kvitterer vi omgående på et varigt medium (f.eks. pr. e-mail) for modtagelse af en sådan meddelelse om udøvelse af fortrydelsesretten.`,
+            `De kan også udøve Deres fortrydelsesret online på ${withdraw}. Hvis De anvender denne onlinefunktion, sender vi Dem uden unødig forsinkelse en kvittering for modtagelse af fortrydelsen på et varigt medium (f.eks. pr. e-mail), herunder dens indhold og datoen og tidspunktet for indsendelse.`,
             'Fortrydelsesfristen er overholdt, hvis De sender Deres meddelelse om udøvelse af fortrydelsesretten, inden fortrydelsesfristen er udløbet.'
         ] : [
             'You have the right to withdraw from this contract within 14 days without giving any reason.',
             'The withdrawal period will expire after 14 days from the day of the conclusion of the contract.',
             `To exercise the right of withdrawal, you must inform us (${seller}) of your decision to withdraw from this contract by an unequivocal statement (e.g. a letter sent by post or email). You may use the attached model withdrawal form, but it is not obligatory.`,
-            `You can also electronically fill in and submit the model withdrawal form or any other unequivocal statement on our website ${withdraw}. If you use this option, we will communicate to you an acknowledgement of receipt of such a withdrawal on a durable medium (e.g. by e-mail) without delay.`,
+            `You can also exercise your right of withdrawal online at ${withdraw}. If you use this online feature, we will send you an acknowledgement of receipt of the withdrawal on a durable medium (e.g. by email), including its content and the date and time of its submission, without undue delay.`,
             'To meet the withdrawal deadline, it is sufficient for you to send your communication concerning your exercise of the right of withdrawal before the withdrawal period has expired.'
         ]
     }, {

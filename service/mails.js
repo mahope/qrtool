@@ -138,17 +138,17 @@ function loginCode({ lang, code, url, config }) {
 }
 
 // Section 13 of the Danish Consumer Contracts Act: the contract in writing, with the request
-// the customer made. `bought` is the account, for the first payment only.
-function confirmation(lang, bought, config) {
+// the customer made. `bought` is the account, for the first payment only, and `paid` what the invoice says was bought.
+function confirmation(lang, bought, paid, config) {
     const da = lang === 'da';
     const asked = bought.start_requested_at && {
         heading: da ? 'Du bad om, at det begyndte med det samme' : 'You asked for it to begin at once',
         paragraphs: [bought.start_request, da ? `Du satte kryds ${moment(bought.start_requested_at, lang)}.` : `You ticked the box on ${moment(bought.start_requested_at, lang)}.`]
     };
-    return [...contract({ lang, plan: bought.start_plan, config }), asked].filter(Boolean);
+    return [...contract({ lang, paid, config }), asked].filter(Boolean);
 }
 
-function receipt({ lang, invoice, url, config, bought }) {
+function receipt({ lang, invoice, url, config, bought, paid }) {
     const da = lang === 'da';
     const amount = money(invoice.amount_paid, invoice.currency, lang);
     const tax = (invoice.total_taxes || []).reduce((sum, t) => sum + t.amount, 0);
@@ -160,7 +160,7 @@ function receipt({ lang, invoice, url, config, bought }) {
         heading: da ? 'Tak for din betaling' : 'Thank you for your payment',
         paragraphs: [da ? 'Her er kvitteringen for dit abonnement på dynamiske QR-koder.' : 'Here is the receipt for your subscription to dynamic QR codes.',
             bought && (da ? 'Længere nede står hele aftalen, og hvordan du fortryder. Gem mailen.' : 'Further down is the whole contract and how to withdraw. Keep this email.')].filter(Boolean),
-        sections: bought ? confirmation(lang, bought, config) : [],
+        sections: bought ? confirmation(lang, bought, paid, config) : [],
         rows: [
             [da ? 'Betalt' : 'Paid', amount],
             [da ? 'Heraf moms' : 'Of which VAT', money(tax, invoice.currency, lang)],

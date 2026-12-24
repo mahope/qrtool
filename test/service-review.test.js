@@ -69,6 +69,9 @@ test('review config: the script makes settings the service accepts, for an addre
     assert.equal(review.isCode(made.code), true);
     assert.equal(review.isCode(CODE), made.code === CODE);
     assert.throws(() => create(undefined), /Usage/);
+    for (const easy of ['112233', '121212', '123123', '123321', '777777', '654321']) {
+        assert.throws(() => loadConfig({ ...ENV, ...STORE_ENV, ...made.settings, REVIEW_LOGIN_CODE_HASH: codeHash(made.email, easy) }), /easy to guess/, easy);
+    }
 });
 
 test('review login: the fixed code opens the app\'s API, again and again, and no mail is sent', async t => {

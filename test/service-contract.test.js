@@ -11,6 +11,7 @@ const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { startService } = require('./helpers/service');
 const { run: admin } = require('../service/admin');
+const { contract } = require('../service/contract');
 const { MIGRATIONS, openDatabase } = require('../service/db');
 const { receipt } = require('../service/mails');
 
@@ -19,7 +20,11 @@ const checkouts = s => s.stripeCalls.filter(call => call.path === 'checkout/sess
 const requestOf = (s, email = 'owner@example.com') => s.db.prepare('SELECT start_requested_at AS at, start_request AS words, start_plan AS plan FROM accounts WHERE email = ?').get(email);
 const firstInvoice = {
     customer: 'cus_1', amount_paid: 19900, amount_due: 19900, currency: 'dkk', number: 'QR-0001', billing_reason: 'subscription_create', attempt_count: 1,
-    total_taxes: [{ amount: 3980 }], hosted_invoice_url: 'https://invoice.stripe.com/i/test', lines: { data: [{ period: { end: Date.UTC(2027, 11, 24, 12) / 1000 } }] }
+    total_taxes: [{ amount: 3980 }], hosted_invoice_url: 'https://invoice.stripe.com/i/test', lines: { data: [{ period: { end: Date.UTC(2027, 11, 24, 12) / 1000 }, pricing: { type: 'price_details', price_details: { price: 'price_year' }, unit_amount_decimal: '19900' } }] }
+};
+const monthInvoice = {
+    ...firstInvoice, amount_paid: 2900, amount_due: 2900, total_taxes: [{ amount: 580 }],
+    lines: { data: [{ period: { end: Date.UTC(2027, 1, 15, 12) / 1000 }, pricing: { type: 'price_details', price_details: { price: 'price_month' }, unit_amount_decimal: '2900' } }] }
 };
 
 // What both the page and the mail must hold, in the words of annex 1 and 3 where the act has words.
@@ -125,6 +130,73 @@ test('receipt: the renewal and the right of withdrawal are two paragraphs, each 
         for (const [label, target] of links) {
             assert.match(mail.html, new RegExp(`<p class="muted"[^>]*>[^<]+<a [^>]*href="${target.replace('?', '\\?')}"[^>]*>${label}</a></p>`));
             assert.ok(mail.text.split('\n\n').some(part => part.endsWith(`${label}: ${target}`)), `${label} ends its own paragraph`);
+        }
+    }
+});
+
+// Annex 1 to the act as amended by section 1, no. 20, of Act no. 723 of 20 June 2025, and annex I to Directive 2011/83/EU
+// as amended by Directive (EU) 2023/2673. Copied from retsinformation.dk and EUR-Lex: change them only when the law does.
+test('contract: the instructions on withdrawal are the ones in force, word for word', () => {
+    const seller = { da: 'Mahope, Rørmaen 14, 5270 Odense N, telefon 32 33 13 13, kontakt@mahope.dk', en: 'Mahope, Rørmaen 14, 5270 Odense N, Denmark, telephone +45 32 33 13 13, kontakt@mahope.dk' };
+    const expected = {
+        da: [
+            'De har ret til at træde tilbage fra denne aftale uden begrundelse inden for 14 dage.',
+            'Fortrydelsesfristen udløber 14 dage efter den dag, hvor aftalen blev indgået.',
+            `For at udøve fortrydelsesretten skal De meddele os (${seller.da}) Deres beslutning om at fortryde denne aftale i en utvetydig erklæring (f.eks. ved postbesørget brev eller e-mail). De kan benytte den vedhæftede standardfortrydelsesformular, men det er ikke obligatorisk.`,
+            'De kan også udøve Deres fortrydelsesret online på https://konto.example.com/fortryd?lang=da. Hvis De anvender denne onlinefunktion, sender vi Dem uden unødig forsinkelse en kvittering for modtagelse af fortrydelsen på et varigt medium (f.eks. pr. e-mail), herunder dens indhold og datoen og tidspunktet for indsendelse.',
+            'Fortrydelsesfristen er overholdt, hvis De sender Deres meddelelse om udøvelse af fortrydelsesretten, inden fortrydelsesfristen er udløbet.'
+        ],
+        en: [
+            'You have the right to withdraw from this contract within 14 days without giving any reason.',
+            'The withdrawal period will expire after 14 days from the day of the conclusion of the contract.',
+            `To exercise the right of withdrawal, you must inform us (${seller.en}) of your decision to withdraw from this contract by an unequivocal statement (e.g. a letter sent by post or email). You may use the attached model withdrawal form, but it is not obligatory.`,
+            'You can also exercise your right of withdrawal online at https://konto.example.com/fortryd?lang=en. If you use this online feature, we will send you an acknowledgement of receipt of the withdrawal on a durable medium (e.g. by email), including its content and the date and time of its submission, without undue delay.',
+            'To meet the withdrawal deadline, it is sufficient for you to send your communication concerning your exercise of the right of withdrawal before the withdrawal period has expired.'
+        ]
+    };
+    for (const lang of ['da', 'en']) {
+        const parts = contract({ lang, config: { baseUrl: 'https://konto.example.com', maxCodes: 50 } });
+        assert.deepEqual(parts[1].paragraphs, expected[lang]);
+    }
+});
+
+test('contract: the first receipt has the period and the price that were paid, also with two tabs', async t => {
+    for (const [paid, invoice, chosen, right, wrong] of [
+        ['year', firstInvoice, ['year', 'month'], /199 kr\. pr\. år inkl\. moms/, /29 kr\./],
+        ['month', monthInvoice, ['month', 'year'], /29 kr\. pr\. måned inkl\. moms/, /199/]
+    ]) {
+        const s = await startService(t);
+        const cookie = await s.login('owner@example.com');
+        for (const plan of chosen) await s.request('/konto/abonnement', { cookie, data: { plan, start: '1' } });
+        assert.equal(requestOf(s).plan, chosen[1], 'the last one asked for, until something is paid');
+        await s.event('invoice.paid', invoice, { id: 'evt_1' });
+        assert.match(s.mails.at(-1).text, right);
+        assert.doesNotMatch(s.mails.at(-1).text, wrong);
+        assert.equal(requestOf(s).plan, paid, 'what the operator sees is what was paid');
+        assert.equal(requestOf(s).at, s.time);
+    }
+});
+
+test('contract: the price in the first receipt is the one charged, not the one in the code', async t => {
+    const s = await startService(t);
+    const cookie = await s.login('owner@example.com', 'en');
+    await s.request('/konto/abonnement', { cookie, data: { plan: 'month', start: '1' } });
+    const line = monthInvoice.lines.data[0];
+    await s.event('invoice.paid', { ...monthInvoice, amount_paid: 3950, lines: { data: [{ ...line, pricing: { ...line.pricing, unit_amount_decimal: '3950' } }] } }, { id: 'evt_1' });
+    assert.match(s.mails.at(-1).text, /DKK 39\.50 per month including VAT/);
+    assert.doesNotMatch(s.mails.at(-1).text, /DKK 29/);
+});
+
+test('contract: the prices are the same on the buttons, in the contract and on the pricing pages', async t => {
+    const s = await startService(t);
+    const root = path.join(__dirname, '..');
+    for (const [lang, file, pay] of [['da', 'priser.html', 'Betal'], ['en', 'en/pricing.html', 'Pay']]) {
+        const page = text((await s.request('/konto', { cookie: await s.login(`${lang}@example.com`, lang) })).text);
+        const priceRow = contract({ lang, config: s.config })[0].rows[1][1];
+        const [, month, year] = lang === 'da' ? /^(.+) eller (.+?) inkl\./.exec(priceRow) : /^(.+) or (.+?) including/.exec(priceRow);
+        for (const price of [month, year]) {
+            assert.ok(page.includes(`${pay} ${price}`), `button: ${price}`);
+            assert.ok(text(fs.readFileSync(path.join(root, file), 'utf8')).includes(price), `${file}: ${price}`);
         }
     }
 });

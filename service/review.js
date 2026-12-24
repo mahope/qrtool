@@ -15,9 +15,10 @@ const NAMES = ['REVIEW_LOGIN_EMAIL', 'REVIEW_LOGIN_CODE_HASH', 'REVIEW_LOGIN_APP
 // With the address in it, a hash cannot be moved to somebody else's address.
 const codeHash = (email, code) => crypto.createHash('sha256').update(`${email}:${code}`).digest('hex');
 
-// The codes a guesser tries first: 000000, 123456, 654321 and the like.
-const EASY = Array.from({ length: 10 }, (_, digit) => String(digit).repeat(6))
-    .concat(['012345', '123456', '234567', '345678', '456789', '567890'].flatMap(code => [code, [...code].reverse().join('')]));
+// The codes a guesser tries first: 000000, 112233, 123123, 654321 and the like.
+const ROWS = ['012345', '123456', '234567', '345678', '456789', '567890'].flatMap(code => [code, [...code].reverse().join('')]);
+const isEasy = code => new Set(code).size <= 3 || ROWS.includes(code);
+const allCodes = () => Array.from({ length: 1e6 }, (_, code) => String(code).padStart(6, '0'));
 
 // The accounts whose sandbox purchases count, as app user ids.
 function readSandboxUsers(env) {
@@ -37,7 +38,7 @@ function readReview(env, revenuecat) {
     const email = parseEmail(address);
     if (!email) throw new Error('REVIEW_LOGIN_EMAIL is not an email address');
     if (!/^[0-9a-f]{64}$/.test(hash)) throw new Error('REVIEW_LOGIN_CODE_HASH is not a hash from service/review.js');
-    if (EASY.some(code => codeHash(email, code) === hash)) throw new Error('REVIEW_LOGIN_CODE_HASH is the hash of a code that is easy to guess');
+    if (allCodes().some(code => isEasy(code) && codeHash(email, code) === hash)) throw new Error('REVIEW_LOGIN_CODE_HASH is the hash of a code that is easy to guess');
     if (!UUID.test(appUserId)) throw new Error('REVIEW_LOGIN_APP_USER_ID is not an app user id (UUID)');
     if (!revenuecat?.sandbox && !revenuecat?.sandboxUsers.includes(appUserId)) {
         throw new Error('REVIEW_LOGIN_APP_USER_ID must also be in REVENUECAT_SANDBOX_USERS, or the reviewer cannot buy');
@@ -74,7 +75,7 @@ function create(domain) {
     const email = parseEmail(`review-${crypto.randomBytes(5).toString('hex')}@${domain}`);
     if (!email) throw new Error('Usage: node service/review.js example.com');
     let code;
-    do code = String(crypto.randomInt(1e6)).padStart(6, '0'); while (EASY.includes(code));
+    do code = String(crypto.randomInt(1e6)).padStart(6, '0'); while (isEasy(code));
     const id = crypto.randomUUID();
     return {
         email, code,
