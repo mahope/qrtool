@@ -3,6 +3,7 @@
 const { HttpError, readBody } = require('./http');
 const { parseEmail } = require('./logins');
 const { strings, translator } = require('./strings');
+const { dateText, storeName } = require('./views');
 
 const iso = ms => (ms === null ? null : new Date(ms).toISOString());
 
@@ -56,6 +57,7 @@ function createApi({ config, billing, safety, accounts, logins, limiter, clientI
         const t = translator(account.lang);
         const sub = billing.subscriptionOf(account.id) || billing.unfinishedIn(account.id, 'stripe') || billing.unfinishedIn(account.id, 'store');
         const blocker = billing.deleteBlocker(account.id);
+        const lost = blocker ? null : billing.paidPeriodLost(account.id);
         return {
             email: account.email,
             lang: account.lang,
@@ -75,7 +77,10 @@ function createApi({ config, billing, safety, accounts, logins, limiter, clientI
             canManagePayment: Boolean(account.stripe_customer_id),
             // False also when a purchase could not be registered here.
             canSubscribe: Boolean(config.revenuecat) && !sub,
-            deletion: { allowed: !blocker, code: blocker && codeOf(blocker), message: blocker && t(blocker) }
+            deletion: {
+                allowed: !blocker, code: blocker && codeOf(blocker),
+                message: lost ? t('deleteStoreLeft', { store: storeName(lost), date: dateText(lost.ends_at, account.lang) }) : blocker && t(blocker)
+            }
         };
     }
 

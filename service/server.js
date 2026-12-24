@@ -22,9 +22,11 @@ const send = withoutReviewMail(createMailer({ smtpUrl: config.mail.smtpUrl, dir:
 const store = config.revenuecat && createRevenueCat(config.revenuecat);
 const billing = createBilling({ db, config, send, log, now, store, stripe: createStripe(config.stripe) });
 const safety = createSafety({ db, log, now, webRisk: createWebRisk({ key: config.webRiskKey }) });
-const app = createApp({ db, config, billing, safety, send, log, now });
+const app = createApp({ db, config, billing, safety, store, send, log, now });
 
 if (!config.webRiskKey) log('WEB_RISK_API_KEY is not set: targets are only checked against the local blocklist');
+
+if (store && !store.canDelete) log('REVENUECAT_DELETE_KEY is not set: customers of deleted accounts stay at RevenueCat until it is');
 
 // A reminder: this is meant to be off again when the stores have approved the app.
 if (config.revenuecat?.sandboxUsers.length) log(`sandbox purchases give access to ${config.revenuecat.sandboxUsers.length} named account(s)`);

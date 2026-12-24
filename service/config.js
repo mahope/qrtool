@@ -19,12 +19,21 @@ function positiveInteger(name, value) {
     return n;
 }
 
+// fetch puts a header it cannot send into its error, and errors are logged. So a key with
+// a line break in it stops the service here, and the message must not show the key.
+function checkKey(name, value) {
+    if (/[^\x21-\x7e]/.test(value)) throw new Error(`${name} has a line break, a space or another character that is not in a key`);
+}
+
 function loadConfig(env) {
     const required = ['BASE_URL', 'DATABASE_PATH', 'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET',
         'STRIPE_PRICE_MONTH', 'STRIPE_PRICE_YEAR', 'MAIL_FROM', 'ABUSE_EMAIL'];
     const missing = required.filter(name => !env[name]);
     if (!env.SMTP_URL && !env.MAIL_DIR) missing.push('SMTP_URL');
     if (missing.length) throw new Error(`Missing environment variables: ${missing.join(', ')}`);
+
+    // fetch removes a line break at the ends, so one there has never done harm in these two.
+    for (const name of ['STRIPE_SECRET_KEY', 'WEB_RISK_API_KEY']) checkKey(name, env[name]?.trim() ?? '');
 
     // Live keys need a second, deliberate switch: a live key pasted into the
     // wrong environment must not start charging people.
@@ -45,11 +54,17 @@ function loadConfig(env) {
     if (storeOn && absent.length) throw new Error(`Missing environment variables: ${absent.join(', ')} (set all REVENUECAT_ settings or none)`);
     if (storeOn && env.REVENUECAT_WEBHOOK_SECRET.length < 32) throw new Error('REVENUECAT_WEBHOOK_SECRET must be at least 32 characters');
     if (storeOn && !env.REVENUECAT_API_KEY.startsWith('sk_')) throw new Error('REVENUECAT_API_KEY is not a secret key (sk_...)');
+    // Optional and apart from the other key, which can only read: this one may delete customers.
+    const deleteKey = env.REVENUECAT_DELETE_KEY || null;
+    if (deleteKey && !storeOn) throw new Error('REVENUECAT_DELETE_KEY needs the other REVENUECAT_ settings');
+    if (deleteKey && !deleteKey.startsWith('sk_')) throw new Error('REVENUECAT_DELETE_KEY is not a secret key (sk_...)');
+    for (const name of ['REVENUECAT_API_KEY', 'REVENUECAT_DELETE_KEY']) checkKey(name, env[name] ?? '');
     const sandboxUsers = readSandboxUsers(env);
     if (sandboxUsers.length && !storeOn) throw new Error('REVENUECAT_SANDBOX_USERS needs the other REVENUECAT_ settings');
     const revenuecat = storeOn ? {
         webhookSecret: env.REVENUECAT_WEBHOOK_SECRET,
         apiKey: env.REVENUECAT_API_KEY,
+        deleteKey,
         entitlement: env.REVENUECAT_ENTITLEMENT,
         projectId: env.REVENUECAT_PROJECT_ID,
         sandbox: env.REVENUECAT_SANDBOX === '1',

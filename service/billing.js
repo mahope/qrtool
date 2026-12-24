@@ -36,6 +36,13 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
         return unfinished.all(accountId, now(), 'store').some(row => !row.cancels) ? 'deleteStoreFirst' : null;
     }
 
+    // The store subscription whose paid period is lost with the account, or null. Only a
+    // cancelled one: before that the account cannot be deleted.
+    function paidPeriodLost(accountId) {
+        const row = unfinishedIn(accountId, 'store');
+        return row?.cancels === 1 && row.ends_at > now() ? row : null;
+    }
+
     // One at a time: Stripe can deliver two events, or the same one twice, at
     // once, and a checkout must not start while its account is being deleted.
     let queue = Promise.resolve();
@@ -112,11 +119,12 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
 
     const planOf = price => Object.keys(config.stripe.prices).find(key => config.stripe.prices[key] === price) || null;
 
-    // What an invoice charged for, or null when the price is not one of ours.
+    // What an invoice charged for, or null when the price is not one of ours or has no amount.
     function paidOn(invoice) {
         const pricing = invoice.lines?.data?.at(-1)?.pricing;
         const plan = planOf(pricing?.price_details?.price);
-        return plan && { plan, amount: Number(pricing.unit_amount_decimal) };
+        const amount = Number(pricing?.unit_amount_decimal);
+        return plan && amount > 0 ? { plan, amount } : null;
     }
 
     // Events can arrive late or in the wrong order, so the event only says which
@@ -286,7 +294,7 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
     }
 
     return {
-        deleteBlocker, handleStoreEvent, liveIn, portalUrl, refreshStores, subscriptionOf, unfinishedIn,
+        deleteBlocker, handleStoreEvent, liveIn, paidPeriodLost, portalUrl, refreshStores, subscriptionOf, unfinishedIn,
         refreshStore: accountId => inTurn(() => syncStore(accountId)),
         checkoutUrl: (accountId, plan) => inTurn(() => startCheckout(accountId, plan)),
         closeAccount: (accountId, remove) => inTurn(() => closeAccount(accountId, remove)),

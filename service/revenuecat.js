@@ -33,13 +33,20 @@ function read(sub, entitlement, time) {
 }
 
 // RevenueCat's REST API v2. It is asked with the account's random app user id, never an email.
-function createRevenueCat({ apiKey, projectId, entitlement, sandbox, sandboxUsers = [], now = Date.now, fetch = globalThis.fetch }) {
-    async function get(path) {
+function createRevenueCat({ apiKey, deleteKey = null, projectId, entitlement, sandbox, sandboxUsers = [], now = Date.now, fetch = globalThis.fetch }) {
+    const pathOf = appUserId => `/v2/projects/${encodeURIComponent(projectId)}/customers/${encodeURIComponent(appUserId)}`;
+
+    async function call(method, path, key) {
         const response = await fetch(`${ORIGIN}${path}`, {
-            headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' }, signal: AbortSignal.timeout(15000)
+            method, headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' }, signal: AbortSignal.timeout(15000)
         });
+        if (!response.ok && response.status !== 404) throw Object.assign(new Error(`RevenueCat: ${response.status}`), { status: response.status });
+        return response;
+    }
+
+    async function get(path) {
+        const response = await call('GET', path, apiKey);
         if (response.status === 404) return null;
-        if (!response.ok) throw new Error(`RevenueCat: ${response.status}`);
         const body = await response.json();
         if (!Array.isArray(body?.items)) throw new Error('RevenueCat: unexpected answer');
         return body;
@@ -49,9 +56,8 @@ function createRevenueCat({ apiKey, projectId, entitlement, sandbox, sandboxUser
     async function subscriptionsOf(appUserId) {
         const withSandbox = sandbox || sandboxUsers.includes(appUserId);
         const query = new URLSearchParams({ limit: 100, ...(!withSandbox && { environment: 'production' }) });
-        const base = `/v2/projects/${encodeURIComponent(projectId)}/customers/${encodeURIComponent(appUserId)}/subscriptions`;
         const found = [];
-        let path = `${base}?${query}`;
+        let path = `${pathOf(appUserId)}/subscriptions?${query}`;
         for (let page = 0; path; page++) {
             if (page === MAX_PAGES) throw new Error('RevenueCat: too many pages');
             const body = await get(path);
@@ -66,7 +72,18 @@ function createRevenueCat({ apiKey, projectId, entitlement, sandbox, sandboxUser
             .map(sub => read(sub, entitlement, now()));
     }
 
-    return { subscriptionsOf };
+    // True when RevenueCat no longer knows the customer. False means it has only promised to
+    // delete it. Asking again is the way to find out that needs no other right than deleting.
+    // A key for another project gets an authorization_error, and any other 404 proves nothing.
+    async function deleteCustomer(appUserId) {
+        const response = await call('DELETE', pathOf(appUserId), deleteKey);
+        if (response.status !== 404) return false;
+        const body = await response.json().catch(() => null);
+        if (body?.type !== 'resource_missing') throw new Error('RevenueCat: 404 without resource_missing');
+        return true;
+    }
+
+    return { canDelete: Boolean(deleteKey), deleteCustomer, subscriptionsOf };
 }
 
 const digest = text => crypto.createHash('sha256').update(String(text || '')).digest();

@@ -432,7 +432,7 @@ test('withdrawal: a wrong field is named and tied to its message, and every fail
 
 test('database: the migrations are never changed, and older code refuses a newer database', t => {
     const hash = sql => crypto.createHash('sha256').update(sql).digest('hex').slice(0, 16);
-    assert.deepEqual(MIGRATIONS.map(hash), ['0ee39c59cead7f07', '3ca1c91166611ca2', '5ce9941440ea7adc', '79a0d9b1b3d189a1', '21fc59fb7e16efd7']);
+    assert.deepEqual(MIGRATIONS.map(hash), ['0ee39c59cead7f07', '3ca1c91166611ca2', '5ce9941440ea7adc', '79a0d9b1b3d189a1', '21fc59fb7e16efd7', 'c1a3af8308f1b934']);
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qrtool-newer-'));
     t.after(() => fs.rmSync(dir, { recursive: true }));
     const file = path.join(dir, 'new.db');
@@ -463,4 +463,16 @@ test('withdrawal: a receipt address the mail server refuses for good ends the at
     await withdraw(s);
     s.time += 2 * HOUR;
     assert.equal((await s.request('/health/withdrawals')).text, 'mail waiting');
+});
+
+test('pages: everything on a page is kept from Cloudflare\'s email obfuscation', async t => {
+    const s = await startService(t);
+    const cookie = await s.login('owner@example.com');
+    const pages = [['/'], ['/fortryd?lang=da'], ['/fortryd?lang=en'], ['/fortryd', { data: { lang: 'da', name: 'Kim', email: 'nobody' } }], ['/anmeld'], ['/konto', { cookie }], ['/k/2345678'], ['/nothing']];
+    for (const [url, options] of pages) {
+        const { text } = await s.request(url, options);
+        assert.match(text, /<body>\n<!--email_off-->\n[\s\S]*\n<!--\/email_off-->\n<\/body>/, url);
+        assert.equal(text.split('email_off').length, 3, url);
+    }
+    assert.match((await s.request(...pages[3])).text, /kontakt@mahope\.dk/, 'the seller\'s address is on this one');
 });

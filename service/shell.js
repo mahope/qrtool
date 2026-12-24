@@ -81,12 +81,14 @@ ${account ? html`<form method="post" action="/konto/sprog"><button name="lang" v
 <link rel="stylesheet" href="/static/service.css">
 </head>
 <body>
+<!--email_off-->
 <a class="skip-link" href="#main">${t('skip')}</a>
 ${header(lang, { account, current, switchLang })}
 <main id="main" tabindex="-1"${!bleed && raw(' class="wrap"')}>
 ${body}
 </main>
 ${footer(lang)}
+<!--/email_off-->
 </body>
 </html>`.toString();
     }

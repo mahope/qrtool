@@ -51,6 +51,8 @@ function adaptMain(main, file) {
         .replace(/<a\s([^>]*)>([\s\S]*?)<\/a>/g, (whole, attributes, content) => {
             const href = /(?:^|\s)href="([^"]*)"/.exec(attributes)?.[1] ?? '';
             const target = linkFor(href);
+            // Cloudflare hides an address that is not between these (docs/dynamic-codes.md).
+            if (target && target !== href && target.startsWith('mailto:')) return `<!--email_off--><a href="${target}">${content}</a><!--/email_off-->`;
             if (target) return `<a href="${target}">${content}</a>`;
             if (/\bbtn\b/.test(attributes)) throw new Error(`${file}: the button to ${href} cannot be in the app, put web:only around it`);
             return content;

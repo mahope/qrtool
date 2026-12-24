@@ -21,7 +21,7 @@ const dayOf = ms => dayFormat.format(ms);
 // What an owner can do with codes and the account. The pages (app.js) and the
 // app's API (api.js) both go through here, so the rules are the same.
 // Refusals the owner can correct are returned as { error }, a key in strings.js.
-function createAccounts({ db, config, billing, safety, now }) {
+function createAccounts({ db, config, billing, safety, storeDeletions, now }) {
     const ownHosts = [...new Set([config.baseUrl, config.redirectUrl])].map(url => new URL(url).host);
     const taken = db.prepare('SELECT 1 FROM codes WHERE slug = ?1 UNION ALL SELECT 1 FROM retired_slugs WHERE slug = ?1');
 
@@ -130,6 +130,7 @@ function createAccounts({ db, config, billing, safety, now }) {
             db.prepare(`${RETIRE} account_id = ?`).run(account.id);
             db.prepare('DELETE FROM login_tokens WHERE email = ?').run(account.email);
             db.prepare('DELETE FROM login_codes WHERE email = ?').run(account.email);
+            storeDeletions.add(account.id);
             db.prepare('DELETE FROM accounts WHERE id = ?').run(account.id);
         }));
         return blocker ? { error: blocker, status: 409 } : {};

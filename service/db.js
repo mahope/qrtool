@@ -116,6 +116,14 @@ CREATE TABLE withdrawals (
 ALTER TABLE accounts ADD COLUMN start_requested_at INTEGER;
 ALTER TABLE accounts ADD COLUMN start_request TEXT;
 ALTER TABLE accounts ADD COLUMN start_plan TEXT;
+`, `
+-- Deleted accounts whose customer RevenueCat still has, by the random id alone.
+CREATE TABLE store_deletions (
+    app_user_id TEXT PRIMARY KEY,
+    created_at INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    next_at INTEGER NOT NULL
+) STRICT;
 `];
 
 function transaction(db, fn) {

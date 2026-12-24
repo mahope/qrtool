@@ -307,7 +307,7 @@ test('no text from the API asks for a purchase or leads to the site', () => {
     quoted.delete('confirm'); // the query parameter, not the text confirmText
     for (const [lang, texts] of Object.entries(strings)) {
         const sent = [...quoted].map(key => [`${key}Api`, key, `${key}Text`].find(name => Object.hasOwn(texts, name))).filter(Boolean);
-        for (const known of ['flaggedEndedApi', 'needSubscription', 'tooManyCodes', 'tooManyText', 'nothingToManage', 'portalDown', 'deleteStoreFirst']) assert.ok(sent.includes(known), known);
+        for (const known of ['flaggedEndedApi', 'needSubscription', 'tooManyCodes', 'tooManyText', 'nothingToManage', 'portalDown', 'deleteStoreFirst', 'deleteStoreLeft']) assert.ok(sent.includes(known), known);
         for (const key of sent) {
             assert.doesNotMatch(texts[key], /start abonnementet|start the subscription|betal \d|pay dkk|\d kr\.|dkk \d|qrtool\.dk|browser/i, `${lang}.${key}`);
         }
