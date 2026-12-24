@@ -110,6 +110,12 @@ CREATE TABLE withdrawals (
     notice_sent INTEGER NOT NULL DEFAULT 0,
     handled_at INTEGER
 ) STRICT;
+`, `
+-- When the customer last asked for the subscription to begin at once, in which words and for
+-- which plan. Null for purchases made before the question existed.
+ALTER TABLE accounts ADD COLUMN start_requested_at INTEGER;
+ALTER TABLE accounts ADD COLUMN start_request TEXT;
+ALTER TABLE accounts ADD COLUMN start_plan TEXT;
 `];
 
 function transaction(db, fn) {

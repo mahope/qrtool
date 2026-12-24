@@ -1,6 +1,7 @@
 'use strict';
 
 const qrcode = require('../lib/qrcode.js');
+const { START_REQUEST, contract } = require('./contract');
 const { html, raw } = require('./html');
 const { createShell } = require('./shell');
 const { translator } = require('./strings');
@@ -107,7 +108,14 @@ ${field({ name: 'email', label: t('email'), type: 'email', value: email, invalid
         html`${item.manage_url && html`<a class="btn btn-secondary" href="${item.manage_url}" rel="noreferrer">${t('storeOpen', { store })}</a>`}${manageButton(t, account)}`);
     }
 
-    function subscriptionPanel(t, account, subscription, codes, waiting) {
+    // Section 8 of the Consumer Contracts Act: all of this before the purchase (contract.js).
+    function contractText(t, lang) {
+        return html`<details class="contract"><summary>${t('readContract')}</summary>
+${contract({ lang, config }).map(({ heading, rows = [], paragraphs = [] }) => html`<h3>${heading}</h3>
+${rows.length > 0 && html`<dl>${rows.map(([label, value]) => html`<dt>${label}</dt><dd>${value}</dd>`)}</dl>`}${paragraphs.map(text => html`<p>${text}</p>`)}`)}</details>`;
+    }
+
+    function subscriptionPanel(t, account, subscription, codes, waiting, startMissing) {
         const { lang } = account;
         if (subscription) {
             const plan = { month: 'planMonth', year: 'planYear' }[subscription.plan] || 'planOther';
@@ -120,9 +128,11 @@ ${subscription.ends_at && html`<p class="hint">${t(subscription.cancels ? 'ends'
         return html`<section class="offer${ended && ' ended'}">${waiting && notice('ok', t('waiting'), 'status')}
 ${ended && html`<div class="offer-text"><h2>${t('endedTitle')}</h2><p>${t('endedNotice')}</p></div>`}
 <div class="offer-text"><h2>${t('choosePlan')}</h2><p>${t('chooseText', { max: config.maxCodes })}</p>
-<form method="post" action="/konto/abonnement" class="actions">
-<button class="btn btn-primary" name="plan" value="year">${t('buyYear')}</button>
-<button class="btn btn-secondary" name="plan" value="month">${t('buyMonth')}</button></form>
+${contractText(t, lang)}
+<form method="post" action="/konto/abonnement">${startMissing && errorText(t, 'startMissing')}
+<label class="check long"><input type="checkbox" name="start" value="1" required>${START_REQUEST[lang]}</label>
+<div class="actions"><button class="btn btn-primary" name="plan" value="year">${t('buyYear')}</button>
+<button class="btn btn-secondary" name="plan" value="month">${t('buyMonth')}</button></div></form>
 <p class="hint">${t('yearNote')}</p>
 <p class="hint">${t('withdrawOffer')} <a href="/fortryd?lang=${lang}">${t('withdraw')}</a></p>
 ${account.stripe_customer_id && html`<form method="post" action="/konto/betaling"><button class="link">${t('manage')}</button></form>`}</div></section>`;
@@ -135,7 +145,7 @@ ${account.stripe_customer_id && html`<form method="post" action="/konto/betaling
 ${status(t, code)}${open && html`<span class="scans">${code.total === 1 ? t('scansOne') : t('scansOf', { n: number(code.total, lang) })}</span>`}</a></li>`)}</ul>`;
     }
 
-    function account(user, { subscription, store, storeOpen, open, codes, waiting, deleteBlocker, error, form = {}, deleteError }) {
+    function account(user, { subscription, store, storeOpen, open, codes, waiting, deleteBlocker, error, form = {}, deleteError, startMissing }) {
         const { lang } = user;
         const t = translator(lang);
         const create = codes.length >= config.maxCodes
@@ -148,7 +158,7 @@ ${field({ name: 'target', label: t('target'), hint: t('targetHint'), value: form
         return page({
             lang, title: t('accountTitle'), account: true, current: 'account',
             body: html`<div class="page-head"><h1>${t('accountTitle')}</h1><p class="lead">${user.email}</p></div>
-${(subscription || !store) && subscriptionPanel(t, user, subscription, codes, waiting)}
+${(subscription || !store) && subscriptionPanel(t, user, subscription, codes, waiting, startMissing)}
 ${store && storePanel(t, user, store, storeOpen)}
 ${open && html`<section class="create" aria-label="${t('newCode')}">${create}</section>`}
 ${codes.length > 0 ? codeList(t, lang, codes, open) : open && html`<p class="empty">${t('noCodes')}</p>`}

@@ -6,6 +6,7 @@ const path = require('node:path');
 
 const { createAccounts, dayOf } = require('./accounts');
 const { createApi } = require('./api');
+const { START_REQUEST } = require('./contract');
 const { withoutSync } = require('./db');
 const { html } = require('./html');
 const { HttpError, createLimiter, readBody } = require('./http');
@@ -225,6 +226,9 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
         if (billing.unfinishedIn(account.id, 'store')) return redirect(res, '/konto');
         const plan = data.get('plan');
         if (plan !== 'month' && plan !== 'year') throw new HttpError(400, 'error');
+        // Section 13, part 3: the customer must ask for it to begin within the 14 days.
+        if (data.get('start') !== '1') return accountPage(res, account, { startMissing: true }, 400);
+        db.prepare('UPDATE accounts SET start_requested_at = ?, start_request = ?, start_plan = ? WHERE id = ?').run(now(), START_REQUEST[account.lang], plan, account.id);
         return redirect(res, await billing.checkoutUrl(account.id, plan) || '/');
     }
 

@@ -95,8 +95,8 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
         case 'withdrawal': {
             const w = db.prepare('SELECT * FROM withdrawals WHERE id = ?').get(Number(subject));
             if (!w) throw new Error(`No withdrawal ${subject}`);
-            const { stripe_customer_id: customer } = db.prepare('SELECT stripe_customer_id FROM accounts WHERE email = ?').get(w.email) || {};
-            print(`#${w.id} ${new Date(w.created_at).toISOString()}${w.handled_at ? ' (handled)' : ''}\nName: ${w.name}\nAccount: ${w.email}\nReply to: ${w.receipt_to}\nLanguage: ${w.lang}\nStripe: ${customer || '-'}`);
+            const { stripe_customer_id: customer, start_requested_at: start, start_plan: plan } = db.prepare('SELECT * FROM accounts WHERE email = ?').get(w.email) || {};
+            print(`#${w.id} ${new Date(w.created_at).toISOString()}${w.handled_at ? ' (handled)' : ''}\nName: ${w.name}\nAccount: ${w.email}\nReply to: ${w.receipt_to}\nLanguage: ${w.lang}\nStripe: ${customer || '-'}\nAsked to begin at once: ${start ? `${new Date(start).toISOString()} (${plan})` : 'no'}`);
             return;
         }
         case 'withdrawal-handled': {

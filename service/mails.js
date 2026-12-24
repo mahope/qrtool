@@ -1,5 +1,6 @@
 'use strict';
 
+const { contract } = require('./contract');
 const { html, raw } = require('./html');
 
 // All mails share this layout. Colors are the site's tokens (docs/design.md).
@@ -7,12 +8,15 @@ const FONT = "font-family:'Schibsted Grotesk',Arial,Helvetica,sans-serif";
 const COMPANY = 'QR Tool, Mahope, CVR 39413892';
 
 // `quiet` gives an outlined button, for a mail where something else is the main thing.
-function layout({ lang, subject, preheader, heading, paragraphs, code, rows = [], button, quiet = false, note, config }) {
+function layout({ lang, subject, preheader, heading, paragraphs, code, rows = [], button, quiet = false, note, sections = [], config }) {
     const p = text => html`<p class="fg" style="margin:0 0 16px;color:#0d0f12">${text}</p>`;
     const row = ([label, value]) => html`<tr>
 <td class="muted rule" width="130" valign="top" style="width:130px;padding:10px 16px 10px 0;border-bottom:1px solid #e4e7ea;color:#5f656e;${raw(FONT)};font-size:14px;line-height:20px">${label}</td>
 <td class="fg rule" align="left" valign="top" style="padding:10px 0;word-break:break-word;overflow-wrap:anywhere;border-bottom:1px solid #e4e7ea;color:#0d0f12;${raw(FONT)};font-size:14px;line-height:20px">${value}</td>
 </tr>`;
+    const table = lines => lines.length > 0 && html`<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="margin:0 0 24px">${lines.map(row)}</table>`;
+    const section = part => html`<h2 class="fg" style="margin:32px 0 12px;${raw(FONT)};font-size:18px;line-height:24px;font-weight:600;color:#0d0f12">${part.heading}</h2>
+${table(part.rows || [])}${(part.paragraphs || []).map(line => html`<p class="fg" style="margin:0 0 12px;font-size:14px;line-height:21px;color:#0d0f12;word-break:break-word;overflow-wrap:anywhere">${line}</p>`)}`;
     const document = html`<!DOCTYPE html>
 <html lang="${lang}" dir="ltr" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
 <head>
@@ -57,11 +61,12 @@ function layout({ lang, subject, preheader, heading, paragraphs, code, rows = []
 <h1 class="fg" style="margin:0 0 16px;${raw(FONT)};font-size:26px;line-height:32px;font-weight:600;letter-spacing:-0.5px;color:#0d0f12">${heading}</h1>
 ${paragraphs.map(p)}
 ${code && html`<p class="fg" style="margin:0 0 24px;${raw(FONT)};font-size:36px;line-height:44px;font-weight:bold;letter-spacing:6px;color:#0d0f12">${code}</p>`}
-${rows.length > 0 && html`<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="margin:0 0 24px">${rows.map(row)}</table>`}
+${table(rows)}
 ${button && html`<table role="presentation" border="0" cellpadding="0" cellspacing="0"><tr>
 <td${quiet ? raw(' class="quiet" style="border:1px solid #868d96;border-radius:8px;mso-padding-alt:12px 20px"') : raw(' bgcolor="#ffe14d" style="background-color:#ffe14d;border-radius:8px;mso-padding-alt:12px 20px"')}><a href="${button.url}" style="display:block;border-radius:8px;padding:12px 20px;${raw(FONT)};font-size:16px;line-height:20px;font-weight:600;color:#0d0f12;text-decoration:none">${button.label}</a></td>
 </tr></table>`}
 ${note && html`<p class="muted" style="margin:24px 0 0;font-size:14px;line-height:21px;color:#5f656e">${note}</p>`}
+${sections.map(section)}
 </td></tr>
 </table>
 <p class="muted" align="left" style="margin:16px 0 0;text-align:left;${raw(FONT)};font-size:13px;line-height:20px;color:#5f656e">${COMPANY}</p>
@@ -72,11 +77,12 @@ ${note && html`<p class="muted" style="margin:24px 0 0;font-size:14px;line-heigh
 </div>
 </body>
 </html>`;
+    const lines = pairs => pairs.map(([label, value]) => `${label}: ${value}`).join('\n');
     const text = [
         heading, ...paragraphs, code,
-        rows.length > 0 && rows.map(([label, value]) => `${label}: ${value}`).join('\n'),
+        rows.length > 0 && lines(rows),
         button && `${button.label}:\n${button.url}`,
-        note, `--\n${COMPANY}`
+        note, ...sections.flatMap(part => [part.heading, part.rows && lines(part.rows), ...(part.paragraphs || [])]), `--\n${COMPANY}`
     ].filter(Boolean).join('\n\n');
     return { subject, html: document.toString(), text: `${text}\n` };
 }
@@ -125,7 +131,18 @@ function loginCode({ lang, code, url, config }) {
     });
 }
 
-function receipt({ lang, invoice, url, config }) {
+// Section 13 of the Danish Consumer Contracts Act: the contract in writing, with the request
+// the customer made. `bought` is the account, for the first payment only.
+function confirmation(lang, bought, config) {
+    const da = lang === 'da';
+    const asked = bought.start_requested_at && {
+        heading: da ? 'Du bad om, at det begyndte med det samme' : 'You asked for it to begin at once',
+        paragraphs: [bought.start_request, da ? `Du satte kryds ${moment(bought.start_requested_at, lang)}.` : `You ticked the box on ${moment(bought.start_requested_at, lang)}.`]
+    };
+    return [...contract({ lang, plan: bought.start_plan, config }), asked].filter(Boolean);
+}
+
+function receipt({ lang, invoice, url, config, bought }) {
     const da = lang === 'da';
     const amount = money(invoice.amount_paid, invoice.currency, lang);
     const tax = (invoice.total_taxes || []).reduce((sum, t) => sum + t.amount, 0);
@@ -135,7 +152,9 @@ function receipt({ lang, invoice, url, config }) {
         subject: da ? 'Kvittering for dynamiske QR-koder' : 'Receipt for dynamic QR codes',
         preheader: da ? `Vi har modtaget din betaling på ${amount}.` : `We have received your payment of ${amount}.`,
         heading: da ? 'Tak for din betaling' : 'Thank you for your payment',
-        paragraphs: [da ? 'Her er kvitteringen for dit abonnement på dynamiske QR-koder.' : 'Here is the receipt for your subscription to dynamic QR codes.'],
+        paragraphs: [da ? 'Her er kvitteringen for dit abonnement på dynamiske QR-koder.' : 'Here is the receipt for your subscription to dynamic QR codes.',
+            bought && (da ? 'Længere nede står hele aftalen, og hvordan du fortryder. Gem mailen.' : 'Further down is the whole contract and how to withdraw. Keep this email.')].filter(Boolean),
+        sections: bought ? confirmation(lang, bought, config) : [],
         rows: [
             [da ? 'Betalt' : 'Paid', amount],
             [da ? 'Heraf moms' : 'Of which VAT', money(tax, invoice.currency, lang)],

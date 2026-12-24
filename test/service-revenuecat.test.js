@@ -489,7 +489,7 @@ test('the site sells nothing to a customer with a store subscription and says wh
     assert.doesNotMatch(text, /action="\/konto\/abonnement"/);
     assert.match(text, /action="\/konto\/koder"/, 'codes can be made');
     assert.match(text, /Opsig det først i App Store eller Google Play/);
-    assert.equal((await s.request('/konto/abonnement', { cookie, data: { plan: 'year' } })).location, '/konto');
+    assert.equal((await s.request('/konto/abonnement', { cookie, data: { plan: 'year', start: '1' } })).location, '/konto');
 
     await s.setStore(id, { store: 'play_store', gives_access: false, status: 'in_billing_retry' });
     text = await page();
@@ -498,7 +498,7 @@ test('the site sells nothing to a customer with a store subscription and says wh
     assert.equal(s.checkouts.length, 0);
 
     await s.setStore(id, { gives_access: false, status: 'expired', auto_renewal_status: 'will_not_renew' });
-    assert.equal((await s.request('/konto/abonnement', { cookie, data: { plan: 'year' } })).location, 'https://checkout.stripe.com/c/test');
+    assert.equal((await s.request('/konto/abonnement', { cookie, data: { plan: 'year', start: '1' } })).location, 'https://checkout.stripe.com/c/test');
 });
 
 test('checkout asks RevenueCat first, so a purchase made a moment ago is not sold twice', async t => {
@@ -506,7 +506,7 @@ test('checkout asks RevenueCat first, so a purchase made a moment ago is not sol
     const { id } = await appUser(s);
     const cookie = await s.login('owner@example.com');
     s.customers.set(id, [storeSubscription(s.time)]); // the webhook has not arrived
-    await s.request('/konto/abonnement', { cookie, data: { plan: 'year' } });
+    await s.request('/konto/abonnement', { cookie, data: { plan: 'year', start: '1' } });
     assert.equal(s.checkouts.length, 0);
     assert.match((await s.request('/konto', { cookie })).text, /styres i App Store/);
 
@@ -514,7 +514,7 @@ test('checkout asks RevenueCat first, so a purchase made a moment ago is not sol
     s.revenueCatDown = true;
     s.customers.clear();
     const other = await s.login('web@example.com');
-    assert.equal((await s.request('/konto/abonnement', { cookie: other, data: { plan: 'year' } })).status, 303);
+    assert.equal((await s.request('/konto/abonnement', { cookie: other, data: { plan: 'year', start: '1' } })).status, 303);
     assert.equal(s.checkouts.length, 1);
 });
 
@@ -580,7 +580,7 @@ test('when the RevenueCat part is switched off, a store subscription ends with i
     const account = async () => (await off.api('GET', '/account', { token })).json;
     const buy = async () => {
         const cookie = await off.login('owner@example.com');
-        return (await off.request('/konto/abonnement', { cookie, data: { plan: 'year' } })).location;
+        return (await off.request('/konto/abonnement', { cookie, data: { plan: 'year', start: '1' } })).location;
     };
     assert.equal((await account()).subscription.active, true);
     assert.equal((await account()).deletion.code, 'delete_store_first');

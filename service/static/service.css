@@ -187,6 +187,13 @@ fieldset { border: 0; }
 .offer-text h2 + p { margin-top: 0.75rem; font-size: 1rem; color: var(--ink-2); }
 .offer-text .actions { margin-top: 1.25rem; }
 .offer-text .hint { margin-top: 0.75rem; }
+.check.long { align-items: flex-start; margin-top: 1rem; font-size: 0.9375rem; }
+.check.long input { margin-top: 0.1875rem; }
+.contract { margin-top: 0.75rem; }
+.contract summary { display: list-item; padding: 0.625rem 0; cursor: pointer; color: var(--link); }
+.contract h3 { margin-top: 1.5rem; font-size: 1rem; }
+.contract p, .contract dl { margin-top: 0.625rem; font-size: 0.9375rem; color: var(--ink-2); overflow-wrap: anywhere; }
+.contract dt { margin-top: 0.625rem; font-weight: 500; color: var(--ink); }
 
 .create { padding: 1.5rem 0; }
 .new > summary { list-style: none; }
