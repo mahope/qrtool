@@ -28,8 +28,20 @@ const built = () => fs.readdirSync(APP, { recursive: true }).map(String).filter(
 const PRICE = /\d\s*(?:kr\b|kroner|DKK|€|\$)|(?:\bkr\.?|DKK|€|\$)\s*\d/i;
 const SELLS = /køb nu|se prise|start abonnementet|vælg betaling|buy now|subscribe|see pric|(?<!if you )start the subscription again|choose payment/i;
 
+// Pointing to the sale on the site is not allowed either, also without a link. The terms
+// and policies must say what applies to a purchase there, in exactly these words.
+const SITE_SALE = /konto\.qrtool\.dk|(?:køb|buy|bought|purchase)[^.]*qrtool\.dk|qrtool\.dk[^.]*(?:køb|buy|bought|purchase|billig|cheap)/i;
+const LEGAL = {
+    '/app/vilkaar': ['uanset om du køber det på qrtool.dk eller i appen', 'Køb på qrtool.dk'],
+    '/app/en/terms': ['whether you buy it on qrtool.dk or in the app', 'Buying on qrtool.dk'],
+    '/app/privatlivspolitik': ['Køber du dynamiske koder på konto.qrtool.dk, er Mahope', 'På konto.qrtool.dk er du logget ind', 'Har du et abonnement købt på qrtool.dk, kan kontoen først slettes'],
+    '/app/en/privacy-policy': ['If you buy dynamic codes at konto.qrtool.dk, Mahope', 'At konto.qrtool.dk you stay logged in', 'If you have a subscription bought on qrtool.dk, the account can only be deleted'],
+    '/app/cookiepolitik': ['Logger du ind på konto.qrtool.dk, sætter vi én nødvendig cookie'],
+    '/app/en/cookie-policy': ['If you log in at konto.qrtool.dk, we set one necessary cookie']
+};
+
 // Everything on a page that sells, or that leads out of the app's pages.
-function problemsIn(html) {
+function problemsIn(html, url) {
     const problems = [];
     for (const [, href] of html.matchAll(/\b(?:href|action|src|content)\s*=\s*["']?([^"'\s>]*)/gi)) {
         if (/priser|pricing|konto\.qrtool|stripe/i.test(href)) problems.push(`sells: ${href}`);
@@ -48,6 +60,12 @@ function problemsIn(html) {
     for (const [tag] of html.matchAll(/<(?:script|form|button|input|iframe|header|footer)\b|http-equiv="refresh"|\bon\w+="|class="(?:site-nav|topbar|site-menu)/gi)) problems.push(`not for the app: ${tag}`);
     const text = (/<body[\s\S]*<\/body>/.exec(html)?.[0] ?? html).replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ');
     for (const pattern of [PRICE, SELLS]) if (pattern.test(text)) problems.push(`text: ${pattern.exec(text)[0]}`);
+    let rest = text.replace(/\s+/g, ' ');
+    for (const words of LEGAL[url] || []) {
+        if (rest.split(words).length !== 2) problems.push(`allowed words must be there once: ${words}`);
+        rest = rest.replace(words, '');
+    }
+    if (SITE_SALE.test(rest)) problems.push(`points to the sale on the site: ${SITE_SALE.exec(rest)[0]}`);
     return problems;
 }
 
@@ -56,8 +74,14 @@ test('app pages: every address the app opens is built, and nothing else', () => 
     assert.deepEqual(urls.sort(), [...EXPECTED].sort());
 });
 
+test('app pages: every address in the documentation, which the app is built from, exists', () => {
+    const documented = new Set([...read(path.join(ROOT, 'docs', 'dynamic-codes.md')).matchAll(/`(\/app\/[^`]+)`/g)].map(([, url]) => url));
+    assert.ok(documented.size >= 10, 'the documentation no longer lists the addresses');
+    assert.deepEqual([...documented].filter(url => !EXPECTED.includes(url)), []);
+});
+
 test('app pages: no page sells or links out of the app\'s pages', () => {
-    const problems = EXPECTED.flatMap(url => problemsIn(read(fileOf(url))).map(problem => `${url}: ${problem}`));
+    const problems = EXPECTED.flatMap(url => problemsIn(read(fileOf(url)), url).map(problem => `${url}: ${problem}`));
     assert.deepEqual(problems, []);
 });
 
@@ -66,9 +90,11 @@ test('app pages: the check above finds a sales link, a price and a menu', () => 
     const planted = [
         '<a href="/priser">Priser</a>', '<a href="/en/pricing">x</a>', '<a href="https://konto.qrtool.dk/konto">x</a>', '<a href="/">x</a>', '<a href="/vilkaar">x</a>',
         '<a class="x" href=\'https://example.com\'>x</a>', '<a href="#findes-ikke">x</a>', '<p>29 kr. pr. måned</p>', '<p>DKK 199 per year</p>', '<p>Start abonnementet igen.</p>',
+        '<p>Køb dynamiske koder på konto.qrtool.dk, det er billigere end i appen.</p>', '<p>Buy it on qrtool.dk instead.</p>', '<p>On qrtool.dk it is cheaper.</p>',
         '<form action="/x">', '<script src="/x.js"></script>', '<header class="topbar">'
     ];
-    for (const html of planted) assert.notDeepEqual(problemsIn(clean.replace('</main>', `${html}</main>`)), [], html);
+    assert.deepEqual(problemsIn(clean, '/app/vilkaar'), []);
+    for (const html of planted) assert.notDeepEqual(problemsIn(clean.replace('</main>', `${html}</main>`), '/app/vilkaar'), [], html);
 });
 
 test('app pages: a sales link added to an ordinary page does not reach the app', () => {
@@ -80,7 +106,7 @@ test('app pages: a sales link added to an ordinary page does not reach the app',
 });
 
 test('app pages: the policies and terms keep every word of the ordinary page', () => {
-    const words = html => /<main[\s\S]*<\/main>/.exec(html)[0].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    const words = html => /<main[\s\S]*<\/main>/.exec(html)[0].replace(/<\/?a\b[^>]*>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     for (const file of ['privatlivspolitik.html', 'cookiepolitik.html', 'vilkaar.html', 'en/privacy-policy.html', 'en/cookie-policy.html', 'en/terms.html']) {
         const trail = html => html.replace(/<nav class="breadcrumb"[\s\S]*?<\/nav>/, '');
         assert.equal(words(read(path.join(APP, file))), words(trail(read(path.join(ROOT, file)))), file);
