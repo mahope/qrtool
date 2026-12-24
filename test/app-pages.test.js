@@ -106,7 +106,7 @@ test('app pages: a sales link added to an ordinary page does not reach the app',
 });
 
 test('app pages: the policies and terms keep every word of the ordinary page', () => {
-    const words = html => /<main[\s\S]*<\/main>/.exec(html)[0].replace(/<\/?a\b[^>]*>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    const words = html => /<main[\s\S]*<\/main>/.exec(html)[0].replace(/<!--\/?email_off-->|<\/?a\b[^>]*>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     for (const file of ['privatlivspolitik.html', 'cookiepolitik.html', 'vilkaar.html', 'en/privacy-policy.html', 'en/cookie-policy.html', 'en/terms.html']) {
         const trail = html => html.replace(/<nav class="breadcrumb"[\s\S]*?<\/nav>/, '');
         assert.equal(words(read(path.join(APP, file))), words(trail(read(path.join(ROOT, file)))), file);
