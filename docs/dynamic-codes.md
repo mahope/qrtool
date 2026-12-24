@@ -115,11 +115,21 @@ Directive 2011/83/EU). It is at `/fortryd` on `BASE_URL`. The words on the links
 - The customer gives a name, the email on the account and, if they want, another address for the receipt. The law allows
   no more than that. A login is not needed, because the link must work for somebody who no longer has it.
 - The second step sends the statement. It is stored first; then a receipt with its content and time goes to the customer, and
-  a notice without name or address to `ABUSE_EMAIL`. A mail that fails is tried again every 10 minutes for 7 days.
+  a notice without name or address to `ABUSE_EMAIL`. A mail that fails is tried again every 10 minutes for a day and then
+  once an hour, until it is sent or the case is closed. After a day every attempt writes `withdrawal <id>: has waited …` in
+  the log.
+- `GET /health/withdrawals` answers 503 when a mail has waited for over an hour or a case has been open for over 10 days, and
+  says which of the two. Let a monitor watch it: when the mail is down, a mail cannot tell you. It holds no personal data
+  and is not the container's health check, so it never restarts the service. `/health` still answers 200.
+- The receipt goes to an address nobody has proved is theirs, so it must not be of use for spam. The name cannot hold a link, more
+  than 4 digits or more than 80 characters, the addresses cannot hold `/ ? = & % #`, and an address that is not the
+  recipient's own gets an invisible space (U+200B) after each dot and @, so mail programs make no link of it. At most 50
+  receipts an hour go to addresses without an account. The rest wait; the withdrawal counts and the notice is sent at once.
 - **Nothing is cancelled or refunded by the service**, and nothing tells the visitor whether the address is a customer's. A
   person checks the deadline, cancels and refunds in Stripe and answers the customer. The law gives 14 days for the refund.
-- One IP address can send 10 an hour, and one address gets 5 receipts a day. The refusal says to write a mail instead.
-- A statement is deleted after 12 months. It is not tied to the account, so it survives when the account is deleted.
+- One IP address (for IPv6 one /64 network) can send 10 an hour, and one address gets 5 receipts a day unless its owner is
+  logged in. The refusal says to write a mail instead, and so does every error on the page. The log says that it happened.
+- A statement is deleted after 12 months, handled or not; the backups hold it up to 30 days more. It is not tied to the account, so it survives when the account is deleted.
 - Purchases in the app are withdrawn from at Apple or Google.
 
 ```bash
@@ -132,7 +142,8 @@ How to handle one:
 
 1. `withdrawal <id>` shows the customer at Stripe and whether they asked for the subscription to begin at once.
 2. Check the deadline: 14 days from the purchase, or from the day the first receipt with the contract reached the customer if
-   that was later.
+   that was later. Never refuse only because 14 days have gone: if the customer never got that receipt, the period is up to 12
+   months longer (section 19, subsections 3 and 4).
 3. Cancel the subscription in Stripe **immediately**, not at the end of the period. When Stripe says `canceled`, access ends,
    the printed codes keep working, and the customer can delete the account at once, although the paid period is not over.
 4. Refund the payment to the same card within 14 days of the withdrawal. You may keep the share for the days between the
@@ -235,8 +246,8 @@ from the API asks for one (`flaggedEndedApi` in `strings.js` is the app's editio
 for the Stripe customer of the account the token belongs to. Whoever has the link is logged in at Stripe as that
 customer, so ask for it when the customer presses the button, open it at once in the browser and never store or log it. An
 account can ask 20 times an hour, and one that has never been to Checkout on the site gets `nothing_to_manage`. The portal returns to
-`/app/faerdig` or `/app/en/done` on `SITE_URL`, which says to go back to the app. Those pages must be live before the
-service that uses them, so deploy `web` before `dynamisk`. The ordinary portal
+`/app/faerdig` or `/app/en/done` on `SITE_URL`, which says to go back to the app. Those pages are on the site, so
+deploy `web` right after `dynamisk` the first time (`DEPLOYMENT.md`, "Udgivelsen med fortrydelse og appens sider"). The ordinary portal
 lets the customer switch between month and year and shows both prices, which the stores do not allow an app to lead to. So
 the app has a configuration of its own, `STRIPE_PORTAL_CONFIGURATION_APP`; `DEPLOYMENT.md` says how to make it.
 

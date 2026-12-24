@@ -33,7 +33,7 @@ const ICONS = {
 };
 const icon = name => html`<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[name]}"/></svg>`;
 
-const notice = (tone, text, role) => html`<p class="notice ${tone}"${role && html` role="${role}"`}>${icon(tone)}<span>${text}</span></p>`;
+const notice = (tone, text, role, id) => html`<p class="notice ${tone}"${role && html` role="${role}"`}${id && html` id="${id}"`}>${icon(tone)}<span>${text}</span></p>`;
 
 // Made once: a code's page formats up to 60 dates and numbers, and making a formatter is slow.
 const formats = locale => ({
@@ -50,11 +50,12 @@ function createViews(config) {
     const dateText = (ms, lang) => FORMATS[lang === 'da' ? 'da' : 'en'].date.format(ms);
     const number = (n, lang) => FORMATS[lang === 'da' ? 'da' : 'en'].number.format(n);
 
-    const errorText = (t, error) => error && notice('err', t(error), 'alert');
+    const errorText = (t, error) => error && notice('err', t(error), 'alert', 'form-error');
 
     function field({ name, label, hint, value = '', type = 'text', invalid = false, attrs = '' }) {
+        const described = [invalid && 'form-error', hint && `${name}-hint`].filter(Boolean).join(' ');
         return html`<div class="field"><label for="${name}">${label}</label>
-<input id="${name}" name="${name}" type="${type}" value="${value}"${hint && html` aria-describedby="${name}-hint"`}${invalid && raw(' aria-invalid="true"')} ${raw(attrs)}>
+<input id="${name}" name="${name}" type="${type}" value="${value}"${described && html` aria-describedby="${described}"`}${invalid && raw(' aria-invalid="true"')} ${raw(attrs)}>
 ${hint && html`<p class="hint" id="${name}-hint">${hint}</p>`}</div>`;
     }
 
@@ -245,7 +246,7 @@ ${field({ name: 'contact', label: t('reportContact'), type: 'email', value: form
             lang, title: t('withdraw'), switchLang: `/fortryd?lang=${lang === 'da' ? 'en' : 'da'}`,
             body: html`<div class="sheet"><h1>${t('withdraw')}</h1><p>${t('withdrawIntro')}</p>
 <form class="stack" method="post" action="/fortryd"><input type="hidden" name="lang" value="${lang}">${errorText(t, error)}
-${field({ name: 'name', label: t('withdrawName'), value: form.name, invalid: wrong === 'name', attrs: 'required autocomplete="name" maxlength="100"' })}
+${field({ name: 'name', label: t('withdrawName'), value: form.name, invalid: wrong === 'name', attrs: 'required autocomplete="name" maxlength="80"' })}
 ${field({ name: 'email', label: t('withdrawEmail'), hint: t('withdrawEmailHint'), type: 'email', value: form.email, invalid: wrong === 'email', attrs: 'required autocomplete="email" maxlength="254"' })}
 ${field({ name: 'receipt', label: t('withdrawReceipt'), type: 'email', value: form.receipt, invalid: wrong === 'receipt', attrs: 'maxlength="254"' })}
 <button class="btn btn-primary">${t('withdrawNext')}</button></form>

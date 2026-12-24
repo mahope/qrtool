@@ -99,6 +99,10 @@ function moment(ms, lang) {
     return new Intl.DateTimeFormat(lang === 'da' ? 'da-DK' : 'en-GB', { dateStyle: 'long', timeStyle: 'long', timeZone: 'Europe/Copenhagen' }).format(ms);
 }
 
+// For an address a stranger may have typed: mail programs make links of addresses, and an
+// invisible space after each dot and @ stops them. It still reads the same.
+const unlinked = address => address.replace(/[.@]/g, '$&\u200b');
+
 function login({ lang, url, config }) {
     const da = lang === 'da';
     return layout({
@@ -163,8 +167,8 @@ function receipt({ lang, invoice, url, config, bought }) {
         ].filter(Boolean),
         button: { url: invoice.hosted_invoice_url || url, label: da ? 'Se fakturaen' : 'View the invoice' },
         // The withdrawal period only starts when the buyer has this in writing.
-        note: da ? `Abonnementet fornyes automatisk. Du kan opsige det på din konto: ${url} Har du købt som forbruger, kan du fortryde aftalen inden 14 dage, efter at du indgik den: ${config.baseUrl}/fortryd?lang=da`
-            : `The subscription renews automatically. You can cancel it in your account: ${url} If you bought as a consumer, you can withdraw from the contract within 14 days of making it: ${config.baseUrl}/fortryd?lang=en`
+        note: da ? `Abonnementet fornyes automatisk. Du kan opsige det på din konto: ${url} Har du købt som forbruger, kan du fortryde aftalen inden 14 dage, efter at du indgik den og fik den på mail: ${config.baseUrl}/fortryd?lang=da`
+            : `The subscription renews automatically. You can cancel it in your account: ${url} If you bought as a consumer, you can withdraw from the contract within 14 days of making it and receiving it by email: ${config.baseUrl}/fortryd?lang=en`
     });
 }
 
@@ -248,7 +252,7 @@ function withdrawalReceipt({ lang, withdrawal, config }) {
                 'A person handles it and writes to you. If you have a right of withdrawal, we pay you back under the rules of the Danish Consumer Contracts Act, no later than 14 days after we received the withdrawal.'],
         rows: [
             [da ? 'Sendt' : 'Sent', time], [da ? 'Navn' : 'Name', withdrawal.name],
-            [da ? 'E-mail på kontoen' : 'Email on the account', withdrawal.email], [da ? 'Nummer' : 'Number', String(withdrawal.id)]
+            [da ? 'E-mail på kontoen' : 'Email on the account', withdrawal.email === withdrawal.receipt_to ? withdrawal.email : unlinked(withdrawal.email)], [da ? 'Nummer' : 'Number', String(withdrawal.id)]
         ],
         note: da ? 'Er det ikke dig, der har sendt den, så skriv til kontakt@mahope.dk. Vi ændrer intet, før et menneske har set på det.'
             : 'If you did not send it, write to kontakt@mahope.dk. We change nothing until a person has looked at it.'
@@ -262,9 +266,11 @@ function withdrawalNotice({ withdrawal, customer, config }) {
         lang: 'da', config, heading, subject: heading,
         preheader: 'En kunde har fortrudt aftalen om abonnementet.',
         paragraphs: [`Se navn og e-mail i containeren med: node service/admin.js withdrawal ${withdrawal.id}`,
-            'Tjek i Stripe, om fristen er overholdt. Opsig så abonnementet, betal tilbage, og svar kunden. Tjenesten gør det ikke selv.',
+            'Tjek fristen: 14 dage fra købet, eller fra den dag kunden fik den første kvittering med aftalen, hvis det var senere. Købet står i Stripe.',
+            'Afvis ikke, bare fordi der er gået 14 dage. Fik kunden aldrig kvitteringen med aftalen, er fristen op til 12 måneder længere (forbrugeraftalelovens § 19, stk. 3-4).',
+            'Opsig så abonnementet med det samme i Stripe, betal tilbage, og svar kunden. Tjenesten gør det ikke selv.',
             `Luk sagen med: node service/admin.js withdrawal-handled ${withdrawal.id}`],
-        rows: [['Sendt', moment(withdrawal.created_at, 'da')], ['Kunde i Stripe', customer || 'Ingen konto med den e-mail har været ved kassen']]
+        rows: [['Sendt', moment(withdrawal.created_at, 'da')], ['Kunde i Stripe', customer || 'Ingen konto med den e-mail nu. Søg også i Stripe.']]
     });
 }
 

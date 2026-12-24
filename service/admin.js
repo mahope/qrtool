@@ -91,7 +91,9 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
         }
         case 'withdrawals':
             for (const w of db.prepare('SELECT * FROM withdrawals WHERE handled_at IS NULL ORDER BY id').all()) {
-                print(`#${w.id} ${new Date(w.created_at).toISOString()}${w.receipt_sent ? '' : ' (receipt not sent)'}`);
+                const days = Math.floor((now() - w.created_at) / 86400000);
+                const notes = [days && `open for ${days} days`, !w.receipt_sent && 'receipt not sent', !w.notice_sent && 'notice not sent'].filter(Boolean).join(', ');
+                print(`#${w.id} ${new Date(w.created_at).toISOString()}${notes && ` ${notes}`}`);
             }
             return;
         case 'withdrawal': {
@@ -105,6 +107,9 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
             const { changes } = db.prepare('UPDATE withdrawals SET handled_at = ? WHERE id = ? AND handled_at IS NULL').run(now(), Number(subject));
             if (!changes) throw new Error(`No open withdrawal ${subject}`);
             print(`Withdrawal ${subject} closed`);
+            if (!db.prepare('SELECT receipt_sent FROM withdrawals WHERE id = ?').get(Number(subject)).receipt_sent) {
+                print('The receipt was never sent and is not tried again. The law requires one: send the customer what they wrote and the time');
+            }
             return;
         }
         case 'block-domain':

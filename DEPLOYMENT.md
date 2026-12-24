@@ -42,7 +42,7 @@ docker run --rm -p 127.0.0.1::80 qrtool   # find porten med `docker ps`
 
 En egen Dokploy-app ved siden af sitet: `dynamisk` i samme projekt, på samme server som sitet. Den har været i drift siden 22/12-2026 med Stripe i live-tilstand, og den udrulles manuelt fra `master`. Byggekonteksten skal være `.`, så `service/Dockerfile` kan se `lib/`, `fonts/` og `icon.svg`. Begge domæner går gennem Cloudflares proxy, derfor `CLIENT_IP_HEADER=cf-connecting-ip`, og Cloudflares e-mail-omskrivning er slået fra for de to værter. Ellers vises kundens egen adresse som "[email protected]".
 
-**Rækkefølge.** `priser.html` linker til `konto.qrtool.dk`, og et push til `master` udgiver sitet med det samme. Tjenesten skal derfor køre, før ændringen merges.
+**Rækkefølge.** Sitet linker til `konto.qrtool.dk`. Får tjenesten nye sider, som sitet linker til, så udrul `dynamisk` først og `web` lige efter. En merge udruller ingen af dem.
 
 1. **DNS:** `konto.qrtool.dk` (konto og betaling) og `go.qrtool.dk` (adressen i de trykte koder) peger på Dokploy-serveren. Adressen i trykte koder kan aldrig ændres bagefter.
 2. **App:** byg `service/Dockerfile` med repoets rod som kontekst, port 3000, begge domæner, sundhedstjek på `/health` og et volume på `/data`. Kør præcis én instans: SQLite og kald-grænserne hører til én proces.
@@ -53,7 +53,7 @@ En egen Dokploy-app ved siden af sitet: `dynamisk` i samme projekt, på samme se
 7. **Backup:** kopiér databasen dagligt med SQLites egen backup, ikke ved at kopiere filen, mens tjenesten kører. I drift gør en Dokploy-schedule det kl. 03:20, og volumet sendes til Object Storage kl. 03:35 (30 kopier):
    `docker exec <container> node -e "const s=require('node:sqlite');s.backup(new s.DatabaseSync('/data/qrtool.db'),'/data/backup.db').then(()=>console.log('ok'))"`
 8. **Tjek:** `curl -fsS https://konto.qrtool.dk/health` giver `ok`. Lav et testkøb, opret en kode, scan den, skift destination, og scan igen.
-9. **Overvågning:** sundhedstjek på begge domæner. Er tjenesten nede, virker ingen af de trykte koder.
+9. **Overvågning:** sundhedstjek på begge domæner. Er tjenesten nede, virker ingen af de trykte koder. Overvåg også `https://konto.qrtool.dk/health/withdrawals`: 503 betyder, at en fortrydelse har ventet over en time på sin mail, eller at en sag har været åben i over 10 dage. Se den med `node service/admin.js withdrawals`. Alarmen må ikke gå via den samme mailserver.
 
 ### Køb i appen (RevenueCat)
 
@@ -67,7 +67,36 @@ Kan slås til senere. Uden `REVENUECAT_`-variablerne svarer webhooket 404, og re
 6. **Tjek:** loggen siger `purchases in the app on`. Send en testhændelse fra RevenueCat (skal give 200). Afprøv køb i sandkassen på en testinstans med `REVENUECAT_SANDBOX=1`, aldrig i produktion: ellers kan enhver med en testkonto få gratis adgang. I produktion bruges `REVENUECAT_SANDBOX_USERS` med de enkelte konti.
 7. **Butikkernes anmeldere:** kør `node service/review.js qrtool.dk`, sæt de fire variabler, og skriv adressen og koden i App Store Connect og Play Console. Fjern dem igen, når appen er godkendt. Se [Access for the stores' reviewers](docs/dynamic-codes.md#access-for-the-stores-reviewers).
 
-**Tilbagerulning:** udrul det forrige image. Migration 3 (appen og RevenueCat) tilføjer kun kolonner og tabeller. Databasens version tælles op ved migrationer, og ældre kode nægter at starte på en nyere database, så tag en backup før en udrulning med en ny migration.
+### Tilbagerulning
+
+Er der ingen ny migration i udgaven, så udrul det forrige image. Er der en, så **ret helst fremad** med en ny udgave: ældre kode nægter at starte på en nyere database, og så virker ingen af de trykte koder. Tag altid en backup (punkt 7) før en udrulning med en ny migration.
+
+Migration 3 (appen og RevenueCat), 4 (fortrydelser) og 5 (ønsket om straksstart) tilføjer kun kolonner og tabeller, så den gamle kode kan køre på databasen, når versionsnummeret sættes tilbage. Prøvet fra 5 til 3 og frem igen uden datatab. Gendan ikke en backup i stedet: så mangler de koder, køb og fortrydelser, der er kommet til siden, og en kode, der er trykt i mellemtiden, dør.
+
+Fra version 5 til den udgave, der kørte før (version 3):
+
+1. Rul `web` tilbage først, ellers fører "Fortryd aftale" til en 404-side.
+2. Skriv åbne fortrydelser ned: `docker exec <container> node service/admin.js withdrawals`. Den gamle udgave viser dem ikke og sender ikke det, der venter. Fortrydelser skal imens komme på mail.
+3. Tag en backup (punkt 7).
+4. Hav det forrige image klar til udrulning. Sæt så versionen, og udrul straks:
+   `docker exec <container> node -e "new (require('node:sqlite').DatabaseSync)('/data/qrtool.db').exec('PRAGMA user_version = 3')"`
+   Den nye udgave kører videre, for den læser kun versionen ved start. Kør ikke `admin.js` efter dette punkt, og genstart ikke den nye udgave: begge vil lave migrationerne igen og fejle på tabeller, der findes. Sker det, så sæt versionen til 5 igen.
+5. Tjek `/health` og en trykt kode.
+6. Før den nye udgave udrulles igen: samme kommando med `= 5`, umiddelbart før. Ellers fejler den med "table withdrawals already exists".
+
+En automatisk løsning, hvor gammel kode accepterer en nyere database, er fravalgt: den ville ikke hjælpe den udgave, der allerede kører, og den kan ikke selv vide, om en senere migration kun tilføjer.
+
+### Udgivelsen med fortrydelse og appens sider
+
+Én udgivelse med begge apps lige efter hinanden. Databasen går fra version 3 til 5.
+
+1. Sæt "Senest ændret" og "Last changed" i vilkårene til udrulningsdagen, kør sitemap-scriptet, og merge til `master`.
+2. Tag en backup (punkt 7), og se, at databasen har version 3:
+   `docker exec <container> node -e "console.log(new (require('node:sqlite').DatabaseSync)('/data/qrtool.db').prepare('PRAGMA user_version').get())"`
+3. **Variabler:** ingen nye er nødvendige. Lad `STRIPE_PORTAL_CONFIGURATION_APP` være tom, til portalen findes, og de fire til anmelderne være tomme, til appen sendes til godkendelse. `REVENUECAT_SANDBOX` må aldrig sættes i produktion.
+4. Udrul `dynamisk`. Tjek `/health`, `/health/withdrawals`, `/fortryd?lang=da` og `/fortryd?lang=en` på `konto.qrtool.dk` (alle 200), en trykt kode, og at databasen har version 5.
+5. Udrul `web` straks efter. Indtil da giver tjenestens links til `/app/`-siderne 404. Tjek `/`, `/vilkaar`, `/en/terms`, `/app/vilkaar` og `/app/faerdig`.
+6. Sæt overvågning på `/health/withdrawals` (punkt 9).
 
 ## CI (Forgejo Actions)
 

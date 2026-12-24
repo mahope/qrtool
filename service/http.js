@@ -1,5 +1,7 @@
 'use strict';
 
+const { isIPv6 } = require('node:net');
+
 const HOUR = 60 * 60 * 1000;
 
 // key names the text in strings.js, and values fill its placeholders.
@@ -49,4 +51,14 @@ function createLimiter(now) {
     return { take, full, clean };
 }
 
-module.exports = { HttpError, createLimiter, readBody };
+// What a limit per address counts. One subscriber has a whole /64 of IPv6 addresses.
+function networkOf(address) {
+    if (!isIPv6(address)) return address;
+    const mapped = /^::ffff:([\d.]+)$/i.exec(address);
+    if (mapped) return mapped[1];
+    const [head, tail] = address.split('%')[0].split('::').map(part => part.split(':').filter(Boolean));
+    const groups = tail ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail] : head;
+    return `${groups.slice(0, 4).map(group => parseInt(group, 16).toString(16)).join(':')}::/64`;
+}
+
+module.exports = { HttpError, createLimiter, networkOf, readBody };

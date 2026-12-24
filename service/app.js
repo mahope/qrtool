@@ -9,7 +9,7 @@ const { createApi } = require('./api');
 const { START_REQUEST } = require('./contract');
 const { withoutSync } = require('./db');
 const { html } = require('./html');
-const { HttpError, createLimiter, readBody } = require('./http');
+const { HttpError, createLimiter, networkOf, readBody } = require('./http');
 const { SESSION_MS, createLogins, parseEmail } = require('./logins');
 const mails = require('./mails');
 const { sameSecret } = require('./revenuecat');
@@ -37,7 +37,7 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
     const limiter = createLimiter(now);
     const logins = createLogins({ db, config, send, limiter, now });
     const accounts = createAccounts({ db, config, billing, safety, now });
-    const withdrawals = createWithdrawals({ db, config, send, log, now });
+    const withdrawals = createWithdrawals({ db, config, send, limiter, log, now });
     const secure = config.baseUrl.startsWith('https:');
     const cookieName = secure ? '__Host-qrtool' : 'qrtool';
     const origins = [...new Set([config.baseUrl, config.redirectUrl])];
@@ -84,7 +84,7 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
     }
 
     // The proxy appends the address it saw last, so earlier entries can be forged.
-    const clientIp = req => String(req.headers[config.clientIpHeader] || '').split(',').at(-1).trim() || req.socket.remoteAddress;
+    const clientIp = req => networkOf(String(req.headers[config.clientIpHeader] || '').split(',').at(-1).trim() || req.socket.remoteAddress);
     const api = createApi({ config, billing, safety, accounts, logins, limiter, clientIp, reply, log });
 
     async function form(req) {
@@ -292,10 +292,15 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
         if (step === 'change') return reply(res, 200, views.withdraw(lang, { form: typed }));
         const key = data.get('key');
         if (step !== 'confirm' || !withdrawals.isKey(key)) return reply(res, 200, views.confirmWithdrawal(lang, { ...values, key: crypto.randomUUID() }));
-        // The receipt goes to an address nobody has proved is theirs, so both have a limit.
+        const sent = withdrawals.find(key);
+        if (sent) return reply(res, 200, views.withdrawn(lang, sent));
+        // The receipt goes to an address nobody has proved is theirs, so both have a limit, except
+        // the address of somebody who is logged in: a stranger may have used up its receipts.
         // The refusal says how to withdraw anyway: the right does not wait.
-        const allowed = limiter.take(`withdraw-ip:${clientIp(req)}`, 10) && limiter.take(`withdraw:${values.receiptTo}`, 5, DAY);
+        const own = logins.sessionAccount(sessionValue(req))?.email === values.receiptTo;
+        const allowed = limiter.take(`withdraw-ip:${clientIp(req)}`, 10) && (own || limiter.take(`withdraw:${values.receiptTo}`, 5, DAY));
         if (!allowed) {
+            log('withdrawal refused: limit reached, the visitor was asked to write a mail');
             const t = translator(lang);
             return reply(res, 429, views.message(lang, { title: t('tooManyTitle'), text: t('withdrawTooMany') }));
         }
@@ -330,6 +335,12 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
     function health(req, res) {
         db.prepare('SELECT 1 FROM accounts LIMIT 1').get();
         return reply(res, 200, 'ok', { 'Content-Type': 'text/plain' });
+    }
+
+    // Apart from /health, which restarts the container when it fails: this is for a person to look at.
+    function withdrawalHealth(req, res) {
+        const problem = withdrawals.problem();
+        return reply(res, problem ? 503 : 200, problem || 'ok', { 'Content-Type': 'text/plain' });
     }
 
     function staticFile(req, res, { file }) {
@@ -369,6 +380,7 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
         ['POST', /^\/stripe\/webhook$/, webhook],
         ['POST', /^\/revenuecat\/webhook$/, storeWebhook],
         ['GET', /^\/health$/, health],
+        ['GET', /^\/health\/withdrawals$/, withdrawalHealth],
         ['GET', /^\/robots\.txt$/, (req, res) => reply(res, 200, 'User-agent: *\nDisallow: /\n', { 'Content-Type': 'text/plain' })],
         ['GET', /^\/static\/(?<file>[\w.-]+)$/, staticFile]
     ];
@@ -393,6 +405,8 @@ function createApp({ db, config, billing, safety, send, log = console.error, now
             const t = translator(lang);
             const key = known ? error.key : 'error';
             const text = key === 'needSubscription' ? { title: t('choosePlan'), text: t(key) } : { title: t(`${key}Title`), text: t(`${key}Text`) };
+            // The period may end today, so a visitor who cannot use the function is told the other way.
+            if (/^\/fortryd\b/.test(req.url)) text.text += ` ${t('withdrawByMail')}`;
             reply(res, known ? error.status : 500, views.message(lang, text));
         }
     }

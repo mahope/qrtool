@@ -3,64 +3,120 @@
 const mails = require('./mails');
 const { parseEmail } = require('./logins');
 
-const DAY = 24 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 const KEEP_MS = 365 * DAY;
-const RETRY_MS = 7 * DAY; // how long a mail that failed is tried again
+const OVERDUE_MS = 10 * DAY; // the refund is due 14 days after the withdrawal
+const MAILS_PER_ROUND = 10; // a mail server that hangs must not hold up the rest of the maintenance
+const STRANGERS_PER_HOUR = 50; // receipts to addresses that have no account
 const KEY = /^[0-9a-f-]{36}$/;
 
 // The withdrawal function that section 20 a of the Danish Consumer Contracts Act requires
 // of anyone who sells to consumers online (docs/dynamic-codes.md). It takes the statement,
 // answers with a receipt and tells the operator. It never cancels or refunds anything, and
 // it never says whether an address is a customer's: the page is open to everybody.
-function createWithdrawals({ db, config, send, log, now }) {
+function createWithdrawals({ db, config, send, limiter, log, now }) {
     const byKey = db.prepare('SELECT * FROM withdrawals WHERE key = ?');
-    const customer = db.prepare('SELECT stripe_customer_id FROM accounts WHERE email = ?');
+    const byId = db.prepare('SELECT * FROM withdrawals WHERE id = ?');
+    const accountOf = db.prepare('SELECT stripe_customer_id FROM accounts WHERE email = ?');
+    const waiting = db.prepare('SELECT * FROM withdrawals WHERE (receipt_sent = 0 OR notice_sent = 0) AND handled_at IS NULL ORDER BY id');
+    const oldest = db.prepare(`SELECT MIN(created_at) AS opened, MIN(CASE WHEN receipt_sent = 0 OR notice_sent = 0 THEN created_at END) AS unsent
+        FROM withdrawals WHERE handled_at IS NULL`);
+    const onTheWay = new Set(); // mails being sent now
+    const notNoted = new Set(); // mails that were sent, but the database could not be told
+    let tried = new Map(); // id -> when its mails were last tried
+
+    // Stricter than for a login: the address is shown in a mail to somebody else.
+    function plainEmail(input) {
+        const email = parseEmail(input);
+        return email && !/[/?=&%#]/.test(email) && email.indexOf('@') <= 64 ? email : null;
+    }
 
     // { values } or { error, field }. The name goes into a mail to an address nobody has
-    // proved is theirs, so it cannot hold a link.
+    // proved is theirs, so it cannot hold a link, a telephone number or a long text.
     function read(data) {
-        const name = String(data.name || '').replace(/[\p{C}\s]+/gu, ' ').trim().replace(/\.(?=\S)/g, '. ');
-        if (!name || name.length > 100 || /[<>@/\\:]/.test(name)) return { error: 'withdrawNameInvalid', field: 'name' };
-        const email = parseEmail(data.email);
-        if (!email) return { error: 'emailInvalid', field: 'email' };
-        const receiptTo = String(data.receipt || '').trim() ? parseEmail(data.receipt) : email;
-        if (!receiptTo) return { error: 'emailInvalid', field: 'receipt' };
+        const name = String(data.name || '').normalize('NFKC').replace(/[\p{C}\s]+/gu, ' ').trim().replace(/([.。])(?=\S)/g, '$1 ');
+        if (!name || name.length > 80 || /[<>@/\\:]/.test(name) || /(\p{Nd}.*){5}/u.test(name)) return { error: 'withdrawNameInvalid', field: 'name' };
+        const email = plainEmail(data.email);
+        if (!email) return { error: 'withdrawEmailInvalid', field: 'email' };
+        const receiptTo = String(data.receipt || '').trim() ? plainEmail(data.receipt) : email;
+        if (!receiptTo) return { error: 'withdrawReceiptInvalid', field: 'receipt' };
         return { values: { name, email, receiptTo } };
     }
 
-    async function trySend(row, column, to, mail) {
+    async function mailOnce(row, column, to, mail) {
+        const job = `${row.id} ${column}`;
+        if (onTheWay.has(job)) return;
+        onTheWay.add(job);
         try {
-            await send(to, mail);
-            db.prepare(`UPDATE withdrawals SET ${column} = 1 WHERE id = ?`).run(row.id);
-        } catch (error) {
-            log(`withdrawal ${row.id}: mail not sent, tried again within 10 minutes: ${error.message}`);
+            if (!notNoted.has(job)) {
+                try {
+                    await send(to, mail);
+                } catch (error) {
+                    log(`withdrawal ${row.id}: mail not sent, tried again later: ${error.message}`);
+                    return;
+                }
+                notNoted.add(job);
+            }
+            try {
+                db.prepare(`UPDATE withdrawals SET ${column} = 1 WHERE id = ?`).run(row.id);
+                notNoted.delete(job);
+            } catch (error) {
+                log(`withdrawal ${row.id}: mail sent, but not noted: ${error.message}`);
+            }
+        } finally {
+            onTheWay.delete(job);
         }
     }
 
-    async function deliver(row) {
+    // Read again here: a mail may have been sent since the caller found the row.
+    async function deliver(id) {
+        const row = byId.get(id);
+        tried.set(id, now());
+        // Past the limit the receipt waits for the next round. The withdrawal itself counts.
+        const mayReceipt = () => accountOf.get(row.receipt_to) || limiter.take('withdraw-strangers', STRANGERS_PER_HOUR);
         await Promise.all([
-            row.receipt_sent || trySend(row, 'receipt_sent', row.receipt_to, mails.withdrawalReceipt({ lang: row.lang, withdrawal: row, config })),
-            row.notice_sent || trySend(row, 'notice_sent', config.mail.abuse,
-                mails.withdrawalNotice({ withdrawal: row, customer: customer.get(row.email)?.stripe_customer_id, config }))
+            row.receipt_sent || (mayReceipt() && mailOnce(row, 'receipt_sent', row.receipt_to, mails.withdrawalReceipt({ lang: row.lang, withdrawal: row, config }))),
+            row.notice_sent || mailOnce(row, 'notice_sent', config.mail.abuse,
+                mails.withdrawalNotice({ withdrawal: row, customer: accountOf.get(row.email)?.stripe_customer_id, config }))
         ]);
     }
 
-    // The key comes from the confirmation page, so pressing the button twice is one withdrawal.
     async function submit({ name, email, receiptTo }, lang, key) {
         const { changes } = db.prepare('INSERT OR IGNORE INTO withdrawals (key, name, email, receipt_to, lang, created_at) VALUES (?, ?, ?, ?, ?, ?)')
             .run(key, name, email, receiptTo, lang, now());
         const row = byKey.get(key);
-        if (changes) await deliver(row);
+        if (changes) await deliver(row.id);
         return row;
     }
 
+    // Tries until the mails are sent or somebody has closed the case: every round for a day, then once an hour.
     async function maintain() {
         db.prepare('DELETE FROM withdrawals WHERE created_at <= ?').run(now() - KEEP_MS);
-        const late = db.prepare('SELECT * FROM withdrawals WHERE (receipt_sent = 0 OR notice_sent = 0) AND created_at > ?').all(now() - RETRY_MS);
-        for (const row of late) await deliver(row);
+        const rows = waiting.all();
+        tried = new Map(rows.filter(row => tried.has(row.id)).map(row => [row.id, tried.get(row.id)]));
+        const last = row => tried.get(row.id) ?? 0;
+        const due = rows.filter(row => now() - row.created_at < DAY || now() - last(row) >= HOUR).sort((a, b) => last(a) - last(b));
+        for (const row of due.slice(0, MAILS_PER_ROUND)) {
+            const days = Math.floor((now() - row.created_at) / DAY);
+            if (days) log(`withdrawal ${row.id}: has waited ${days} days for ${[!row.receipt_sent && 'the receipt', !row.notice_sent && 'the notice'].filter(Boolean).join(' and ')}`);
+            await deliver(row.id);
+        }
     }
 
-    return { isKey: key => KEY.test(key || ''), maintain, read, submit };
+    // What a monitor outside the service needs to hear, or null.
+    function problem() {
+        const { opened, unsent } = oldest.get();
+        if (unsent !== null && now() - unsent > HOUR) return 'mail waiting';
+        if (opened !== null && now() - opened > OVERDUE_MS) return 'open for over 10 days';
+        return null;
+    }
+
+    return {
+        // The key comes from the confirmation page, so pressing the button twice is one withdrawal.
+        find: key => byKey.get(key),
+        isKey: key => KEY.test(key || ''), maintain, problem, read, submit
+    };
 }
 
 module.exports = { createWithdrawals };
