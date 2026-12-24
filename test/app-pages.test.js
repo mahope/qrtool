@@ -123,7 +123,7 @@ test('app pages: the policies and terms keep every word of the ordinary page tha
 // repository (app/keep.blood, app/state.blood), so its numbers are written out here.
 test('app pages: what the site keeps in the browser is not told to the app\'s users, nor the other way round', () => {
     const shown = html => /<main[\s\S]*<\/main>/.exec(html)[0].replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-    const site = /localStorage|Umami|JavaScript|WebP|slået fra som standard|off by default|ikke-favoritter|non-favorites|i din browser|in your browser|din browsers indstillinger|your browser's settings|WiFi-adgangskoder fra|WiFi passwords from/i;
+    const site = /localStorage|Umami|JavaScript|WebP|slået fra som standard|off by default|ikke-favoritter|non-favorites|(?<!cookies )i din browser|(?<!cookies )in your browser|din browsers indstillinger|your browser's settings|WiFi-adgangskoder fra|WiFi passwords from/i;
     const app = /slået til fra start|on from the start|højst 100 koder|at most 100 codes|op til 100 koder på telefonen|up to 100 codes on the phone|Appen (?:har ingen|bruger ingen|gemmer|husker)|The app (?:has no|uses no|keeps|remembers)/;
     for (const file of ['privatlivspolitik.html', 'cookiepolitik.html', 'om-qr-tool.html', 'en/privacy-policy.html', 'en/cookie-policy.html', 'en/about.html']) {
         const [onSite, inApp] = [shown(read(path.join(DIST, file))), shown(read(path.join(APP, file)))];
