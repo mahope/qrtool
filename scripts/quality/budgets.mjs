@@ -16,6 +16,10 @@ export function checkLighthouse(runs, budget, known = {}) {
     if (r.accessibility < minAccessibility) {
       failures.push(`${r.path}: Lighthouse accessibility ${r.accessibility} is below the budget ${minAccessibility}`);
     }
+    // A front page without any JavaScript means the measurement is broken, not that the page is light.
+    if (r.path === '/' && r.jsBytes === 0) {
+      failures.push(`${r.path}: no JavaScript was measured, so the budget cannot be checked`);
+    }
     if (r.path === '/' && r.jsBytes > maxJsBytes) {
       failures.push(`${r.path}: JavaScript transferred ${r.jsBytes} B is above the budget ${maxJsBytes} B`);
     }

@@ -36,6 +36,15 @@ test('report-only CSP is strict: nothing by default, no eval, no plugins, no for
     assert.ok(directive('report-to').includes('csp'));
 });
 
+test('the enforced CSP allows every host the report-only CSP allows', () => {
+    const enforced = header('Content-Security-Policy');
+    for (const name of ['script-src', 'connect-src', 'img-src', 'style-src', 'font-src']) {
+        for (const host of directive(name).filter(s => /^https?:/.test(s))) {
+            assert.ok(policyDirective(enforced, name).includes(host), `enforced ${name} blocks ${host}`);
+        }
+    }
+});
+
 test('/csp-report logs the POST body to its own log and answers 204 without a third party', () => {
     const block = (conf.match(/location = \/csp-report \{[^]*?proxy_pass[^;]*;/) || [])[0] || '';
     assert.match(block, /limit_except POST/);

@@ -18,7 +18,7 @@ const TYPES = {
 };
 const GZIP = new Set(['.html', '.css', '.js', '.json', '.svg', '.xml', '.txt']);
 
-function resolveFile(root, pathname) {
+export function resolveFile(root, pathname) {
   const rel = decodeURIComponent(pathname).replace(/^\/+/, '');
   const base = path.resolve(root, rel);
   if (base !== root && !base.startsWith(root + path.sep)) return null;

@@ -60,7 +60,7 @@ Historik gemmes kun, når brugeren slår det til, og valget nulstilles ved hver 
 - Genindlæs tidligere QR-koder med ét klik
 - Slet individuelle eller hele historikken
 
-> **Advarsel om tredjepartsscripts:** Historikken ligger i localStorage, og siden viser det, brugeren skriver, i DOM'en. Et script som `adsbygoogle.js` kører på sidens oprindelse og kan læse begge dele. I dag indlæser ingen side et annoncescript, men sidernes analytics-script (Umami fra `stats.mahoje.dk/s.js`) kører også på sidens oprindelse og kan teknisk læse det samme. Derfor skal det fortsat drives af Mahope på egne servere. Tilføjes et annoncescript (fx AdSense), skal det ikke køre på sider med QR-indhold, før privatlivspolitikken og påstanden på forsiden om, at det indtastede aldrig forlader browseren (`test/privacy-claim.test.js`), er vurderet igen. Privacy-testen fanger ikke et nyt eksternt script: den tjekker kun inline-scripts, `app.js`, `sw.js` og `lib/` og springer `<script src=...>` over, så et tilføjet `adsbygoogle.js` gør ikke CI rødt af sig selv.
+> **Advarsel om tredjepartsscripts:** Historikken ligger i localStorage, og siden viser det, brugeren skriver, i DOM'en. Et script som `adsbygoogle.js` kører på sidens oprindelse og kan læse begge dele. I dag indlæser ingen side et annoncescript, men sidernes analytics-script (Umami fra `stats.mahoje.dk/s.js`) kører også på sidens oprindelse og kan teknisk læse det samme. Derfor skal det fortsat drives af Mahope på egne servere. Tilføjes et annoncescript (fx AdSense), skal det ikke køre på sider med QR-indhold, før privatlivspolitikken og påstanden på forsiden om, at det indtastede aldrig forlader browseren (`test/privacy-claim.test.js`), er vurderet igen. `test/adsense.test.js` gør CI rødt, hvis et af Googles annoncescripts eller annonceværter kommer ind på en side eller i en CSP. Privacy-testen springer `<script src=...>` over, så andre nye eksterne scripts fanges kun af CSP-testen, og kun så længe deres vært ikke er tilladt i `nginx.conf`.
 
 ## 📁 Projektstruktur
 
@@ -129,6 +129,17 @@ Open source - brug frit! (`package.json` angiver MIT.)
 
 Alle 28 sider med statistik bruger Umami (selvhostet af Mahope på `stats.mahoje.dk` i EU, ingen cookies, ingen persondata). Hver side har samme lille inline-script, der skærer sidens URL ned til stien plus `utm_*` og `ref` før noget sendes (`data-before-send="umamiBeforeSend"`), og som kun sender to events: `Outbound Link: Click` og `File Download` med `url` (kun oprindelse og sti), samme navne som i den importerede historik. Der sendes aldrig indtastet eller scannet QR-indhold; scannerens handlinger testes mod trackeren. `npm test` bygger sitet og kontrollerer analytics-tags i kilde- og buildfiler, scriptets opførsel og CSP i nginx og Apache.
 
+
+## Annoncer
+
+qrtool.dk viser ingen annoncer. Ingen side indlæser et annoncescript, CSP'en tillader ikke Googles annonceværter, og privatlivs- og cookiepolitikken siger det på dansk og engelsk. `test/adsense.test.js` holder de tre ting sammen. `ads.txt` nævner kun Mahopes udgiver-id og viser ikke annoncer.
+
+Det, der skal til for at bruge AdSense med Googles egen samtykkedialog, ligger i `scripts/adsense-prepared.mjs` og er ikke en del af sitet. `npm run verify-cmp` (efter `npm run build`) lægger det på siderne i en frisk Chromium-profil, der får `dist/` serveret som `https://qrtool.dk`, og tester mod den rigtige Google: dialogen vises, valget gemmes og holder efter genindlæsning, og samtykket kan trækkes tilbage. Dialogen vises kun i EØS, Storbritannien og Schweiz. `test/verify-cmp.test.js` kører samme script mod en falsk dialog, så `npm test` viser, at hvert trin kan bestå og fejle.
+
+Før annoncer kan tændes:
+
+- Google skal udlevere en samtykkedialog til qrtool.dk. Den 22. december 2026 gjorde Google det ikke (kørt fra Tyskland). Beskeden udgives i AdSense under Privatliv og meddelelser, med "Giv ikke samtykke" slået til.
+- Politikkerne og påstanden om, at det indtastede aldrig forlader browseren, skal skrives om. Et annoncescript kan læse siden og QR-historikken.
 
 ## Canvas regression tests
 
