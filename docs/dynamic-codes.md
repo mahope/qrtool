@@ -185,8 +185,9 @@ for the Stripe customer of the account the token belongs to. Whoever has the lin
 customer, so ask for it when the customer presses the button, open it at once in the browser and never store or log it. An
 account can ask 20 times an hour, and one that has never been to Checkout on the site gets `nothing_to_manage`. The portal returns to
 `/app/faerdig` or `/app/en/done` on `SITE_URL`, which says to go back to the app. Those pages must be live before the
-service that uses them, so deploy `web` before `dynamisk`. Switching between month and year in the portal depends on
-`STRIPE_PORTAL_CONFIGURATION`.
+service that uses them, so deploy `web` before `dynamisk`. The ordinary portal
+lets the customer switch between month and year and shows both prices, which the stores do not allow an app to lead to. So
+the app has a configuration of its own, `STRIPE_PORTAL_CONFIGURATION_APP`; `DEPLOYMENT.md` says how to make it.
 
 **Pages for the app.** Help, about, privacy, cookies and terms are at `https://qrtool.dk/app/...` without menu, footer,
 prices or links to a sale. `app-pages.js` makes them from the ordinary pages when the site is built:
@@ -307,8 +308,9 @@ docker exec <container> node service/admin.js block-domain example.com   # toget
 | `REDIRECT_BASE_URL` | Address in printed codes, e.g. `https://go.qrtool.dk` (default: `BASE_URL`). Never change it after launch |
 | `DATABASE_PATH` | SQLite file (`/data/qrtool.db` in the image) |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Test keys unless `STRIPE_LIVE_MODE=1` |
-| `STRIPE_PRICE_MONTH`, `STRIPE_PRICE_YEAR` | Price ids. The amounts on the pages are written in `strings.js` and the two pricing pages |
+| `STRIPE_PRICE_MONTH`, `STRIPE_PRICE_YEAR` | Price ids. The amounts on the pages are written in `strings.js` and the two pricing pages. The terms promise that a customer keeps the price they bought at, so a new price is only for new purchases: never move a running subscription to it |
 | `STRIPE_PORTAL_CONFIGURATION` | Optional `bpc_...` for the customer portal. Set it when the Stripe account's default portal belongs to other products |
+| `STRIPE_PORTAL_CONFIGURATION_APP` | Optional `bpc_...` for the portal opened from the app: no switching of plans. Without it the app opens the same portal as the site |
 | `REVENUECAT_WEBHOOK_SECRET` | The exact value of the webhook's Authorization header in RevenueCat, at least 32 characters. Set all four of these or none; without them purchases in the app are off |
 | `REVENUECAT_API_KEY` | Secret v2 key (`sk_...`) with `customer_information:subscriptions:read` |
 | `REVENUECAT_PROJECT_ID` | The project's id in RevenueCat, used in the API's addresses |

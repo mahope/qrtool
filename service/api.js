@@ -188,7 +188,10 @@ function createApi({ config, billing, safety, accounts, logins, limiter, clientI
         if (!limiter.take(`manage:${account.id}`, 20)) throw new HttpError(429, 'tooMany');
         let url;
         try {
-            url = await billing.portalUrl(account, `${config.siteUrl}/app/${account.lang === 'da' ? 'faerdig' : 'en/done'}`);
+            url = await billing.portalUrl(account, {
+                returnUrl: `${config.siteUrl}/app/${account.lang === 'da' ? 'faerdig' : 'en/done'}`,
+                configuration: config.stripe.appPortalConfiguration
+            });
         } catch (error) {
             log(`customer portal not opened: ${error.message}`);
             throw new HttpError(502, 'portalDown');

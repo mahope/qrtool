@@ -234,6 +234,22 @@ test('manage: the app gets a link to the account\'s own Stripe portal, and comes
     assert.equal((await s.api('GET', '/account', { token })).json.subscription.manageUrl, `${s.origin}/konto`, 'older apps still get it');
 });
 
+// The stores do not let an app lead to a purchase, and the ordinary portal shows both plans with prices.
+test('manage: the app gets its own portal configuration, and the account page keeps the ordinary one', async t => {
+    const portals = async env => {
+        const s = await startService(t, env);
+        const { cookie, token } = await appSubscriber(s);
+        const before = s.stripeCalls.length;
+        assert.equal((await s.api('POST', '/account/manage', { token })).status, 200);
+        await s.request('/konto/betaling', { cookie, data: {} });
+        await s.request('/konto/abonnement', { cookie, data: { plan: 'month' } });
+        return s.stripeCalls.slice(before).filter(call => call.path === 'billing_portal/sessions').map(call => call.params.configuration);
+    };
+    assert.deepEqual(await portals({ STRIPE_PORTAL_CONFIGURATION: 'bpc_site', STRIPE_PORTAL_CONFIGURATION_APP: 'bpc_app' }), ['bpc_app', 'bpc_site', 'bpc_site']);
+    assert.deepEqual(await portals({ STRIPE_PORTAL_CONFIGURATION_APP: 'bpc_app' }), ['bpc_app', undefined, undefined]);
+    assert.deepEqual(await portals({ STRIPE_PORTAL_CONFIGURATION: 'bpc_site' }), ['bpc_site', 'bpc_site', 'bpc_site'], 'without it, the app gets what it got before');
+});
+
 test('manage: needs a login and a Stripe customer, has a limit, and says when Stripe is down', async t => {
     const s = await startService(t);
     const { cookie, token } = await appSubscriber(s);

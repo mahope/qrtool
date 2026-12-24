@@ -103,10 +103,9 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
     }
 
     // The portal's link logs whoever opens it in as the customer, so it is never logged.
-    async function portalUrl(account, returnUrl = accountUrl) {
+    async function portalUrl(account, { returnUrl = accountUrl, configuration = config.stripe.portalConfiguration } = {}) {
         const session = await stripe.createPortal({
-            customer: account.stripe_customer_id, locale: account.lang, return_url: returnUrl,
-            configuration: config.stripe.portalConfiguration
+            customer: account.stripe_customer_id, locale: account.lang, return_url: returnUrl, configuration
         });
         return session.url;
     }

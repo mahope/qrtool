@@ -34,8 +34,8 @@ function loadConfig(env) {
         throw new Error('STRIPE_SECRET_KEY does not match STRIPE_LIVE_MODE (test keys are the default)');
     }
 
-    if (env.STRIPE_PORTAL_CONFIGURATION && !/^bpc_\w+$/.test(env.STRIPE_PORTAL_CONFIGURATION)) {
-        throw new Error('STRIPE_PORTAL_CONFIGURATION is not a portal configuration id (bpc_...)');
+    for (const name of ['STRIPE_PORTAL_CONFIGURATION', 'STRIPE_PORTAL_CONFIGURATION_APP']) {
+        if (env[name] && !/^bpc_\w+$/.test(env[name])) throw new Error(`${name} is not a portal configuration id (bpc_...)`);
     }
 
     // Purchases in the app: all of it or nothing, so half a setup is found at start.
@@ -71,7 +71,9 @@ function loadConfig(env) {
             webhookSecret: env.STRIPE_WEBHOOK_SECRET,
             prices: { month: env.STRIPE_PRICE_MONTH, year: env.STRIPE_PRICE_YEAR },
             // The account's default portal belongs to other products; ours allows switching plans.
-            portalConfiguration: env.STRIPE_PORTAL_CONFIGURATION || null
+            portalConfiguration: env.STRIPE_PORTAL_CONFIGURATION || null,
+            // The app must not lead to a purchase, so its portal has no plans to switch to.
+            appPortalConfiguration: env.STRIPE_PORTAL_CONFIGURATION_APP || env.STRIPE_PORTAL_CONFIGURATION || null
         },
         revenuecat,
         review: readReview(env, revenuecat),
