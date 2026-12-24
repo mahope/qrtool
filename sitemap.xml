@@ -275,6 +275,22 @@
         <priority>0.5</priority>
     </url>
     <url>
+        <loc>https://qrtool.dk/slet-konto</loc>
+        <xhtml:link rel="alternate" hreflang="da" href="https://qrtool.dk/slet-konto"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://qrtool.dk/en/delete-account"/>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>yearly</changefreq>
+        <priority>0.5</priority>
+    </url>
+    <url>
+        <loc>https://qrtool.dk/en/delete-account</loc>
+        <xhtml:link rel="alternate" hreflang="da" href="https://qrtool.dk/slet-konto"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://qrtool.dk/en/delete-account"/>
+        <lastmod>2026-12-24</lastmod>
+        <changefreq>yearly</changefreq>
+        <priority>0.5</priority>
+    </url>
+    <url>
         <loc>https://qrtool.dk/cookiepolitik</loc>
         <xhtml:link rel="alternate" hreflang="da" href="https://qrtool.dk/cookiepolitik"/>
         <xhtml:link rel="alternate" hreflang="en" href="https://qrtool.dk/en/cookie-policy"/>

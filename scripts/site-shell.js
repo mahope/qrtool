@@ -34,6 +34,7 @@ const PAGES = [
     { da: 'privatlivspolitik.html', en: 'en/privacy-policy.html' },
     { da: 'cookiepolitik.html', en: 'en/cookie-policy.html' },
     { da: 'vilkaar.html', en: 'en/terms.html' },
+    { da: 'slet-konto.html', en: 'en/delete-account.html' },
     { da: '404.html' }
 ];
 

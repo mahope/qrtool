@@ -17,9 +17,9 @@ const { DONE, SOURCES, render, urlOf } = require('../app-pages');
 
 const EXPECTED = [
     '/app/guides/', '/app/guides/qr-koder-til-restauranter', '/app/guides/qr-koder-til-events', '/app/guides/visitkort-med-qr-kode',
-    '/app/om-qr-tool', '/app/privatlivspolitik', '/app/cookiepolitik', '/app/vilkaar', '/app/faerdig',
+    '/app/om-qr-tool', '/app/privatlivspolitik', '/app/cookiepolitik', '/app/vilkaar', '/app/slet-konto', '/app/faerdig',
     '/app/en/guides/', '/app/en/guides/qr-codes-for-restaurants', '/app/en/guides/qr-codes-for-events', '/app/en/guides/business-cards-with-qr-code',
-    '/app/en/about', '/app/en/privacy-policy', '/app/en/cookie-policy', '/app/en/terms', '/app/en/done'
+    '/app/en/about', '/app/en/privacy-policy', '/app/en/cookie-policy', '/app/en/terms', '/app/en/delete-account', '/app/en/done'
 ];
 
 const fileOf = url => path.join(DIST, url.endsWith('/') ? `${url}index.html` : `${url}.html`);
@@ -36,6 +36,8 @@ const LEGAL = {
     '/app/en/terms': ['whether you buy it on qrtool.dk or in the app', 'Buying on qrtool.dk'],
     '/app/privatlivspolitik': ['Fortryder du aftalen på konto.qrtool.dk, gemmer vi', 'Køber du dynamiske koder på konto.qrtool.dk, er Mahope', 'På konto.qrtool.dk er du logget ind', 'Har du et abonnement købt på qrtool.dk, kan kontoen først slettes'],
     '/app/en/privacy-policy': ['If you withdraw from the contract at konto.qrtool.dk, we store', 'If you buy dynamic codes at konto.qrtool.dk, Mahope', 'At konto.qrtool.dk you stay logged in', 'If you have a subscription bought on qrtool.dk, the account can only be deleted'],
+    '/app/slet-konto': ['Købt på qrtool.dk'],
+    '/app/en/delete-account': ['Bought on qrtool.dk'],
     '/app/cookiepolitik': ['Logger du ind på konto.qrtool.dk, sætter vi én nødvendig cookie'],
     '/app/en/cookie-policy': ['If you log in at konto.qrtool.dk, we set one necessary cookie']
 };
@@ -130,12 +132,12 @@ test('app pages: kept out of search, with the ordinary page as canonical', () =>
 // Cloudflare swaps every mail address it finds for a script that writes it, unless it is
 // between these two comments, and the seller's address must be there without scripts too.
 test('pages: the seller\'s mail address is kept from Cloudflare\'s email obfuscation', () => {
-    const site = ['vilkaar', 'privatlivspolitik', 'om-qr-tool', 'priser', 'en/terms', 'en/privacy-policy', 'en/about', 'en/pricing'].map(page => `/${page}`);
+    const site = ['slet-konto', 'en/delete-account', 'vilkaar', 'privatlivspolitik', 'om-qr-tool', 'priser', 'en/terms', 'en/privacy-policy', 'en/about', 'en/pricing'].map(page => `/${page}`);
     for (const url of [...site, ...EXPECTED]) {
         const html = read(fileOf(url));
         assert.equal(html.split('<!--email_off-->').length, html.split('<!--/email_off-->').length, url);
         assert.doesNotMatch(html.replace(/<!--email_off-->[\s\S]*?<!--\/email_off-->/g, ''), /@mahope\.dk/, url);
-        if (/vilkaar|terms|privat|privacy|om-qr|about|pris|pricing/.test(url)) assert.match(html, /<!--email_off--><a href="mailto:kontakt@mahope\.dk">/, url);
+        if (/slet-konto|delete-account|vilkaar|terms|privat|privacy|om-qr|about|pris|pricing/.test(url)) assert.match(html, /<!--email_off--><a href="mailto:kontakt@mahope\.dk">/, url);
     }
 });
 

@@ -209,6 +209,12 @@ behavior it can tie a purchase to the wrong id for good. `DEPLOYMENT.md` has the
   A key that belongs to another project than `REVENUECAT_PROJECT_ID` gets an
   [`authorization_error`](https://www.revenuecat.com/docs/api-v2#tag/Error-Handling/Error-Types), so it counts as refused. That `resource_missing` can never
   mean the project is not documented, so `DEPLOYMENT.md` has a check of the key and the id.
+- **The public page about deleting.** `https://qrtool.dk/slet-konto` and `https://qrtool.dk/en/delete-account` say how
+  to delete the account without the app, what is deleted, and what is kept for how long.
+  [Google Play requires it](https://support.google.com/googleplay/android-developer/answer/13327111), and the address
+  goes in the Data safety form in Play Console. The page names the developer as in the store listing. Change it when the
+  service, how long something is kept, or the words on the buttons change. A customer who cannot log in is told to write
+  a mail. There is no command that deletes an account for them, so help them to log in first.
 - **Buying again after that.** With the restore behavior above, an active purchase stays with the app user id that made
   it. Once that customer is deleted, RevenueCat should have nothing that ties the purchase to the old id, so a purchase or a restore
   should belong to the new account. RevenueCat does not document this case: try it in the sandbox before the app sells. For the
@@ -282,7 +288,7 @@ the app has a configuration of its own, `STRIPE_PORTAL_CONFIGURATION_APP`; `DEPL
 **Mail addresses on the site** are between `<!--email_off-->` and `<!--/email_off-->`, and so is everything in the body of the service's pages. Otherwise Cloudflare replaces them with a
 script, and the seller's address is gone for anyone without JavaScript.
 
-**Pages for the app.** Help, about, privacy, cookies and terms are at `https://qrtool.dk/app/...` without menu, footer,
+**Pages for the app.** Help, about, privacy, cookies, terms and deleting the account are at `https://qrtool.dk/app/...` without menu, footer,
 prices or links to a sale. `app-pages.js` makes them from the ordinary pages when the site is built:
 
 | | Danish | English |
@@ -291,6 +297,7 @@ prices or links to a sale. `app-pages.js` makes them from the ordinary pages whe
 | About and contact | `/app/om-qr-tool` | `/app/en/about` |
 | Privacy policy | `/app/privatlivspolitik` | `/app/en/privacy-policy` |
 | Terms | `/app/vilkaar` | `/app/en/terms` |
+| Deleting the account | `/app/slet-konto` | `/app/en/delete-account` |
 
 **Guessing the code.** A code lasts 15 minutes, works once and allows 5 wrong guesses, and only together with the
 `loginId` from the same request, so a stranger's guesses do not use up the owner's code. One IP address gets 30

@@ -69,6 +69,7 @@ index.html, *-qr-kode.html   Forside og en side pr. QR-type
 scan-qr-kode.html            Scanner
 priser.html                  Priser for dynamiske koder og de vigtigste vilkår
 vilkaar.html                 Vilkår for abonnementet (engelsk: en/terms.html)
+slet-konto.html              Sådan slettes kontoen uden appen (engelsk: en/delete-account.html)
 service/                     Tjenesten bag dynamiske koder: login, betaling, omdirigering
 app.js                       Værktøjets logik på forsiden og typesiderne: tegning, logo, batch, historik
 style.css, fonts/            Fælles udseende (se docs/design.md)

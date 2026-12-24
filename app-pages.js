@@ -1,6 +1,6 @@
 'use strict';
 
-// The pages the iOS and Android app opens: help, about, privacy, cookies and terms,
+// The pages the iOS and Android app opens: help, about, privacy, cookies, terms and deleting the account,
 // without menu, footer, scripts, prices or links to anything that sells. The stores
 // do not let an app lead to a purchase outside them. build.js writes them to
 // dist/app/ from the <main> of the ordinary pages, so each text is kept in one place.
@@ -17,9 +17,9 @@ const SITE = 'https://qrtool.dk';
 
 const SOURCES = [
     'guides/index.html', 'guides/qr-koder-til-restauranter.html', 'guides/qr-koder-til-events.html', 'guides/visitkort-med-qr-kode.html',
-    'om-qr-tool.html', 'privatlivspolitik.html', 'cookiepolitik.html', 'vilkaar.html',
+    'om-qr-tool.html', 'privatlivspolitik.html', 'cookiepolitik.html', 'vilkaar.html', 'slet-konto.html',
     'en/guides/index.html', 'en/guides/qr-codes-for-restaurants.html', 'en/guides/qr-codes-for-events.html', 'en/guides/business-cards-with-qr-code.html',
-    'en/about.html', 'en/privacy-policy.html', 'en/cookie-policy.html', 'en/terms.html'
+    'en/about.html', 'en/privacy-policy.html', 'en/cookie-policy.html', 'en/terms.html', 'en/delete-account.html'
 ];
 
 // Where Stripe's customer portal sends an app user back to (service/api.js).
