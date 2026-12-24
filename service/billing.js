@@ -66,7 +66,8 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
             const created = await stripe.createCustomer({
                 email: account.email,
                 preferred_locales: [account.lang],
-                metadata: { account_id: account.id }
+                // Other products share the Stripe account, and the yearly clean-up looks for this.
+                metadata: { product: 'qrtool', account_id: account.id }
             }, `qrtool-customer-${account.id}-${account.created_at}`);
             customer = created.id;
             db.prepare('UPDATE accounts SET stripe_customer_id = ? WHERE id = ?').run(customer, account.id);
@@ -110,22 +111,24 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
             for (const sub of data.filter(({ status }) => !FINISHED.includes(status))) await syncSubscription(sub.id);
         }
         await syncStore(accountId);
-        if (unused && exists() && !deleteBlocker(accountId)) await deleteUnusedCustomer(accountId, customer);
         const blocker = exists() ? deleteBlocker(accountId) : null;
-        if (!blocker) remove();
-        return blocker;
+        if (blocker) return blocker;
+        const mine = exists();
+        remove();
+        // After the account: if that fails, it still has a customer it can pay with.
+        if (unused && mine && !byCustomer.get(customer)) await deleteUnusedCustomer(customer);
+        return null;
     }
 
     // Stripe gets the email when the payment page is opened. Without a subscription, an invoice
     // or a payment there is nothing the bookkeeping law wants kept. Any doubt keeps the customer,
     // and never the account: the yearly clean-up at Stripe finds those that are left.
-    async function deleteUnusedCustomer(accountId, customer) {
+    async function deleteUnusedCustomer(customer) {
         try {
             for (const list of [stripe.invoicesOf, stripe.paymentsOf]) {
                 if ((await list(customer)).data.length) return;
             }
             await stripe.deleteCustomer(customer);
-            db.prepare('UPDATE accounts SET stripe_customer_id = NULL WHERE id = ? AND stripe_customer_id = ?').run(accountId, customer);
         } catch (error) {
             log(`${customer} is kept at Stripe although its account is deleted: ${error.message}. Delete it there if it has no invoices or payments`);
         }

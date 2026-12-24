@@ -222,7 +222,10 @@ deleted and the customer stays, and the log says `cus_… is kept at Stripe alth
 
 So somebody has to clean up by hand, once a year after the financial year has ended:
 
-1. In Stripe, take the customers with `account_id` in their metadata: other products share the Stripe account. Keep those with a running subscription.
+1. In Stripe, take the customers with `product` = `qrtool` in their metadata: other products share the Stripe account, and one of them can also
+   write an `account_id`. Keep those with a running subscription.
+   Customers from before `product` was added at the end of December 2026 only have an `account_id`. Look at each by hand: the request that made it, in the log in Stripe's
+   Dashboard, has an idempotency key that begins with `qrtool-customer-`. If you cannot see that it is ours, leave it.
 2. Skip those who still have an account here. The id is the one in the metadata, and this prints 1 for an account that exists:
    `docker exec <container> node -e "console.log(new (require('node:sqlite').DatabaseSync)('/data/qrtool.db',{readOnly:true}).prepare('SELECT count(*) AS n FROM accounts WHERE id = ? AND stripe_customer_id = ?').get(process.argv[1],process.argv[2]).n)" <account id> <cus_...>`
 3. **Without any invoice or payment:** delete them now.

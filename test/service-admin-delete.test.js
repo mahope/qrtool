@@ -308,6 +308,19 @@ test('deleting an account: the customer at Stripe goes too when nothing was ever
     }
 });
 
+test('deleting an account: the customer at Stripe is not touched when the account could not be deleted', async t => {
+    const s = await startService(t);
+    const cookie = await s.login(OWNER);
+    await s.request('/konto/abonnement', { cookie, data: { plan: 'year', start: '1' } });
+    s.db.exec("CREATE TEMP TRIGGER full BEFORE DELETE ON accounts BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+    assert.equal((await s.request('/konto/slet', { cookie, data: { confirm: '1' } })).status, 500);
+    assert.deepEqual(s.deletedCustomers, []);
+    assert.equal(s.db.prepare('SELECT stripe_customer_id AS id FROM accounts').get().id, 'cus_1');
+    s.db.exec('DROP TRIGGER full');
+    assert.equal((await s.request('/konto/slet', { cookie, data: { confirm: '1' } })).status, 303);
+    assert.deepEqual(s.deletedCustomers, ['cus_1']);
+});
+
 test('deleting an account: the customer at Stripe is not touched when the account is refused', async t => {
     const s = await startService(t, ON);
     const cookie = await s.login(OWNER);

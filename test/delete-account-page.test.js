@@ -48,8 +48,8 @@ test('delete account: names the app and the developer, and starts with the way t
 
 test('delete account: what is lost, what is kept and for how long is there in both languages, also in the app', () => {
     const says = {
-        'slet-konto.html': [/stopper ikke af sig selv/, /mister du resten af den periode/, /trykte koder holder op med at virke/, /RevenueCat/, /senest 30 dage/, /Stripe i fem år fra udgangen af det regnskabsår/, /uden at betale, har Stripe din e-mail/, /i 12 måneder/, /op til 12 måneder/, /uden tidsgrænse/],
-        'en/delete-account.html': [/does not stop by itself/, /lose the rest of the period/, /printed codes stop working/, /RevenueCat/, /no later than 30 days/, /Stripe for five years from the end of the financial year/, /without paying, Stripe has your email/, /for 12 months/, /up to 12 months/, /no time limit/]
+        'slet-konto.html': [/stopper ikke af sig selv/, /mister du resten af den periode/, /trykte koder holder op med at virke/, /RevenueCat/, /senest 30 dage/, /Stripe i fem år fra udgangen af det regnskabsår/, /uden at prøve at betale, har Stripe din e-mail/, /også hvis kortet blev afvist/, /i 12 måneder/, /op til 12 måneder/, /uden tidsgrænse/],
+        'en/delete-account.html': [/does not stop by itself/, /lose the rest of the period/, /printed codes stop working/, /RevenueCat/, /no later than 30 days/, /Stripe for five years from the end of the financial year/, /without trying to pay, Stripe has your email/, /also if the card was declined/, /for 12 months/, /up to 12 months/, /no time limit/]
     };
     for (const [page, points] of Object.entries(says)) {
         for (const file of [page, `dist/app/${page}`]) for (const point of points) assert.match(text(read(file)), point, file);

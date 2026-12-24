@@ -50,7 +50,7 @@ En egen Dokploy-app ved siden af sitet: `dynamisk` i samme projekt, på samme se
 4. **Betalingsfejl:** sæt Stripe til at annullere abonnementet, når alle forsøg er brugt. Så kan ejeren ikke længere ændre koder eller se scanninger, og ejeren får besked. De trykte koder virker stadig. Vælg aldrig "leave the subscription past-due": så beholder ejeren adgangen for altid uden betaling.
 5. **Webhook:** `https://konto.qrtool.dk/stripe/webhook` med API-version `2026-12-16.endive` og hændelserne `customer.subscription.created`, `.updated`, `.deleted`, `.paused`, `.resumed`, `invoice.paid` og `invoice.payment_failed`.
 6. **Variabler:** se tabellen i [docs/dynamic-codes.md](docs/dynamic-codes.md). Start med testnøgler. Live kræver både en live-nøgle og `STRIPE_LIVE_MODE=1`.
-7. **Backup:** kopiér databasen dagligt med SQLites egen backup, ikke ved at kopiere filen, mens tjenesten kører. I drift gør en Dokploy-schedule det kl. 03:20, og volumet sendes til Object Storage kl. 03:35 (30 kopier):
+7. **Backup:** kopiér databasen dagligt med SQLites egen backup, ikke ved at kopiere filen, mens tjenesten kører. I drift gør en Dokploy-schedule det kl. 03:20 (se "Hver nat" nedenfor), og volumet sendes til Object Storage kl. 03:35 (30 kopier). I hånden:
    `docker exec <container> node -e "const s=require('node:sqlite');s.backup(new s.DatabaseSync('/data/qrtool.db'),'/data/backup.db').then(()=>console.log('ok'))"`
 8. **Tjek:** `curl -fsS https://konto.qrtool.dk/health` giver `ok`. Lav et testkøb, opret en kode, scan den, skift destination, og scan igen.
 9. **Overvågning:** sundhedstjek på begge domæner. Er tjenesten nede, virker ingen af de trykte koder. Overvåg også `https://konto.qrtool.dk/health/withdrawals`: 503 betyder, at en fortrydelse har ventet over en time på sin mail, eller at en sag har været åben i over 10 dage. Se den med `node service/admin.js withdrawals`. Alarmen må ikke gå via den samme mailserver. Sælger appen abonnementer, så overvåg også `https://konto.qrtool.dk/health/store-deletions`: 503 betyder, at slettede konti stadig findes hos RevenueCat, og svaret siger hvorfor.
@@ -72,8 +72,13 @@ Fra og med udgaven med `secure_delete` skriver tjenesten nuller over det, der sl
 4. Tag en ny backup med kommandoen i punkt 7. Den overskriver `/data/backup.db`, som ellers stadig har det slettede.
 5. De gamle kopier i Object Storage forsvinder af sig selv efter 30 dage. Slet kopier, der er taget i hånden, også `foer-tilbagerulning.db` med `-shm` og `-wal`, senest 30 dage efter, at de er taget.
 
-**Hver nat:** ret Dokploy-schedulen kl. 03:20, så den skriver databasen om lige før backuppen. SQLite kan efterlade enkelte kopier, når den flytter rækker, og siden lover, at de er ude af sikkerhedskopierne efter 30 dage. Backuppen skal tages, også hvis det første fejler, derfor `;`:
-`docker exec <container> sh -c "node service/admin.js compact; node -e \"const s=require('node:sqlite');s.backup(new s.DatabaseSync('/data/qrtool.db'),'/data/backup.db').then(()=>console.log('ok'))\""`
+**Hver nat:** ret Dokploy-schedulen kl. 03:20, så den skriver databasen om lige før backuppen. SQLite kan efterlade enkelte kopier, når den flytter rækker, og siden lover, at de er ude af sikkerhedskopierne efter 30 dage. Backuppen skal tages, også hvis det første fejler, og så skal schedulen stadig melde fejl:
+
+```sh
+node service/admin.js compact; c=$?; node -e "const s=require('node:sqlite');s.backup(new s.DatabaseSync('/data/qrtool.db'),'/data/backup.db').then(()=>console.log('ok'))" && exit $c
+```
+
+Schedulen ligger på selve appen i Dokploy med `sh` som shell, så skriv linjen præcis sådan: Dokploy sætter selv `docker exec` og `sh -c` foran. Står `ok` i loggen, er backuppen taget, også når kørslen er rød. Så er det `compact`, der fejlede; kør den igen i hånden.
 
 ### Køb i appen (RevenueCat)
 

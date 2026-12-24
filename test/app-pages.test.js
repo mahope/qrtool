@@ -133,8 +133,8 @@ test('app pages: what the site keeps in the browser is not told to the app\'s us
         assert.doesNotMatch(inApp, site, `app/${file}`);
     }
     const policy = {
-        'privatlivspolitik.html': [/QR-historik er slået fra som standard/, /Historikken er slået til fra start/, /højst 100 koder/, /Adgangskoden bliver fjernet fra en WiFi-kode/, /Slår du den fra, bliver den slettet/, /ikke med i telefonens sikkerhedskopi/, /Billederne fra kameraet bliver ikke gemt/],
-        'en/privacy-policy.html': [/QR history is off by default/, /The history is on from the start/, /at most 100 codes/, /The password is removed from a WiFi code/, /If you turn it off, it is deleted/, /not in the phone's backup/, /The pictures from the camera are not kept/]
+        'privatlivspolitik.html': [/QR-historik er slået fra som standard/, /Historikken er slået til fra start/, /højst 100 koder/, /Adgangskoden bliver fjernet fra en WiFi-kode/, /Slår du den fra, bliver den slettet/, /ikke med i telefonens sikkerhedskopi/, /Billederne fra kameraet bliver ikke gemt/, /ikke er noget køb. Det er normalt højst 14 dage/, /På Android ligger filen i appen i mindst en time/],
+        'en/privacy-policy.html': [/QR history is off by default/, /The history is on from the start/, /at most 100 codes/, /The password is removed from a WiFi code/, /If you turn it off, it is deleted/, /not in the phone's backup/, /The pictures from the camera are not kept/, /there is no purchase. That is normally at most 14 days/, /On Android the file stays in the app for at least an hour/]
     };
     for (const [file, [onSite, ...inApp]] of Object.entries(policy)) {
         assert.match(shown(read(path.join(DIST, file))), onSite, file);

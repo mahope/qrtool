@@ -14,6 +14,8 @@ test('checkout: the chosen plan, automatic tax and the pinned API version are se
     const [customer, checkout] = s.stripeCalls;
     assert.equal(customer.params.email, 'owner@example.com');
     assert.ok(customer.headers['Idempotency-Key']);
+    assert.equal(customer.params['metadata[product]'], 'qrtool', 'other products share the Stripe account');
+    assert.ok(customer.params['metadata[account_id]']);
     assert.match(checkout.headers['Stripe-Version'], /^2026-/);
     assert.equal(checkout.params.mode, 'subscription');
     assert.equal(checkout.params.customer, 'cus_1');
