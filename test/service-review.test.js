@@ -5,6 +5,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -79,6 +80,11 @@ test('review login: the fixed code opens the app\'s API, again and again, and no
     assert.equal(await s.api('GET', '/account', { token: await reviewer(s) }).then(answer => answer.status), 200);
     assert.deepEqual(s.mails, []);
     assert.deepEqual(s.logs, []);
+    // The code for the mail exists only as a hash, and it must not be a second way in.
+    const { loginId } = (await ask(s)).json;
+    const mailed = crypto.createHash('sha256').update(loginId + ':555123').digest('hex');
+    s.db.prepare('UPDATE login_codes SET code_hash = ?').run(mailed);
+    assert.equal((await verify(s, loginId, '555123')).status, 400);
 });
 
 test('review login: the fixed code opens no other address, and nothing without the settings', async t => {
