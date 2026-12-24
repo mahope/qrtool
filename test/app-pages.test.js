@@ -36,8 +36,8 @@ const LEGAL = {
     '/app/en/terms': ['whether you buy it on qrtool.dk or in the app', 'Buying on qrtool.dk'],
     '/app/privatlivspolitik': ['Fortryder du aftalen på konto.qrtool.dk, gemmer vi', 'Køber du dynamiske koder på konto.qrtool.dk, er Mahope', 'På konto.qrtool.dk er du logget ind', 'Har du et abonnement købt på qrtool.dk, kan kontoen først slettes'],
     '/app/en/privacy-policy': ['If you withdraw from the contract at konto.qrtool.dk, we store', 'If you buy dynamic codes at konto.qrtool.dk, Mahope', 'At konto.qrtool.dk you stay logged in', 'If you have a subscription bought on qrtool.dk, the account can only be deleted'],
-    '/app/slet-konto': ['Købt på qrtool.dk'],
-    '/app/en/delete-account': ['Bought on qrtool.dk'],
+    '/app/slet-konto': ['købt på qrtool.dk'],
+    '/app/en/delete-account': ['bought on qrtool.dk'],
     '/app/cookiepolitik': ['Logger du ind på konto.qrtool.dk, sætter vi én nødvendig cookie'],
     '/app/en/cookie-policy': ['If you log in at konto.qrtool.dk, we set one necessary cookie']
 };
