@@ -7,7 +7,7 @@ const readline = require('node:readline');
 const { createAccounts } = require('./accounts');
 const { createBilling } = require('./billing');
 const { loadConfig } = require('./config');
-const { openDatabase, transaction } = require('./db');
+const { compact, openDatabase, transaction } = require('./db');
 const { parseEmail } = require('./logins');
 const { createMailer } = require('./mailer');
 const mails = require('./mails');
@@ -33,7 +33,8 @@ const USAGE = `Commands:
   domains                        list refused domains
   app-user <email>               the account's id for REVENUECAT_SANDBOX_USERS
   delete-account                 what deleting an account would do; the email is read from stdin
-  delete-account --delete <id>   delete it, with the id that the line above printed`;
+  delete-account --delete <id>   delete it, with the id that the line above printed
+  compact                        rewrite the database file, so nothing deleted is left in it`;
 
 // For a customer who cannot log in. It goes through the same accounts.deleteAccount as the
 // page and the app, so the rules are the same. The email comes on stdin and is never shown,
@@ -63,9 +64,12 @@ async function deleteAccount(db, options, { config, billing, store = null, print
         }
         if (lost) print(`Paid time that is lost: until ${day(lost.ends_at)}`);
         print(`Withdrawals that are kept: ${kept.total} (${kept.open} open)`);
-        print(`Customer at Stripe: ${account.stripe_customer_id ? 'yes, kept there with the invoices' : 'no'}`);
+        print(`Customer at Stripe: ${account.stripe_customer_id ? 'yes, deleted too if it has no subscriptions, invoices or payments, else kept with them' : 'no'}`);
         print(`Used in the app: ${account.app_used ? 'yes' : 'no'}`);
         print(blocker ? `Refused as it is now: ${strings.en[blocker]}` : 'Can be deleted, unless Stripe or RevenueCat has newer information: they are asked first');
+        if (kept.open) {
+            print('WARNING: handle the open withdrawal first (admin.js withdrawals). When the account is deleted, the link to the customer at Stripe and to the request to begin at once is lost, and the refund depends on both');
+        }
         print('Nothing has been changed');
         return;
     }
@@ -79,6 +83,7 @@ async function deleteAccount(db, options, { config, billing, store = null, print
         throw new Error(`Not deleted: ${error.message}`, { cause: error });
     }
     if (answer.error) throw new Error(`Not deleted: ${strings.en[answer.error]}`);
+    if (answer.gone) throw new Error(`Account ${account.id} was deleted by somebody else meanwhile. This command deleted nothing`);
     print(`Account ${account.id} is deleted`);
     if (db.prepare('SELECT 1 FROM store_deletions WHERE app_user_id = ?').get(account.app_user_id)) {
         print('The service now deletes the customer at RevenueCat. /health/store-deletions says if it cannot');
@@ -161,8 +166,12 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
         case 'withdrawal': {
             const w = db.prepare('SELECT * FROM withdrawals WHERE id = ?').get(Number(subject));
             if (!w) throw new Error(`No withdrawal ${subject}`);
-            const { stripe_customer_id: customer, start_requested_at: start, start_plan: plan } = db.prepare('SELECT * FROM accounts WHERE email = ?').get(w.email) || {};
-            print(`#${w.id} ${new Date(w.created_at).toISOString()}${w.handled_at ? ' (handled)' : ''}\nName: ${w.name}\nAccount: ${w.email}\nReply to: ${w.receipt_to}\nLanguage: ${w.lang}\nStripe: ${customer || '-'}\nAsked to begin at once: ${start ? `${new Date(start).toISOString()} (${plan})` : 'no'}\nReceipt: ${({ 0: 'not sent', 1: 'sent', 2: 'refused by the mail server' })[w.receipt_sent]}`);
+            // One made after the withdrawal is not the account it was about.
+            const account = db.prepare('SELECT * FROM accounts WHERE email = ? AND created_at <= ?').get(w.email, w.created_at);
+            const { stripe_customer_id: customer, start_requested_at: start, start_plan: plan } = account || {};
+            const about = value => (account ? value : 'unknown, the account is deleted or never existed');
+            print(`#${w.id} ${new Date(w.created_at).toISOString()}${w.handled_at ? ' (handled)' : ''}\nName: ${w.name}\nAccount: ${w.email}\nReply to: ${w.receipt_to}\nLanguage: ${w.lang}\nStripe: ${about(customer || '-')}\nAsked to begin at once: ${about(start ? `${new Date(start).toISOString()} (${plan})` : 'no')}\nReceipt: ${({ 0: 'not sent', 1: 'sent', 2: 'refused by the mail server' })[w.receipt_sent]}`);
+            if (!account) print('Search for the account\'s address in Stripe to find the customer. Whether they asked to begin at once is in the first receipt they got');
             return;
         }
         case 'withdrawal-handled': {
@@ -202,6 +211,10 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
             print(account.app_user_id);
             return;
         }
+        case 'compact':
+            if (!compact(db)) throw new Error('The database is rewritten, but its log was in use and can still hold deleted data. Run this again');
+            print('Nothing deleted is left in the database or its log');
+            return;
         case 'delete-account':
             await deleteAccount(db, [subject, ...rest].filter(value => value !== undefined), { config, print, now, ...services });
             return;

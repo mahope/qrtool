@@ -43,6 +43,7 @@ async function startService(t, env = {}) {
     const s = {
         origin, config, db: openDatabase(config.databasePath), mails: [], logs: [], time: Date.UTC(2027, 0, 15, 12),
         threats: new Map(), webRiskDown: false, stripeDown: false, mailDown: false, refusedAddress: null, mailHang: null, waits: [], subscriptions: new Map(), checkouts: [], stripeCalls: [],
+        invoices: [], payments: [], deletedCustomers: [], stripeRefuses: null, // a path that Stripe answers 403, as for a key without the right
         customers: new Map(), revenueCatCalls: [], // app user id -> subscriptions at RevenueCat
         revenueCatDown: false, // or a function that gets the call's number, counted from 1, and says if that call fails
         beforeStripe: null, // async path => {}: lets a test hold back one of Stripe's answers
@@ -55,6 +56,12 @@ async function startService(t, env = {}) {
     function stripeAnswer(method, path) {
         const { pathname, searchParams } = new URL(path, 'https://api.stripe.com/');
         if (pathname === '/customers') return { id: 'cus_1' };
+        if (pathname === '/invoices') return { data: s.invoices, has_more: false };
+        if (pathname === '/payment_intents') return { data: s.payments, has_more: false };
+        if (method === 'DELETE' && pathname.startsWith('/customers/')) {
+            s.deletedCustomers.push(pathname.split('/').at(-1));
+            return { deleted: true };
+        }
         if (pathname === '/billing_portal/sessions') return { url: 'https://billing.stripe.com/p/test' };
         if (pathname === '/checkout/sessions' && method === 'POST') {
             s.checkouts.push({ id: `cs_${s.checkouts.length + 1}`, status: 'open' });
@@ -78,6 +85,7 @@ async function startService(t, env = {}) {
         s.stripeCalls.push({ method, path, headers, params: Object.fromEntries(body || []) });
         if (s.beforeStripe) await s.beforeStripe(path);
         if (s.stripeDown) return Response.json({}, { status: 503 });
+        if (s.stripeRefuses && path.startsWith(s.stripeRefuses)) return Response.json({ error: { type: 'invalid_request_error' } }, { status: 403 });
         const answer = stripeAnswer(method, path);
         return Response.json(answer || { error: { type: 'invalid_request_error' } }, { status: answer ? 200 : 404 });
     };

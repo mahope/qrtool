@@ -10,6 +10,7 @@ const { once } = require('node:events');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { DatabaseSync, backup } = require('node:sqlite');
 const { ENV, STORE_ENV, startService, storeSubscription } = require('./helpers/service');
 const { run } = require('../service/admin');
 
@@ -220,4 +221,162 @@ test('admin delete-account: an answer from the mail server that repeats the addr
     assert.equal(code, 0);
     assert.equal(idOf(s), undefined);
     assert.equal(s.db.prepare('SELECT app_user_id FROM store_deletions').get().app_user_id, appUser);
+});
+
+// An id is used again when the newest account is deleted.
+test('admin delete-account: a new customer who gets the id meanwhile is not deleted', async t => {
+    const s = await startService(t);
+    await s.subscriber(OWNER);
+    await s.setSubscription('canceled');
+    const id = idOf(s);
+    s.beforeStripe = async () => {
+        s.beforeStripe = null;
+        s.db.prepare('DELETE FROM accounts WHERE id = ?').run(id); // the owner did it on the page
+        await s.login('new@example.com');
+    };
+    const { error, out } = await command(s, OWNER, '--delete', String(id));
+    assert.equal(idOf(s, 'new@example.com'), id, 'the same id, another customer');
+    assert.match(error, /deleted by somebody else meanwhile. This command deleted nothing/);
+    assert.equal(out, '');
+});
+
+test('admin delete-account: the id is checked in the same step that deletes', async t => {
+    const s = await startService(t);
+    await s.login(OWNER);
+    const id = idOf(s);
+    const close = s.billing.closeAccount;
+    s.billing = { ...s.billing, closeAccount: (account, remove) => close(account, () => {
+        s.db.prepare("UPDATE accounts SET email = 'new@example.com' WHERE id = ?").run(id);
+        remove();
+    }) };
+    assert.match((await command(s, OWNER, '--delete', String(id))).error, /deleted nothing/);
+    assert.equal(idOf(s, 'new@example.com'), id);
+});
+
+test('admin: an open withdrawal gives a warning before the account is deleted, and is shown truthfully after', async t => {
+    const s = await startService(t);
+    await s.subscriber(OWNER);
+    await s.setSubscription('canceled');
+    const lines = [];
+    const show = async () => {
+        lines.length = 0;
+        await run(s.db, ['withdrawal', '1'], { config: s.config, send: s.send, now: s.now, print: line => lines.push(line) });
+        return lines.join('\n');
+    };
+    assert.doesNotMatch((await command(s, OWNER)).out, /WARNING/);
+    s.db.prepare("INSERT INTO withdrawals (key, name, email, receipt_to, lang, created_at) VALUES ('k', 'x', ?1, ?1, 'da', ?2)").run(OWNER, s.time);
+    assert.match((await command(s, OWNER)).out, /^WARNING: handle the open withdrawal first/m);
+    assert.match(await show(), /^Stripe: cus_1\nAsked to begin at once: 2027-.* \(year\)$/m);
+
+    s.invoices.push({ id: 'in_1' });
+    assert.equal((await command(s, OWNER, '--delete', String(idOf(s)))).error, null);
+    const unknown = /^Stripe: unknown, .*\nAsked to begin at once: unknown, /m;
+    assert.match(await show(), unknown);
+    s.time += 1000;
+    await s.login(OWNER); // a new account with the same address says nothing about the old one
+    assert.match(await show(), unknown);
+});
+
+// Stripe has the email from the moment the payment page is opened.
+test('deleting an account: the customer at Stripe goes too when nothing was ever bought, else it stays', async t => {
+    const reached = async (setUp = () => {}) => {
+        const s = await startService(t);
+        const cookie = await s.login(OWNER);
+        await s.request('/konto/abonnement', { cookie, data: { plan: 'year', start: '1' } });
+        assert.equal(s.db.prepare('SELECT stripe_customer_id AS id FROM accounts').get().id, 'cus_1');
+        await setUp(s);
+        assert.equal((await s.request('/konto/slet', { cookie, data: { confirm: '1' } })).status, 303);
+        assert.equal(idOf(s), undefined, 'the account is always deleted');
+        return s;
+    };
+    const unused = await reached();
+    assert.deepEqual(unused.deletedCustomers, ['cus_1']);
+    assert.ok(unused.checkouts.every(session => session.status === 'expired'), 'nobody can pay any more');
+    assert.deepEqual(unused.logs, []);
+
+    for (const setUp of [
+        s => s.invoices.push({ id: 'in_1', status: 'void' }),
+        s => s.payments.push({ id: 'pi_1', status: 'canceled' }),
+        s => s.setSubscription('canceled'),
+        s => s.setSubscription('incomplete_expired')
+    ]) assert.deepEqual((await reached(setUp)).deletedCustomers, []);
+
+    for (const path of ['invoices', 'payment_intents', 'customers/']) {
+        const s = await reached(service => { service.stripeRefuses = path; });
+        assert.deepEqual(s.deletedCustomers, [], path);
+        assert.match(s.logs.join(), /^cus_1 is kept at Stripe although its account is deleted: Stripe (GET|DELETE) \w+: 403/, path);
+    }
+});
+
+test('deleting an account: the customer at Stripe is not touched when the account is refused', async t => {
+    const s = await startService(t, ON);
+    const cookie = await s.login(OWNER);
+    await s.request('/konto/abonnement', { cookie, data: { plan: 'year', start: '1' } });
+    await s.setStore(await s.appUserId(await s.appLogin(OWNER)));
+    assert.equal((await s.request('/konto/slet', { cookie, data: { confirm: '1' } })).status, 409);
+    assert.deepEqual(s.deletedCustomers, []);
+    assert.equal(s.db.prepare('SELECT stripe_customer_id AS id FROM accounts').get().id, 'cus_1');
+});
+
+// The page promises that backups no longer hold a deleted account after 30 days, so the
+// files must not hold it either. Read as bytes: SQL cannot see what is left behind.
+test('deleting: email and destination are gone from the database, its log and a new backup', async t => {
+    const { s } = await startOnDisk(t);
+    const dir = path.dirname(s.config.databasePath);
+    const holds = text => fs.readdirSync(dir).filter(name => name.includes('.db') && fs.readFileSync(path.join(dir, name)).includes(text)).sort();
+    const cookie = await s.subscriber(OWNER);
+    const { id } = await s.createCode(cookie, 'https://example.com/first-target');
+    await s.request(`/konto/koder/${id}`, { cookie, data: { name: 'x', target: 'https://example.com/second-target' } });
+    await s.login('other@example.com');
+    const texts = [OWNER, 'first-target', 'second-target'];
+    await s.app.maintain();
+    assert.deepEqual(holds(OWNER), ['service.db'], 'it is there to begin with');
+    assert.deepEqual(holds('first-target'), [], 'an old destination is gone as well');
+
+    await s.setSubscription('canceled');
+    assert.equal((await s.request('/konto/slet', { cookie, data: { confirm: '1' } })).status, 303);
+    await s.app.maintain();
+    await backup(s.db, path.join(dir, 'backup.db'));
+    for (const text of texts) assert.deepEqual(holds(text), [], text);
+    assert.deepEqual(holds('other@example.com'), ['backup.db', 'service.db']);
+});
+
+test('admin compact: removes what an older version left behind, while the service runs', async t => {
+    const { s } = await startOnDisk(t);
+    const dir = path.dirname(s.config.databasePath);
+    const holds = text => fs.readdirSync(dir).filter(name => name.includes('.db') && fs.readFileSync(path.join(dir, name)).includes(text)).sort();
+    const cookie = await s.subscriber('other@example.com');
+    const code = await s.createCode(cookie);
+    await s.login(OWNER);
+    s.db.exec('PRAGMA secure_delete = OFF'); // as before
+    s.db.prepare('DELETE FROM accounts WHERE email = ?').run(OWNER);
+    s.db.prepare('DELETE FROM login_tokens').run();
+    s.db.exec('PRAGMA secure_delete = ON');
+    await s.app.maintain();
+    await backup(s.db, path.join(dir, 'backup.db'));
+    assert.deepEqual(holds(OWNER), ['backup.db', 'service.db']);
+
+    const child = spawn(process.execPath, ['service/admin.js', 'compact'], { cwd: path.join(__dirname, '..'), env: { PATH: process.env.PATH, ...ENV, DATABASE_PATH: s.config.databasePath } });
+    let out = '';
+    child.stdout.on('data', data => { out += data; });
+    assert.deepEqual(await once(child, 'close'), [0, null]);
+    assert.equal(out, 'Nothing deleted is left in the database or its log\n');
+    await backup(s.db, path.join(dir, 'backup.db')); // over the old one, as every night
+    assert.deepEqual(holds(OWNER), []);
+    assert.equal(await statusOf(s, code.slug), 302);
+    assert.equal(s.scans(code.id), 1);
+    assert.equal(s.db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
+});
+
+test('admin compact: says so when the log is in use', async t => {
+    const { s } = await startOnDisk(t);
+    const reader = new DatabaseSync(s.config.databasePath);
+    reader.exec('BEGIN');
+    reader.prepare('SELECT count(*) FROM accounts').get();
+    await assert.rejects(run(s.db, ['compact'], { print() {} }), /Run this again/);
+    await s.app.maintain(); // does not wait for it either
+    reader.exec('COMMIT');
+    reader.close();
+    await run(s.db, ['compact'], { print() {} });
+    assert.equal(s.db.prepare('PRAGMA busy_timeout').get().timeout, 5000);
 });

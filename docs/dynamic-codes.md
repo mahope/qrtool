@@ -156,6 +156,9 @@ How to handle one:
    purchase and the withdrawal only when the customer asked for the early start and got the receipt with the contract.
 5. Answer the customer, and run `withdrawal-handled <id>`.
 
+Handle it before the account is deleted. Afterwards `withdrawal <id>` cannot say who the customer at Stripe is, or whether they asked
+for the early start: look the address up in Stripe, and look at the first receipt.
+
 ## Deleting an account for a customer
 
 For a customer who writes that they cannot log in and want the account deleted. If they can read mail sent to the account's
@@ -163,11 +166,19 @@ address, they can also log in and delete it themselves, so offer that first.
 
 1. **Make sure that the writer owns the address.** The sender of a mail can be forged, so the mail itself proves nothing. Write a
    new mail to the address of the account, typed by hand. Do not press reply, because the answer can go somewhere else.
-   Put a random number in it, say that all printed codes stop working for good, and ask them to send the number back.
-   Only go on when it comes back.
-2. If they no longer have that mailbox, do not delete on their word. Whoever deletes an account stops somebody's printed codes for good. Ask for something only
-   the customer has, such as the number, date and amount of an invoice, and compare it with Stripe. If they
-   have nothing, keep the account and tell them why. Do not tell a stranger whether an address has an account.
+   Say that all printed codes stop working for good, and ask them to send a code back: make a new one each time with
+   `openssl rand -hex 8`, take it only once, and only within 7 days. Go on when it comes back.
+2. **If they no longer have that mailbox**, do not delete on their word. Whoever deletes an account stops somebody's printed codes
+   for good, and an invoice is also known to a bookkeeper, a former employee or anybody it was forwarded to. So all of this is needed:
+   - At least **two** things that fit, and never two from the same invoice: an invoice (number, date and amount), the last four digits and expiry of the card,
+     or the destinations of several of the codes.
+     Bought in the app, there is no invoice from us: ask for the order number and date on the store's receipt, which you can look up in
+     RevenueCat or the store's console, and for the destinations of several of the codes.
+     Without a subscription and without codes there is nothing to compare, so the account stays.
+   - A mail to the account's address about the request, how to object, and that it will be deleted in 14 days. **Wait the 14 days.** Any objection stops it.
+
+   Give the same answer whether the address has an account or not, also when you refuse: "If the address has an account,
+   we need the following to delete it", and never "the account" or what did not fit.
 3. See what will happen. Type the address on the next line and press Enter. Never write it in the command itself: then it
    ends up in the shell's history and in the list of processes. Nothing is changed:
 
@@ -191,16 +202,32 @@ states. If a subscription has just ended, the customer may get the usual mail ab
 It runs beside the service, which does not know about it. If the customer opens the payment page in the same second, a checkout
 can be left open for up to 31 minutes. If it is then paid, the log says `subscription … has no account: cancel it in Stripe`.
 
-### Old customers at Stripe
+### What is left in the files
 
-Nothing deletes the customer at Stripe, because the Danish Bookkeeping Act wants the invoices kept for five years **from the
-end of the financial year they belong to**. After that somebody has to do it by hand, once a year after the financial year has ended:
+- SQLite leaves deleted rows in the file until their place is used again, and a backup copies them too. So every connection from `openDatabase` has
+  `secure_delete`, which writes zeros over them, and the service empties the log beside the database (`-wal`) every 10 minutes.
+- That misses a few copies which SQLite leaves when it moves rows between pages (6 of 2,654 deleted accounts in a test with random writes).
+  `node service/admin.js compact` rewrites the file without them. Run it every night before the backup: the promise of 30 days counts on it.
+  It holds the database while it runs, so a scan waits. That is milliseconds as long as the file is small.
+- Copies somebody makes by hand are not in any clean-up. Delete them within 30 days.
 
-1. In Stripe, find the customers without a running subscription whose last invoice belongs to a financial year that ended more than five
-   years ago. Only take those with `account_id` in their metadata: other products share the Stripe account.
+### Customers at Stripe
+
+Stripe gets the email when the payment page is opened. When an account is deleted, its customer at Stripe is deleted too if there is no
+subscription, invoice or payment there, whatever its state. Otherwise it stays, because the Danish Bookkeeping Act wants the invoices kept for five years **from the
+end of the financial year they belong to** (section 12).
+
+The key needs `Customers: write`, `Invoices: read` and `PaymentIntents: read` for this. Without them, or when Stripe does not answer, the account is
+deleted and the customer stays, and the log says `cus_… is kept at Stripe although its account is deleted`. It is not tried again.
+
+So somebody has to clean up by hand, once a year after the financial year has ended:
+
+1. In Stripe, take the customers with `account_id` in their metadata: other products share the Stripe account. Keep those with a running subscription.
 2. Skip those who still have an account here. The id is the one in the metadata, and this prints 1 for an account that exists:
    `docker exec <container> node -e "console.log(new (require('node:sqlite').DatabaseSync)('/data/qrtool.db',{readOnly:true}).prepare('SELECT count(*) AS n FROM accounts WHERE id = ? AND stripe_customer_id = ?').get(process.argv[1],process.argv[2]).n)" <account id> <cus_...>`
-3. Remove the personal data. [Deleting the customer](https://docs.stripe.com/api/customers/delete) removes the card, but Stripe
+3. **Without any invoice or payment:** delete them now.
+4. **With invoices or payments:** wait until the last one belongs to a financial year that ended more than five years ago.
+5. [Deleting the customer](https://docs.stripe.com/api/customers/delete) removes the card, but Stripe
    can still show the customer's history. [A redaction job](https://docs.stripe.com/privacy/redaction) also removes the name and address from
    what belongs to the customer. It cannot be undone, and in December 2026 it was a preview one has to ask Stripe for.
 
@@ -337,7 +364,9 @@ the app has a configuration of its own, `STRIPE_PORTAL_CONFIGURATION_APP`; `DEPL
 script, and the seller's address is gone for anyone without JavaScript.
 
 **Pages for the app.** Help, about, privacy, cookies, terms and deleting the account are at `https://qrtool.dk/app/...` without menu, footer,
-prices or links to a sale. `app-pages.js` makes them from the ordinary pages when the site is built:
+prices or links to a sale. `app-pages.js` makes them from the ordinary pages when the site is built. The app and the site keep different things
+(the app's history is on from the start), so what is true of only one of them is marked `web:only` or `app:only` in the ordinary page. Change the app's
+text there when the app changes what it keeps:
 
 | | Danish | English |
 |---|---|---|

@@ -33,6 +33,10 @@ function createStripe({ secretKey, fetch = globalThis.fetch }) {
     }
     return {
         createCustomer: (params, key) => call('POST', 'customers', params, key),
+        deleteCustomer: id => call('DELETE', `customers/${encodeURIComponent(id)}`),
+        // One is enough to know that there are any.
+        invoicesOf: customer => call('GET', `invoices?${new URLSearchParams({ customer, limit: 1 })}`),
+        paymentsOf: customer => call('GET', `payment_intents?${new URLSearchParams({ customer, limit: 1 })}`),
         createCheckout: params => call('POST', 'checkout/sessions', params),
         openCheckouts: customer => call('GET', `checkout/sessions?${new URLSearchParams({ customer, status: 'open', limit: 100 })}`),
         expireCheckout: id => call('POST', `checkout/sessions/${encodeURIComponent(id)}/expire`),
