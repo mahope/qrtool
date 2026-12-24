@@ -49,6 +49,9 @@ for (const item of copyItems) {
     }
 }
 
+// Written before the stamping below, so these pages get the cache-busting token too.
+require('./app-pages').writeAppPages(ROOT, DIST);
+
 // Minify the first-party CSS/JS in place (jszip and jsQR are already minified).
 // One in-process esbuild call: starting `npx esbuild` per file took most of the build.
 const minifyItems = ['style.css', 'app.js', 'sw.js', 'lib/qrcode.js', 'lib/site.js', 'lib/qr-scan.js'];

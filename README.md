@@ -79,6 +79,7 @@ en/                          Engelsk spejl
 guides/                      Danske guider (engelske i en/guides/)
 sw.js, manifest.json         Service worker og PWA
 build.js, build-version.js   Build til dist/
+app-pages.js                 Laver dist/app/: siderne, som iOS- og Android-appen åbner
 scripts/, test/              Værktøjer og tests
 og-images.js                 Generator til delingsbillederne (kræver rsvg-convert)
 nginx.conf, Dockerfile       Produktion
@@ -95,6 +96,8 @@ kamera/billede ──> lib/qr-scan.js ──> lib/jsQR.min.js ──> tekst på 
 `jsQR` og `JSZip` hentes først, når de skal bruges. Bibliotekerne i `lib/` er ikke npm-afhængigheder; version, kilde og licens står i [docs/vendored-libraries.md](docs/vendored-libraries.md).
 
 `build.js` kopierer kun filerne i sin `copyItems`-liste. **En ny side eller fil i roden skal føjes til listen**, ellers kommer den ikke med i produktion. Menu, værktøj og bund rettes i `scripts/site-shell.js`, ikke i HTML-filerne. Ændrer du anden tekst, så ret både den danske side og `en/`-udgaven.
+
+Guider, om-siden, politikker og vilkår bygges også til `/app/...` uden menu, bund, priser og salgslinks, fordi butikkerne ikke tillader, at appen fører til et køb uden om dem. Teksten hentes fra de almindelige sider. Sæt `<!-- web:only -->` og `<!-- /web:only -->` om det, der ikke skal med i appen, fx knapper; byggeriet stopper ved en knap, der mangler det.
 
 ## 🚢 Deploy og drift
 
