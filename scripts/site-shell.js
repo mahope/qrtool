@@ -222,14 +222,14 @@ function typeFields(type, lang) {
 </div>`
         ];
         case 'vcard': return [
-            field('vcardFirstName', x('Fornavn', 'First name'), `type="text" placeholder="${x('Anders', 'John')}" enterkeyhint="next"`, { half: true, error: true }),
-            field('vcardLastName', x('Efternavn', 'Last name'), `type="text" placeholder="${x('Andersen', 'Smith')}" enterkeyhint="next"`, { half: true }),
-            field('vcardOrg', x('Virksomhed', 'Company'), `type="text" placeholder="${x('Firma A/S', 'Company Inc.')}" enterkeyhint="next"`, { half: true }),
-            field('vcardTitle', x('Titel', 'Job title'), `type="text" placeholder="${x('Marketingchef', 'Marketing manager')}" enterkeyhint="next"`, { half: true }),
-            field('vcardPhone', x('Telefon', 'Phone'), `type="tel" placeholder="${phone}" inputmode="tel" enterkeyhint="next"`, { half: true }),
-            field('vcardEmail', x('E-mail', 'Email'), `${mail} placeholder="${x('anders@firma.dk', 'john@company.com')}" enterkeyhint="next"`, { half: true, error: true }),
-            field('vcardWebsite', x('Hjemmeside', 'Website'), `type="url" placeholder="${x('https://firma.dk', 'https://company.com')}" ${RAW} inputmode="url" enterkeyhint="next"`, { half: true, error: true }),
-            field('vcardAddress', x('Adresse', 'Address'), `type="text" placeholder="${x('Eksempelvej 1, 1234 Byen', '123 Main Street, New York')}" enterkeyhint="done"`, { half: true })
+            field('vcardFirstName', x('Fornavn', 'First name'), `type="text" placeholder="${x('Anders', 'John')}" autocomplete="given-name" enterkeyhint="next"`, { half: true, error: true }),
+            field('vcardLastName', x('Efternavn', 'Last name'), `type="text" placeholder="${x('Andersen', 'Smith')}" autocomplete="family-name" enterkeyhint="next"`, { half: true }),
+            field('vcardOrg', x('Virksomhed', 'Company'), `type="text" placeholder="${x('Firma A/S', 'Company Inc.')}" autocomplete="organization" enterkeyhint="next"`, { half: true }),
+            field('vcardTitle', x('Titel', 'Job title'), `type="text" placeholder="${x('Marketingchef', 'Marketing manager')}" autocomplete="organization-title" enterkeyhint="next"`, { half: true }),
+            field('vcardPhone', x('Telefon', 'Phone'), `type="tel" placeholder="${phone}" autocomplete="tel" inputmode="tel" enterkeyhint="next"`, { half: true }),
+            field('vcardEmail', x('E-mail', 'Email'), `${mail} placeholder="${x('anders@firma.dk', 'john@company.com')}" autocomplete="email" enterkeyhint="next"`, { half: true, error: true }),
+            field('vcardWebsite', x('Hjemmeside', 'Website'), `type="url" placeholder="${x('https://firma.dk', 'https://company.com')}" autocomplete="url" ${RAW} inputmode="url" enterkeyhint="next"`, { half: true, error: true }),
+            field('vcardAddress', x('Adresse', 'Address'), `type="text" placeholder="${x('Eksempelvej 1, 1234 Byen', '123 Main Street, New York')}" autocomplete="address-line1" enterkeyhint="done"`, { half: true })
         ];
         case 'email': return [
             field('emailTo', x('Modtagerens e-mail', 'Recipient’s email'), `${mail} placeholder="${x('modtager@example.com', 'recipient@example.com')}" enterkeyhint="next"`, { half: true, error: true }),
@@ -577,6 +577,7 @@ function overlays(lang, page) {
         <dl class="shortcuts-list">
 ${shortcuts.map(([key, label]) => `            <div><dt><kbd>${key}</kbd></dt><dd>${label}</dd></div>`).join('\n')}
         </dl>
+        <label class="check"><input type="checkbox" id="shortcutsEnabled" autocomplete="off" checked> <span>${x('Brug genveje med én tast', 'Use single-key shortcuts')}</span></label>
     </dialog>`;
 }
 
