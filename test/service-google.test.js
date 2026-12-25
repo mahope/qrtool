@@ -324,7 +324,12 @@ test('google: a code that logs out the others connects its own Google, and drops
     };
     assert.equal(await connect('stranger'), 200);
     await settled();
+    // A code that a stranger asked for connects theirs, so it must not lie in the inbox afterwards.
+    const { link } = (await enter(s, g, { sub: 'stranger 2', email })).json.error;
+    const waiting = (await s.api('POST', '/login', { body: { email, link }, headers: { 'X-Forwarded-For': '198.51.100.7' } })).json;
+    const mail = s.mails.at(-1);
     assert.equal(await connect('owner', { logoutOthers: true }), 200);
+    assert.equal((await s.api('POST', '/login/verify', { body: { loginId: waiting.loginId, code: s.codeIn(mail) } })).status, 410);
     assert.deepEqual(rows(s, 'identities').map(row => row.subject), ['owner']);
 });
 

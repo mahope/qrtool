@@ -121,6 +121,17 @@ test('app login: guesses across many codes and networks stop at 40 a day', async
     assert.ok(await s.appLogin('owner@example.com'));
 });
 
+test('app login: no more than 40 guesses in any 24 hours, also around the end of the first ones', async t => {
+    const s = await startService(t);
+    const begun = s.time;
+    const { json } = await ask(s, 'owner@example.com', '198.51.100.1');
+    assert.equal((await verify(s, json.loginId, 'x', '198.51.100.1')).status, 400);
+    s.time = begun + 22 * 60 * MINUTE;
+    assert.equal(await guess(s, 9, round => `192.0.2.${round}`), 39);
+    s.time = begun + DAY + MINUTE;
+    assert.equal(await guess(s, 3, round => `203.0.113.${round}`), 1, 'the first one no longer counts, the others do');
+});
+
 test('app login: one code sent before the daily limit was reached cannot be used to go on', async t => {
     const s = await startService(t);
     await guess(s, 5, round => `192.0.2.${round}`);

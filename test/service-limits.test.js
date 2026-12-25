@@ -166,6 +166,14 @@ test('attack: requests that are refused leave nothing in the memory, so one netw
     }
 });
 
+test('attack: a refusal at a full address pushes nobody out of a memory that is just full', async t => {
+    const s = await startService(t, {}, { maxKeys: 8 });
+    for (let i = 0; i < 5; i += 1) assert.equal(await appLogin(s, 'owner@example.com', `192.0.2.${i}`), 202);
+    assert.equal(await appLogin(s, 'other@example.com', '192.0.2.9'), 202); // the address and the network's share of it: 8 in all
+    for (let i = 0; i < 9; i += 1) assert.equal(await appLogin(s, 'owner@example.com', '192.0.2.9'), 429);
+    assert.deepEqual(await health(s), [200, 'ok']);
+});
+
 test('attack: a stranger cannot have their wrong guesses at a code forgotten by asking for more', async t => {
     const s = await startService(t, {}, { maxKeys: 50 });
     const [one, victim] = ['203.0.113.9', 'owner@example.com'];
