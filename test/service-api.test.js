@@ -70,19 +70,40 @@ test('app login: a code only works with the login it was sent for, so guesses do
     assert.equal((await verify(s, owner.loginId, ownerCode)).status, 200);
 });
 
-test('app login: guesses across many codes and addresses stop at 20 a day', async t => {
-    const s = await startService(t);
+// Wrong guesses from as many networks as it takes. Returns how many were tried.
+async function guess(s, rounds, ipOf) {
     let guesses = 0;
-    for (let round = 0; round < 4; round++) {
-        const ip = `192.0.2.${round}`;
-        const { json } = await ask(s, 'owner@example.com', ip);
-        for (let i = 0; i < 5; i++) if ((await verify(s, json.loginId, wrong(s.codeIn(s.mails.at(-1))), ip)).status === 400) guesses++;
+    for (let round = 0; round < rounds; round++) {
+        if (round % 4 === 0) s.time += 15 * MINUTE; // for the limit on mails
+        const { json } = await ask(s, 'owner@example.com', ipOf(round));
+        for (let i = 0; i < 5 && json.loginId; i++) if ((await verify(s, json.loginId, wrong(s.codeIn(s.mails.at(-1))), ipOf(round))).status === 400) guesses++;
     }
-    assert.equal(guesses, 20);
+    return guesses;
+}
+
+test('app login: one network gets 20 wrong guesses a day at an address, and the owner\'s codes still work', async t => {
+    for (const ipOf of [() => '198.51.100.1', round => `2001:db8:1:${round}::1`]) {
+        const s = await startService(t);
+        assert.equal(await guess(s, 6, ipOf), 20, 'a /48 counts as one network');
+        const refused = await ask(s, 'owner@example.com', ipOf(9));
+        assert.deepEqual([refused.status, refused.json.error.code], [429, 'too_many_codes']);
+        s.time += 15 * MINUTE;
+        // A refused guess is not counted for everybody.
+        const { json } = await ask(s, 'owner@example.com');
+        for (let i = 0; i < 60; i++) await verify(s, json.loginId, '000000', ipOf(9));
+        assert.equal((await verify(s, json.loginId, s.codeIn(s.mails.at(-1)))).status, 200);
+        s.time += DAY;
+        assert.equal((await ask(s, 'owner@example.com', ipOf(9))).status, 202);
+    }
+});
+
+test('app login: guesses across many codes and networks stop at 60 a day', async t => {
+    const s = await startService(t);
+    assert.equal(await guess(s, 14, round => `192.0.2.${round}`), 60);
     const refused = await ask(s, 'owner@example.com', '192.0.2.99');
     assert.equal(refused.status, 429);
     assert.equal(refused.json.error.code, 'too_many_codes');
-    assert.equal(s.mails.length, 4, 'no mail with a code that cannot be used');
+    assert.equal(s.mails.length, 12, 'no mail with a code that cannot be used');
     assert.equal((await ask(s, 'other@example.com', '192.0.2.99')).status, 202);
     // The site is still open to the owner, and the app is the day after.
     assert.ok(await s.login('owner@example.com'));
@@ -92,12 +113,12 @@ test('app login: guesses across many codes and addresses stop at 20 a day', asyn
 
 test('app login: one code sent before the daily limit was reached cannot be used to go on', async t => {
     const s = await startService(t);
+    await guess(s, 8, round => `192.0.2.${round}`);
+    s.time += 15 * MINUTE;
     const spare = (await ask(s, 'owner@example.com', '192.0.2.50')).json;
-    const spareCode = s.codeIn(s.mails[0]);
-    for (let round = 0; round < 4; round++) {
-        const { json } = await ask(s, 'owner@example.com', `192.0.2.${round}`);
-        for (let i = 0; i < 5; i++) await verify(s, json.loginId, wrong(s.codeIn(s.mails.at(-1))), `192.0.2.${round}`);
-    }
+    const spareCode = s.codeIn(s.mails.at(-1));
+    s.time -= 15 * MINUTE; // guess moves it on again
+    assert.equal(await guess(s, 4, round => `192.0.2.${100 + round}`), 20);
     assert.equal((await verify(s, spare.loginId, spareCode, '192.0.2.50')).status, 429);
 });
 

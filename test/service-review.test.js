@@ -119,7 +119,8 @@ test('review login: answers, limits and waiting time are those of any other addr
     const run = async (email, ip) => {
         const seen = [];
         const note = ({ status, json, headers }) => seen.push([status, json.error?.code, json.error?.message.replaceAll(email, 'X'), Object.keys(json), [...headers.keys()].sort()]);
-        for (let round = 0; round < 6; round++) {
+        for (let round = 0; round < 14; round++) {
+            if (round && round % 6 === 0) s.time += 15 * MINUTE;
             const begun = await ask(s, email, `${ip}.${round}`);
             note(begun);
             for (let i = 0; i < 6 && begun.json.loginId; i++) note(await verify(s, begun.json.loginId, '000001', `${ip}.${round}`));
@@ -131,9 +132,9 @@ test('review login: answers, limits and waiting time are those of any other addr
     const special = await run(EMAIL, '198.51.100');
     const ordinary = await run('owner@example.com', '203.0.113');
     assert.deepEqual(special, ordinary);
-    assert.equal(special.filter(([, code]) => code === 'code_wrong').length, 20);
+    assert.equal(special.filter(([, code]) => code === 'code_wrong').length, 60);
     assert.equal(special.at(-1)[1], 'too_many_codes');
-    assert.equal(s.waits.length, 4, 'each answer waited as if a mail was sent, until the guesses were used up');
+    assert.equal(s.waits.length, 12, 'each answer waited as if a mail was sent, until the guesses were used up');
     s.time += DAY;
     assert.ok(await reviewer(s));
 });

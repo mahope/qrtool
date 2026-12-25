@@ -58,8 +58,7 @@ function createApple({ teamId, keyId, privateKey, bundleId, now, fetch = globalT
         const token = read(identityToken, true);
         checkSignature(token, await keyOf(token.header));
         const expected = { issuers: [ISSUER], audience: bundleId, now: now() };
-        if (token.claims.exp * 1000 <= now()) throw problem('expired', true);
-        checkClaims(token.claims, expected);
+        checkClaims(token.claims, expected, true);
         if (nonce.length < 32 || token.claims.nonce !== crypto.createHash('sha256').update(nonce).digest('hex')) throw problem('wrong nonce', true);
 
         // The code works once, so what was caught from an earlier login cannot be used again.

@@ -129,12 +129,16 @@ test('apple: a token that is forged, for another app, too old, or used again is 
     assert.deepEqual([rows(s, 'accounts'), rows(s, 'identities')], [[], []]);
     // Both answers are checked, not only one of them.
     a.codes.set('ours', a.claims());
-    assert.deepEqual(refusal(await enter(s, a, { aud: 'com.other' }, { proof: { authorizationCode: 'ours' } })), [502, 'login_down']);
+    await refused({ aud: 'com.other' }, { proof: { authorizationCode: 'ours' } });
+    await refused({ iss: 'https://evil.example' }, { proof: { authorizationCode: 'ours' } });
     a.codes.set('other app', a.claims({ aud: 'com.other' }));
     assert.deepEqual(refusal(await enter(s, a, {}, { proof: { authorizationCode: 'other app' } })), [502, 'login_down']);
-    // The wrong app is most likely our own setting, so the monitor hears it.
-    assert.deepEqual(refusal(await enter(s, a, { aud: 'com.other' })), [502, 'login_down']);
-    assert.deepEqual(refusal(await enter(s, a, { iss: 'https://evil.example' })), [502, 'login_down']);
+    // A real token for another app is easy to get, so the monitor does not hear it. The log does, once an hour:
+    // it is also what a wrong setting of ours looks like.
+    for (let i = 0; i < 4; i += 1) await refused({ aud: 'com.other' });
+    assert.deepEqual(await health(s), [200, 'ok']);
+    assert.equal(s.logs.filter(line => /for another app[^]*APPLE_LOGIN_BUNDLE_ID/.test(line)).length, 1);
+    assert.doesNotMatch(s.logs.join(), /com\.other/);
     assert.deepEqual(refusal(await s.api('POST', '/login/apple', { body: { nonce: 1 } })), [400, 'bad_request']);
 });
 
@@ -153,6 +157,10 @@ test('apple: an address Apple does not run opens no account that is there withou
 
     const icloud = await s.appUserId(await s.appLogin('ida@icloud.com'));
     assert.equal((await account(s, await enter(s, a, { sub: '2', email: 'ida@icloud.com', email_verified: 'true' }))).appUserId, icloud);
+    for (const [i, fake] of ['x@evil-icloud.com', 'x@icloud.com.evil.example'].entries()) {
+        await s.appLogin(fake);
+        assert.deepEqual(refusal(await enter(s, a, { sub: `fake${i}`, email: fake })), [409, 'use_mail'], fake);
+    }
     assert.equal((await enter(s, a, { sub: '3', email: 'new@hotmail.example' })).status, 200, 'a new account needs none');
     assert.deepEqual(refusal(await enter(s, a, { sub: '4', email: 'other@hotmail.example', email_verified: false })), [409, 'use_mail']);
 });
@@ -228,8 +236,18 @@ test('apple: the page, the command and an owner who comes back end the access to
     const email = 'ida@hotmail.example';
     await enter(s, a, { email });
     const cookie = await s.login(email); // shows whose the address is
-    await s.app.maintain();
-    assert.equal(a.revoked.length, 1);
+    await settled();
+    assert.equal(a.revoked.length, 1, 'at once, or a new connection could be ended with it');
+    await enter(s, a, { sub: 'code', email: 'code@hotmail.example' });
+    await s.appLogin('code@hotmail.example');
+    await settled();
+    assert.equal(a.revoked.length, 2);
+    await enter(s, a, { sub: 'before', email: 'three@hotmail.example' });
+    s.db.prepare("UPDATE accounts SET email = 'new@icloud.com' WHERE email = 'three@hotmail.example'").run();
+    await enter(s, a, { sub: 'owner', email: 'new@icloud.com' });
+    assert.equal(a.revoked.length, 3);
+    a.revoked.length = 0;
+    a.revoked.push('one');
     await enter(s, a, { sub: '2', email: 'two@icloud.com' });
     const page = await s.login('two@icloud.com');
     assert.equal((await s.request('/konto/slet', { cookie: page, data: { confirm: '1' } })).status, 303);
@@ -271,4 +289,11 @@ test('apple: an error nobody thought of is logged without its text', async t => 
     const identities = createIdentities({ db: s.db, now: s.now, log: line => logs.push(line), apple: { identify: async () => { throw new Error(`cannot read ${RELAY}`); } } });
     await assert.rejects(identities.identify('apple', {}), { status: 502 });
     assert.deepEqual(logs, ['login with Apple does not work: unexpected error']);
+});
+
+test('apple: one network gets 100 logins an hour', async t => {
+    const { s } = await start(t);
+    const answers = [];
+    for (let i = 0; i < 101; i += 1) answers.push((await s.api('POST', '/login/apple', { body: {} })).status);
+    assert.deepEqual([answers.indexOf(429), answers[99]], [100, 400]);
 });

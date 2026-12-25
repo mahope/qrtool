@@ -25,10 +25,10 @@ function checkSignature({ header, signed, signature }, key) {
     if (!right) throw problem('wrong signature', true);
 }
 
-function checkClaims({ iss, aud, exp }, { issuers, audience, now }) {
-    if (!issuers.includes(iss)) throw problem('wrong iss');
-    if (aud !== audience) throw problem('wrong aud');
-    if (!(exp * 1000 > now)) throw problem('expired');
+function checkClaims({ iss, aud, exp }, { issuers, audience, now }, fromVisitor = false) {
+    if (!issuers.includes(iss)) throw problem('wrong iss', fromVisitor);
+    if (aud !== audience) throw Object.assign(problem('wrong aud', fromVisitor), { otherApp: true });
+    if (!(exp * 1000 > now)) throw problem('expired', fromVisitor);
 }
 
 // Posts a form and returns { status, body }, with body null when it is not JSON.

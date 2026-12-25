@@ -107,6 +107,7 @@ function loadConfig(env) {
         APPLE_LOGIN_TEAM_ID: id => /^[A-Z0-9]{10}$/.test(id), APPLE_LOGIN_KEY_ID: id => /^[A-Z0-9]{10}$/.test(id),
         APPLE_LOGIN_BUNDLE_ID: id => /^[\w-]+(\.[\w-]+)+$/.test(id), APPLE_LOGIN_PRIVATE_KEY: appleKey
     }, off);
+    if (env.PASSWORD_LOGIN && !['0', '1'].includes(env.PASSWORD_LOGIN)) off.push('login with a password is off: PASSWORD_LOGIN must be 1');
     return {
         baseUrl,
         redirectUrl: origin('REDIRECT_BASE_URL', env.REDIRECT_BASE_URL || baseUrl),

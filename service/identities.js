@@ -21,7 +21,7 @@ function keepAppleTokens(db, accountId, time) {
 // clients (google.js, apple.js), or null when that login is switched off.
 function createIdentities({ db, google = null, apple = null, log, now }) {
     const clients = { google, apple };
-    const trouble = new Map(Object.keys(NAMES).map(provider => [provider, { inARow: 0, at: -Infinity, loggedAt: -Infinity }]));
+    const trouble = new Map(Object.keys(NAMES).map(provider => [provider, { inARow: 0, at: -Infinity, loggedAt: -Infinity, otherAppAt: -Infinity }]));
 
     const find = ({ provider, subject }) => db.prepare(`SELECT accounts.* FROM identities JOIN accounts ON accounts.id = identities.account_id
         WHERE provider = ? AND subject = ?`).get(provider, subject);
@@ -53,7 +53,14 @@ function createIdentities({ db, google = null, apple = null, log, now }) {
             state.inARow = 0;
             return identity;
         } catch (error) {
-            if (error.visitor) throw new HttpError(400, 'loginFailed');
+            if (error.visitor) {
+                // Anyone can have a real token for another app, so it sets off no alarm. But a wrong bundle id looks the same.
+                if (error.otherApp && now() - state.otherAppAt >= HOUR) {
+                    state.otherAppAt = now();
+                    log('login with Apple refused: the token was for another app. If nobody can log in with Apple, see if APPLE_LOGIN_BUNDLE_ID is right');
+                }
+                throw new HttpError(400, 'loginFailed');
+            }
             state.inARow += 1;
             state.at = now();
             if (now() - state.loggedAt >= 10 * MINUTE) {

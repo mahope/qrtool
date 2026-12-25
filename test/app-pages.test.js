@@ -2,7 +2,7 @@
 
 // The app opens these pages, and the App Store and Google Play do not let an app lead
 // to a purchase outside them. So dist/app/ must have no way to a page that sells:
-// every link stays inside dist/app/ or opens a mail.
+// every link stays inside dist/app/, opens a mail or calls a number.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -16,9 +16,9 @@ const read = file => fs.readFileSync(file, 'utf8');
 const { DONE, SOURCES, render, urlOf } = require('../app-pages');
 
 const EXPECTED = [
-    '/app/guides/', '/app/guides/qr-koder-til-restauranter', '/app/guides/qr-koder-til-events', '/app/guides/visitkort-med-qr-kode',
+    '/app/guides/', '/app/guides/sikre-qr-koder', '/app/guides/qr-koder-til-restauranter', '/app/guides/qr-koder-til-events', '/app/guides/visitkort-med-qr-kode',
     '/app/om-qr-tool', '/app/privatlivspolitik', '/app/cookiepolitik', '/app/vilkaar', '/app/slet-konto', '/app/faerdig',
-    '/app/en/guides/', '/app/en/guides/qr-codes-for-restaurants', '/app/en/guides/qr-codes-for-events', '/app/en/guides/business-cards-with-qr-code',
+    '/app/en/guides/', '/app/en/guides/qr-code-safety', '/app/en/guides/qr-codes-for-restaurants', '/app/en/guides/qr-codes-for-events', '/app/en/guides/business-cards-with-qr-code',
     '/app/en/about', '/app/en/privacy-policy', '/app/en/cookie-policy', '/app/en/terms', '/app/en/delete-account', '/app/en/done'
 ];
 
@@ -53,7 +53,7 @@ function problemsIn(html, url) {
         if (href === undefined) problems.push(`link without address: ${tag}`);
         else if (href.startsWith('#')) {
             if (!html.includes(`id="${href.slice(1)}"`)) problems.push(`no such anchor: ${href}`);
-        } else if (!href.startsWith('mailto:')) {
+        } else if (!/^(?:mailto:|tel:\+?\d+$)/.test(href)) {
             const [address, anchor] = href.split('#');
             if (!EXPECTED.includes(address)) problems.push(`leaves the app's pages: ${href}`);
             else if (anchor && !read(fileOf(address)).includes(`id="${anchor}"`)) problems.push(`no such anchor: ${href}`);
