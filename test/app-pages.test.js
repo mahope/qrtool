@@ -134,9 +134,11 @@ test('app pages: what the site keeps in the browser is not told to the app\'s us
     }
     const policy = {
         'privatlivspolitik.html': [/QR-historik er slået fra som standard/, /Historikken er slået til fra start/, /højst 100 koder/, /Adgangskoden bliver fjernet fra en WiFi-kode/, /Slår du den fra, bliver den slettet/, /ikke med i telefonens sikkerhedskopi/, /Billederne fra kameraet bliver ikke gemt/, /ikke er noget køb. Det er normalt højst 14 dage/, /På Android ligger filen i appen i mindst en time/,
-            /spørger Google Web Risk/, /Google får linket, men intet om dig/, /peger på, men vi besøger den ikke/, /husker den også din IP-adresse i cirka et døgn/, /nogle farlige sider bliver ikke fundet/],
+            /spørger Google Web Risk/, /Google får linket, men intet om dig/, /peger på, men vi besøger den ikke/, /husker den også din IP-adresse i cirka et døgn/, /nogle farlige sider bliver ikke fundet/,
+            /dit bruger-id hos Google eller Apple/, /Vi beder ikke om navn, billede/, /efter højst 30 dage sletter vi den/],
         'en/privacy-policy.html': [/QR history is off by default/, /The history is on from the start/, /at most 100 codes/, /The password is removed from a WiFi code/, /If you turn it off, it is deleted/, /not in the phone's backup/, /The pictures from the camera are not kept/, /there is no purchase. That is normally at most 14 days/, /On Android the file stays in the app for at least an hour/,
-            /asks Google Web Risk/, /Google gets the link, but nothing about you/, /points to, but we do not visit it/, /remembers your IP address for about a day/, /some risky sites may not be identified/]
+            /asks Google Web Risk/, /Google gets the link, but nothing about you/, /points to, but we do not visit it/, /remembers your IP address for about a day/, /some risky sites may not be identified/,
+            /your user ID at Google or Apple/, /We do not ask for your name, picture/, /after at most 30 days we delete it/]
     };
     for (const [file, [onSite, ...inApp]] of Object.entries(policy)) {
         assert.match(shown(read(path.join(DIST, file))), onSite, file);
