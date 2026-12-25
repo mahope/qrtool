@@ -3,7 +3,9 @@
 // The limits on strangers: they stop one visitor, and nobody can fill them to keep the others out.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { openDatabase } = require('../service/db');
 const { createLimiter, createNetworkLimiter } = require('../service/http');
+const { createLogins } = require('../service/logins');
 const { startService } = require('./helpers/service');
 
 const HOUR = 60 * 60 * 1000;
@@ -129,6 +131,47 @@ test('limiter: with a sliding window each hit counts for its own time, and can b
     second.giveBack(); // once is enough
     assert.ok(limiter.take('a', 2), 'the first one no longer counts');
     assert.equal(limiter.take('a', 2), null, 'the second still does');
+});
+
+test('limiter: cleaning up only drops a key when its newest hit no longer counts', () => {
+    const { limiter, clock } = limiterOf({ sliding: true });
+    limiter.take('a', 2);
+    clock.time = HOUR / 2;
+    limiter.take('a', 2);
+    clock.time = HOUR;
+    limiter.clean();
+    assert.ok(limiter.take('a', 2), 'the first one no longer counts');
+    assert.equal(limiter.take('a', 2), null, 'the second still does');
+});
+
+test('limiter: giving back late does not lift the limit that has begun since', () => {
+    const { limiter, clock } = limiterOf({ maxKeys: 1, evict: 'oldest' });
+    const old = limiter.take('a', 1);
+    clock.time = HOUR;
+    assert.ok(limiter.take('a', 1));
+    old.giveBack();
+    assert.equal(limiter.take('a', 1), null);
+    // The same when it was forgotten because the memory was full.
+    clock.time = 2 * HOUR;
+    const forgotten = limiter.take('a', 1);
+    for (const key of ['b', 'a']) assert.ok(limiter.take(key, 1));
+    forgotten.giveBack();
+    assert.equal(limiter.take('a', 1), null);
+});
+
+test('login: a mail that is refused because the memory is full uses up nothing of the network\'s share', async t => {
+    const db = openDatabase(':memory:');
+    t.after(() => db.close());
+    const { limiter: emails } = limiterOf({ maxKeys: 2 });
+    const share = 'owner@example.com 192.0.2.1';
+    for (let i = 0; i < 2; i += 1) emails.take(share, 3, HOUR);
+    emails.take('somebody at their limit', 1, HOUR); // so nothing can be forgotten for the address itself
+    const sent = [];
+    const logins = createLogins({ db, config: { review: null, baseUrl: 'http://localhost' }, send: async email => sent.push(email), networks: createNetworkLimiter(() => 0), emails, now: () => 0 });
+    await assert.rejects(logins.sendLink('owner@example.com', 'da', '192.0.2.1'), { status: 429 });
+    assert.deepEqual(sent, []);
+    assert.ok(emails.take(share, 3, HOUR), 'the third is still there');
+    assert.equal(emails.take(share, 3, HOUR), null);
 });
 
 test('limiter: what is given back leaves nothing in the memory', () => {
