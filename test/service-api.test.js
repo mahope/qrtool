@@ -87,13 +87,23 @@ test('app login: one network gets 20 wrong guesses a day at an address, and the 
         assert.equal(await guess(s, 6, ipOf), 20, 'a /48 counts as one network');
         const refused = await ask(s, 'owner@example.com', ipOf(9));
         assert.deepEqual([refused.status, refused.json.error.code], [429, 'too_many_codes']);
-        s.time += 15 * MINUTE;
         // A refused guess is not counted for everybody.
-        const { json } = await ask(s, 'owner@example.com');
-        for (let i = 0; i < 60; i++) await verify(s, json.loginId, '000000', ipOf(9));
-        assert.equal((await verify(s, json.loginId, s.codeIn(s.mails.at(-1)))).status, 200);
+        for (let hour = 0; hour < 3; hour++) {
+            s.time += 60 * MINUTE;
+            const { json } = await ask(s, 'owner@example.com');
+            for (let i = 0; i < 25; i++) await verify(s, json.loginId, '000000', ipOf(9));
+            assert.equal((await verify(s, json.loginId, s.codeIn(s.mails.at(-1)))).status, 200);
+        }
         s.time += DAY;
         assert.equal((await ask(s, 'owner@example.com', ipOf(9))).status, 202);
+    }
+});
+
+test('app login: right codes do not count as guesses', async t => {
+    const s = await startService(t);
+    for (let i = 0; i < 65; i++) {
+        s.time += 5 * MINUTE;
+        assert.ok(await s.appLogin('owner@example.com'), `login ${i}`);
     }
 });
 
