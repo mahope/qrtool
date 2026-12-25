@@ -62,7 +62,8 @@ function createLogins({ db, config, send, networks, emails, codeGuesses, passwor
     async function sendMail(email, ip, build) {
         // Anyone can ask for links to someone else's address. The window is as long
         // as a link lives, so an owner who is refused still has working links in the
-        // inbox. The slot is taken before sending, or parallel requests would pass
+        // inbox, unless they ended them themselves (endMails), which the refusal mentions.
+        // The slot is taken before sending, or parallel requests would pass
         // the limit, and given back if the mail fails. Until then nothing may have
         // arrived, so the refusal must not say that links were sent. One network cannot
         // have them all, or it could keep the owner from ever getting a code in the app.
@@ -94,9 +95,12 @@ function createLogins({ db, config, send, networks, emails, codeGuesses, passwor
     }
 
     // For a monitor outside the service: never an address. Guessing at many addresses at once keeps
-    // within the limits for each, but every five guesses need a mail.
-    const figures = () => `login mails in the last 24 hours: ${mailsInADay()}`;
-    const problem = () => (mailsInADay() >= MANY_MAILS ? `${figures()}, which is more than customers need` : null);
+    // within the limits for each, but every five guesses need a mail. Anyone can read the answer,
+    // so the number is only in it when it is a problem.
+    function problem() {
+        const count = mailsInADay();
+        return count >= MANY_MAILS ? `login mails in the last 24 hours: ${count}, which is more than customers need` : null;
+    }
 
     function newLink(email, lang) {
         const token = randomToken();
@@ -112,7 +116,7 @@ function createLogins({ db, config, send, networks, emails, codeGuesses, passwor
     // Returns the id the app must send back with the code. The code's hash includes
     // it, so the few possible codes cannot be tried against a copy of the database,
     // and a stranger's guesses never use up the owner's code. The mail has a link for
-    // the browser too: these mails share the limit, and a refusal promises a working link.
+    // the browser too: these mails share the limit, and a refusal points to the links in the inbox.
     // A new password is only stored beside the code, and is the account's when the code is used:
     // nobody can choose one for an address they cannot read.
     // The same goes for a person at Google or Apple whose address must be shown to be theirs (`link`).
@@ -372,7 +376,7 @@ function createLogins({ db, config, send, networks, emails, codeGuesses, passwor
     }
 
     return {
-        clean, endOthers: (account, token) => transaction(db, () => endAccess(account.id, token)), enter, figures, handOff, linkLanguage, problem, removeWay, sendCode, sendLink, tokenAccount, useCode, useHandoff, useLink, usePassword, waysIn,
+        clean, endOthers: (account, token) => transaction(db, () => endAccess(account.id, token)), enter, handOff, linkLanguage, problem, removeWay, sendCode, sendLink, tokenAccount, useCode, useHandoff, useLink, usePassword, waysIn,
         sessionAccount: value => session.get(sha256(value), now()),
         endSession: value => db.prepare('DELETE FROM sessions WHERE hash = ?').run(sha256(value)),
         endToken: token => db.prepare('DELETE FROM api_tokens WHERE hash = ?').run(sha256(token))

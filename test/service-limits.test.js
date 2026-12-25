@@ -4,6 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createLimiter, createNetworkLimiter } = require('../service/http');
+const { createLogins } = require('../service/logins');
 const { startService } = require('./helpers/service');
 
 const HOUR = 60 * 60 * 1000;
@@ -129,6 +130,46 @@ test('limiter: with a sliding window each hit counts for its own time, and can b
     second.giveBack(); // once is enough
     assert.ok(limiter.take('a', 2), 'the first one no longer counts');
     assert.equal(limiter.take('a', 2), null, 'the second still does');
+});
+
+test('limiter: with a sliding window, making room keeps a key until its last hit no longer counts', () => {
+    const { limiter, clock } = limiterOf({ maxKeys: 2, sliding: true });
+    limiter.take('a', 2);
+    limiter.take('b', 2);
+    clock.time = HOUR / 2;
+    limiter.take('a', 2);
+    clock.time = HOUR;
+    assert.ok(limiter.take('c', 2), 'in the place of b');
+    assert.ok(limiter.take('a', 2));
+    assert.equal(limiter.take('a', 2), null, 'the second hit still counts');
+});
+
+test('limiter: what is given back late takes nothing from a key that has started again', () => {
+    const { limiter } = limiterOf({ maxKeys: 1, evict: 'oldest' });
+    const forgotten = limiter.take('a', 1);
+    limiter.take('b', 1);
+    assert.ok(limiter.take('a', 1));
+    forgotten.giveBack();
+    assert.equal(limiter.take('a', 1), null);
+});
+
+test('login: a mail refused because the memory is full uses up nothing of the share of the network', async t => {
+    const { db, config } = await startService(t);
+    const { limiter: emails, clock } = limiterOf({ maxKeys: 4 });
+    const now = () => clock.time;
+    const sent = [];
+    const logins = createLogins({ db, config, now, emails, networks: createNetworkLimiter(now), codeGuesses: createLimiter(now), send: async to => { sent.push(to); } });
+    const [owner, ip] = ['owner@example.com', '192.0.2.1'];
+    const ask = () => logins.sendCode(owner, 'da', ip);
+    // The network has one mail left at the address, whose own count has run out. The rest are at their limits, so it finds no room.
+    for (let i = 0; i < 2; i += 1) emails.take(`${owner} ${ip}`, 3);
+    for (const key of ['x', 'y', 'z']) emails.take(key, 1, HOUR / 2);
+    await assert.rejects(ask, { status: 429 });
+    assert.deepEqual(sent, []);
+    clock.time = HOUR / 2;
+    await ask();
+    await assert.rejects(ask, { status: 429 });
+    assert.deepEqual(sent, [owner]);
 });
 
 test('limiter: what is given back leaves nothing in the memory', () => {

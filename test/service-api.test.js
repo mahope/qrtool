@@ -186,25 +186,27 @@ test('login: one network gets 3 of the 5 mails to an address, so it cannot keep 
     }
 });
 
-test('login: the monitor hears how many mails were sent in a day, and when it is far too many', async t => {
+test('login: the monitor hears when far too many mails were sent in a day, and only then how many', async t => {
     const s = await startService(t);
     const health = async () => (({ status, text }) => [status, text])(await s.request('/health/logins'));
-    const figure = n => `ok\nlogin mails in the last 24 hours: ${n}`;
-    assert.deepEqual(await health(), [200, figure(0)]);
     await ask(s, 'owner@example.com');
     await s.request('/login', { data: { email: 'owner@example.com' } });
     s.mailDown = true;
     await ask(s, 'owner@example.com', '192.0.2.7');
     s.mailDown = false;
-    assert.deepEqual(await health(), [200, figure(2)], 'those that were sent');
     s.time += 12 * 60 * MINUTE;
-    for (let i = 0; i < 998; i += 1) await ask(s, `a${i}@example.com`, `198.51.${100 + (i >> 8)}.${i % 256}`);
-    const [status, text] = await health();
-    assert.deepEqual([status, text], [503, 'login mails in the last 24 hours: 1000, which is more than customers need']);
+    const more = i => ask(s, `a${i}@example.com`, `198.51.${100 + (i >> 8)}.${i % 256}`);
+    for (let i = 0; i < 997; i += 1) await more(i);
+    assert.deepEqual(await health(), [200, 'ok'], 'the one that was not sent does not count, and the number is not for everybody');
+    await more(997);
+    const tooMany = [503, 'login mails in the last 24 hours: 1000, which is more than customers need'];
+    assert.deepEqual(await health(), tooMany);
     s.time += 13 * 60 * MINUTE;
-    assert.deepEqual(await health(), [200, figure(998)]);
-    s.time += 12 * 60 * MINUTE;
-    assert.deepEqual(await health(), [200, figure(0)]);
+    assert.deepEqual(await health(), [200, 'ok'], 'the first two no longer count');
+    for (const i of [998, 999]) await more(i);
+    assert.deepEqual(await health(), tooMany, 'the others do');
+    s.time += 24 * 60 * MINUTE;
+    assert.deepEqual(await health(), [200, 'ok']);
 });
 
 test('a cookie never opens the API, and a token never opens the pages', async t => {

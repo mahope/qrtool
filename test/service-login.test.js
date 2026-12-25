@@ -143,6 +143,18 @@ test('password: many wrong ones close for passwords and never for the code', asy
     assert.equal((await enter(s, SECRET)).status, 200);
 });
 
+test('password: no more than 20 wrong ones in any 24 hours, also around the end of the first one', async t => {
+    const s = await startService(t, ON);
+    const wrong = async i => (await enter(s, OTHER, OWNER, `198.51.100.${i}`)).status;
+    assert.equal(await wrong(0), 400);
+    s.time += DAY - 60 * 1000;
+    for (let i = 1; i < 20; i += 1) assert.equal(await wrong(i), 400);
+    assert.equal(await wrong(20), 429);
+    s.time += 2 * 60 * 1000;
+    assert.equal(await wrong(21), 400, 'the first one no longer counts');
+    assert.equal(await wrong(22), 429, 'the others do');
+});
+
 test('password: one network gets 30 wrong ones an hour, and right ones do not count', async t => {
     const s = await startService(t, ON);
     await choose(s);
@@ -318,6 +330,27 @@ test('log out everybody else with a code: with a new password at once, only when
     assert.equal((await enter(s, OTHER)).status, 200);
     assert.equal((await s.api('GET', '/account', { token: other })).status, 200);
     assert.equal((await enter(s, SECRET, 'other@example.com')).status, 200);
+});
+
+test('log out everybody else or a new password: the refusal of a fourth mail does not promise that the ended links work', async t => {
+    for (const [first, more] of [[{}, { logoutOthers: true }], [{ password: SECRET }, {}]]) {
+        const s = await startService(t, ON);
+        await ask(s, {});
+        const link = /\/login\/[\w-]+/.exec(s.mails.at(-1).text)[0];
+        await ask(s, {});
+        const asked = await ask(s, first);
+        const used = await s.api('POST', '/login/verify', { body: { loginId: asked.json.loginId, code: s.codeIn(s.mails.at(-1)), ...more } });
+        assert.equal(used.status, 200);
+        assert.equal((await s.request(link, { data: {} })).status, 410);
+        for (const [lang, text] of [['da', /virker de links måske ikke længere/], ['en', /those links may no longer work/]]) {
+            const page = await s.request('/login', { data: { email: OWNER, lang }, headers: from('192.0.2.1') });
+            assert.equal(page.status, 429);
+            assert.match(page.text, text);
+            const refused = await s.api('POST', '/login', { body: { email: OWNER }, headers: { ...from('192.0.2.1'), 'Accept-Language': lang } });
+            assert.deepEqual(refusal(refused), [429, 'already_sent']);
+            assert.match(refused.json.error.message, text);
+        }
+    }
 });
 
 test('log out everywhere else: ten times an hour for each token, also when removing a way in', async t => {
