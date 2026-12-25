@@ -5,7 +5,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { loadConfig } = require('../service/config');
-const { ENV, startService } = require('./helpers/service');
+const { codeHash } = require('../service/review');
+const { ENV, STORE_ENV, startService } = require('./helpers/service');
 
 const ID = '1234-abc.apps.googleusercontent.com';
 const ON = { GOOGLE_CLIENT_ID: ID, GOOGLE_CLIENT_SECRET: 'GOCSPX-test', PASSWORD_LOGIN: '1' };
@@ -270,4 +271,12 @@ test('google: not on the address in the printed codes, and one network cannot go
     for (let i = 0; i < 105; i += 1) statuses.push((await s.request(`/app/login/google?challenge=${s256('x')}`)).status);
     assert.equal(statuses.indexOf(429), 100);
     assert.deepEqual(g.calls, []);
+});
+
+test('google: never opens or makes the account of the stores\' reviewers', async t => {
+    const email = 'review-0a1b2c3d4e@example.com';
+    const id = '6f0d8a52-3c1e-4b7a-9d55-0a1b2c3d4e5f';
+    const { s, g } = await start(t, { ...STORE_ENV, REVENUECAT_SANDBOX_USERS: id, REVIEW_LOGIN_EMAIL: email, REVIEW_LOGIN_CODE_HASH: codeHash(email, '480317'), REVIEW_LOGIN_APP_USER_ID: id });
+    for (const claims of [{ email, hd: 'example.com' }, { email }]) assert.deepEqual(refusal(await enter(s, g, claims)), [400, 'login_failed']);
+    assert.deepEqual(rows(s, 'accounts'), []);
 });

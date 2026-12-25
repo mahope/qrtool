@@ -229,3 +229,18 @@ test('database: the version before can run on this one, and this one again after
     assert.equal(db.prepare('SELECT subject FROM identities').get().subject, 's');
     db.close();
 });
+
+test('password: wrong ones do not use up the mails with codes', async t => {
+    const s = await startService(t, ON);
+    for (let i = 0; i < 6; i += 1) assert.deepEqual(refusal(await enter(s, `wrong word ${i}`)), [400, 'login_wrong']);
+    assert.equal((await ask(s)).status, 202);
+});
+
+test('password: one that is changed while it is checked does not log in', async t => {
+    const s = await startService(t, ON);
+    await choose(s);
+    const answer = enter(s, SECRET);
+    await new Promise(resolve => setTimeout(resolve, 60)); // the check takes longer
+    s.db.prepare("UPDATE passwords SET hash = hash || 'x'").run();
+    assert.deepEqual(refusal(await answer), [400, 'login_wrong']);
+});

@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { run } = require('../service/admin');
 const { loadConfig } = require('../service/config');
+const { createIdentities } = require('../service/identities');
 const { ENV, startService } = require('./helpers/service');
 
 const BUNDLE = 'dk.mahoje.qrtool';
@@ -126,6 +127,11 @@ test('apple: a token that is forged, for another app, too old, or used again is 
     await refused({}, { proof: { authorizationCode: 'theirs' } });
     assert.deepEqual(await health(s), [200, 'ok'], 'a visitor cannot set off the alarm with these');
     assert.deepEqual([rows(s, 'accounts'), rows(s, 'identities')], [[], []]);
+    // Both answers are checked, not only one of them.
+    a.codes.set('ours', a.claims());
+    assert.deepEqual(refusal(await enter(s, a, { aud: 'com.other' }, { proof: { authorizationCode: 'ours' } })), [502, 'login_down']);
+    a.codes.set('other app', a.claims({ aud: 'com.other' }));
+    assert.deepEqual(refusal(await enter(s, a, {}, { proof: { authorizationCode: 'other app' } })), [502, 'login_down']);
     // The wrong app is most likely our own setting, so the monitor hears it.
     assert.deepEqual(refusal(await enter(s, a, { aud: 'com.other' })), [502, 'login_down']);
     assert.deepEqual(refusal(await enter(s, a, { iss: 'https://evil.example' })), [502, 'login_down']);
@@ -255,4 +261,14 @@ test('apple: when it does not answer, the app is told, the monitor hears it, and
     a.down = null;
     assert.equal((await enter(s, a)).status, 200);
     assert.deepEqual(await health(s), [200, 'ok']);
+    a.down = () => Response.json({ error: 'invalid_client' }, { status: 400 });
+    assert.deepEqual(refusal(await enter(s, a)), [502, 'login_down'], 'our key does not work: not the visitor\'s fault');
+});
+
+test('apple: an error nobody thought of is logged without its text', async t => {
+    const { s } = await start(t);
+    const logs = [];
+    const identities = createIdentities({ db: s.db, now: s.now, log: line => logs.push(line), apple: { identify: async () => { throw new Error(`cannot read ${RELAY}`); } } });
+    await assert.rejects(identities.identify('apple', {}), { status: 502 });
+    assert.deepEqual(logs, ['login with Apple does not work: unexpected error']);
 });
