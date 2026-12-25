@@ -69,7 +69,8 @@ the disk.
 An email address can get 5 login links per 15 minutes, at most 3 of them asked for by one network, and one IP address can ask for 20 per hour. The first
 window is as long as a link lives, and mails that could not be sent do not count. Someone who asks for links
 to a customer's address therefore cannot lock the customer out: whenever a new link is refused, the ones
-already in the inbox still work. The price is deliberate: an address can get 20 login mails an hour and 480 a day,
+already in the inbox still work, unless they have been used, or the customer has just logged everybody else out, chosen a new password with a
+code or deleted the account. That ends them, so the refusal does not promise that they work. The places are not given back then: the limit is on mails sent. The price is deliberate: an address can get 20 login mails an hour and 480 a day,
 where a one-hour window would allow 5 per window but could keep the customer out. From one network it is 12 an hour and 288 a day. Windows are fixed and start
 with the first request, so 60 minutes that begin late in one window can hold a few more than 20, and with a
 one-hour window nearly twice 5. A mail counts from the moment sending starts and is given back if it fails, so
@@ -431,7 +432,8 @@ That takes at least 8 mails a day to the owner. Without the 40 it would be up to
 The two numbers belong together: 10 and 40 mean that it takes four networks to close for the owner. 20 and 60 would take three and be 1.5 times as risky, and 20 and 40 only two.
 
 The sum is for one address. Somebody who tries 1,000 addresses every day hits one of them on 3.9 % of the days, with 8,000 mails a day. No limit on one address or one
-network sees that, so the monitor counts the mails: `GET /health/logins` answers with the number in the last 24 hours, and 503 from 1,000, where the chance is about 0.5 % a day. Nothing is
+network sees that, so the monitor counts the mails: `GET /health/logins` answers 503 with the number from 1,000 in the last 24 hours, where the chance is about 0.5 % a day.
+Somebody who stays just below that every day has a chance of about 84 % of hitting one of the many addresses within a year. The answer is otherwise `ok`, because anybody can read it. Nothing is
 closed by it, or a stranger could close the login for everybody. The number is in memory and starts over with the service.
 
 Two things are left. Somebody with at least four networks can use up all 40 and keep the owner from logging in to the app with a code for as long as they go on. And

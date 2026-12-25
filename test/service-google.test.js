@@ -256,7 +256,7 @@ test('google: when it does not answer, the monitor hears it, visitors cannot cau
     const { s, g } = await start(t);
     const cookie = await s.subscriber();
     const { slug } = await s.createCode(cookie);
-    const health = async () => (({ status, text }) => [status, text.split('\n')[0]])(await s.request('/health/logins'));
+    const health = async () => (({ status, text }) => [status, text])(await s.request('/health/logins'));
     for (let i = 0; i < 5; i += 1) resultOf(await back(s, { ...await open(s, g), code: 'made-up' }));
     assert.deepEqual(await health(), [200, 'ok']);
     const failures = [
