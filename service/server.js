@@ -6,6 +6,8 @@ const { createApp } = require('./app');
 const { createBilling } = require('./billing');
 const { loadConfig } = require('./config');
 const { openDatabase } = require('./db');
+const { createGoogle } = require('./google');
+const { createIdentities } = require('./identities');
 const { createLinks } = require('./links');
 const { createMailer } = require('./mailer');
 const { createRevenueCat } = require('./revenuecat');
@@ -25,12 +27,17 @@ const billing = createBilling({ db, config, send, log, now, store, stripe: creat
 const webRisk = createWebRisk({ key: config.webRiskKey });
 const safety = createSafety({ db, log, now, webRisk });
 const links = config.linkCheck && createLinks({ db, config, safety, webRisk, log, now });
-const app = createApp({ db, config, billing, safety, links, store, send, log, now });
+const identities = createIdentities({ db, google: config.google && createGoogle({ ...config.google, now }), log, now });
+const app = createApp({ db, config, billing, safety, links, identities, store, send, log, now });
 
 if (!config.webRiskKey) log('WEB_RISK_API_KEY is not set: targets are only checked against the local blocklist');
 
 log(links ? `the app's link check is on, at most ${config.linkCheck.daily} lookups a day`
     : `the app's link check is off${process.env.LINK_CHECK === '1' ? ': WEB_RISK_API_KEY is not set' : ''}`);
+
+for (const line of config.off) log(line);
+const ways = [config.passwordLogin && 'password', config.google && 'Google'].filter(Boolean);
+log(`login in the app: mailed code${ways.map(way => `, ${way}`).join('')}`);
 
 if (store && !store.canDelete) log('REVENUECAT_DELETE_KEY is not set: customers of deleted accounts stay at RevenueCat until it is');
 

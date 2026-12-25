@@ -28,6 +28,16 @@ function checkKey(name, value) {
 // By the hour too, so that a burst cannot use up the day: 300 of 2,500.
 const linkLimits = daily => ({ daily, hourly: Math.ceil(daily * 0.12) });
 
+// For what must not stop the service when it is wrong: the printed codes matter more than a login. Returns
+// the settings, or null and a line for the log, which names the settings and never shows them.
+function optional(env, feature, tests, off) {
+    const names = Object.keys(tests);
+    const wrong = names.filter(name => !env[name] || !tests[name](env[name]));
+    if (!wrong.length) return true;
+    if (names.some(name => env[name])) off.push(`${feature} is off: ${wrong.join(', ')} ${wrong.length > 1 ? 'are' : 'is'} missing or wrong`);
+    return false;
+}
+
 function loadConfig(env) {
     const required = ['BASE_URL', 'DATABASE_PATH', 'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET',
         'STRIPE_PRICE_MONTH', 'STRIPE_PRICE_YEAR', 'MAIL_FROM', 'ABUSE_EMAIL'];
@@ -75,6 +85,11 @@ function loadConfig(env) {
     } : null;
 
     const baseUrl = origin('BASE_URL', env.BASE_URL);
+    const off = [];
+    const visible = text => /^[\x21-\x7e]+$/.test(text);
+    const googleOn = optional(env, 'login with Google', {
+        GOOGLE_CLIENT_ID: id => /^[\w-]+\.apps\.googleusercontent\.com$/.test(id), GOOGLE_CLIENT_SECRET: visible
+    }, off);
     return {
         baseUrl,
         redirectUrl: origin('REDIRECT_BASE_URL', env.REDIRECT_BASE_URL || baseUrl),
@@ -98,6 +113,8 @@ function loadConfig(env) {
         mail: { smtpUrl: env.SMTP_URL || null, dir: env.MAIL_DIR || null, from: env.MAIL_FROM, abuse: env.ABUSE_EMAIL },
         // Login in the app. Off unless asked for, and a mistake here must not stop the printed codes.
         passwordLogin: env.PASSWORD_LOGIN === '1',
+        google: googleOn ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET, redirectUri: `${baseUrl}/app/login/google/callback` } : null,
+        off,
         webRiskKey: env.WEB_RISK_API_KEY || null,
         // The app's check of scanned links. Off unless asked for. A missing key only switches it off:
         // printed codes must not stop for it. The app's 2,500 a day is at most 77,500 of Google's

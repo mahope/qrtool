@@ -134,6 +134,8 @@ function createAccounts({ db, config, billing, safety, storeDeletions, now }) {
             db.prepare(`${RETIRE} account_id = ?`).run(account.id);
             db.prepare('DELETE FROM login_tokens WHERE email = ?').run(account.email);
             db.prepare('DELETE FROM login_codes WHERE email = ?').run(account.email);
+            db.prepare(`DELETE FROM login_handoffs WHERE email = ?1 OR EXISTS (SELECT 1 FROM identities
+                WHERE identities.account_id = ?2 AND identities.provider = login_handoffs.provider AND identities.subject = login_handoffs.subject)`).run(account.email, account.id);
             storeDeletions.add(account.id);
             db.prepare('DELETE FROM accounts WHERE id = ?').run(account.id);
         }));

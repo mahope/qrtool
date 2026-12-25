@@ -11,7 +11,7 @@ const iso = ms => (ms === null ? null : new Date(ms).toISOString());
 // The app's API under /api/v1. It reads the token from Authorization and never a
 // cookie, so no website can act for a visitor, and it sends no CORS headers.
 // The rules are in accounts.js, logins.js and billing.js, shared with the pages.
-function createApi({ config, billing, safety, accounts, logins, limiter, links, clientIp, reply, log }) {
+function createApi({ config, billing, safety, accounts, logins, identities, networks, limiter, links, clientIp, reply, log }) {
     const accountHost = new URL(config.baseUrl).host;
     const redirectHost = new URL(config.redirectUrl).host;
 
@@ -118,7 +118,7 @@ function createApi({ config, billing, safety, accounts, logins, limiter, links, 
 
     async function requestLogin(req, res, params, url, lang) {
         const body = await readJson(req);
-        const { password, ...rest } = texts(body, 'email', 'password');
+        const { password, ...rest } = texts(body, 'email', 'password', 'link');
         const email = parseEmail(rest.email);
         if (!email) throw new HttpError(400, 'emailInvalid');
         const chosen = languageIn(body, lang);
@@ -129,7 +129,7 @@ function createApi({ config, billing, safety, accounts, logins, limiter, links, 
             if (problem) throw new HttpError(400, problem, { min: MIN, max: MAX });
         }
         // The same answer whether or not the address has an account.
-        return json(res, 202, await logins.sendCode(email, chosen, clientIp(req), { password }));
+        return json(res, 202, await logins.sendCode(email, chosen, clientIp(req), { password, link: rest.link }));
     }
 
     async function passwordLogin(req, res) {
@@ -143,6 +143,14 @@ function createApi({ config, billing, safety, accounts, logins, limiter, links, 
     async function verifyLogin(req, res) {
         const { loginId = '', code = '' } = texts(await readJson(req), 'loginId', 'code');
         return json(res, 200, { token: logins.useCode(loginId, code, clientIp(req)) });
+    }
+
+    // The app has been to Google and back: it trades what it got for a token.
+    async function useHandoff(req, res) {
+        if (!identities.on('google')) throw new HttpError(404, 'notFound');
+        if (!networks.take('handoff', clientIp(req), 100)) throw new HttpError(429, 'tooMany');
+        const { code = '', verifier = '' } = texts(await readJson(req), 'code', 'verifier');
+        return json(res, 200, { token: logins.useHandoff(code, verifier) });
     }
 
     const tokenOf = req => /^Bearer +([\w-]+)$/i.exec(req.headers.authorization || '')?.[1] || '';
@@ -241,11 +249,12 @@ function createApi({ config, billing, safety, accounts, logins, limiter, links, 
         ['POST', /^\/login$/, requestLogin],
         ['POST', /^\/login\/verify$/, verifyLogin],
         ['POST', /^\/login\/password$/, passwordLogin],
+        ['POST', /^\/login\/handoff$/, useHandoff],
         // So that the app only shows the buttons that work.
-        ['GET', /^\/logins$/, (req, res) => json(res, 200, { password: config.passwordLogin })],
+        ['GET', /^\/logins$/, (req, res) => json(res, 200, { password: config.passwordLogin, google: identities.on('google'), apple: identities.on('apple') })],
         // Also while it is switched off here: it is the customer's. A code by mail always works.
-        ['DELETE', /^\/account\/logins\/password$/, member((account, req, res) => {
-            logins.removePassword(account.id);
+        ['DELETE', /^\/account\/logins\/(?<way>password|google|apple)$/, member((account, req, res, { way }) => {
+            logins.removeWay(account.id, way);
             return json(res, 200, accountJson(account));
         })],
         ['POST', /^\/logout$/, member((account, req, res) => {
@@ -280,7 +289,9 @@ function createApi({ config, billing, safety, accounts, logins, limiter, links, 
             if (!known) log(`${req.method} /api: ${error.message}`);
             if (res.headersSent) return void res.end();
             const { status, key, values } = known ? error : { status: 500, key: 'error' };
-            json(res, status, { error: { code: codeOf(key), message: textOf(req.accountLang || lang, key, values) } },
+            // With this one the app asks for a code to that address, and sends link along.
+            const more = key === 'useMail' ? { email: values.email, link: values.link } : {};
+            json(res, status, { error: { code: codeOf(key), message: textOf(req.accountLang || lang, key, values), ...more } },
                 status === 401 ? { 'WWW-Authenticate': 'Bearer' } : {});
         }
     }

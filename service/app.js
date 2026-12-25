@@ -10,6 +10,7 @@ const { createClientIp } = require('./client-ip');
 const { START_REQUEST } = require('./contract');
 const { emptyLog, withoutSync } = require('./db');
 const { html } = require('./html');
+const { createIdentities } = require('./identities');
 const { HttpError, createLimiter, createNetworkLimiter, readBody } = require('./http');
 const { SESSION_MS, createLogins, parseEmail } = require('./logins');
 const mails = require('./mails');
@@ -23,6 +24,8 @@ const { createWithdrawals } = require('./withdrawals');
 
 const DAY = 24 * 60 * 60 * 1000;
 const REPORT_KEEP_MS = 365 * DAY;
+const GOOGLE_MS = 10 * 60 * 1000; // to finish at Google
+const APP_LINK = 'dk.mahoje.qrtool:/login'; // opens the app
 const BOTS = /(?<!cu)bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|monitor|curl|wget/i;
 
 const STATIC = {
@@ -33,7 +36,7 @@ const STATIC = {
     'schibsted-grotesk-latin.woff2': [path.join(__dirname, '../fonts/schibsted-grotesk-latin.woff2'), 'font/woff2']
 };
 
-function createApp({ db, config, billing, safety, links = null, store = null, send, log = console.error, now = Date.now, maxKeys }) {
+function createApp({ db, config, billing, safety, links = null, store = null, send, log = console.error, now = Date.now, maxKeys, identities = createIdentities({ db, log, now }) }) {
     checkReviewAccount(db, config.review);
     const views = createViews(config);
     // Login has its own, and networks are apart from addresses, so nobody can fill one from another.
@@ -46,7 +49,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
         receipts: createLimiter(now, memory('email addresses for receipts')),
         accounts: createLimiter(now, memory('accounts in the app'))
     };
-    const logins = createLogins({ db, config, send, networks: limits.loginNetworks, emails: limits.loginEmails, guesses: limits.passwords, log, now });
+    const logins = createLogins({ db, config, send, networks: limits.loginNetworks, emails: limits.loginEmails, guesses: limits.passwords, identities, log, now });
     const storeDeletions = createStoreDeletions({ db, config, store, log, now });
     const accounts = createAccounts({ db, config, billing, safety, storeDeletions, now });
     const withdrawals = createWithdrawals({ db, config, send, log, now });
@@ -96,7 +99,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
     }
 
     const clientIp = createClientIp({ header: config.clientIpHeader, log, now });
-    const api = createApi({ config, billing, safety, accounts, logins, limiter: limits.accounts, links, clientIp, reply, log });
+    const api = createApi({ config, billing, safety, accounts, logins, identities, networks: limits.loginNetworks, limiter: limits.accounts, links, clientIp, reply, log });
 
     async function form(req) {
         const { origin } = req.headers;
@@ -187,6 +190,48 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
         await form(req);
         logins.endSession(sessionValue(req));
         return redirect(res, '/', { 'Set-Cookie': cookie('', 0) });
+    }
+
+    // ---------------------------------------------------------------- Google, for the app
+
+    // The app opens this in the phone's login window. What must be there when Google sends the visitor back is
+    // in a cookie: then nobody can finish a login that began in another browser, and nothing is stored here.
+    const googleCookie = `${secure ? '__Host-' : ''}qrtool-google`;
+    const googleCookieIs = (value, ms) => `${googleCookie}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${ms / 1000}${secure ? '; Secure' : ''}`;
+    const sha256 = text => crypto.createHash('sha256').update(text).digest('base64url');
+
+    function checkGoogle(req) {
+        const redirectHost = new URL(config.redirectUrl).host;
+        const wrongHost = redirectHost !== new URL(config.baseUrl).host && req.headers.host === redirectHost;
+        if (!identities.on('google') || wrongHost) throw new HttpError(404, 'notFound');
+        if (!limits.loginNetworks.take('google', clientIp(req), 100)) throw new HttpError(429, 'tooMany');
+    }
+
+    function startGoogle(req, res, params, lang, url) {
+        checkGoogle(req);
+        const appChallenge = url.searchParams.get('challenge') || '';
+        if (!/^[\w-]{43}$/.test(appChallenge)) throw new HttpError(400, 'error');
+        const [state, nonce, verifier] = [1, 2, 3].map(() => crypto.randomBytes(32).toString('base64url'));
+        return redirect(res, identities.googleUrl({ state, nonce, challenge: sha256(verifier), lang }), {
+            'Set-Cookie': googleCookieIs([state, nonce, verifier, appChallenge, lang].join('.'), GOOGLE_MS)
+        });
+    }
+
+    async function finishGoogle(req, res, params, _, url) {
+        checkGoogle(req);
+        const back = query => redirect(res, `${APP_LINK}?${new URLSearchParams(query)}`, { 'Set-Cookie': googleCookieIs('', 0) });
+        const kept = new RegExp(`(?:^|;\\s*)${googleCookie}=([\\w.-]+)`).exec(req.headers.cookie || '')?.[1].split('.') || [];
+        const [state, nonce, verifier, appChallenge, lang] = kept;
+        if (kept.length !== 5 || !sameSecret(url.searchParams.get('state'), state)) return back({ error: 'failed' });
+        const code = url.searchParams.get('code');
+        if (!code) return back({ error: url.searchParams.get('error') === 'access_denied' ? 'cancelled' : 'failed' });
+        try {
+            const identity = await identities.identify('google', { code, verifier, nonce });
+            return back({ code: logins.handOff(identity, appChallenge, lang === 'en' ? 'en' : 'da') });
+        } catch (error) {
+            if (!(error instanceof HttpError)) log(`login with Google not finished: ${error.message}`);
+            return back({ error: 'failed' });
+        }
     }
 
     // ---------------------------------------------------------------- account
@@ -379,6 +424,8 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
         ['GET', /^\/login\/(?<token>[\w-]{43})$/, showLogin],
         ['POST', /^\/login\/(?<token>[\w-]{43})$/, useLogin],
         ['POST', /^\/logud$/, logout],
+        ['GET', /^\/app\/login\/google$/, startGoogle],
+        ['GET', /^\/app\/login\/google\/callback$/, finishGoogle],
         ['GET', /^\/konto$/, member((account, data, res, params, url) =>
             accountPage(res, account, { waiting: url.searchParams.get('betaling') === 'modtaget' }))],
         ['POST', /^\/konto\/sprog$/, member((account, data, res) => {
@@ -406,6 +453,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
         ['GET', /^\/health\/withdrawals$/, healthOf(withdrawals)],
         ['GET', /^\/health\/store-deletions$/, healthOf(storeDeletions)],
         ['GET', /^\/health\/limits$/, healthOf({ problem: () => Object.values(limits).map(limiter => limiter.problem()).find(Boolean) || null })],
+        ['GET', /^\/health\/logins$/, healthOf(identities)],
         ['GET', /^\/health\/link-check$/, healthOf(links || { problem: () => null })],
         ['GET', /^\/robots\.txt$/, (req, res) => reply(res, 200, 'User-agent: *\nDisallow: /\n', { 'Content-Type': 'text/plain' })],
         ['GET', /^\/static\/(?<file>[\w.-]+)$/, staticFile]

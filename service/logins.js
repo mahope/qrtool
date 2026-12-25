@@ -3,12 +3,14 @@
 const crypto = require('node:crypto');
 
 const { transaction } = require('./db');
+const { parseEmail } = require('./email');
 const { HttpError } = require('./http');
 const mails = require('./mails');
 const { createPasswords } = require('./passwords');
 
 const DAY = 24 * 60 * 60 * 1000;
 const LOGIN_MS = 15 * 60 * 1000;
+const HANDOFF_MS = 2 * 60 * 1000;
 const SESSION_MS = 30 * DAY;
 const API_TOKEN_MS = 90 * DAY; // from the last day the app was used
 const CODE_ATTEMPTS = 5; // wrong guesses at one mailed code
@@ -18,15 +20,10 @@ const WRONG_PASSWORDS_PER_DAY = 20; // the same for passwords, counted apart so 
 const sha256 = text => crypto.createHash('sha256').update(text).digest('hex');
 const randomToken = () => crypto.randomBytes(32).toString('base64url');
 
-function parseEmail(input) {
-    const email = String(input || '').trim().toLowerCase();
-    return email.length <= 254 && /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@([a-z0-9-]+\.)+[a-z0-9-]{2,}$/.test(email) ? email : null;
-}
-
 // Login by mail, for the pages (link and cookie) and the app (code and token).
 // The two kinds of keys are in separate tables, so neither opens the other's door.
 // networks, emails and guesses are limiters (http.js), one for each kind of key.
-function createLogins({ db, config, send, networks, emails, guesses, log, now, passwords = createPasswords() }) {
+function createLogins({ db, config, send, networks, emails, guesses, identities, log, now, passwords = createPasswords() }) {
     const { review } = config; // null, unless the stores are reviewing the app (review.js)
     const sending = new Map(); // address -> login mails the mail server has not answered for
     const wrongCodes = email => `wrong-code:${email}`;
@@ -72,7 +69,10 @@ function createLogins({ db, config, send, networks, emails, guesses, log, now, p
     // the browser too: these mails share the limit, and a refusal promises a working link.
     // A new password is only stored beside the code, and is the account's when the code is used:
     // nobody can choose one for an address they cannot read.
-    async function sendCode(email, lang, ip, { password } = {}) {
+    // The same goes for a person at Google or Apple whose address must be shown to be theirs (`link`).
+    async function sendCode(email, lang, ip, { password, link } = {}) {
+        const identity = link === undefined ? null : db.prepare('SELECT * FROM login_handoffs WHERE hash = ? AND challenge IS NULL AND email = ? AND expires_at > ?').get(sha256(link), email, now());
+        if (link !== undefined && !identity) throw new HttpError(410, 'handoffExpired');
         if (emails.full(wrongCodes(email), WRONG_CODES_PER_DAY)) throw new HttpError(429, 'tooManyCodes');
         const loginId = randomToken();
         await sendMail(email, ip, async () => {
@@ -82,11 +82,30 @@ function createLogins({ db, config, send, networks, emails, guesses, log, now, p
                 db.prepare('INSERT INTO login_codes (hash, code_hash, email, lang, expires_at) VALUES (?, ?, ?, ?, ?)')
                     .run(sha256(loginId), sha256(`${loginId}:${code}`), email, lang, now() + LOGIN_MS);
                 // The stores' reviewers share a fixed code, so none of them may change how the others get in.
-                if (hash && email !== review?.email) db.prepare('INSERT INTO login_additions (login, password) VALUES (?, ?)').run(sha256(loginId), hash);
+                if ((hash || identity) && email !== review?.email) {
+                    db.prepare('INSERT INTO login_additions (login, password, provider, subject, token) VALUES (?, ?, ?, ?, ?)')
+                        .run(sha256(loginId), hash, identity?.provider ?? null, identity?.subject ?? null, identity?.token ?? null);
+                }
             });
-            return mails.loginCode({ lang, code, adds: hash && 'password', url: newLink(email, lang), config });
+            return mails.loginCode({ lang, code, adds: [hash && 'password', identity?.provider].filter(Boolean), url: newLink(email, lang), config });
         });
         return { loginId, expiresIn: LOGIN_MS / 1000 };
+    }
+
+    // Google or Apple can say that an address was somebody's once, which is enough for a new account. It may be
+    // somebody else's now. So when it is shown whose it is, by mail or by the one who runs the mailbox,
+    // whoever made the account is logged out and loses the way in: else they could wait there for the owner.
+    function prove({ id }) {
+        if (!db.prepare('DELETE FROM unproven_emails WHERE account_id = ?').run(id).changes) return;
+        db.prepare('DELETE FROM sessions WHERE account_id = ?').run(id);
+        db.prepare('DELETE FROM api_tokens WHERE account_id = ?').run(id);
+        for (const provider of identities.providersOf(id)) identities.remove(id, provider);
+    }
+
+    function openProven(row) {
+        const account = openAccount(row);
+        prove(account);
+        return account;
     }
 
     // The account is created on first login, not when the mail is asked for.
@@ -106,7 +125,7 @@ function createLogins({ db, config, send, networks, emails, guesses, log, now, p
         return transaction(db, () => {
             const row = db.prepare('DELETE FROM login_tokens WHERE hash = ? AND expires_at > ? RETURNING email, lang').get(sha256(token), now());
             if (!row) return null;
-            db.prepare('INSERT INTO sessions (hash, account_id, expires_at) VALUES (?, ?, ?)').run(sha256(value), openAccount(row).id, now() + SESSION_MS);
+            db.prepare('INSERT INTO sessions (hash, account_id, expires_at) VALUES (?, ?, ?)').run(sha256(value), openProven(row).id, now() + SESSION_MS);
             return value;
         });
     }
@@ -137,11 +156,60 @@ function createLogins({ db, config, send, networks, emails, guesses, log, now, p
             const known = accountOf(row.email);
             const additions = db.prepare('SELECT * FROM login_additions WHERE login = ?').get(row.hash);
             db.prepare('DELETE FROM login_codes WHERE hash = ?').run(row.hash);
-            const opened = openAccount(row);
+            const opened = openProven(row);
             if (additions?.password) setPassword(opened, additions.password);
-            return { token: newToken(opened.id), account: opened, added: known && additions?.password && 'password' };
+            if (additions?.provider) identities.add(opened.id, additions);
+            return { token: newToken(opened.id), account: opened, added: known ? [additions?.password && 'password', additions?.provider].filter(Boolean) : [] };
         });
-        if (added) tell(account, added);
+        for (const way of added) tell(account, way);
+        return token;
+    }
+
+    // ---------------------------------------------------------------- Google and Apple
+
+    // Keeps the result until the app that began fetches it. Only that app can: it holds the text
+    // that challenge is the hash of, so the code is of no use to another app that catches the link.
+    function handOff(identity, challenge, lang) {
+        const code = randomToken();
+        keep(code, identity, challenge, lang, HANDOFF_MS);
+        return code;
+    }
+
+    const keep = (code, { provider, subject, email, trust, token }, challenge, lang, ms) =>
+        db.prepare('INSERT INTO login_handoffs (hash, challenge, provider, subject, email, trust, token, lang, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            .run(sha256(code), challenge, provider, subject, email, trust, token, lang, now() + ms);
+
+    // A wrong verifier uses the code up too.
+    function useHandoff(code, verifier) {
+        const row = db.prepare('DELETE FROM login_handoffs WHERE hash = ? AND challenge IS NOT NULL RETURNING *').get(sha256(code));
+        const right = row && row.expires_at > now() && crypto.createHash('sha256').update(verifier).digest('base64url') === row.challenge;
+        if (!right) throw new HttpError(410, 'handoffExpired');
+        return enter(row, row.lang);
+    }
+
+    // Returns the app's token for somebody Google or Apple has named. The provider's id for the person decides,
+    // also after they change address. An address only opens an account that is there already when the
+    // provider runs the mailbox (`owner`), or an old address would open its next owner's account.
+    function enter(identity, lang) {
+        const { email, provider, trust } = identity;
+        const { token, account, link, tellOwner } = transaction(db, () => {
+            const mine = identities.find(identity);
+            if (mine) return { token: newToken(mine.id) };
+            if (!email || email === review?.email) return {};
+            const known = accountOf(email);
+            if (trust !== 'owner' && (known || trust !== 'verified')) {
+                const ticket = randomToken();
+                keep(ticket, identity, null, lang, LOGIN_MS);
+                return { link: ticket };
+            }
+            const opened = trust === 'owner' ? openProven({ email, lang }) : openAccount({ email, lang });
+            if (trust !== 'owner') db.prepare('INSERT INTO unproven_emails (account_id) VALUES (?)').run(opened.id);
+            identities.add(opened.id, identity);
+            return { token: newToken(opened.id), account: opened, tellOwner: Boolean(known) };
+        });
+        if (link) throw new HttpError(409, 'useMail', { email, link });
+        if (!token) throw new HttpError(400, 'loginFailed');
+        if (tellOwner) tell(account, provider);
         return token;
     }
 
@@ -201,8 +269,19 @@ function createLogins({ db, config, send, networks, emails, guesses, log, now, p
         return transaction(db, () => newToken(before.id));
     }
 
-    const waysIn = accountId => ({ password: Boolean(db.prepare('SELECT 1 FROM passwords WHERE account_id = ?').get(accountId)) });
-    const removePassword = accountId => db.prepare('DELETE FROM passwords WHERE account_id = ?').run(accountId);
+    function waysIn(accountId) {
+        const providers = identities.providersOf(accountId);
+        return {
+            password: Boolean(db.prepare('SELECT 1 FROM passwords WHERE account_id = ?').get(accountId)),
+            google: providers.includes('google'), apple: providers.includes('apple')
+        };
+    }
+
+    // way is password, google or apple.
+    function removeWay(accountId, way) {
+        if (way === 'password') db.prepare('DELETE FROM passwords WHERE account_id = ?').run(accountId);
+        else transaction(db, () => identities.remove(accountId, way));
+    }
 
     function tokenAccount(token) {
         const account = apiToken.get(sha256(token), now());
@@ -213,13 +292,13 @@ function createLogins({ db, config, send, networks, emails, guesses, log, now, p
     }
 
     function clean() {
-        for (const table of ['login_tokens', 'login_codes', 'sessions', 'api_tokens']) {
+        for (const table of ['login_tokens', 'login_codes', 'login_handoffs', 'sessions', 'api_tokens']) {
             db.prepare(`DELETE FROM ${table} WHERE expires_at <= ?`).run(now());
         }
     }
 
     return {
-        clean, linkLanguage, removePassword, sendCode, sendLink, tokenAccount, useCode, useLink, usePassword, waysIn,
+        clean, enter, handOff, linkLanguage, removeWay, sendCode, sendLink, tokenAccount, useCode, useHandoff, useLink, usePassword, waysIn,
         sessionAccount: value => session.get(sha256(value), now()),
         endSession: value => db.prepare('DELETE FROM sessions WHERE hash = ?').run(sha256(value)),
         endToken: token => db.prepare('DELETE FROM api_tokens WHERE hash = ?').run(sha256(token))
