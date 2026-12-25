@@ -6,10 +6,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { loadConfig } = require('../service/config');
 const { openDatabase } = require('../service/db');
 const { createPasswords, passwordProblem } = require('../service/passwords');
 const { codeHash } = require('../service/review');
-const { STORE_ENV, startService } = require('./helpers/service');
+const { ENV, STORE_ENV, startService } = require('./helpers/service');
 
 const ON = { PASSWORD_LOGIN: '1' };
 const OWNER = 'owner@example.com';
@@ -59,7 +60,7 @@ test('password: only counts after the code, then logs in to the same account, an
     const removed = await s.api('DELETE', '/account/logins/password', { token: again.json.token });
     assert.equal(removed.json.logins.password, false);
     assert.deepEqual(refusal(await enter(s, SECRET)), [400, 'login_wrong']);
-    assert.equal((await s.api('GET', '/account', { token: first })).status, 200);
+    assert.equal((await s.api('GET', '/account', { token: again.json.token })).status, 200);
     assert.equal((await s.api('DELETE', '/account/logins/password')).status, 401);
 });
 
@@ -80,6 +81,7 @@ test('password: a new one logs everybody else out and tells the owner', async t 
     assert.equal(notice.to, OWNER);
     assert.match(notice.subject, /Ny adgangskode/);
     assert.ok(!JSON.stringify(s.mails).includes(SECRET));
+    assert.match(notice.text, /fjern under Konto det, du ikke kender.*Vælg til sidst en ny adgangskode/);
 
     s.time += 15 * 60 * 1000;
     await choose(s, OTHER);
@@ -243,4 +245,47 @@ test('password: one that is changed while it is checked does not log in', async 
     await new Promise(resolve => setTimeout(resolve, 60)); // the check takes longer
     s.db.prepare("UPDATE passwords SET hash = hash || 'x'").run();
     assert.deepEqual(refusal(await answer), [400, 'login_wrong']);
+});
+
+test('password: removing a way to log in logs out everybody but the one who does it, and nobody else\'s is touched', async t => {
+    const s = await startService(t, ON);
+    await choose(s, SECRET, 'other@example.com');
+    const mine = await choose(s);
+    const lost = (await enter(s, SECRET)).json.token;
+    const cookie = await s.login(OWNER);
+    const asked = await ask(s, {});
+    const waiting = s.mails.at(-1);
+    assert.equal((await s.api('DELETE', '/account/logins/password', { token: mine })).status, 200);
+    assert.equal((await s.api('GET', '/account', { token: mine })).status, 200, 'keeps its own token');
+    assert.equal((await s.api('GET', '/account', { token: lost })).status, 401);
+    assert.equal((await s.request('/konto', { cookie })).status, 303);
+    assert.equal((await verify(s, asked, waiting)).status, 410, 'a code on its way');
+    assert.equal((await enter(s, SECRET, 'other@example.com')).status, 200, 'another customer');
+});
+
+test('log out everywhere else: every other phone and browser, and only on this account', async t => {
+    const s = await startService(t);
+    const [mine, lost, other] = [await s.appLogin(), await s.appLogin(), await s.appLogin('other@example.com')];
+    const cookie = await s.login(OWNER);
+    assert.equal((await s.api('POST', '/logout/others')).status, 401);
+    assert.equal((await s.api('POST', '/logout/others', { token: mine })).status, 204);
+    const statuses = [];
+    for (const token of [mine, lost, other]) statuses.push((await s.api('GET', '/account', { token })).status);
+    assert.deepEqual(statuses, [200, 401, 200]);
+    assert.equal((await s.request('/konto', { cookie })).status, 303);
+});
+
+test('password: a full queue does not count as a wrong password', async t => {
+    const s = await startService(t, ON);
+    await choose(s);
+    const others = Array.from({ length: 40 }, (_, i) => enter(s, OTHER, `user${i}@example.com`, `203.0.113.${i}`));
+    const answers = await Promise.all(Array.from({ length: 30 }, (_, i) => enter(s, SECRET, OWNER, `198.51.100.${i}`)));
+    assert.ok(answers.filter(({ status }) => status === 503).length > 20, answers.map(({ status }) => status).join());
+    await Promise.all(others);
+    assert.equal((await enter(s, SECRET)).status, 200);
+});
+
+test('password: a setting that is not 1 is off, and the log says so', () => {
+    assert.deepEqual(loadConfig({ ...ENV, PASSWORD_LOGIN: 'true' }).off, ['login with a password is off: PASSWORD_LOGIN must be 1']);
+    for (const env of [{}, { PASSWORD_LOGIN: '' }, { PASSWORD_LOGIN: '0' }, ON]) assert.deepEqual(loadConfig({ ...ENV, ...env }).off, []);
 });

@@ -14,7 +14,10 @@ const HANDOFF_MS = 2 * 60 * 1000;
 const SESSION_MS = 30 * DAY;
 const API_TOKEN_MS = 90 * DAY; // from the last day the app was used
 const CODE_ATTEMPTS = 5; // wrong guesses at one mailed code
-const WRONG_CODES_PER_DAY = 20; // wrong guesses for one address, across codes
+// Wrong guesses at the codes for one address, from one network and from all of them. A stranger's share must not close
+// for the owner, and all of them together must not have a chance: docs/dynamic-codes.md has the sum.
+const WRONG_CODES_FROM_ONE = 20;
+const WRONG_CODES_PER_DAY = 60;
 const WRONG_PASSWORDS_PER_DAY = 20; // the same for passwords, counted apart so they never close for codes
 
 const sha256 = text => crypto.createHash('sha256').update(text).digest('hex');
@@ -27,6 +30,8 @@ function createLogins({ db, config, send, networks, emails, guesses, identities,
     const { review } = config; // null, unless the stores are reviewing the app (review.js)
     const sending = new Map(); // address -> login mails the mail server has not answered for
     const wrongCodes = email => `wrong-code:${email}`;
+    // Returns { giveBack }, or null at the limit. A whole /48 has one share: a rented server can have that many.
+    const takeGuess = (email, ip) => networks.take(wrongCodes(email), ip, WRONG_CODES_FROM_ONE, { windowMs: DAY, around: WRONG_CODES_FROM_ONE });
     const session = db.prepare(`SELECT accounts.* FROM sessions JOIN accounts ON accounts.id = sessions.account_id
         WHERE sessions.hash = ? AND sessions.expires_at > ?`);
     const apiToken = db.prepare(`SELECT accounts.*, api_tokens.expires_at AS token_expires_at
@@ -73,7 +78,9 @@ function createLogins({ db, config, send, networks, emails, guesses, identities,
     async function sendCode(email, lang, ip, { password, link } = {}) {
         const identity = link === undefined ? null : db.prepare('SELECT * FROM login_handoffs WHERE hash = ? AND challenge IS NULL AND email = ? AND expires_at > ?').get(sha256(link), email, now());
         if (link !== undefined && !identity) throw new HttpError(410, 'handoffExpired');
-        if (emails.full(wrongCodes(email), WRONG_CODES_PER_DAY)) throw new HttpError(429, 'tooManyCodes');
+        const guess = takeGuess(email, ip);
+        if (!guess || emails.full(wrongCodes(email), WRONG_CODES_PER_DAY)) throw new HttpError(429, 'tooManyCodes');
+        guess.giveBack(); // only to see that a code can be used
         const loginId = randomToken();
         await sendMail(email, ip, async () => {
             const hash = password === undefined ? null : await passwords.hash(password);
@@ -122,12 +129,14 @@ function createLogins({ db, config, send, networks, emails, guesses, identities,
     // Returns the session, or null when the link is used or too old.
     function useLink(token) {
         const value = randomToken();
-        return transaction(db, () => {
+        const session = transaction(db, () => {
             const row = db.prepare('DELETE FROM login_tokens WHERE hash = ? AND expires_at > ? RETURNING email, lang').get(sha256(token), now());
             if (!row) return null;
             db.prepare('INSERT INTO sessions (hash, account_id, expires_at) VALUES (?, ?, ?)').run(sha256(value), openProven(row).id, now() + SESSION_MS);
             return value;
         });
+        identities.revokeSoon(); // openProven may have ended a connection to Apple
+        return session;
     }
 
     // For the stores' reviewers the fixed code replaces the mailed one, which nobody has seen.
@@ -144,13 +153,15 @@ function createLogins({ db, config, send, networks, emails, guesses, identities,
         if (!networkSlot) throw new HttpError(429, 'tooMany');
         const row = db.prepare('SELECT * FROM login_codes WHERE hash = ? AND expires_at > ? AND attempts < ?').get(sha256(loginId), now(), CODE_ATTEMPTS);
         if (!row) throw new HttpError(410, 'codeExpired');
-        const slot = emails.take(wrongCodes(row.email), WRONG_CODES_PER_DAY, DAY);
+        const guess = takeGuess(row.email, ip);
+        const slot = guess && emails.take(wrongCodes(row.email), WRONG_CODES_PER_DAY, DAY);
         if (!slot) throw new HttpError(429, 'tooManyCodes');
         if (!isRight(row, loginId, code)) {
             db.prepare('UPDATE login_codes SET attempts = attempts + 1 WHERE hash = ?').run(row.hash);
             throw new HttpError(400, 'codeWrong');
         }
         networkSlot.giveBack();
+        guess.giveBack();
         slot.count -= 1;
         const { token, account, added } = transaction(db, () => {
             const known = accountOf(row.email);
@@ -161,6 +172,7 @@ function createLogins({ db, config, send, networks, emails, guesses, identities,
             if (additions?.provider) identities.add(opened.id, additions);
             return { token: newToken(opened.id), account: opened, added: known ? [additions?.password && 'password', additions?.provider].filter(Boolean) : [] };
         });
+        identities.revokeSoon();
         for (const way of added) tell(account, way);
         return token;
     }
@@ -210,6 +222,7 @@ function createLogins({ db, config, send, networks, emails, guesses, identities,
             identities.add(opened.id, identity);
             return { token: newToken(opened.id), account: opened, tellOwner: Boolean(known) };
         });
+        identities.revokeSoon();
         if (link) throw new HttpError(409, 'useMail', { email, link });
         if (!token) throw new HttpError(400, 'loginFailed');
         if (tellOwner) tell(account, provider);
@@ -226,11 +239,11 @@ function createLogins({ db, config, send, networks, emails, guesses, identities,
         return token;
     }
 
-    // Logs everybody out, and ends the links and codes on their way: whoever sets a new password may do it
-    // because somebody else got in.
-    function endAll({ id, email }) {
+    // Logs everybody out, and ends the links and codes on their way: whoever sets a new password or removes a way in
+    // may do it because somebody else got in. `but` is the token of the one who does it.
+    function endAll({ id, email }, but = '') {
         db.prepare('DELETE FROM sessions WHERE account_id = ?').run(id);
-        db.prepare('DELETE FROM api_tokens WHERE account_id = ?').run(id);
+        db.prepare('DELETE FROM api_tokens WHERE account_id = ? AND hash <> ?').run(id, sha256(but));
         db.prepare('DELETE FROM login_tokens WHERE email = ?').run(email);
         db.prepare('DELETE FROM login_codes WHERE email = ?').run(email);
     }
@@ -281,9 +294,12 @@ function createLogins({ db, config, send, networks, emails, guesses, identities,
     }
 
     // way is password, google or apple.
-    function removeWay(accountId, way) {
-        if (way === 'password') db.prepare('DELETE FROM passwords WHERE account_id = ?').run(accountId);
-        else transaction(db, () => identities.remove(accountId, way));
+    function removeWay(account, way, token) {
+        transaction(db, () => {
+            if (way === 'password') db.prepare('DELETE FROM passwords WHERE account_id = ?').run(account.id);
+            else identities.remove(account.id, way);
+            endAll(account, token);
+        });
         identities.revokeSoon();
     }
 
@@ -302,7 +318,7 @@ function createLogins({ db, config, send, networks, emails, guesses, identities,
     }
 
     return {
-        clean, enter, handOff, linkLanguage, removeWay, sendCode, sendLink, tokenAccount, useCode, useHandoff, useLink, usePassword, waysIn,
+        clean, endOthers: (account, token) => transaction(db, () => endAll(account, token)), enter, handOff, linkLanguage, removeWay, sendCode, sendLink, tokenAccount, useCode, useHandoff, useLink, usePassword, waysIn,
         sessionAccount: value => session.get(sha256(value), now()),
         endSession: value => db.prepare('DELETE FROM sessions WHERE hash = ?').run(sha256(value)),
         endToken: token => db.prepare('DELETE FROM api_tokens WHERE hash = ?').run(sha256(token))

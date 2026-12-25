@@ -157,8 +157,13 @@ function loginAdded({ lang, added, config }) {
     return layout({
         lang, config, subject, heading: subject, preheader: text,
         paragraphs: [text, da ? 'Var det dig, skal du ikke gøre noget.' : 'If it was you, there is nothing to do.'],
-        note: da ? 'Var det ikke dig, så har nogen måske adgang til din mail. Skift først koden til din mailkonto. Vælg derefter en ny adgangskode i appen, og se under Konto, hvordan der kan logges ind. Skriv til kontakt@mahope.dk, hvis du ikke kan komme ind.'
-            : 'If it was not you, somebody may have access to your email. First change the password of your email account. Then choose a new password in the app, and see under Account how to log in. Write to kontakt@mahope.dk if you cannot get in.'
+        // In this order: a new password alone leaves a stranger's Google or Apple connected.
+        note: [
+            da ? 'Var det ikke dig, så har nogen måske adgang til din mail. Skift først koden til din mailkonto. Log derefter ind i appen med en kode på mail, og fjern under Konto det, du ikke kender. Så bliver alle andre logget ud.'
+                : 'If it was not you, somebody may have access to your email. First change the password of your email account. Then log in to the app with a code by email, and under Account remove what you do not know. Everybody else is then logged out.',
+            config.passwordLogin && (da ? 'Vælg til sidst en ny adgangskode til QR Tool.' : 'Finally choose a new password for QR Tool.'),
+            da ? 'Skriv til kontakt@mahope.dk, hvis du ikke kan komme ind.' : 'Write to kontakt@mahope.dk if you cannot get in.'
+        ].filter(Boolean).join(' ')
     });
 }
 

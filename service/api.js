@@ -264,11 +264,15 @@ function createApi({ config, billing, safety, accounts, logins, identities, netw
         ['GET', /^\/logins$/, (req, res) => json(res, 200, { password: config.passwordLogin, google: identities.on('google'), apple: identities.on('apple') })],
         // Also while it is switched off here: it is the customer's. A code by mail always works.
         ['DELETE', /^\/account\/logins\/(?<way>password|google|apple)$/, member((account, req, res, { way }) => {
-            logins.removeWay(account.id, way);
+            logins.removeWay(account, way, tokenOf(req));
             return json(res, 200, accountJson(account));
         })],
         ['POST', /^\/logout$/, member((account, req, res) => {
             logins.endToken(tokenOf(req));
+            return done(res);
+        })],
+        ['POST', /^\/logout\/others$/, member((account, req, res) => {
+            logins.endOthers(account, tokenOf(req));
             return done(res);
         })],
         ['GET', /^\/account$/, member((account, req, res) => json(res, 200, accountJson(account)))],

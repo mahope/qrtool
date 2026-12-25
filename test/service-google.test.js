@@ -167,7 +167,7 @@ test('google: opens an account that is there only when Google runs the mailbox, 
     // An address that was somebody's once must not open its next owner's account.
     for (const claims of [
         { sub: '3', email: 'boss@firma.example' }, { sub: '4', email: 'boss@firma.example', email_verified: false, hd: 'firma.example' }, { sub: '5', email: 'boss@firma.example', email_verified: 'true' },
-        { sub: '6', email: 'boss@firma.example', email_verified: false }
+        { sub: '6', email: 'boss@firma.example', email_verified: false }, { sub: '9', email: 'boss@firma.example', hd: 'other.example' }, { sub: '10', email: 'boss@firma.example', hd: 'example' }
     ]) {
         await s.db.exec("INSERT OR IGNORE INTO accounts (email, lang, created_at, app_user_id) VALUES ('boss@firma.example', 'da', 1, 'boss')");
         const answer = await enter(s, g, claims);
@@ -176,6 +176,9 @@ test('google: opens an account that is there only when Google runs the mailbox, 
     }
     assert.deepEqual(refusal(await enter(s, g, { sub: '7', email: 'x@gmail.com.evil.example', email_verified: false })), [409, 'use_mail'], 'not even a new account');
     assert.deepEqual(refusal(await enter(s, g, { sub: '8', email: undefined })), [400, 'login_failed']);
+    // Ends like Gmail's, but is somebody's own domain.
+    await s.appLogin('ida@evilgmail.com');
+    assert.deepEqual(refusal(await enter(s, g, { sub: '11', email: 'ida@evilgmail.com' })), [409, 'use_mail']);
     assert.equal(rows(s, 'identities').length, 2);
 });
 
@@ -183,10 +186,18 @@ test('google: with a code from the mail the two are connected, and only for the 
     const { s, g } = await start(t);
     const email = 'boss@firma.example';
     const mine = await s.appUserId(await s.appLogin(email));
-    const { json: { error: { link } } } = await enter(s, g, { email });
     const ask = body => s.api('POST', '/login', { body });
-    assert.deepEqual(refusal(await ask({ email: 'other@example.com', link })), [410, 'handoff_expired'], 'another address');
+    assert.deepEqual(refusal(await ask({ email: 'other@example.com', link: (await enter(s, g, { email })).json.error.link })), [410, 'handoff_expired'], 'another address');
     assert.deepEqual(refusal(await ask({ email, link: 'x' })), [410, 'handoff_expired']);
+    // What is for the app's own login window and what is for the mail are not each other's.
+    const { code } = resultOf(await back(s, await open(s, g)));
+    assert.deepEqual(refusal(await ask({ email, link: code })), [410, 'handoff_expired']);
+    const { json: { error: { link: old } } } = await enter(s, g, { email });
+    assert.deepEqual(refusal(await fetchToken(s, old)), [410, 'handoff_expired']);
+    assert.equal((await ask({ email, link: old })).status, 202, 'and trying does not use it up');
+    s.time += 15 * MINUTE;
+    assert.deepEqual(refusal(await ask({ email, link: old })), [410, 'handoff_expired'], 'too old');
+    const { json: { error: { link } } } = await enter(s, g, { email });
     const asked = await ask({ email, link });
     assert.equal(asked.status, 202);
     assert.match(s.mails.at(-1).text, /forbinder også din konto med Google/);
@@ -216,7 +227,10 @@ test('google: whoever made an account with an old address does not wait there fo
 
     // The same with the link on the pages, and with the one who runs the mailbox.
     const second = await enter(s, g, { sub: '2', email: 'second@firma.example' });
+    // Nothing gives the maker a session on the pages today, so one is put there.
+    s.db.prepare("INSERT INTO sessions (hash, account_id, expires_at) SELECT 'maker', id, 9e15 FROM accounts WHERE email = 'second@firma.example'").run();
     await s.login('second@firma.example');
+    assert.equal(rows(s, 'sessions').filter(row => row.hash === 'maker').length, 0);
     assert.equal((await s.api('GET', '/account', { token: second.json.token })).status, 401);
     const third = await enter(s, g, { sub: '3', email: 'third@firma.example' });
     assert.equal((await enter(s, g, { sub: '4', email: 'third@firma.example', hd: 'firma.example' })).status, 200);
@@ -231,7 +245,9 @@ test('google: can be removed again, and goes with the account', async t => {
     assert.equal(removed.json.logins.google, false);
     const { json } = await enter(s, g);
     await back(s, await open(s, g)); // a result nobody fetches
-    assert.equal(rows(s, 'login_handoffs').length, 1);
+    g.claims = { sub: 'another', email: GMAIL };
+    await back(s, await open(s, g)); // and one with the same address
+    assert.equal(rows(s, 'login_handoffs').length, 2);
     assert.equal((await s.api('DELETE', '/account?confirm=1', { token: json.token })).status, 204);
     for (const table of ['accounts', 'identities', 'login_handoffs', 'unproven_emails']) assert.deepEqual(rows(s, table), [], table);
 });
@@ -279,4 +295,41 @@ test('google: never opens or makes the account of the stores\' reviewers', async
     const { s, g } = await start(t, { ...STORE_ENV, REVENUECAT_SANDBOX_USERS: id, REVIEW_LOGIN_EMAIL: email, REVIEW_LOGIN_CODE_HASH: codeHash(email, '480317'), REVIEW_LOGIN_APP_USER_ID: id });
     for (const claims of [{ email, hd: 'example.com' }, { email }]) assert.deepEqual(refusal(await enter(s, g, claims)), [400, 'login_failed']);
     assert.deepEqual(rows(s, 'accounts'), []);
+});
+
+test('google: the owner gets a stranger out by doing what the mail says', async t => {
+    const { s, g } = await start(t);
+    const email = 'ida@example.com';
+    await s.appLogin(email);
+    const verify = async body => (await s.api('POST', '/login/verify', { body: { loginId: (await s.api('POST', '/login', { body: { email, ...body } })).json.loginId, code: s.codeIn(s.mails.at(-1)) } })).json.token;
+    const link = async () => (await enter(s, g, { sub: 'stranger', email })).json.error.link;
+    await verify({ link: await link() }); // has read the owner's mail once
+    await settled();
+    assert.match(s.mails.at(-1).text, /fjern under Konto det, du ikke kender/);
+    const stranger = (await enter(s, g, { sub: 'stranger', email })).json.token;
+    const owner = await verify();
+    assert.equal((await s.api('DELETE', '/account/logins/google', { token: owner })).status, 200);
+    assert.equal((await s.api('GET', '/account', { token: stranger })).status, 401);
+    const after = await verify({ password: 'fire helt nye ord her' });
+    assert.equal((await s.api('GET', '/account', { token: after })).status, 200);
+    assert.deepEqual(refusal(await enter(s, g, { sub: 'stranger', email })), [409, 'use_mail']);
+});
+
+test('google: the notice only mentions a password when there can be one', async t => {
+    for (const on of ['1', '']) {
+        const { s, g } = await start(t, { PASSWORD_LOGIN: on });
+        await s.appLogin(GMAIL);
+        await enter(s, g);
+        assert.match(s.mails.at(-1).subject, /forbundet med Google/);
+        assert.equal(/ny adgangskode/.test(s.mails.at(-1).text), on === '1');
+    }
+});
+
+test('google: the cookie is Secure and host-bound on https, and one network gets 100 results an hour', async t => {
+    const { s } = await start(t, { BASE_URL: 'https://konto.example.com' });
+    const { headers } = await s.request(`/app/login/google?challenge=${s256('x')}`);
+    assert.match(headers.get('set-cookie'), /^__Host-qrtool-google=[\w.-]+; Path=\/; HttpOnly; SameSite=Lax; Max-Age=600; Secure$/);
+    const answers = [];
+    for (let i = 0; i < 101; i += 1) answers.push((await fetchToken(s, 'x')).status);
+    assert.deepEqual([answers.indexOf(429), answers[99]], [100, 410]);
 });

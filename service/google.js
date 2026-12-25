@@ -9,11 +9,13 @@ const TOKEN = 'https://oauth2.googleapis.com/token';
 const ISSUERS = ['https://accounts.google.com', 'accounts.google.com'];
 
 // Whether the address is this person's now. Google only vouches for its own: a Gmail address, or
-// one in a Workspace (hd). For others email_verified says that it was theirs once.
+// one in a Workspace (hd). For others email_verified says that it was theirs once. Google does not say that
+// hd is always the domain of the address, so another one costs a code by mail.
 // https://developers.google.com/identity/gsi/web/guides/verify-google-id-token
 function trustOf({ email_verified: verified, hd }, email) {
     if (verified !== true) return 'none';
-    return hd || email?.endsWith('@gmail.com') ? 'owner' : 'verified';
+    const domain = email?.split('@').at(-1);
+    return domain && [hd, 'gmail.com'].includes(domain) ? 'owner' : 'verified';
 }
 
 // Login with Google by the web server flow. Only the address and Google's id for the person are
