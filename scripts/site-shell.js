@@ -30,6 +30,7 @@ const PAGES = [
     { da: 'guides/qr-koder-til-restauranter.html', en: 'en/guides/qr-codes-for-restaurants.html', nav: 'guides', section: true },
     { da: 'guides/qr-koder-til-events.html', en: 'en/guides/qr-codes-for-events.html', nav: 'guides', section: true },
     { da: 'guides/visitkort-med-qr-kode.html', en: 'en/guides/business-cards-with-qr-code.html', nav: 'guides', section: true },
+    { da: 'guides/sikre-qr-koder.html', en: 'en/guides/qr-code-safety.html', nav: 'guides', section: true },
     { da: 'om-qr-tool.html', en: 'en/about.html' },
     { da: 'privatlivspolitik.html', en: 'en/privacy-policy.html' },
     { da: 'cookiepolitik.html', en: 'en/cookie-policy.html' },
