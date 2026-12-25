@@ -22,6 +22,9 @@
     <meta property="og:title" content="Scan QR-Kode Online - Gratis QR-Scanner">
     <meta property="og:description" content="Scan en QR-kode med kameraet eller upload et billede. Gratis, ingen app, alt foregår i din browser.">
     <meta property="og:image" content="https://qrtool.dk/og-image.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:site_name" content="QR Tool">
     <meta property="og:locale" content="da_DK">
 
     <!-- Twitter -->
@@ -77,27 +80,27 @@
         {
           "@type": "Question",
           "name": "Hvordan scanner jeg en QR-kode uden en app?",
-          "acceptedAnswer": {"@type": "Answer", "text": "På iPhone åbner du Kamera-appen og peger den mod koden, hvorefter en notifikation vises. På Android åbner du Kamera eller Google Lens og peger mod koden. Vil du læse en kode fra et billede eller et screenshot, kan du i stedet uploade billedet her på siden."}
+          "acceptedAnswer": {"@type": "Answer", "text": "På iPhone åbner du Kamera-appen og peger den mod koden. På Android åbner du Kamera eller Google Lens. Vil du læse en kode fra et billede eller et screenshot, så upload billedet her på siden i stedet."}
         },
         {
           "@type": "Question",
           "name": "Kan jeg scanne en QR-kode fra et billede eller screenshot?",
-          "acceptedAnswer": {"@type": "Answer", "text": "Ja. Tryk på Upload billede og vælg billedet eller screenshot'et med QR-koden. Koden læses i din browser, og du får indholdet med det samme."}
+          "acceptedAnswer": {"@type": "Answer", "text": "Ja. Tryk på Upload billede og vælg billedet med QR-koden. Koden læses i din browser, og du får indholdet med det samme."}
         },
         {
           "@type": "Question",
           "name": "Koster QR-scanneren noget?",
-          "acceptedAnswer": {"@type": "Answer", "text": "Nej. QR-scanneren er helt gratis og kræver ingen registrering eller login."}
+          "acceptedAnswer": {"@type": "Answer", "text": "Nej. Den er helt gratis og kræver hverken registrering eller login."}
         },
         {
           "@type": "Question",
           "name": "Bliver mit billede eller min QR-kode sendt til en server?",
-          "acceptedAnswer": {"@type": "Answer", "text": "Nej. Billedet og QR-koden bliver læst lokalt i din browser og sendes ikke til os eller nogen andre. Det gælder også WiFi-adgangskoder og kontaktoplysninger, som en QR-kode kan indeholde."}
+          "acceptedAnswer": {"@type": "Answer", "text": "Nej. Alt bliver læst lokalt i din browser og sendes ikke til os eller nogen andre - heller ikke hvis koden indeholder en WiFi-adgangskode eller kontaktoplysninger."}
         },
         {
           "@type": "Question",
           "name": "Hvorfor kan min QR-kode ikke scannes?",
-          "acceptedAnswer": {"@type": "Answer", "text": "Det skyldes oftest sløring, for lidt lys, for svag kontrast eller en beskadiget kode. Prøv at komme tættere på, tænde lyset, tørre linsen og holde telefonen helt stille. Et skarpt screenshot eller et billede i høj opløsning giver det bedste resultat."}
+          "acceptedAnswer": {"@type": "Answer", "text": "Det skyldes oftest sløring, for lidt lys, for svag kontrast eller en beskadiget kode. Prøv at komme tættere på, tænde lyset, tørre linsen og holde telefonen helt stille. Et skarpt screenshot giver det bedste resultat."}
         },
         {
           "@type": "Question",
@@ -186,8 +189,8 @@
                 <button type="button" id="stopScanBtn" class="btn btn-secondary scanner-stop-btn">Stop kamera</button>
             </div>
             <p class="scan-status" id="scanStatus" role="status" hidden></p>
-            <div id="scanResult" class="scan-result" hidden>
-                <h3>Resultat</h3>
+            <div id="scanResult" class="scan-result" role="group" tabindex="-1" aria-labelledby="scanResultTitle" aria-describedby="scanResultText" hidden>
+                <h3 id="scanResultTitle">Resultat</h3>
                 <p id="scanResultText"></p>
                 <div class="scan-result-actions">
                     <button type="button" id="scanCopyBtn" class="btn btn-secondary">Kopiér tekst</button>
