@@ -108,7 +108,7 @@ Et push til `master` får Dokploy til at bygge `Dockerfile` (Node bygger `dist/`
 
 - [docs/features.md](docs/features.md): hvad brugeren kan, type for type
 - [DEPLOYMENT.md](DEPLOYMENT.md): build, CI, udrulning og drift
-- [docs/dynamic-codes.md](docs/dynamic-codes.md): tjenesten bag dynamiske koder
+- [docs/dynamic-codes.md](docs/dynamic-codes.md): tjenesten bag dynamiske koder, også appens login med adgangskode, Google og Apple
 - [docs/csp.md](docs/csp.md): Content Security Policy og rapportloggen
 - [docs/quality-ci.md](docs/quality-ci.md): kvalitetsbudgetter i CI
 - [docs/design.md](docs/design.md): designtokens og UI-regler

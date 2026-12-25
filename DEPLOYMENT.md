@@ -109,6 +109,19 @@ Slukket, til `LINK_CHECK=1` er sat på `dynamisk`. Så længe svarer `/api/v1/li
 
 **Sluk:** fjern `LINK_CHECK`, og genstart. Trykte koder, konto og betaling er ikke berørt.
 
+### Login med adgangskode, Google og Apple i appen
+
+Slukket, til variablerne er sat på `dynamisk`. Hver af de tre tændes for sig, og appen viser kun knapper til det, der er tændt (`GET /api/v1/logins`). Siderne på konto.qrtool.dk er uændrede. Reglerne står i [Password, Google and Apple](docs/dynamic-codes.md#password-google-and-apple).
+
+1. **Først:** udrul `dynamisk` (databasen går fra version 6 til 7, så tag en backup), og kontrollér en trykt kode. Når loginnet skal tændes, så merge grenen `feature/app-login-policies` og udrul `web`: privatlivs- og cookiepolitikken skal fortælle om det fra samme dag.
+2. **Google:** opret en OAuth-klient af typen "Web application" i Google Cloud med svaradressen `https://konto.qrtool.dk/app/login/google/callback` og ingen JavaScript-adresser. Samtykkeskærmen skal have navn, `https://qrtool.dk`, privatlivspolitikken og vilkårene, være sat til "In production" og kun bede om `openid` og `email`.
+3. **Apple:** slå "Sign in with Apple" til på appens App ID, og lav en nøgle til det (`.p8`, kan kun hentes én gang). Ingen Services ID og ingen svaradresse. Registrér afsenderdomænet `qrtool.dk` og adressen i `MAIL_FROM` under "Sign in with Apple for Email Communication"; SPF skal passe. Ellers får kunder med skjult adresse ingen mails. Tilbyder iPhone-appen Google, skal den også tilbyde Apple.
+4. **Variabler:** `PASSWORD_LOGIN=1`, `GOOGLE_CLIENT_ID` og `GOOGLE_CLIENT_SECRET`, og de fire `APPLE_LOGIN_…`. Genstart. Loggen skal sige `login in the app: mailed code, password, Google, Apple`. Er en værdi forkert, står der hvilken, og kun det login er slukket.
+5. **Tjek** `https://konto.qrtool.dk/api/v1/logins`, `/health/logins` og en trykt kode. Log så ind i appen på hver måde, og slet en prøvekonto med Apple: QR Tool skal forsvinde fra "Log ind med Apple" i telefonens indstillinger.
+6. **Overvåg** `https://konto.qrtool.dk/health/logins`: 503 betyder, at Google eller Apple har fejlet tre gange i træk, eller at en slettet konto har ventet over et døgn på Apple. Svaret siger hvilket.
+
+**Sluk:** fjern variablerne, og genstart. Alle kan stadig logge ind med en kode på mail, og ingen bliver logget ud. Sluk først for Apple, når ingen slettede konti venter; ellers melder `/health/logins` det efter et døgn, og efter 30 dage bliver de opgivet.
+
 ### Cloudflares adresser
 
 Serveren kan nås uden om Cloudflare, og så kan hvem som helst skrive `cf-connecting-ip` selv. Tjenesten bruger derfor kun headeren, når den, der forbinder (sidste led i `X-Forwarded-For`, som Traefik skriver), har en af Cloudflares adresser. Ellers tæller grænserne den, der forbinder. Listen står i `service/client-ip.js` med dato og kilde.
@@ -130,6 +143,11 @@ Sundhedstjek uden om Cloudflare virker som før.
 Er der ingen ny migration i udgaven, så udrul det forrige image. Er der en, så **ret helst fremad** med en ny udgave: ældre kode nægter at starte på en nyere database, og så virker ingen af de trykte koder. Tag altid en backup (punkt 7) før en udrulning med en ny migration.
 
 Migration 3 (appen og RevenueCat), 4 (fortrydelser), 5 (ønsket om straksstart) og 6 (sletning hos RevenueCat) tilføjer kun kolonner og tabeller, så den gamle kode kan køre på databasen, når versionsnummeret sættes tilbage. Prøvet fra 5 til 3 og fra 6 til 5 og frem igen uden datatab. Gendan ikke en backup i stedet: så mangler de koder, køb og fortrydelser, der er kommet til siden, og en kode, der er trykt i mellemtiden, dør.
+
+**Fra version 7 til 6** (adgangskode, Google og Apple): følg punkt 3-5 herunder med `= 6` i punkt 4. Før den nye udgave udrulles igen, skal versionen ikke sættes: migration 7 kan køres to gange. `web` behøver kun at blive rullet tilbage, hvis politikkerne allerede fortæller om loginnet. Imens logger alle ind med en kode på mail, og de tre nye måder virker igen bagefter. To ting mangler, for den gamle udgave kender ikke tabellerne:
+
+- Slettes en konto imens, forsvinder adgangskode og forbindelser med den, men Apples adgang bliver ikke afsluttet. Kunden kan selv gøre det i telefonens indstillinger.
+- Beviser en ejer imens, at adressen er deres, mister den, der eventuelt lavede kontoen på forhånd, ikke sin adgang. Det sker, næste gang ejeren logger ind i den nye udgave.
 
 **Fra version 6 til 5:** følg punkt 3-6 herunder med `= 5` i punkt 4 og `= 6`, før den nye udgave udrulles igen. `web` behøver ikke at blive rullet tilbage. Den gamle udgave sletter ikke kunder hos RevenueCat. De, der venter, bliver slettet, når den nye kører igen, men id'erne på konti, der bliver slettet imens, gemmes ingen steder og kan ikke findes i databasen bagefter. Gør derfor sådan, hvis appen sælger:
 
