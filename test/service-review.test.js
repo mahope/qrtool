@@ -132,9 +132,9 @@ test('review login: answers, limits and waiting time are those of any other addr
     const special = await run(EMAIL, '198.51.100');
     const ordinary = await run('owner@example.com', '203.0.113');
     assert.deepEqual(special, ordinary);
-    assert.equal(special.filter(([, code]) => code === 'code_wrong').length, 60);
+    assert.equal(special.filter(([, code]) => code === 'code_wrong').length, 40);
     assert.equal(special.at(-1)[1], 'too_many_codes');
-    assert.equal(s.waits.length, 12, 'each answer waited as if a mail was sent, until the guesses were used up');
+    assert.equal(s.waits.length, 8, 'each answer waited as if a mail was sent, until the guesses were used up');
     s.time += DAY;
     assert.ok(await reviewer(s));
 });

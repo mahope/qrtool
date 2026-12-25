@@ -4,11 +4,12 @@ const crypto = require('node:crypto');
 
 const { transaction } = require('./db');
 const { parseEmail } = require('./email');
-const { HttpError } = require('./http');
+const { HttpError, widerThan } = require('./http');
 const mails = require('./mails');
 const { createPasswords } = require('./passwords');
 
-const DAY = 24 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 const LOGIN_MS = 15 * 60 * 1000;
 const HANDOFF_MS = 2 * 60 * 1000;
 const SESSION_MS = 30 * DAY;
@@ -16,42 +17,63 @@ const API_TOKEN_MS = 90 * DAY; // from the last day the app was used
 const CODE_ATTEMPTS = 5; // wrong guesses at one mailed code
 // Wrong guesses at the codes for one address, from one network and from all of them. A stranger's share must not close
 // for the owner, and all of them together must not have a chance: docs/dynamic-codes.md has the sum.
-const WRONG_CODES_FROM_ONE = 20;
-const WRONG_CODES_PER_DAY = 60;
+const WRONG_CODES_FROM_ONE = 10;
+const WRONG_CODES_PER_DAY = 40;
 const WRONG_PASSWORDS_PER_DAY = 20; // the same for passwords, counted apart so they never close for codes
+// Login mails to one address in LOGIN_MS, from one network and from all of them.
+const MAILS_FROM_ONE = 3;
+const MAILS = 5;
+const MANY_MAILS = 1000; // in a day, from the whole service: far more than the customers ask for
 
 const sha256 = text => crypto.createHash('sha256').update(text).digest('hex');
 const randomToken = () => crypto.randomBytes(32).toString('base64url');
 
 // Login by mail, for the pages (link and cookie) and the app (code and token).
 // The two kinds of keys are in separate tables, so neither opens the other's door.
-// networks, emails and guesses are limiters (http.js), one for each kind of key.
-function createLogins({ db, config, send, networks, emails, guesses, identities, log, now, passwords = createPasswords() }) {
+// networks, emails, codeGuesses and passwordGuesses are limiters (http.js), one for each kind of key.
+function createLogins({ db, config, send, networks, emails, codeGuesses, passwordGuesses, identities, log, now, passwords = createPasswords() }) {
     const { review } = config; // null, unless the stores are reviewing the app (review.js)
     const sending = new Map(); // address -> login mails the mail server has not answered for
-    const wrongCodes = email => `wrong-code:${email}`;
-    // Returns { giveBack }, or null at the limit. A whole /48 has one share: a rented server can have that many.
-    const takeGuess = (email, ip) => networks.take(wrongCodes(email), ip, WRONG_CODES_FROM_ONE, { windowMs: DAY, around: WRONG_CODES_FROM_ONE });
+    const mailsSent = new Map(); // hour -> login mails sent in it, for the monitor
+    // What one network does at one address. A whole /48 counts as one: a rented server can have that many.
+    const shareOf = (email, ip) => `${email} ${widerThan(ip)}`;
+    const noGuessLeft = (email, ip) => codeGuesses.full(shareOf(email, ip), WRONG_CODES_FROM_ONE) || codeGuesses.full(email, WRONG_CODES_PER_DAY);
     const session = db.prepare(`SELECT accounts.* FROM sessions JOIN accounts ON accounts.id = sessions.account_id
         WHERE sessions.hash = ? AND sessions.expires_at > ?`);
     const apiToken = db.prepare(`SELECT accounts.*, api_tokens.expires_at AS token_expires_at
         FROM api_tokens JOIN accounts ON accounts.id = api_tokens.account_id WHERE api_tokens.hash = ? AND api_tokens.expires_at > ?`);
 
-    // Sends a login mail within the limits. build() stores what the mail needs and returns it.
-    async function sendMail(email, ip, build) {
+    // Takes one of each: both, or none and null.
+    function takeBoth(limiter, [one, max], [other, otherMax], windowMs) {
+        if (limiter.full(one, max) || limiter.full(other, otherMax)) return null;
+        const slots = [limiter.take(one, max, windowMs), limiter.take(other, otherMax, windowMs)];
+        const giveBack = () => { for (const slot of slots) slot?.giveBack(); };
+        if (slots.every(Boolean)) return { giveBack };
+        giveBack();
+        return null;
+    }
+
+    // Before every counter for the address, or one network could fill the memory with addresses.
+    function countRequest(ip) {
         if (!networks.take('login', ip, 20)) throw new HttpError(429, 'tooMany');
+    }
+
+    // Sends a login mail within the limits for the address. build() stores what the mail needs and returns it.
+    async function sendMail(email, ip, build) {
         // Anyone can ask for links to someone else's address. The window is as long
         // as a link lives, so an owner who is refused still has working links in the
         // inbox. The slot is taken before sending, or parallel requests would pass
         // the limit, and given back if the mail fails. Until then nothing may have
-        // arrived, so the refusal must not say that links were sent.
-        const slot = emails.take(`login:${email}`, 5, LOGIN_MS);
+        // arrived, so the refusal must not say that links were sent. One network cannot
+        // have them all, or it could keep the owner from ever getting a code in the app.
+        const slot = takeBoth(emails, [shareOf(email, ip), MAILS_FROM_ONE], [email, MAILS], LOGIN_MS);
         if (!slot) throw new HttpError(429, sending.has(email) ? 'stillSending' : 'alreadySent', { email });
         sending.set(email, (sending.get(email) || 0) + 1);
         try {
             await send(email, await build());
+            countMail();
         } catch (error) {
-            slot.count -= 1;
+            slot.giveBack();
             throw error;
         } finally {
             const left = sending.get(email) - 1;
@@ -60,13 +82,32 @@ function createLogins({ db, config, send, networks, emails, guesses, identities,
         }
     }
 
+    function countMail() {
+        const hour = Math.floor(now() / HOUR);
+        mailsSent.set(hour, (mailsSent.get(hour) || 0) + 1);
+        for (const old of mailsSent.keys()) if (old <= hour - 24) mailsSent.delete(old);
+    }
+
+    function mailsInADay() {
+        const since = Math.floor(now() / HOUR) - 24;
+        return [...mailsSent].reduce((sum, [hour, count]) => sum + (hour > since ? count : 0), 0);
+    }
+
+    // For a monitor outside the service: never an address. Guessing at many addresses at once keeps
+    // within the limits for each, but every five guesses need a mail.
+    const figures = () => `login mails in the last 24 hours: ${mailsInADay()}`;
+    const problem = () => (mailsInADay() >= MANY_MAILS ? `${figures()}, which is more than customers need` : null);
+
     function newLink(email, lang) {
         const token = randomToken();
         db.prepare('INSERT INTO login_tokens (hash, email, lang, expires_at) VALUES (?, ?, ?, ?)').run(sha256(token), email, lang, now() + LOGIN_MS);
         return `${config.baseUrl}/login/${token}`;
     }
 
-    const sendLink = (email, lang, ip) => sendMail(email, ip, () => mails.login({ lang, url: newLink(email, lang), config }));
+    async function sendLink(email, lang, ip) {
+        countRequest(ip);
+        await sendMail(email, ip, () => mails.login({ lang, url: newLink(email, lang), config }));
+    }
 
     // Returns the id the app must send back with the code. The code's hash includes
     // it, so the few possible codes cannot be tried against a copy of the database,
@@ -78,9 +119,8 @@ function createLogins({ db, config, send, networks, emails, guesses, identities,
     async function sendCode(email, lang, ip, { password, link } = {}) {
         const identity = link === undefined ? null : db.prepare('SELECT * FROM login_handoffs WHERE hash = ? AND challenge IS NULL AND email = ? AND expires_at > ?').get(sha256(link), email, now());
         if (link !== undefined && !identity) throw new HttpError(410, 'handoffExpired');
-        const guess = takeGuess(email, ip);
-        if (!guess || emails.full(wrongCodes(email), WRONG_CODES_PER_DAY)) throw new HttpError(429, 'tooManyCodes');
-        guess.giveBack(); // only to see that a code can be used
+        countRequest(ip);
+        if (noGuessLeft(email, ip)) throw new HttpError(429, 'tooManyCodes'); // the code could not be used
         const loginId = randomToken();
         await sendMail(email, ip, async () => {
             const hash = password === undefined ? null : await passwords.hash(password);
@@ -104,8 +144,13 @@ function createLogins({ db, config, send, networks, emails, guesses, identities,
     // whoever made the account is logged out and loses the way in: else they could wait there for the owner.
     function prove({ id }) {
         if (!db.prepare('DELETE FROM unproven_emails WHERE account_id = ?').run(id).changes) return;
-        db.prepare('DELETE FROM sessions WHERE account_id = ?').run(id);
-        db.prepare('DELETE FROM api_tokens WHERE account_id = ?').run(id);
+        shutOut(id);
+    }
+
+    // Afterwards only the mailbox opens the account.
+    function shutOut(id) {
+        endAccess(id);
+        db.prepare('DELETE FROM passwords WHERE account_id = ?').run(id);
         for (const provider of identities.providersOf(id)) identities.remove(id, provider);
     }
 
@@ -148,26 +193,30 @@ function createLogins({ db, config, send, networks, emails, guesses, identities,
     }
 
     // Returns the app's token. The counters are taken first and given back after a right code.
-    function useCode(loginId, code, ip) {
+    // logoutOthers is for an owner who has had a stranger in: it leaves nobody else and no way in but this
+    // code and what it adds. All at once, because a stranger who is still in can undo a login that comes first.
+    function useCode(loginId, code, ip, { logoutOthers = false } = {}) {
         const networkSlot = networks.take('wrong code', ip, 30);
         if (!networkSlot) throw new HttpError(429, 'tooMany');
         const row = db.prepare('SELECT * FROM login_codes WHERE hash = ? AND expires_at > ? AND attempts < ?').get(sha256(loginId), now(), CODE_ATTEMPTS);
         if (!row) throw new HttpError(410, 'codeExpired');
-        const guess = takeGuess(row.email, ip);
-        const slot = guess && emails.take(wrongCodes(row.email), WRONG_CODES_PER_DAY, DAY);
-        if (!slot) throw new HttpError(429, 'tooManyCodes');
+        const guess = takeBoth(codeGuesses, [shareOf(row.email, ip), WRONG_CODES_FROM_ONE], [row.email, WRONG_CODES_PER_DAY], DAY);
+        if (!guess) throw new HttpError(429, 'tooManyCodes');
         if (!isRight(row, loginId, code)) {
             db.prepare('UPDATE login_codes SET attempts = attempts + 1 WHERE hash = ?').run(row.hash);
             throw new HttpError(400, 'codeWrong');
         }
         networkSlot.giveBack();
         guess.giveBack();
-        slot.count -= 1;
         const { token, account, added } = transaction(db, () => {
             const known = accountOf(row.email);
             const additions = db.prepare('SELECT * FROM login_additions WHERE login = ?').get(row.hash);
             db.prepare('DELETE FROM login_codes WHERE hash = ?').run(row.hash);
             const opened = openProven(row);
+            if (logoutOthers) {
+                shutOut(opened.id);
+                endMails(opened.email);
+            }
             if (additions?.password) setPassword(opened, additions.password);
             if (additions?.provider) identities.add(opened.id, additions);
             return { token: newToken(opened.id), account: opened, added: known ? [additions?.password && 'password', additions?.provider].filter(Boolean) : [] };
@@ -239,17 +288,22 @@ function createLogins({ db, config, send, networks, emails, guesses, identities,
         return token;
     }
 
-    // Logs everybody out, and ends the links and codes on their way: whoever sets a new password or removes a way in
-    // may do it because somebody else got in. `but` is the token of the one who does it.
-    function endAll({ id, email }, but = '') {
+    // Logs everybody out, but the one who has the token.
+    function endAccess(id, but = '') {
         db.prepare('DELETE FROM sessions WHERE account_id = ?').run(id);
         db.prepare('DELETE FROM api_tokens WHERE account_id = ? AND hash <> ?').run(id, sha256(but));
+    }
+
+    // Ends the links and codes on their way. Only for somebody who has just used one: they are in the owner's
+    // inbox, and a stranger with a token could otherwise go on ending them and keep the owner out.
+    function endMails(email) {
         db.prepare('DELETE FROM login_tokens WHERE email = ?').run(email);
         db.prepare('DELETE FROM login_codes WHERE email = ?').run(email);
     }
 
     function setPassword(account, hash) {
-        endAll(account);
+        endAccess(account.id);
+        endMails(account.email);
         db.prepare('INSERT OR REPLACE INTO passwords (account_id, hash, created_at) VALUES (?, ?, ?)').run(account.id, hash, now());
     }
 
@@ -265,7 +319,7 @@ function createLogins({ db, config, send, networks, emails, guesses, identities,
         if (!networks.take('password', ip, 100)) throw new HttpError(429, 'tooMany');
         const networkSlot = networks.take('wrong password', ip, 30);
         if (!networkSlot) throw new HttpError(429, 'tooMany');
-        const slot = guesses.take(email, WRONG_PASSWORDS_PER_DAY, DAY);
+        const slot = passwordGuesses.take(email, WRONG_PASSWORDS_PER_DAY, DAY);
         if (!slot) throw new HttpError(429, 'tooManyPasswords');
         const stored = () => db.prepare('SELECT account_id AS id, hash FROM passwords JOIN accounts ON accounts.id = account_id WHERE email = ?').get(email);
         const before = stored();
@@ -274,14 +328,14 @@ function createLogins({ db, config, send, networks, emails, guesses, identities,
             right = await passwords.verify(password, before?.hash ?? null);
         } catch (error) {
             networkSlot.giveBack();
-            slot.count -= 1;
+            slot.giveBack();
             throw error;
         }
         // It may have been changed or removed, or the account deleted, while this was calculated.
         const after = stored();
         if (!right || after?.id !== before.id || after.hash !== before.hash) throw new HttpError(400, 'loginWrong');
         networkSlot.giveBack();
-        slot.count -= 1;
+        slot.giveBack();
         return transaction(db, () => newToken(before.id));
     }
 
@@ -293,12 +347,12 @@ function createLogins({ db, config, send, networks, emails, guesses, identities,
         };
     }
 
-    // way is password, google or apple.
+    // way is password, google or apple. Whoever removes one may do it because somebody else got in that way.
     function removeWay(account, way, token) {
         transaction(db, () => {
             if (way === 'password') db.prepare('DELETE FROM passwords WHERE account_id = ?').run(account.id);
             else identities.remove(account.id, way);
-            endAll(account, token);
+            endAccess(account.id, token);
         });
         identities.revokeSoon();
     }
@@ -318,7 +372,7 @@ function createLogins({ db, config, send, networks, emails, guesses, identities,
     }
 
     return {
-        clean, endOthers: (account, token) => transaction(db, () => endAll(account, token)), enter, handOff, linkLanguage, removeWay, sendCode, sendLink, tokenAccount, useCode, useHandoff, useLink, usePassword, waysIn,
+        clean, endOthers: (account, token) => transaction(db, () => endAccess(account.id, token)), enter, figures, handOff, linkLanguage, problem, removeWay, sendCode, sendLink, tokenAccount, useCode, useHandoff, useLink, usePassword, waysIn,
         sessionAccount: value => session.get(sha256(value), now()),
         endSession: value => db.prepare('DELETE FROM sessions WHERE hash = ?').run(sha256(value)),
         endToken: token => db.prepare('DELETE FROM api_tokens WHERE hash = ?').run(sha256(token))

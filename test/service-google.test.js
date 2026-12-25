@@ -256,7 +256,7 @@ test('google: when it does not answer, the monitor hears it, visitors cannot cau
     const { s, g } = await start(t);
     const cookie = await s.subscriber();
     const { slug } = await s.createCode(cookie);
-    const health = async () => (({ status, text }) => [status, text])(await s.request('/health/logins'));
+    const health = async () => (({ status, text }) => [status, text.split('\n')[0]])(await s.request('/health/logins'));
     for (let i = 0; i < 5; i += 1) resultOf(await back(s, { ...await open(s, g), code: 'made-up' }));
     assert.deepEqual(await health(), [200, 'ok']);
     const failures = [
@@ -301,18 +301,31 @@ test('google: the owner gets a stranger out by doing what the mail says', async 
     const { s, g } = await start(t);
     const email = 'ida@example.com';
     await s.appLogin(email);
-    const verify = async body => (await s.api('POST', '/login/verify', { body: { loginId: (await s.api('POST', '/login', { body: { email, ...body } })).json.loginId, code: s.codeIn(s.mails.at(-1)) } })).json.token;
+    const verify = async (body, more) => (await s.api('POST', '/login/verify', { body: { ...more, loginId: (await s.api('POST', '/login', { body: { email, ...body } })).json.loginId, code: s.codeIn(s.mails.at(-1)) } })).json.token;
     const link = async () => (await enter(s, g, { sub: 'stranger', email })).json.error.link;
     await verify({ link: await link() }); // has read the owner's mail once
     await settled();
-    assert.match(s.mails.at(-1).text, /fjern under Konto det, du ikke kender/);
+    assert.match(s.mails.at(-1).text, /slå "Log alle andre ud" til/);
     const stranger = (await enter(s, g, { sub: 'stranger', email })).json.token;
-    const owner = await verify();
-    assert.equal((await s.api('DELETE', '/account/logins/google', { token: owner })).status, 200);
+    const owner = await verify({ password: 'fire helt nye ord her' }, { logoutOthers: true });
     assert.equal((await s.api('GET', '/account', { token: stranger })).status, 401);
-    const after = await verify({ password: 'fire helt nye ord her' });
-    assert.equal((await s.api('GET', '/account', { token: after })).status, 200);
+    assert.deepEqual((await s.api('GET', '/account', { token: owner })).json.logins, { password: true, google: false, apple: false });
     assert.deepEqual(refusal(await enter(s, g, { sub: 'stranger', email })), [409, 'use_mail']);
+});
+
+test('google: a code that logs out the others connects its own Google, and drops the one that was there', async t => {
+    const { s, g } = await start(t);
+    const email = 'ida@example.com';
+    await s.appLogin(email);
+    const connect = async (sub, more) => {
+        const { link } = (await enter(s, g, { sub, email })).json.error;
+        const { json } = await s.api('POST', '/login', { body: { email, link } });
+        return (await s.api('POST', '/login/verify', { body: { loginId: json.loginId, code: s.codeIn(s.mails.at(-1)), ...more } })).status;
+    };
+    assert.equal(await connect('stranger'), 200);
+    await settled();
+    assert.equal(await connect('owner', { logoutOthers: true }), 200);
+    assert.deepEqual(rows(s, 'identities').map(row => row.subject), ['owner']);
 });
 
 test('google: the notice only mentions a password when there can be one', async t => {

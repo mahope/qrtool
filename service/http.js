@@ -36,17 +36,26 @@ const CLEAN_MS = 10 * 1000;
 // either the oldest one goes (for networks, of which a stranger has plenty), or the least used
 // one, never one that has reached its limit: that is for the limits on a mail address or an
 // account, which nobody may lift by filling the memory. So keep the two kinds apart.
-function createLimiter(now, { maxKeys = 100000, evict = 'least used', name = 'keys', log = () => {} } = {}) {
-    const hits = new Map(); // the oldest first
+// The window starts with the first hit and ends for all of them at once, or each hit counts for its own
+// time (`sliding`): then nobody gets twice the limit by waiting for the change.
+function createLimiter(now, { maxKeys = 100000, evict = 'least used', name = 'keys', log = () => {}, sliding = false } = {}) {
+    const hits = new Map(); // key -> { max, ends: when each hit stops counting }, the oldest key first
     let cleanedAt = -Infinity;
     let fullAt = -Infinity;
     let loggedAt = -Infinity;
 
+    // The entry with the hits that still count, or undefined.
+    function current(key) {
+        const entry = hits.get(key);
+        while (entry?.ends[0] <= now()) entry.ends.shift();
+        return entry?.ends.length ? entry : void hits.delete(key);
+    }
+
     function leastUsed() {
         let least = null;
-        for (const [key, entry] of hits) {
-            if (entry.count >= entry.max || entry.count >= least?.count) continue;
-            least = { key, count: entry.count };
+        for (const [key, { ends, max }] of hits) {
+            if (ends.length >= max || ends.length >= least?.count) continue;
+            least = { key, count: ends.length };
             if (least.count <= 1) break;
         }
         return least?.key;
@@ -65,26 +74,32 @@ function createLimiter(now, { maxKeys = 100000, evict = 'least used', name = 'ke
         return hits.delete(evict === 'oldest' ? hits.keys().next().value : leastUsed());
     }
 
-    // Returns the counter, so the caller can give the hit back, or null at the limit.
+    // Returns { giveBack }, or null at the limit. A key without hits is not kept, so what is refused or
+    // given back takes no room. Ask for the limit a stranger pays for before the one on somebody's address.
     const take = (key, max, windowMs = HOUR) => {
-        let entry = hits.get(key);
-        if (!entry || entry.until <= now()) {
-            hits.delete(key); // to come last again
+        let entry = current(key);
+        if (entry?.ends.length >= max) return null;
+        if (!entry) {
             if (!makeRoom()) return null;
-            entry = { count: 0, max, until: now() + windowMs };
+            entry = { max, ends: [] };
             hits.set(key, entry);
         }
-        if (entry.count >= max) return null;
-        entry.count += 1;
-        return entry;
+        const end = sliding || !entry.ends.length ? now() + windowMs : entry.ends[0];
+        entry.ends.push(end);
+        let given = false;
+        return {
+            giveBack() {
+                const place = given ? -1 : entry.ends.lastIndexOf(end);
+                given = true;
+                if (place >= 0) entry.ends.splice(place, 1);
+                if (!entry.ends.length && hits.get(key) === entry) hits.delete(key);
+            }
+        };
     };
-    const full = (key, max) => {
-        const entry = hits.get(key);
-        return Boolean(entry && entry.until > now() && entry.count >= max);
-    };
+    const full = (key, max) => current(key)?.ends.length >= max;
     function clean() {
         cleanedAt = now();
-        for (const [key, entry] of hits) if (entry.until <= now()) hits.delete(key);
+        for (const [key, { ends }] of hits) if (ends.at(-1) <= now()) hits.delete(key);
     }
     // What a monitor outside the service needs to hear, or null. Never a key.
     const problem = () => (now() - fullAt < HOUR ? `too many ${name}` : null);
@@ -105,12 +120,16 @@ function createNetworkLimiter(now, options) {
         if (limiter.full(key(network), max)) return null;
         const wide = widerThan(network);
         const counters = [];
+        const giveBack = () => { for (const counter of counters) counter.giveBack(); };
         for (const [of, limit] of wide === network ? [[network, max]] : [[wide, around], [network, max]]) {
             const counter = limiter.take(key(of), limit, windowMs);
-            if (!counter) return null;
+            if (!counter) {
+                giveBack();
+                return null;
+            }
             counters.push(counter);
         }
-        return { giveBack: () => { for (const counter of counters) counter.count -= 1; } };
+        return { giveBack };
     }
     return { take, clean: limiter.clean, problem: limiter.problem };
 }
