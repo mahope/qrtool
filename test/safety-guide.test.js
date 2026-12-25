@@ -50,14 +50,16 @@ const HELP = {
         'MitID Support på 33 98 00 10. De har åbent kl. 8-20 på hverdage og kl. 10-16 i weekender, på helligdage og Grundlovsdag. Den 24. og 31. december har de åbent kl. 10-14.',
         'Uden for åbningstiden kan Cyberhotlinen spærre det på 33 37 00 37.',
         'Anmeld svindel på politi.dk, eller ring 114.',
-        'Cyberhotline for digital sikkerhed hjælper på 33 37 00 37, kl. 8-20 på hverdage og kl. 10-16 i weekender og på helligdage.'
+        'Cyberhotline for digital sikkerhed hjælper på 33 37 00 37, kl. 8-20 på hverdage og kl. 10-16 i weekender og på helligdage.',
+        'De vælger selv, om de tjekker den, og du kan selv få sværere ved at låne. Du skal logge på med MitID. Er dit spærret, så spørg Cyberhotlinen til råds.'
     ],
     en: [
         'Nets, which answers day and night: +45 44 89 29 29 for Dankort, Visa/Dankort and Visa Electron +45 44 89 27 50 for Mastercard and Visa',
         'MitID Support on +45 33 98 00 10. They are open 8-20 on weekdays and 10-16 at weekends, on public holidays and on Constitution Day (5 June). On 24 and 31 December they are open 10-14.',
         'Outside those hours, the Cyberhotline can block it on +45 33 37 00 37.',
         'Report fraud at politi.dk, or call 114 in Denmark.',
-        'The Danish Cyberhotline helps on +45 33 37 00 37, 8-20 on weekdays and 10-16 at weekends and on public holidays.'
+        'The Danish Cyberhotline helps on +45 33 37 00 37, 8-20 on weekdays and 10-16 at weekends and on public holidays.',
+        'Checking it is optional, and borrowing can become harder for you too. You need MitID to add it. If yours is blocked, ask the Cyberhotline for advice.'
     ]
 };
 test('safety guide: every number can be called, and is the one that is written', () => {
@@ -95,29 +97,37 @@ test('safety guide: what the app checks is only told in the app', () => {
 });
 
 const codes = html => [...html.matchAll(/<code>([^<]+)<\/code>/g)].map(([, code]) => code);
-// The rule as the page puts it: refuse an @, end the name at one of the listed characters,
-// refuse a name with anything unusual in it, and trust only the end of what is left.
+// The rule as the page puts it: refuse an @ before the first of the characters listed with it,
+// end the name at one of the listed characters, refuse a name with anything unusual in it,
+// and trust only the end of what is left, with a dot or nothing right before it.
 const addressArticle = file => {
     const body = articles(file).find(([, id]) => id === 'address')[2];
     const [steps, addresses, answers] = [...body.matchAll(/<ol[^>]*>([\s\S]*?)<\/ol>/g)].map(([, ol]) => [...ol.matchAll(/<li>([\s\S]*?)<\/li>/g)].map(([, li]) => li));
     const [scheme, ...ends] = codes(steps[1]);
+    const [at, , ...stops] = codes(steps[0]);
+    const before = (text, marks) => {
+        const end = [...text].findIndex(char => marks.includes(char));
+        return end < 0 ? text : text.slice(0, end);
+    };
     const name = address => {
-        if (address.includes(codes(steps[0])[0])) return null;
         const rest = address.slice(scheme.length);
-        const end = [...rest].findIndex(char => ends.includes(char));
-        const found = end < 0 ? rest : rest.slice(0, end);
+        if (before(rest, stops).includes(at)) return null;
+        const found = before(rest, ends);
         return /^[\p{L}\p{N}.-]+$/u.test(found) ? found : null;
     };
     const goal = codes(body.slice(body.indexOf('<h3>')))[0];
-    return { name, goal, addresses: addresses.flatMap(codes), answers };
+    const atEnd = /det sidste i navnet|the last part of the name/.test(steps[3]);
+    const dotted = /Lige foran må der kun stå et punktum eller ingenting|Only a dot, or nothing, may come right before it/.test(steps[3]);
+    const trusts = found => (!atEnd ? found.startsWith(goal) : dotted ? belongs(found, goal) : found.endsWith(goal));
+    return { name, trusts, goal, addresses: addresses.flatMap(codes), answers };
 };
 const belongs = (host, goal) => host === goal || host.endsWith(`.${goal}`);
 
 test('safety guide: the answers are what a browser would say, and the addresses belong to nobody', () => {
     for (const file of FILES) {
         const { goal, addresses, answers } = addressArticle(file);
-        assert.equal(addresses.length, 5, file);
-        assert.equal(answers.length, 5, file);
+        assert.equal(addresses.length, 6, file);
+        assert.equal(answers.length, 6, file);
         addresses.forEach((address, i) => {
             const host = new URL(address).hostname;
             assert.match(host, /\.example$/, file);
@@ -131,18 +141,19 @@ test('safety guide: the answers are what a browser would say, and the addresses 
 
 test('safety guide: whoever follows the rule never trusts a site the browser does not open', () => {
     for (const file of FILES) {
-        const { name, goal, addresses } = addressArticle(file);
+        const { name, trusts, goal, addresses } = addressArticle(file);
         const bad = 'pay-here.example';
         const tricks = [
             ...['/', '?', '#', ':443/', '\\', '\\.', '?x=app.', '#/', '/@', '.'].map(mark => `https://${bad}${mark}${goal}`),
-            ...['@', ':443@', '/@', '%2e', '\u3002', '.', '-'].map(mark => `https://${goal}${mark}${bad}/`)
+            ...['@', ':443@', '/@', '%2e', '\u3002', '.', '-'].map(mark => `https://${goal}${mark}${bad}/`),
+            ...['ny', 'sikker-'].map(prefix => `https://${prefix}${goal}/`)
         ];
         for (const address of [...addresses, ...tricks]) {
             const read = name(address);
-            if (read !== null) assert.equal(belongs(read, goal), belongs(new URL(address).hostname, goal), `${file}: ${address}`);
+            if (read !== null) assert.equal(trusts(read), belongs(new URL(address).hostname, goal), `${file}: ${address}`);
         }
         // Refusing everything would pass too.
-        for (const address of [...addresses, `https://${goal}`, `https://${goal}:443/`, `https://${goal}?a=b`]) assert.equal(name(address), new URL(address).hostname, `${file}: ${address}`);
+        for (const address of [...addresses, `https://${goal}`, `https://${goal}:443/`, `https://${goal}?a=b`, 'https://www.tiktok.com/@navn']) assert.equal(name(address), new URL(address).hostname, `${file}: ${address}`);
     }
 });
 

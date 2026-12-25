@@ -199,20 +199,21 @@
                 <h2>Tjek adressen, før du åbner den</h2>
                 <p>Når du scanner et link, kan du som regel se adressen, før siden åbner. Sådan læser du den:</p>
                 <ol class="guide-list">
-                    <li>Står der et <code>@</code> i adressen, så lad være med at åbne den. Tegnet kan skjule, hvor du ender.</li>
+                    <li>Står der et <code>@</code> mellem <code>https://</code> og det næste <code>/</code>, <code>?</code> eller <code>#</code>, så åbn ikke adressen. Tegnet kan skjule, hvor du ender.</li>
                     <li>Læs navnet, der står efter <code>https://</code>. Det slutter ved det første <code>/</code>, <code>?</code>, <code>#</code> eller <code>:</code>. Er der ingen af dem, er hele resten navnet.</li>
                     <li>Er der andet i navnet end bogstaver, tal, punktum og bindestreg, så lad også være med at åbne den.</li>
-                    <li>Se på det sidste i navnet, lige før det slutter. Det er den side, du kommer til. Alt andet i adressen kan svindlere bruge til at narre dig.</li>
+                    <li>Se på det sidste i navnet, lige før det slutter. Det er den side, du kommer til. Lige foran må der kun stå et punktum eller ingenting: <code>nymitid.dk</code> er ikke <code>mitid.dk</code>. Alt andet i adressen kan svindlere bruge til at narre dig.</li>
                 </ol>
-                <p>MitID giver selv <code>www.MitID.dk</code> og <code>DinBank.MitID.dk</code> som eksempler på ægte adresser. Begge har MitID.dk til sidst.</p>
+                <p>MitID giver selv <code>www.MitID.dk</code> og <code>DinBank.MitID.dk</code> som eksempler på ægte adresser. Begge slutter på MitID.dk med et punktum lige foran.</p>
                 <h3>Prøv selv</h3>
-                <p>Du vil betale på <code>minpark.example</code>. Endelsen .example bruges kun til eksempler, så læs den som .dk. Hvilke af de fem adresser hører til siden?</p>
+                <p>Du vil betale på <code>minpark.example</code>. Endelsen .example bruges kun til eksempler, så læs den som .dk. Hvilke af de seks adresser hører til siden?</p>
                 <ol class="guide-list">
                     <li><code>https://minpark.example.betal.example/</code></li>
                     <li><code>https://app.minpark.example/billet</code></li>
                     <li><code>https://betal.example/minpark.example</code></li>
                     <li><code>https://betal.example?minpark.example</code></li>
                     <li><code>https://mlnpark.example/</code></li>
+                    <li><code>https://nyminpark.example/</code></li>
                 </ol>
                 <h3>Svar</h3>
                 <ol class="guide-list">
@@ -221,6 +222,7 @@
                     <li>Nej. Navnet slutter ved skråstregen. Det, der står bagefter, er ikke siden.</li>
                     <li>Nej. Navnet slutter ved spørgsmålstegnet, så du kommer til betal.example.</li>
                     <li>Nej. Der står et l i stedet for et i i "min".</li>
+                    <li>Nej. Der står "ny" lige foran uden et punktum imellem, så det er en anden side.</li>
                 </ol>
                 <p>Et forkortet link viser ikke, hvor det ender. Er du i tvivl, så skriv selv adressen i browseren.</p>
                 <p class="note sources">Kilde: <a href="https://www.mitid.dk/sikkerhed/phishing/falske-hjemmesider/">MitID om falske hjemmesider</a>.</p>

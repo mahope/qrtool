@@ -199,20 +199,21 @@
                 <h2>Check the address before you open it</h2>
                 <p>When you scan a link, you can usually see the address before the page opens. This is how to read it:</p>
                 <ol class="guide-list">
-                    <li>If there is an <code>@</code> in the address, do not open it. It can hide where you will end up.</li>
+                    <li>If there is an <code>@</code> between <code>https://</code> and the next <code>/</code>, <code>?</code> or <code>#</code>, do not open the address. It can hide where you will end up.</li>
                     <li>Read the name that comes after <code>https://</code>. It ends at the first <code>/</code>, <code>?</code>, <code>#</code> or <code>:</code>. If there are none, the name is all that is left.</li>
                     <li>If the name has anything but letters, numbers, dots and hyphens in it, do not open the address either.</li>
-                    <li>Look at the last part of the name, just before it ends. That is the site you will reach. Scammers can use everything else in the address to fool you.</li>
+                    <li>Look at the last part of the name, just before it ends. That is the site you will reach. Only a dot, or nothing, may come right before it: <code>nymitid.dk</code> is not <code>mitid.dk</code>. Scammers can use everything else in the address to fool you.</li>
                 </ol>
-                <p>MitID, the Danish digital ID, gives <code>www.MitID.dk</code> and <code>DinBank.MitID.dk</code> as examples of genuine addresses. Both have MitID.dk at the end.</p>
+                <p>MitID, the Danish digital ID, gives <code>www.MitID.dk</code> and <code>DinBank.MitID.dk</code> as examples of genuine addresses. Both end with MitID.dk, with a dot right before it.</p>
                 <h3>Try it yourself</h3>
-                <p>You want to pay at <code>citypark.example</code>. The ending .example is only used for examples, so read it as .com. Which of these five addresses belong to the site?</p>
+                <p>You want to pay at <code>citypark.example</code>. The ending .example is only used for examples, so read it as .com. Which of these six addresses belong to the site?</p>
                 <ol class="guide-list">
                     <li><code>https://citypark.example.pay.example/</code></li>
                     <li><code>https://app.citypark.example/ticket</code></li>
                     <li><code>https://pay.example/citypark.example</code></li>
                     <li><code>https://pay.example?citypark.example</code></li>
                     <li><code>https://cltypark.example/</code></li>
+                    <li><code>https://newcitypark.example/</code></li>
                 </ol>
                 <h3>Answers</h3>
                 <ol class="guide-list">
@@ -221,6 +222,7 @@
                     <li>No. The name ends at the slash. What comes after it is not the site.</li>
                     <li>No. The name ends at the question mark, so you will reach pay.example.</li>
                     <li>No. There is an l instead of an i in "city".</li>
+                    <li>No. It says "new" right before the name with no dot between them, so it is a different site.</li>
                 </ol>
                 <p>A shortened link does not show where it ends. If in doubt, type the address into the browser yourself.</p>
                 <p class="note sources">Source: <a href="https://www.mitid.dk/en-gb/security/phishing/fake-websites/">MitID on fake websites</a>.</p>
