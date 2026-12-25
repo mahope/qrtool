@@ -41,11 +41,12 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
     const limits = {
         loginNetworks: createNetworkLimiter(now, memory('networks at login')),
         loginEmails: createLimiter(now, memory('email addresses at login')),
+        passwords: createLimiter(now, memory('email addresses at login with a password')),
         formNetworks: createNetworkLimiter(now, memory('networks at the forms')),
         receipts: createLimiter(now, memory('email addresses for receipts')),
         accounts: createLimiter(now, memory('accounts in the app'))
     };
-    const logins = createLogins({ db, config, send, networks: limits.loginNetworks, emails: limits.loginEmails, now });
+    const logins = createLogins({ db, config, send, networks: limits.loginNetworks, emails: limits.loginEmails, guesses: limits.passwords, log, now });
     const storeDeletions = createStoreDeletions({ db, config, store, log, now });
     const accounts = createAccounts({ db, config, billing, safety, storeDeletions, now });
     const withdrawals = createWithdrawals({ db, config, send, log, now });

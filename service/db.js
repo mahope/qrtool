@@ -124,6 +124,57 @@ CREATE TABLE store_deletions (
     attempts INTEGER NOT NULL DEFAULT 0,
     next_at INTEGER NOT NULL
 ) STRICT;
+`, `
+-- Login in the app with a password, Google or Apple. Only new tables, and only when they are not there,
+-- so that the version before can run on this database and this one again after it (DEPLOYMENT.md).
+CREATE TABLE IF NOT EXISTS passwords (
+    account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+    hash TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+) STRICT;
+-- Who the account is at Google or Apple. token is Apple's, for ending the access when the account is deleted.
+CREATE TABLE IF NOT EXISTS identities (
+    provider TEXT NOT NULL CHECK (provider IN ('google', 'apple')),
+    subject TEXT NOT NULL,
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    token TEXT,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (provider, subject)
+) STRICT;
+CREATE INDEX IF NOT EXISTS identities_account ON identities(account_id);
+-- What the account gets when a mailed code is used: a new password or an identity.
+CREATE TABLE IF NOT EXISTS login_additions (
+    login TEXT PRIMARY KEY REFERENCES login_codes(hash) ON DELETE CASCADE,
+    password TEXT,
+    provider TEXT,
+    subject TEXT,
+    token TEXT
+) STRICT;
+-- Accounts made with Google or Apple whose email nobody has shown they can read. See logins.js.
+CREATE TABLE IF NOT EXISTS unproven_emails (
+    account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE
+) STRICT;
+-- Someone Google or Apple has just named, until the app fetches the result (challenge), or
+-- until a mailed code shows that the email is theirs too (without challenge).
+CREATE TABLE IF NOT EXISTS login_handoffs (
+    hash TEXT PRIMARY KEY,
+    challenge TEXT,
+    provider TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    email TEXT,
+    trust TEXT NOT NULL,
+    token TEXT,
+    lang TEXT NOT NULL,
+    expires_at INTEGER NOT NULL
+) STRICT;
+-- Apple's tokens from deleted accounts, until Apple has ended the access.
+CREATE TABLE IF NOT EXISTS apple_revocations (
+    id INTEGER PRIMARY KEY,
+    token TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    next_at INTEGER NOT NULL
+) STRICT;
 `];
 
 const BUSY_MS = 5000;

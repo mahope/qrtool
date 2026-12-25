@@ -96,6 +96,8 @@ function loadConfig(env) {
         revenuecat,
         review: readReview(env, revenuecat),
         mail: { smtpUrl: env.SMTP_URL || null, dir: env.MAIL_DIR || null, from: env.MAIL_FROM, abuse: env.ABUSE_EMAIL },
+        // Login in the app. Off unless asked for, and a mistake here must not stop the printed codes.
+        passwordLogin: env.PASSWORD_LOGIN === '1',
         webRiskKey: env.WEB_RISK_API_KEY || null,
         // The app's check of scanned links. Off unless asked for. A missing key only switches it off:
         // printed codes must not stop for it. The app's 2,500 a day is at most 77,500 of Google's

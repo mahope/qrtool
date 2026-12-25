@@ -5,6 +5,7 @@ const crypto = require('node:crypto');
 const { transaction } = require('./db');
 const { HttpError } = require('./http');
 const mails = require('./mails');
+const { createPasswords } = require('./passwords');
 
 const DAY = 24 * 60 * 60 * 1000;
 const LOGIN_MS = 15 * 60 * 1000;
@@ -12,6 +13,7 @@ const SESSION_MS = 30 * DAY;
 const API_TOKEN_MS = 90 * DAY; // from the last day the app was used
 const CODE_ATTEMPTS = 5; // wrong guesses at one mailed code
 const WRONG_CODES_PER_DAY = 20; // wrong guesses for one address, across codes
+const WRONG_PASSWORDS_PER_DAY = 20; // the same for passwords, counted apart so they never close for codes
 
 const sha256 = text => crypto.createHash('sha256').update(text).digest('hex');
 const randomToken = () => crypto.randomBytes(32).toString('base64url');
@@ -23,8 +25,8 @@ function parseEmail(input) {
 
 // Login by mail, for the pages (link and cookie) and the app (code and token).
 // The two kinds of keys are in separate tables, so neither opens the other's door.
-// networks and emails are limiters (http.js), one for each kind of key.
-function createLogins({ db, config, send, networks, emails, now }) {
+// networks, emails and guesses are limiters (http.js), one for each kind of key.
+function createLogins({ db, config, send, networks, emails, guesses, log, now, passwords = createPasswords() }) {
     const { review } = config; // null, unless the stores are reviewing the app (review.js)
     const sending = new Map(); // address -> login mails the mail server has not answered for
     const wrongCodes = email => `wrong-code:${email}`;
@@ -43,10 +45,9 @@ function createLogins({ db, config, send, networks, emails, now }) {
         // arrived, so the refusal must not say that links were sent.
         const slot = emails.take(`login:${email}`, 5, LOGIN_MS);
         if (!slot) throw new HttpError(429, sending.has(email) ? 'stillSending' : 'alreadySent', { email });
-        const mail = build();
         sending.set(email, (sending.get(email) || 0) + 1);
         try {
-            await send(email, mail);
+            await send(email, await build());
         } catch (error) {
             slot.count -= 1;
             throw error;
@@ -69,14 +70,21 @@ function createLogins({ db, config, send, networks, emails, now }) {
     // it, so the few possible codes cannot be tried against a copy of the database,
     // and a stranger's guesses never use up the owner's code. The mail has a link for
     // the browser too: these mails share the limit, and a refusal promises a working link.
-    async function sendCode(email, lang, ip) {
+    // A new password is only stored beside the code, and is the account's when the code is used:
+    // nobody can choose one for an address they cannot read.
+    async function sendCode(email, lang, ip, { password } = {}) {
         if (emails.full(wrongCodes(email), WRONG_CODES_PER_DAY)) throw new HttpError(429, 'tooManyCodes');
         const loginId = randomToken();
-        await sendMail(email, ip, () => {
+        await sendMail(email, ip, async () => {
+            const hash = password === undefined ? null : await passwords.hash(password);
             const code = String(crypto.randomInt(1e6)).padStart(6, '0');
-            db.prepare('INSERT INTO login_codes (hash, code_hash, email, lang, expires_at) VALUES (?, ?, ?, ?, ?)')
-                .run(sha256(loginId), sha256(`${loginId}:${code}`), email, lang, now() + LOGIN_MS);
-            return mails.loginCode({ lang, code, url: newLink(email, lang), config });
+            transaction(db, () => {
+                db.prepare('INSERT INTO login_codes (hash, code_hash, email, lang, expires_at) VALUES (?, ?, ?, ?, ?)')
+                    .run(sha256(loginId), sha256(`${loginId}:${code}`), email, lang, now() + LOGIN_MS);
+                // The stores' reviewers share a fixed code, so none of them may change how the others get in.
+                if (hash && email !== review?.email) db.prepare('INSERT INTO login_additions (login, password) VALUES (?, ?)').run(sha256(loginId), hash);
+            });
+            return mails.loginCode({ lang, code, adds: hash && 'password', url: newLink(email, lang), config });
         });
         return { loginId, expiresIn: LOGIN_MS / 1000 };
     }
@@ -125,16 +133,76 @@ function createLogins({ db, config, send, networks, emails, now }) {
         }
         networkSlot.giveBack();
         slot.count -= 1;
-        const token = randomToken();
-        transaction(db, () => {
+        const { token, account, added } = transaction(db, () => {
+            const known = accountOf(row.email);
+            const additions = db.prepare('SELECT * FROM login_additions WHERE login = ?').get(row.hash);
             db.prepare('DELETE FROM login_codes WHERE hash = ?').run(row.hash);
-            const { id } = openAccount(row);
-            // From here on the app knows the account's app_user_id, so RevenueCat can too.
-            db.prepare('UPDATE accounts SET app_used = 1 WHERE id = ?').run(id);
-            db.prepare('INSERT INTO api_tokens (hash, account_id, expires_at) VALUES (?, ?, ?)').run(sha256(token), id, now() + API_TOKEN_MS);
+            const opened = openAccount(row);
+            if (additions?.password) setPassword(opened, additions.password);
+            return { token: newToken(opened.id), account: opened, added: known && additions?.password && 'password' };
         });
+        if (added) tell(account, added);
         return token;
     }
+
+    const accountOf = email => db.prepare('SELECT * FROM accounts WHERE email = ?').get(email);
+
+    function newToken(accountId) {
+        const token = randomToken();
+        // From here on the app knows the account's app_user_id, so RevenueCat can too.
+        db.prepare('UPDATE accounts SET app_used = 1 WHERE id = ?').run(accountId);
+        db.prepare('INSERT INTO api_tokens (hash, account_id, expires_at) VALUES (?, ?, ?)').run(sha256(token), accountId, now() + API_TOKEN_MS);
+        return token;
+    }
+
+    // Logs everybody out, and ends the links and codes on their way: whoever sets a new password may do it
+    // because somebody else got in.
+    function endAll({ id, email }) {
+        db.prepare('DELETE FROM sessions WHERE account_id = ?').run(id);
+        db.prepare('DELETE FROM api_tokens WHERE account_id = ?').run(id);
+        db.prepare('DELETE FROM login_tokens WHERE email = ?').run(email);
+        db.prepare('DELETE FROM login_codes WHERE email = ?').run(email);
+    }
+
+    function setPassword(account, hash) {
+        endAll(account);
+        db.prepare('INSERT OR REPLACE INTO passwords (account_id, hash, created_at) VALUES (?, ?, ?)').run(account.id, hash, now());
+    }
+
+    // To the owner, who may not be the one who did it. Nobody waits for the mail server.
+    function tell({ email, lang }, added) {
+        Promise.resolve().then(() => send(email, mails.loginAdded({ lang, added, config })))
+            .catch(error => log(`mail about a new way to log in not sent: ${error.message}`));
+    }
+
+    // Returns the app's token. The answer, and the time it takes, is the same for a wrong password, an account
+    // without one and an address without an account.
+    async function usePassword(email, password, ip) {
+        if (!networks.take('password', ip, 100)) throw new HttpError(429, 'tooMany');
+        const networkSlot = networks.take('wrong password', ip, 30);
+        if (!networkSlot) throw new HttpError(429, 'tooMany');
+        const slot = guesses.take(email, WRONG_PASSWORDS_PER_DAY, DAY);
+        if (!slot) throw new HttpError(429, 'tooManyPasswords');
+        const stored = () => db.prepare('SELECT account_id AS id, hash FROM passwords JOIN accounts ON accounts.id = account_id WHERE email = ?').get(email);
+        const before = stored();
+        let right;
+        try {
+            right = await passwords.verify(password, before?.hash ?? null);
+        } catch (error) {
+            networkSlot.giveBack();
+            slot.count -= 1;
+            throw error;
+        }
+        // It may have been changed or removed, or the account deleted, while this was calculated.
+        const after = stored();
+        if (!right || after?.id !== before.id || after.hash !== before.hash) throw new HttpError(400, 'loginWrong');
+        networkSlot.giveBack();
+        slot.count -= 1;
+        return transaction(db, () => newToken(before.id));
+    }
+
+    const waysIn = accountId => ({ password: Boolean(db.prepare('SELECT 1 FROM passwords WHERE account_id = ?').get(accountId)) });
+    const removePassword = accountId => db.prepare('DELETE FROM passwords WHERE account_id = ?').run(accountId);
 
     function tokenAccount(token) {
         const account = apiToken.get(sha256(token), now());
@@ -151,7 +219,7 @@ function createLogins({ db, config, send, networks, emails, now }) {
     }
 
     return {
-        clean, linkLanguage, sendCode, sendLink, tokenAccount, useCode, useLink,
+        clean, linkLanguage, removePassword, sendCode, sendLink, tokenAccount, useCode, useLink, usePassword, waysIn,
         sessionAccount: value => session.get(sha256(value), now()),
         endSession: value => db.prepare('DELETE FROM sessions WHERE hash = ?').run(sha256(value)),
         endToken: token => db.prepare('DELETE FROM api_tokens WHERE hash = ?').run(sha256(token))

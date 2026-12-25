@@ -2,6 +2,7 @@
 
 const { HttpError, readBody } = require('./http');
 const { parseEmail } = require('./logins');
+const { MAX, MIN, passwordProblem } = require('./passwords');
 const { strings, translator } = require('./strings');
 const { dateText, storeName } = require('./views');
 
@@ -75,6 +76,7 @@ function createApi({ config, billing, safety, accounts, logins, limiter, links, 
             },
             // Also after the subscription has ended: the invoices are still there.
             canManagePayment: Boolean(account.stripe_customer_id),
+            logins: logins.waysIn(account.id),
             // False also when a purchase could not be registered here.
             canSubscribe: Boolean(config.revenuecat) && !sub,
             deletion: {
@@ -116,10 +118,26 @@ function createApi({ config, billing, safety, accounts, logins, limiter, links, 
 
     async function requestLogin(req, res, params, url, lang) {
         const body = await readJson(req);
-        const email = parseEmail(texts(body, 'email').email);
+        const { password, ...rest } = texts(body, 'email', 'password');
+        const email = parseEmail(rest.email);
         if (!email) throw new HttpError(400, 'emailInvalid');
+        const chosen = languageIn(body, lang);
+        if (password !== undefined) {
+            // Not ignored: the customer would believe that they had a password.
+            if (!config.passwordLogin) throw new HttpError(404, 'notFound');
+            const problem = passwordProblem(password, email);
+            if (problem) throw new HttpError(400, problem, { min: MIN, max: MAX });
+        }
         // The same answer whether or not the address has an account.
-        return json(res, 202, await logins.sendCode(email, languageIn(body, lang), clientIp(req)));
+        return json(res, 202, await logins.sendCode(email, chosen, clientIp(req), { password }));
+    }
+
+    async function passwordLogin(req, res) {
+        if (!config.passwordLogin) throw new HttpError(404, 'notFound');
+        const { email: given, password = '' } = texts(await readJson(req), 'email', 'password');
+        const email = parseEmail(given);
+        if (!email) throw new HttpError(400, 'emailInvalid');
+        return json(res, 200, { token: await logins.usePassword(email, password, clientIp(req)) });
     }
 
     async function verifyLogin(req, res) {
@@ -222,6 +240,14 @@ function createApi({ config, billing, safety, accounts, logins, limiter, links, 
         ['POST', /^\/links\/check$/, checkLink],
         ['POST', /^\/login$/, requestLogin],
         ['POST', /^\/login\/verify$/, verifyLogin],
+        ['POST', /^\/login\/password$/, passwordLogin],
+        // So that the app only shows the buttons that work.
+        ['GET', /^\/logins$/, (req, res) => json(res, 200, { password: config.passwordLogin })],
+        // Also while it is switched off here: it is the customer's. A code by mail always works.
+        ['DELETE', /^\/account\/logins\/password$/, member((account, req, res) => {
+            logins.removePassword(account.id);
+            return json(res, 200, accountJson(account));
+        })],
         ['POST', /^\/logout$/, member((account, req, res) => {
             logins.endToken(tokenOf(req));
             return done(res);
