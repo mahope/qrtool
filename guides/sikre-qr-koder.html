@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- Primary Meta Tags -->
+    <title>Falske QR-koder: virus, svindel og hvad du gør | QRTool.dk</title>
+    <meta name="title" content="Falske QR-koder: virus, svindel og hvad du gør | QRTool.dk">
+    <meta name="description" content="Kan man få virus af en QR-kode? Lær at kende en falsk kode, tjekke adressen og se, hvem du ringer til, hvis du har givet oplysninger.">
+    <meta name="keywords" content="falsk qr kode, qr kode svindel, qr kode virus, er qr koder sikre, quishing">
+    <meta name="author" content="Mahoje">
+    <meta name="robots" content="index, follow">
+    <link rel="canonical" href="https://qrtool.dk/guides/sikre-qr-koder">
+    <link rel="alternate" hreflang="da" href="https://qrtool.dk/guides/sikre-qr-koder">
+    <link rel="alternate" hreflang="en" href="https://qrtool.dk/en/guides/qr-code-safety">
+    <link rel="alternate" hreflang="x-default" href="https://qrtool.dk/guides/sikre-qr-koder">
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="article">
+    <meta property="og:url" content="https://qrtool.dk/guides/sikre-qr-koder">
+    <meta property="og:title" content="Falske QR-koder: virus, svindel og hvad du gør | QRTool.dk">
+    <meta property="og:description" content="Kan man få virus af en QR-kode? Lær at kende en falsk kode, tjekke adressen og se, hvem du ringer til, hvis du har givet oplysninger.">
+    <meta property="og:image" content="https://qrtool.dk/og-image.png">
+    <meta property="og:locale" content="da_DK">
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:url" content="https://qrtool.dk/guides/sikre-qr-koder">
+    <meta name="twitter:title" content="Falske QR-koder: virus, svindel og hvad du gør | QRTool.dk">
+    <meta name="twitter:description" content="Kan man få virus af en QR-kode? Lær at kende en falsk kode, tjekke adressen og se, hvem du ringer til, hvis du har givet oplysninger.">
+    <meta name="twitter:image" content="https://qrtool.dk/og-image.png">
+
+    <!-- Favicon & PWA -->
+    <link rel="icon" type="image/svg+xml" href="/icon.svg">
+    <link rel="apple-touch-icon" href="/icon.svg">
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0b0d0f" media="(prefers-color-scheme: dark)">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
+    <!-- Preconnect for performance -->
+
+    <link rel="dns-prefetch" href="https://stats.mahoje.dk">
+
+    <!-- Preload critical resources -->
+    <link rel="preload" href="/style.css?v=8" as="style">
+
+    <link rel="preload" href="/fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/style.css?v=8">
+
+    <!-- Schema.org Article structured data -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": "QR-koder og sikkerhed: undgå de falske",
+      "description": "Kan man få virus af en QR-kode? Lær at kende en falsk kode, tjekke adressen og se, hvem du ringer til, hvis du har givet oplysninger.",
+      "url": "https://qrtool.dk/guides/sikre-qr-koder",
+      "datePublished": "2026-12-25",
+      "dateModified": "2026-12-25",
+      "author": {
+        "@type": "Organization",
+        "name": "Mahoje",
+        "url": "https://mahoje.dk"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "QRTool.dk",
+        "url": "https://qrtool.dk",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://qrtool.dk/icon.svg"
+        }
+      },
+      "mainEntityOfPage": {
+        "@type": "WebPage",
+        "@id": "https://qrtool.dk/guides/sikre-qr-koder"
+      },
+      "image": "https://qrtool.dk/og-image.png",
+      "inLanguage": "da"
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": "Hjem", "item": "https://qrtool.dk/"},
+        {"@type": "ListItem", "position": 2, "name": "Guides", "item": "https://qrtool.dk/guides/"},
+        {"@type": "ListItem", "position": 3, "name": "QR-koder og sikkerhed", "item": "https://qrtool.dk/guides/sikre-qr-koder"}
+      ]
+    }
+    </script>
+</head>
+<body>
+    <!-- shell:header -->
+    <a href="#main-content" class="skip-link">Spring til indhold</a>
+    <script>(function (d) { try { var t = localStorage.getItem('theme'), s = localStorage.getItem('fontSize'); if (t === 'light' || t === 'dark') d.setAttribute('data-theme', t); if (s === 'large' || s === 'x-large') d.setAttribute('data-font-size', s); if (localStorage.getItem('contrast') === 'high') d.setAttribute('data-contrast', 'high'); } catch (e) { /* storage is blocked: use the defaults */ } })(document.documentElement);</script>
+    <header class="topbar">
+        <div class="wrap">
+            <div class="logo"><a href="/" aria-label="QR Tool, forside"><svg viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" fill="#ffe14d"/><g fill="#0d0f12"><path d="M4 4h8v8H4zm2 2v4h4V6zM16 4h8v8h-8zm2 2v4h4V6zM4 16h8v8H4zm2 2v4h4v-4z" fill-rule="evenodd"/><path d="M16 16h3v3h-3zM21 16h3v3h-3zM16 21h3v3h-3zM21 21h3v3h-3z"/></g></svg>QR Tool</a></div>
+            <button type="button" id="menuToggle" class="menu-toggle" aria-expanded="false" aria-controls="siteMenu">Menu</button>
+            <div class="site-menu" id="siteMenu">
+                <nav class="site-nav" aria-label="Hovedmenu">
+                    <a href="/">Lav en kode</a>
+                    <a href="/scan-qr-kode">Scan en kode</a>
+                    <a href="/priser">Dynamiske koder</a>
+                    <a href="/guides/" aria-current="true">Guides</a>
+                </nav>
+                <div class="site-tools">
+                    <button type="button" id="themeToggle"><span class="to-dark">Mørk</span><span class="to-light">Lys</span><span class="visually-hidden"> baggrund</span></button>
+                    <details class="view-menu" id="viewMenu">
+                        <summary>Visning</summary>
+                        <div class="view-panel">
+                            <div class="view-row" role="group" aria-labelledby="viewSizeLabel">
+                                <span id="viewSizeLabel">Tekststørrelse</span>
+                                <div class="segmented">
+                                    <button type="button" data-font-size-option="" aria-pressed="true">Normal</button>
+                                    <button type="button" data-font-size-option="large" aria-pressed="false">Stor</button>
+                                    <button type="button" data-font-size-option="x-large" aria-pressed="false">Størst</button>
+                                </div>
+                            </div>
+                            <div class="view-row" role="group" aria-labelledby="viewContrastLabel">
+                                <span id="viewContrastLabel">Kontrast</span>
+                                <div class="segmented">
+                                    <button type="button" data-contrast-option="" aria-pressed="true">Normal</button>
+                                    <button type="button" data-contrast-option="high" aria-pressed="false">Høj</button>
+                                </div>
+                            </div>
+                        </div>
+                    </details>
+                    <a id="langSwitcher" href="/en/guides/qr-code-safety" lang="en" hreflang="en">English</a>
+                    <a href="https://konto.qrtool.dk/?lang=da">Log ind</a>
+                </div>
+            </div>
+        </div>
+    </header>
+    <!-- /shell:header -->
+
+    <main id="main-content" class="wrap reading">
+        <div class="page-head">
+            <nav class="breadcrumb" aria-label="Du er her"><a href="/">Forside</a> / <a href="/guides/">Guides</a> / <span aria-current="page">Sikkerhed</span></nav>
+            <h1>QR-koder og sikkerhed: undgå de falske</h1>
+            <p class="lead">En QR-kode er kun tekst, oftest en adresse. Det vigtige er, hvor den fører hen, og hvad du gør bagefter.</p>
+        </div>
+
+        <!-- The app shows each article on its own, found by its id. The ids are the same in both languages: do not change them. -->
+        <section class="seo-content">
+            <div class="content-block">
+                <p>Har du allerede åbnet et forkert link eller givet dine oplysninger? Gå direkte til <a href="#help">hvad du skal gøre nu</a>.</p>
+                <ul>
+                    <li><a href="#virus">Kan man få virus af at scanne en QR-kode?</a></li>
+                    <li><a href="#fake-code">Sådan kender du en falsk QR-kode</a></li>
+                    <li><a href="#address">Tjek adressen, før du åbner den</a></li>
+                    <li><a href="#login">Koder, der logger ind eller tilslutter en enhed</a></li>
+                    <li><a href="#help">Hvis du har åbnet et forkert link eller givet oplysninger</a></li>
+                    <!-- web:only -->
+                    <li><a href="#checks">Hvad scanneren på qrtool.dk viser, og hvad den ikke kan se</a></li>
+                    <!-- /web:only -->
+                    <!-- app:only <li><a href="#checks">Hvad appen tjekker, og hvad den ikke kan se</a></li> -->
+                </ul>
+            </div>
+
+            <article class="content-block" id="virus">
+                <h2>Kan man få virus af at scanne en QR-kode?</h2>
+                <p>Normalt ikke af selve scanningen. En QR-kode indeholder tekst, for eksempel en adresse, et telefonnummer eller navnet på et WiFi. Telefonen læser teksten. Den kører den ikke som et program.</p>
+                <p>Risikoen kommer bagefter:</p>
+                <ul>
+                    <li>Siden kan være falsk og bede om dit MitID, dit kortnummer eller en adgangskode.</li>
+                    <li>Siden kan tilbyde en app eller en fil, som kan skade telefonen, hvis du installerer den.</li>
+                    <li>Koden kan gøre et opkald, en besked eller et WiFi klar. Læs, hvad der står, før du siger ja.</li>
+                </ul>
+                <h3>Det kan du gøre</h3>
+                <ul>
+                    <li>Skal du bruge en app, så søg selv efter den i App Store eller Google Play.</li>
+                    <li>Sig nej, hvis en side vil have dig til at installere en app uden om butikken eller en profil på din iPhone.</li>
+                    <li>Hold telefonen opdateret. Opdateringer lukker kendte fejl.</li>
+                    <li>Har du hentet en fil, du ikke kender, så slet den uden at åbne den.</li>
+                </ul>
+                <p class="note">Kilder: <a href="https://www.cyber.gc.ca/en/guidance/security-considerations-qr-codes-itsap00141">Canadian Centre for Cyber Security om QR-koder</a>, <a href="https://www.ic3.gov/PSA/2025/PSA250731">FBI, 31. juli 2025</a>, <a href="https://support.google.com/googleplay/answer/2812853?hl=da">Google om skadelige apps</a> og <a href="https://support.apple.com/en-us/102400">Apple om profiler</a>.</p>
+            </article>
+
+            <article class="content-block" id="fake-code">
+                <h2>Sådan kender du en falsk QR-kode</h2>
+                <p>Du kan ikke se på mønsteret, om en kode er falsk. Se i stedet på, hvor koden sidder, og hvad siden beder om.</p>
+                <ul>
+                    <li><strong>Parkering og ladestandere:</strong> I 2024 blev der sat klistermærker med falske koder på ladestandere og parkeringsautomater i København. Mærk efter, om koden er et klistermærke, der er sat ovenpå. Betal hellere på automaten eller i en parkeringsapp, du selv har hentet.</li>
+                    <li><strong>Pakker:</strong> Ligger der en QR-kode i en pakke, du ikke har bestilt, så lad være med at scanne den. FBI advarede om det nummer i 2025. Pakken mangler ofte en afsender.</li>
+                    <li><strong>Restauranter:</strong> De britiske cybermyndigheder vurderer, at risikoen er mindre her end på stationer og parkeringspladser. Et menukort har ikke brug for dit MitID eller en adgangskode. Er du i tvivl, så spørg personalet.</li>
+                    <li><strong>Mails og breve:</strong> Vær ekstra forsigtig med en QR-kode i en mail. Find selv firmaets eller myndighedens side i stedet.</li>
+                </ul>
+                <p>Stop, hvis siden vil have dig til at skynde dig, eller hvis den beder om mere, end den har brug for.</p>
+                <p>Finder du en falsk kode, så sig det til den, der ejer automaten eller stedet, så den kan blive fjernet.</p>
+                <p class="note">Kilder: <a href="https://www.tv2kosmopol.dk/koebenhavn/klistermaerketrick-breder-sig-kommune-anmelder-forsoeg-paa-svindel">TV 2 Kosmopol, juni 2024</a>, <a href="https://www.ic3.gov/PSA/2025/PSA250731">FBI, 31. juli 2025</a>, <a href="https://www.ncsc.gov.uk/blog-post/qr-codes-whats-real-risk">NCSC i Storbritannien, 8. februar 2024</a> og <a href="https://www.sikkerdigital.dk/borger/digital-svindel/falske-mails-beskeder-og-opkald">sikkerdigital.dk om falske mails</a>.</p>
+            </article>
+
+            <article class="content-block" id="address">
+                <h2>Tjek adressen, før du åbner den</h2>
+                <p>Når du scanner et link, kan du se adressen, før siden åbner. Sådan læser du den:</p>
+                <ol class="guide-list">
+                    <li>Find den første skråstreg efter <code>https://</code>. Er der ingen, så brug slutningen af adressen.</li>
+                    <li>Læs navnet lige før skråstregen. Det er den side, du kommer til.</li>
+                    <li>Lad dig ikke narre af det, der står foran eller bagefter. Der kan svindlere skrive hvad som helst.</li>
+                </ol>
+                <p>MitID giver selv <code>www.MitID.dk</code> og <code>DinBank.MitID.dk</code> som eksempler på ægte adresser. Begge har MitID.dk til sidst.</p>
+                <h3>Prøv selv</h3>
+                <p>Du vil betale på <code>min-parkering.example</code>. Endelsen .example bruges kun til eksempler, så læs den som .dk. Hvilke af de fire adresser hører til siden?</p>
+                <ol class="guide-list">
+                    <li><code>https://min-parkering.example.betal-her.example/</code></li>
+                    <li><code>https://app.min-parkering.example/betal</code></li>
+                    <li><code>https://betal-her.example/min-parkering.example</code></li>
+                    <li><code>https://min-parkerlng.example/</code></li>
+                </ol>
+                <h3>Svar</h3>
+                <ol class="guide-list">
+                    <li>Nej. Navnet lige før skråstregen er betal-her.example.</li>
+                    <li>Ja. Det, der står foran med punktum imellem, er en del af samme side.</li>
+                    <li>Nej. Det rigtige navn står efter skråstregen og betyder ikke noget.</li>
+                    <li>Nej. Der står et l i stedet for et i i "parkering".</li>
+                </ol>
+                <p>Et forkortet link viser ikke, hvor det ender. Er du i tvivl, så skriv selv adressen i browseren.</p>
+                <p class="note">Kilde: <a href="https://www.mitid.dk/sikkerhed/phishing/falske-hjemmesider/">MitID om falske hjemmesider</a>.</p>
+            </article>
+
+            <article class="content-block" id="login">
+                <h2>Koder, der logger ind eller tilslutter en enhed</h2>
+                <p>Nogle QR-koder giver en computer eller en anden telefon adgang til din konto. Det er praktisk, når du selv er i gang med at logge ind. Kommer koden fra en anden, kan det være en fremmed, du lukker ind.</p>
+                <p>Det er sket for brugere af Signal og WhatsApp. Koden lignede en invitation til en gruppe, men den koblede en fremmed enhed til kontoen. Så kan den fremmede læse med.</p>
+                <h3>Husk de fire råd</h3>
+                <ul>
+                    <li>Scan kun en loginkode, når du selv har åbnet loginsiden på en skærm foran dig.</li>
+                    <li>Skal du bare være med i en gruppe eller have hjælp, så tilslut ikke en enhed.</li>
+                    <li>Send aldrig en QR-kode fra MitID til andre, heller ikke som skærmbillede. Læs altid i MitID, hvad du godkender.</li>
+                    <li>Vil nogen have dig til at skrive deres kode på en loginside, så stop. Siden kan være ægte, men det er dem, du logger ind.</li>
+                </ul>
+                <h3>Tjek, hvem der har adgang</h3>
+                <p>WhatsApp og Signal har en liste over tilknyttede enheder i indstillingerne. Fjern dem, du ikke kender.</p>
+                <p class="note">Kilder: <a href="https://cloud.google.com/blog/topics/threat-intelligence/russia-targeting-signal-messenger">Google om Signal, 19. februar 2025</a>, <a href="https://www.microsoft.com/en-us/security/blog/2025/01/16/new-star-blizzard-spear-phishing-campaign-targets-whatsapp-accounts/">Microsoft om WhatsApp, 16. januar 2025</a>, <a href="https://www.microsoft.com/en-us/security/blog/2026/04/06/ai-enabled-device-code-phishing-campaign-april-2026/">Microsoft om loginkoder, 6. april 2026</a>, <a href="https://www.mitid.dk/sikkerhed/phishing/">MitID om svindel</a> og <a href="https://faq.whatsapp.com/1428782138011916/">WhatsApp om tilknyttede enheder</a>.</p>
+            </article>
+
+            <article class="content-block" id="help">
+                <h2>Hvis du har åbnet et forkert link eller givet oplysninger</h2>
+                <p>Luk siden, og skriv ikke mere på den. Tag så det, der passer på dig, og begynd med kort og MitID.</p>
+                <ul>
+                    <li><strong>Kort eller penge:</strong> Ring til din bank, og få kortet spærret. Spørg, om en overførsel kan stoppes. Nets svarer hele døgnet: <a href="tel:+4544892929">44 89 29 29</a> for Dankort, Visa/Dankort og Visa Electron, og <a href="tel:+4544892750">44 89 27 50</a> for Mastercard og Visa.</li>
+                    <li><strong>MitID:</strong> Spær det midlertidigt på MitID.dk, eller ring til MitID Support på <a href="tel:+4533980010">33 98 00 10</a>. De har åbent kl. 8-20 på hverdage og kl. 10-16 i weekender. Uden for åbningstiden kan Cyberhotlinen spærre det på <a href="tel:+4533370037">33 37 00 37</a>.</li>
+                    <li><strong>Adgangskode:</strong> Skift den på den rigtige side og alle andre steder, hvor du bruger den samme.</li>
+                    <li><strong>App, fil eller enhed:</strong> Slet det, du har installeret. Fjern de enheder, du ikke kender, fra dine konti.</li>
+                    <li><strong>CPR-nummer:</strong> Lav en kreditadvarsel på borger.dk. Den beder banker og firmaer om at være ekstra opmærksomme, før de giver lån eller kredit i dit navn.</li>
+                </ul>
+                <h3>Anmeld det</h3>
+                <p>Anmeld svindel på politi.dk, eller ring <a href="tel:114">114</a>. Du kan også anmelde, selv om dit MitID er spærret. Gem beskeder, kvitteringer og skærmbilleder.</p>
+                <h3>Få råd</h3>
+                <p>Cyberhotline for digital sikkerhed hjælper på <a href="tel:+4533370037">33 37 00 37</a>, kl. 8-20 på hverdage og kl. 10-16 i weekender og på helligdage. Der er mere hjælp på sikkerdigital.dk.</p>
+                <p>Bliver du ringet op bagefter, så læg på, og ring selv til banken eller MitID. Svindlere kan udgive sig for at være dem.</p>
+                <p class="note">Telefonnumre og åbningstider er slået op 25. december 2026. Kilder: <a href="https://www.sikkerdigital.dk/borger/naar-skaden-er-sket/misbrug-af-kortoplysninger">sikkerdigital.dk om kort</a>, <a href="https://www.sikkerdigital.dk/borger/naar-skaden-er-sket/saadan-spaerrer-du-dit-mitid-midlertidigt">sikkerdigital.dk om MitID</a>, <a href="https://www.sikkerdigital.dk/cyberhotline">Cyberhotline</a>, <a href="https://www.sikkerdigital.dk/borger/digital-svindel/kreditadvarsel-forebyg-identitetstyveri">sikkerdigital.dk om kreditadvarsel</a>, <a href="https://politi.dk/anmeld-kriminalitet/digital-kriminalitet/anmeld-oekonomisk-svindel-paa-nettet-og-digital-kriminalitet">politi.dk</a> og <a href="https://www.mitid.dk/sikkerhed/phishing/">MitID om svindel</a>.</p>
+            </article>
+
+            <!-- web:only -->
+            <article class="content-block" id="checks">
+                <h2>Hvad scanneren på qrtool.dk viser, og hvad den ikke kan se</h2>
+                <p><a href="/scan-qr-kode">Scanneren her på siden</a> læser koden i din browser og viser, hvad der står i den. Den sender ikke indholdet nogen steder, og den åbner ikke et link, før du selv trykker.</p>
+                <p>Den tjekker ikke, om adressen er kendt for svindel. Det er derfor dig, der skal læse adressen, før du åbner den.</p>
+                <p>Ingen scanner kan se alt. Den ved for eksempel ikke:</p>
+                <ul>
+                    <li>om nogen har sat et klistermærke over den rigtige kode</li>
+                    <li>hvem der står bag siden</li>
+                    <li>om siden bliver ændret, efter at du har scannet koden</li>
+                </ul>
+                <p>De britiske cybermyndigheder anbefaler at bruge den scanner, der allerede er i telefonen, frem for at hente en app. Både kameraet på iPhone og de fleste nyere Android-telefoner kan læse QR-koder.</p>
+                <p class="note">Kilde: <a href="https://www.ncsc.gov.uk/blog-post/qr-codes-whats-real-risk">NCSC i Storbritannien, 8. februar 2024</a>.</p>
+            </article>
+            <!-- /web:only -->
+            <!-- app:only
+            <article class="content-block" id="checks">
+                <h2>Hvad appen tjekker, og hvad den ikke kan se</h2>
+                <p>Appen viser, hvad der står i koden, og åbner ikke noget af sig selv. Den advarer, når den genkender noget, der ofte bruges til at snyde.</p>
+                <h3>På telefonen</h3>
+                <p>Appen ser blandt andet efter:</p>
+                <ul>
+                    <li>et kendt dansk navn det forkerte sted i adressen</li>
+                    <li>links, der henter en app, et program eller en profil</li>
+                    <li>koder, der kan give andre adgang til din konto</li>
+                    <li>skjulte tegn og bogstaver, der ligner andre</li>
+                </ul>
+                <h3>Hos Google</h3>
+                <p>Har du slået tjek af links til, spørger vi Google, om der er en kendt advarsel om siden. "Ingen kendte advarsler" betyder kun, at der ikke var nogen lige nu. Nye falske sider kan mangle, og en ufarlig side kan få en advarsel ved en fejl. "Kunne ikke tjekkes" betyder, at vi ikke fik et svar.</p>
+                <h3>Det kan appen ikke se</h3>
+                <ul>
+                    <li>om nogen har sat et klistermærke over den rigtige kode</li>
+                    <li>hvem der står bag siden, og hvad den beder om bagefter</li>
+                    <li>om en app eller en fil er skadelig</li>
+                </ul>
+                <p>Læs derfor altid adressen selv. Du kan se, hvad der bliver sendt, i <a href="/privatlivspolitik">privatlivspolitikken</a>.</p>
+                <p class="note">Kilde: <a href="https://docs.cloud.google.com/web-risk/docs/user-warnings">Google om advarsler fra Web Risk</a>.</p>
+            </article>
+            -->
+        </section>
+    </main>
+
+    <!-- shell:footer -->
+    <footer class="footer">
+        <div class="wrap">
+            <div class="footer-links">
+                <div>
+                    <p class="footer-title">Lav en kode</p>
+                    <ul>
+                        <li><a href="/tekst-qr-kode">Link og tekst</a></li>
+                        <li><a href="/wifi-qr-kode">WiFi</a></li>
+                        <li><a href="/vcard-qr-kode">Visitkort</a></li>
+                        <li><a href="/email-qr-kode">E-mail</a></li>
+                        <li><a href="/sms-qr-kode">SMS</a></li>
+                        <li><a href="/kalender-qr-kode">Kalender</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <p class="footer-title">Guides</p>
+                    <ul>
+                        <li><a href="/guides/">Alle guides</a></li>
+                        <li><a href="/guides/qr-koder-til-restauranter">Restauranter</a></li>
+                        <li><a href="/guides/qr-koder-til-events">Events</a></li>
+                        <li><a href="/guides/visitkort-med-qr-kode">Visitkort med QR-kode</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <p class="footer-title">QR Tool</p>
+                    <ul>
+                        <li><a href="/scan-qr-kode">Scan en kode</a></li>
+                        <li><a href="/priser">Dynamiske koder og priser</a></li>
+                        <li><a href="/om-qr-tool">Om QR Tool</a></li>
+                        <li><a href="/vilkaar">Vilkår</a></li>
+                        <li><a href="/privatlivspolitik">Privatlivspolitik</a></li>
+                        <li><a href="/cookiepolitik">Cookiepolitik</a></li>
+                        <li><a href="https://konto.qrtool.dk/fortryd?lang=da" target="_blank" rel="noopener">Fortryd aftale</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <p class="footer-title">Andre værktøjer</p>
+                    <ul>
+                        <li><a href="https://levetidsberegner.dk" target="_blank" rel="noopener">Levetidsberegner.dk</a></li>
+                        <li><a href="https://pakkeliste.com" target="_blank" rel="noopener">Pakkeliste.com</a></li>
+                    </ul>
+                </div>
+            </div>
+            <p class="footer-note">Lavet i Danmark af <a href="https://mahoje.dk" target="_blank" rel="noopener">Mahoje</a></p>
+        </div>
+    </footer>
+    <!-- /shell:footer -->
+
+    <!-- Umami Analytics -->
+    <script>
+    (function () {
+        var last = null;
+        var FILE = /\.(7z|avi|csv|dmg|docx?|exe|gz|key|midi?|mov|mp3|mp4|mpe?g|pdf|pkg|pps|pptx?|rar|rtf|txt|wav|wma|wmv|xlsx?|zip)$/i;
+        window.umamiBeforeSend = function (type, payload) {
+            try {
+                var u = new URL(payload.url, location.origin), keep = new URLSearchParams();
+                u.searchParams.forEach(function (v, k) { if (/^utm_/i.test(k) || k.toLowerCase() === 'ref') keep.set(k, v); });
+                var q = keep.toString();
+                payload.url = u.pathname + (q ? '?' + q : '');
+            } catch (e) { return false; }
+            if (payload.referrer) {
+                try {
+                    var r = new URL(payload.referrer, location.origin);
+                    payload.referrer = r.origin === location.origin ? r.pathname : r.origin + r.pathname;
+                } catch (e) { delete payload.referrer; }
+            }
+            if (!payload.name) { if (payload.url === last) return false; last = payload.url; }
+            return payload;
+        };
+        function track(name, props) {
+            var tries = 0;
+            (function send() {
+                try {
+                    if (window.umami && typeof window.umami.track === 'function') { window.umami.track(name, props); return; }
+                } catch (e) { return; }
+                if (++tries < 30) setTimeout(send, 500);
+            })();
+        }
+        document.addEventListener('click', function (e) {
+            try {
+                var a = e.target && e.target.closest && e.target.closest('a[href]');
+                if (!a || !/^https?:$/.test(a.protocol)) return;
+                var file = FILE.test(a.pathname);
+                if (a.hostname === location.hostname && !file) return;
+                track(file ? 'File Download' : 'Outbound Link: Click', { url: a.origin + a.pathname });
+            } catch (err) { /* statistics must never break the page */ }
+        }, true);
+    })();
+    </script>
+    <script defer src="https://stats.mahoje.dk/s.js" data-website-id="32b62544-1363-4358-9e37-0acd30296a2a" data-domains="qrtool.dk,www.qrtool.dk" data-before-send="umamiBeforeSend"></script>
+
+    <!-- Theme toggle and logo script -->
+    <script src="/lib/site.js?v=8"></script>
+    <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js'); }</script>
+</body>
+</html>

@@ -179,6 +179,22 @@
         <priority>0.8</priority>
     </url>
     <url>
+        <loc>https://qrtool.dk/guides/sikre-qr-koder</loc>
+        <xhtml:link rel="alternate" hreflang="da" href="https://qrtool.dk/guides/sikre-qr-koder"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://qrtool.dk/en/guides/qr-code-safety"/>
+        <lastmod>2026-12-25</lastmod>
+        <changefreq>monthly</changefreq>
+        <priority>0.8</priority>
+    </url>
+    <url>
+        <loc>https://qrtool.dk/en/guides/qr-code-safety</loc>
+        <xhtml:link rel="alternate" hreflang="da" href="https://qrtool.dk/guides/sikre-qr-koder"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://qrtool.dk/en/guides/qr-code-safety"/>
+        <lastmod>2026-12-25</lastmod>
+        <changefreq>monthly</changefreq>
+        <priority>0.8</priority>
+    </url>
+    <url>
         <loc>https://qrtool.dk/guides/qr-koder-til-restauranter</loc>
         <xhtml:link rel="alternate" hreflang="da" href="https://qrtool.dk/guides/qr-koder-til-restauranter"/>
         <xhtml:link rel="alternate" hreflang="en" href="https://qrtool.dk/en/guides/qr-codes-for-restaurants"/>

@@ -419,6 +419,8 @@ main .uses li a { color: inherit; text-decoration: none; }
 .content-block h2, .content-block h3, .content-block strong { color: var(--ink); }
 .content-block p, .content-block ul, .content-block ol, .content-block .btn { margin-top: 0.75rem; }
 .content-block h3 { margin-top: 1.75rem; }
+.content-block code { overflow-wrap: anywhere; }
+.content-block[id] { scroll-margin-top: 5rem; }
 .content-block ul > li, .price-page > ul > li, .reading:not(.error-page) > ul > li { position: relative; margin-top: 0.375rem; padding-left: 1.125rem; }
 .content-block ul > li::before, .price-page > ul > li::before, .reading:not(.error-page) > ul > li::before { content: ""; position: absolute; left: 0; top: 0.75em; width: 6px; height: 1px; background: var(--ink-3); }
 .guide-list { counter-reset: step; }

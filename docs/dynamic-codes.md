@@ -392,10 +392,15 @@ text there when the app changes what it keeps:
 | | Danish | English |
 |---|---|---|
 | Help | `/app/guides/` | `/app/en/guides/` |
+| QR codes and safety | `/app/guides/sikre-qr-koder` | `/app/en/guides/qr-code-safety` |
 | About and contact | `/app/om-qr-tool` | `/app/en/about` |
 | Privacy policy | `/app/privatlivspolitik` | `/app/en/privacy-policy` |
 | Terms | `/app/vilkaar` | `/app/en/terms` |
 | Deleting the account | `/app/slet-konto` | `/app/en/delete-account` |
+
+The safety page has six articles that stand alone, and the app can show one of them: `<article id>` is `virus`, `fake-code`, `address`, `login`, `help` or
+`checks` in both languages. Do not change the ids. `checks` says one thing on the site and another in the app. The phone numbers in `help` have the date they were
+looked up; look them up again on the official pages when the page is changed (`test/safety-guide.test.js` holds the two languages together).
 
 **Guessing the code.** A code lasts 15 minutes, works once and allows 5 wrong guesses, and only together with the
 `loginId` from the same request, so a stranger's guesses do not use up the owner's code. One IP address gets 30
