@@ -1,0 +1,183 @@
+'use strict';
+
+// A warning belongs to the address it was given for, also when the owner changes the code's address.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { DatabaseSync } = require('node:sqlite');
+const { startService } = require('./helpers/service');
+const { run } = require('../service/admin');
+const { MIGRATIONS, openDatabase } = require('../service/db');
+const { createSafety } = require('../service/safety');
+
+const DAY = 86400 * 1000;
+const BAD = 'https://shop.example.net/';
+const CLEAN = 'https://example.com/ren';
+const OURS = { da: /Siden bag koden er markeret/, en: /The page behind the code is marked/ };
+
+const admin = (s, ...args) => run(s.db, args, { config: s.config, send: s.send, now: s.now, print: () => {} });
+
+async function start(t, env) {
+    const s = await startService(t, env);
+    const cookie = await s.subscriber();
+    const { id, slug } = await s.createCode(cookie, BAD);
+    return {
+        s, slug,
+        save: async target => (await s.request(`/konto/koder/${id}`, { cookie, data: { name: 'x', target } })).status,
+        scan: (lang = 'da') => s.request(`/k/${slug}?lang=${lang}`),
+        row: () => ({ ...s.db.prepare('SELECT state, state_by, state_reason FROM codes WHERE id = ?').get(id) })
+    };
+}
+
+const warnedByGoogle = async ({ s }) => {
+    s.threats.set(BAD, 'MALWARE');
+    s.time += DAY + 1;
+    await s.app.maintain();
+};
+const warnedByPerson = ({ s, slug }) => admin(s, 'flag', slug, 'Under vurdering');
+
+// The owner moves the code while Web Risk is down, and a person releases it at the new address.
+async function movedAndReleased(t, warn) {
+    const code = await start(t);
+    const { s, slug, save, scan, row } = code;
+    await warn(code);
+    s.webRiskDown = true;
+    assert.equal(await save(CLEAN), 303);
+    assert.equal(row().state, 'flagged');
+    await admin(s, 'release', slug);
+    assert.equal((await scan()).location, CLEAN);
+    return code;
+}
+
+test('after a release the address with the warning gets it back when it is saved unchecked', async t => {
+    const { s, save, scan, row } = await movedAndReleased(t, warnedByGoogle);
+    assert.equal(await save(BAD), 303);
+    assert.deepEqual(row(), { state: 'flagged', state_by: 'auto', state_reason: 'MALWARE' });
+    assert.equal((await scan()).location, null);
+    // Google finds the address clean, and then the warning is history.
+    s.webRiskDown = false;
+    s.threats.clear();
+    assert.equal(await save(BAD), 303);
+    assert.equal(row().state, 'active');
+    s.webRiskDown = true;
+    for (const target of [CLEAN, BAD]) assert.equal(await save(target), 303);
+    assert.equal(row().state, 'active');
+});
+
+test('an earlier warning is forgotten when the code comes back to an address that is now clean', async t => {
+    const { s, save, row } = await movedAndReleased(t, warnedByGoogle);
+    s.webRiskDown = false;
+    assert.equal(await save(BAD), 400, 'still bad');
+    s.threats.clear();
+    assert.equal(await save(BAD), 303);
+    assert.equal(row().state, 'active');
+    s.webRiskDown = true;
+    for (const target of [CLEAN, BAD]) assert.equal(await save(target), 303);
+    assert.equal(row().state, 'active');
+});
+
+test('without a Web Risk key a release does not open the way back to an address with a warning', async t => {
+    const { s, slug, save, scan } = await start(t, { WEB_RISK_API_KEY: '' });
+    // The warning is from when there was a key.
+    s.time += DAY + 1;
+    await createSafety({ db: s.db, webRisk: async () => ({ threat: 'MALWARE', expires: null }), log: () => {}, now: s.now }).sweep();
+    await save(CLEAN);
+    await admin(s, 'release', slug);
+    assert.equal((await scan()).location, CLEAN);
+    await save(BAD);
+    assert.equal((await scan()).location, null);
+    // Now a person has judged the address itself, and that holds when the owner leaves it and comes back.
+    await admin(s, 'release', slug);
+    for (const target of [CLEAN, BAD]) await save(target);
+    assert.equal((await scan()).location, BAD);
+});
+
+test('a warning from a person comes back with its address, also when Google finds it clean', async t => {
+    const { s, slug, save, row } = await movedAndReleased(t, warnedByPerson);
+    s.webRiskDown = false;
+    assert.equal(await save(BAD), 303);
+    assert.deepEqual(row(), { state: 'flagged', state_by: 'admin', state_reason: 'Under vurdering' });
+    await admin(s, 'release', slug);
+    for (const target of [CLEAN, BAD]) assert.equal(await save(target), 303);
+    assert.equal(row().state, 'active', 'released at the address itself');
+});
+
+test('a code blocked while it is being moved back to an address with a warning stays blocked', async t => {
+    const { s, slug, save, row } = await movedAndReleased(t, warnedByGoogle);
+    s.duringLookup = async () => {
+        s.duringLookup = null;
+        await admin(s, 'block', slug, 'Svindel');
+    };
+    await save(BAD);
+    assert.equal(s.duringLookup, null, 'the lookup ran');
+    assert.equal(row().state, 'blocked');
+    assert.equal(s.db.prepare('SELECT target FROM codes WHERE slug = ?').get(slug).target, CLEAN, 'the evidence is not changed');
+});
+
+test('warning page: a warning from a person is not said to be about an address the owner chose later', async t => {
+    const code = await start(t);
+    const { s, slug, save, scan } = code;
+    await warnedByPerson(code);
+    assert.match((await scan()).text, OURS.da);
+    await save(CLEAN);
+    for (const [lang, earlier] of [['da', /på grund af en adresse, den førte til før/], ['en', /because of an address it led to before/]]) {
+        const { text, location } = await scan(lang);
+        assert.equal(location, null, 'the warning itself stays');
+        assert.match(text, earlier);
+        assert.doesNotMatch(text, OURS[lang]);
+        assert.match(text, /example\.com/);
+    }
+    await admin(s, 'flag', slug, 'Også den nye');
+    assert.match((await scan()).text, OURS.da, 'now a person has judged the new one');
+    await save(BAD);
+    assert.match((await scan()).text, OURS.da, 'and the first one is still marked');
+    await save('https://example.org/');
+    assert.doesNotMatch((await scan()).text, OURS.da);
+    await admin(s, 'block-domain', 'example.org');
+    assert.match((await scan()).text, OURS.da, 'a domain we refuse');
+});
+
+test('warning page: a refused domain says nothing about a later address that is not checked yet', async t => {
+    const { s, save, scan } = await start(t);
+    await admin(s, 'block-domain', 'example.net');
+    await s.app.maintain();
+    assert.match((await scan()).text, OURS.da);
+    s.webRiskDown = true;
+    await save(CLEAN);
+    const { text, location } = await scan();
+    assert.equal(location, null);
+    assert.match(text, /Vi kan ikke tjekke adressen lige nu/);
+    assert.doesNotMatch(text, /svindel/);
+    s.webRiskDown = false;
+    s.time += 60 * 1000;
+    assert.equal((await scan()).location, CLEAN, 'checked and clean');
+});
+
+test('database: older warnings are kept for their address, also after the version before has run again', t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qrtool-warnings-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const file = path.join(dir, 'old.db');
+    const old = new DatabaseSync(file);
+    for (const sql of MIGRATIONS.slice(0, 7)) old.exec(sql);
+    old.exec(`PRAGMA user_version = 7;
+        INSERT INTO accounts (id, email, lang, created_at, app_user_id) VALUES (1, 'a@example.com', 'da', 0, 'x');
+        INSERT INTO codes (id, slug, account_id, name, target, state, state_by, state_reason, created_at, updated_at) VALUES
+            (1, 'auto', 1, 'x', 'https://a.example/', 'flagged', 'auto', 'MALWARE', 0, 0),
+            (2, 'admin', 1, 'x', 'https://b.example/', 'flagged', 'admin', 'fraud', 0, 0),
+            (3, 'active', 1, 'x', 'https://c.example/', 'active', NULL, NULL, 0, 0);`);
+    old.close();
+    const openAnd = change => {
+        const db = openDatabase(file);
+        const rows = db.prepare('SELECT code_id, target, state_by, state_reason FROM warnings ORDER BY code_id').all().map(row => Object.values(row));
+        db.exec(change);
+        db.close();
+        return rows;
+    };
+    const kept = [[1, 'https://a.example/', 'auto', 'MALWARE'], [2, 'https://b.example/', 'admin', 'fraud']];
+    assert.deepEqual(openAnd("PRAGMA user_version = 7; UPDATE codes SET target = 'https://d.example/' WHERE id = 2"), kept);
+    assert.deepEqual(openAnd('DELETE FROM codes WHERE id = 1'), kept, 'the new address did not get the warning');
+    assert.deepEqual(openAnd(''), kept.slice(1), 'gone with the code');
+});

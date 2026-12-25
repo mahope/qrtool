@@ -130,7 +130,8 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
         }
         const go = target => reply(res, 302, '', { Location: target, 'Referrer-Policy': 'no-referrer' });
         if (code.state !== 'flagged') return go(code.target);
-        if (code.state_by === 'admin' || code.state_reason === 'BLOCKLIST') return reply(res, 200, views.scanWarning(lang, code));
+        if ((code.state_by === 'admin' || code.state_reason === 'BLOCKLIST') && safety.isAboutTarget(code)) return reply(res, 200, views.scanWarning(lang, code));
+        if (code.state_by === 'admin') return reply(res, 200, views.scanMoved(lang, code));
 
         let verdict = {};
         try {

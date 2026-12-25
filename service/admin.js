@@ -147,7 +147,10 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
         }
         case 'release': {
             const code = find(subject);
-            setState(code, 'active', null);
+            transaction(db, () => {
+                setState(code, 'active', null);
+                db.prepare('DELETE FROM warnings WHERE code_id = ? AND target = ?').run(code.id, code.target);
+            });
             closeReports(code.slug);
             print(`${code.slug} redirects again`);
             return;

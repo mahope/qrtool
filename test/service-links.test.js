@@ -269,6 +269,14 @@ test('our own code: what we have stopped is our warning, and an old one from Goo
     assert.deepEqual((await answer(s, `${s.origin}/k/gone234`)).warning, ours);
 });
 
+test('our own code: a refused domain says nothing about the address the owner chose later', async t => {
+    const s = await start(t);
+    const { id, slug } = await s.createCode(await s.subscriber());
+    s.db.prepare("UPDATE codes SET state = 'flagged', state_by = 'auto', state_reason = 'BLOCKLIST' WHERE id = ?").run(id);
+    s.db.prepare("UPDATE codes SET target = 'https://example.com/ren' WHERE id = ?").run(id);
+    assert.deepEqual(await answer(s, `${s.origin}/k/${slug}`), { ...NONE, redirect: { pointsTo: 'https://example.com/ren' } });
+});
+
 test('link check: a domain we refuse is our own warning and does not cost a lookup', async t => {
     const s = await start(t);
     s.db.prepare('INSERT INTO blocked_domains VALUES (?)').run('example.org');

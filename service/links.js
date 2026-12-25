@@ -99,7 +99,7 @@ const OURS = warn('blocked', 'qrtool');
 
 function createLinks({ db, config, safety, webRisk, log, now, resolve = resolve4, head = readRedirect, deadlineMs = 2500, maxAtOnce = 20, maxKeys }) {
     const redirectHost = new URL(config.redirectUrl).host;
-    const codeBySlug = db.prepare('SELECT target, state, state_by, state_reason FROM codes WHERE slug = ?');
+    const codeBySlug = db.prepare('SELECT id, target, state, state_by, state_reason FROM codes WHERE slug = ?');
     const retired = db.prepare('SELECT blocked FROM retired_slugs WHERE slug = ?');
     const { daily, hourly } = config.linkCheck;
     const budget = createLimiter(now); // a few fixed names, apart from the networks
@@ -190,7 +190,7 @@ function createLinks({ db, config, safety, webRisk, log, now, resolve = resolve4
                 if (code ? code.state === 'blocked' : retired.get(slug)?.blocked) return { verdict: OURS };
                 url = code ? clean(code.target) : null;
                 // A warning from Google is not repeated from here: only a fresh answer may be shown.
-                if (code?.state === 'flagged' && (code.state_by === 'admin' || code.state_reason === 'BLOCKLIST')) return { url, verdict: OURS };
+                if (code?.state === 'flagged' && (code.state_by === 'admin' || (code.state_reason === 'BLOCKLIST' && safety.isAboutTarget(code)))) return { url, verdict: OURS };
             } else {
                 url = await nextOf(url, signal).catch(() => null);
             }

@@ -97,14 +97,23 @@ function createAccounts({ db, config, billing, safety, storeDeletions, identitie
             // unchecked, the warning waits for the sweep. One set by a person stays until
             // a person lifts it, and so does a block made meanwhile, or a warning set or
             // given a new reason meanwhile on the same target. One from Web Risk also stays
-            // when there is no key, or the owner could change the target and change it back.
-            const current = db.prepare('SELECT * FROM codes WHERE id = ?').get(code.id);
-            const seen = code.state === 'flagged' && code.state_reason === current?.state_reason;
-            if (current && verdict.checkedAt !== null && safety.canClear(current) && (seen || current.target !== read.target)) {
-                db.prepare("UPDATE codes SET state = 'active', state_by = NULL, state_reason = NULL WHERE id = ?").run(code.id);
-            }
-            db.prepare("UPDATE codes SET name = ?, target = ?, checked_at = ?, updated_at = ? WHERE id = ? AND state <> 'blocked'")
+            // when there is no key. A target that had a warning gets it back with the target, also
+            // after a release at another one.
+            const current = db.prepare("SELECT * FROM codes WHERE id = ? AND state <> 'blocked'").get(code.id);
+            if (!current) return {};
+            db.prepare('UPDATE codes SET name = ?, target = ?, checked_at = ?, updated_at = ? WHERE id = ?')
                 .run(read.name, read.target, verdict.checkedAt, now(), code.id);
+            const setState = db.prepare('UPDATE codes SET state = ?, state_by = ?, state_reason = ? WHERE id = ?');
+            const checked = verdict.checkedAt !== null;
+            const moved = current.target !== read.target;
+            const seen = code.state === 'flagged' && code.state_reason === current.state_reason;
+            if (checked && (seen || moved)) safety.foundClean(code.id, read.target);
+            const earlier = moved && safety.earlierWarning(code.id, read.target);
+            if (earlier) {
+                if (current.state_by !== 'admin') setState.run('flagged', earlier.state_by, earlier.state_reason, code.id);
+            } else if (checked && safety.canClear(current) && (seen || moved)) {
+                setState.run('active', null, null, code.id);
+            }
             return {};
         });
     }

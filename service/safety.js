@@ -86,6 +86,9 @@ function createSafety({ db, webRisk, log, now }) {
     const renewReason = db.prepare(`UPDATE codes SET state_reason = ?
         WHERE id = ? AND target = ? AND state = 'flagged' AND state_by = 'auto'`);
 
+    const warningAt = db.prepare('SELECT state_by, state_reason FROM warnings WHERE code_id = ? AND target = ?');
+    const forgetWarning = db.prepare("DELETE FROM warnings WHERE code_id = ? AND target = ? AND state_by = 'auto'");
+
     // Google's warnings while they may be shown, for the warning page and the app. Only in memory.
     const remembered = new Map(); // target -> { threat, expires }
     // Returns the warning, or null when it has already expired.
@@ -124,6 +127,23 @@ function createSafety({ db, webRisk, log, now }) {
     // Whether the owner can lift the warning by saving a clean target, the same or a new one.
     const canClear = code => code.state === 'flagged' && code.state_by === 'auto' && (Boolean(webRisk) || code.state_reason === 'BLOCKLIST');
 
+    // Whether our own warning (a person's, or the blocklist's) was given for the address the code
+    // has now, and not for one it had before.
+    function isAboutTarget(code) {
+        const given = warningAt.get(code.id, code.target);
+        return refused(code.target) || (given?.state_by === code.state_by && (code.state_by === 'admin' || given.state_reason === code.state_reason));
+    }
+
+    // Only a clean answer from Web Risk ends what Web Risk said.
+    const foundClean = (id, target) => { if (webRisk) forgetWarning.run(id, target); };
+
+    // The warning a code must have again when it comes back to this target, or null.
+    // Not the blocklist's: that list is always at hand.
+    function earlierWarning(id, target) {
+        const given = warningAt.get(id, target);
+        return given && !(given.state_by === 'auto' && given.state_reason === 'BLOCKLIST') ? given : null;
+    }
+
     // Returns whether the code was flagged.
     function record(code, result) {
         const { threat, checked } = recheck(code.target, result);
@@ -140,7 +160,10 @@ function createSafety({ db, webRisk, log, now }) {
         } else if (checked) {
             touch.run(now(), code.id, code.target);
             lift.run(code.id, code.target, webRisk ? 1 : 0);
-            if (!threat && webRisk) db.prepare('UPDATE codes SET released_target = NULL WHERE id = ? AND target = ?').run(code.id, code.target);
+            if (!threat && webRisk) {
+                db.prepare('UPDATE codes SET released_target = NULL WHERE id = ? AND target = ?').run(code.id, code.target);
+                forgetWarning.run(code.id, code.target);
+            }
         }
         return false;
     }
@@ -189,7 +212,7 @@ function createSafety({ db, webRisk, log, now }) {
         return flagged;
     }
 
-    return { check, recheck, refused, canClear, sweep, renew, remember, known, forget };
+    return { check, recheck, refused, canClear, isAboutTarget, earlierWarning, foundClean, sweep, renew, remember, known, forget };
 }
 
 module.exports = { SHORTENERS, createSafety, createWebRisk, parseTarget, within };

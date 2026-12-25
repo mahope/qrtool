@@ -240,6 +240,8 @@ ${threat && html`<p class="hint"><a href="https://cloud.google.com/web-risk/docs
     const scanWarning = (lang, item, threat) => scanStop(lang, item, 'warning', threat);
     // Google's last answer has expired and there is no new one, so nothing is said about the page.
     const scanUnchecked = (lang, item) => scanStop(lang, item, 'unchecked');
+    // A person marked the code at another address than the one it has now.
+    const scanMoved = (lang, item) => scanStop(lang, item, 'moved');
 
     function report(lang, { slug = '', error, form = {} } = {}) {
         const t = translator(lang);
@@ -296,7 +298,7 @@ ${field({ name: 'receipt', label: t('withdrawReceipt'), type: 'email', value: fo
         });
     }
 
-    return { account, code, confirmLogin, confirmWithdrawal, login, message, report, scanUnchecked, scanWarning, withdraw, withdrawn };
+    return { account, code, confirmLogin, confirmWithdrawal, login, message, report, scanMoved, scanUnchecked, scanWarning, withdraw, withdrawn };
 }
 
 module.exports = { REASONS, createViews, dateText, qrSvg, storeName };

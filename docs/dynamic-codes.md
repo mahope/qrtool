@@ -49,7 +49,7 @@ they were last changed: move the date in both languages when the meaning changes
 | Situation | Answer |
 |---|---|
 | Active code, with or without a subscription | 302 to the target, counted |
-| Marked as suspicious | Warning page with the target's domain, counted |
+| Marked as suspicious | Warning page with the target's domain, counted. It only says that the page is marked when the warning is about the current target |
 | Blocked for abuse | "The code is blocked", 403, also after the owner deletes the account |
 | Deleted by its owner | "The code is deleted", 410; the slug is never reused |
 
@@ -603,26 +603,27 @@ one address. That is our own reading (24 December 2026) and not an answer from G
   ends, unless the owner has deleted or corrected the code by then. The warning is
   lifted when the owner saves the code and its target, new or unchanged, was checked and is clean, or when
   the daily check finds the same target clean again. If Web Risk does not answer, the warning stays.
-  If its key is missing, a warning from Web Risk stays, also when the owner changes the target. Otherwise the owner
-  could change it and change it back. A code moved to a harmless target therefore keeps the warning until the key is
-  back and the daily check finds the target clean, or until you run `release`. Without the key, nothing stops the
-  owner from making a new code with the bad target, unless its domain is refused with `block-domain`.
-  Without the key, `release` on a moved code forgets the warning about the original target, and the owner can then
-  change back to it. Only run `release` if you are sure that the mail to `ABUSE_EMAIL` names the only bad host, and that
-  host is not one that many people share; otherwise leave the warning until the key is back. The mail only names the
-  host that first gave the warning. If the owner then saved another address while Web Risk did not answer or its key
-  was missing, and a later daily check found that one bad too, no mail was sent about it, and after `release` the
-  owner can change back to it. A reason in `show` other than the one in the mail can be a sign of this, but the reason
-  can also be the same. If both conditions hold, refuse the original host with `block-domain` first, and then run
-  `release`. The host's address is in the mail, because `show` only prints the current target.
-  A warning set with `flag` needs `release`. The owner is only told that a save can lift the warning when it can.
+  If its key is missing, a warning from Web Risk stays, also when the owner changes the target. A code moved to a
+  harmless target therefore keeps the warning until the key is back and the daily check finds the target clean, or
+  until you run `release`. Without the key, nothing stops the owner from making a new code with the bad target,
+  unless its domain is refused with `block-domain`.
+- A code remembers each target it got a warning for (the table `warnings`), until the code is deleted. If the owner
+  changes back to one, also after a `release` at another target, the code gets that warning again, without a new mail.
+  A warning from Web Risk is forgotten when Web Risk finds that target clean. One set with `flag` is only forgotten
+  when you run `release` while the code leads to that target. A target that only the blocklist refused is not kept
+  back once its domain is allowed again.
+- A warning set with `flag` needs `release`. The owner is only told that a save can lift the warning when it can.
 - The warning page only shows Google's answer while it may be shown: until its expiry, or 30 minutes when it has none. Then the next scan asks Google again
   about the current target. Clean lifts the warning at once, as the daily check does. When there is no answer, or no key, the visitor sees "We cannot check the address
   right now" with the address, no mention of Google and a link to continue, and is not sent on. That is also shown first after a restart if Google does not answer.
+  A code that got its warning from the blocklist and now leads to another domain is treated in the same way.
+- When a person set the warning and the owner has changed the target since, the warning page says that the code is marked because of
+  an earlier address and that this is not an assessment of the current one.
 - If Web Risk gives another reason for a target that already has an automatic warning, the reason is updated
   without a new mail, also when the owner has changed the target since the warning was set. The blocklist never
   replaces a reason from Web Risk.
-- `release` is remembered for the current target, so the daily check does not undo it. It ends when Web Risk
+- `release` is remembered for the current target, so the daily check does not undo it. It says nothing about the
+  code's other targets. It ends when the code is released at another target or gets a new `flag`, when Web Risk
   has found the target clean once, or when its domain is refused with `block-domain`.
 - `block-domain` also covers a save or a daily check that is in progress at that moment. The blocklist is read again
   in the transaction that writes the result, so the command either comes first and is seen, or comes after and has
