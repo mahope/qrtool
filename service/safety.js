@@ -70,6 +70,24 @@ function createWebRisk({ key, fetch = globalThis.fetch }) {
     };
 }
 
+// The same page written in another way: http or https, a dot after the host, an empty query and
+// what comes after "#" make no difference. Everything else in the address does.
+function pageOf(target) {
+    const { host, pathname, search } = new URL(target);
+    return host.replace(/\.(?=:|$)/, '') + pathname + search;
+}
+const samePage = (a, b) => a === b || pageOf(a) === pageOf(b);
+
+// The warnings a code has got for this page, a person's first.
+const warningsAt = (db, id, target) => db.prepare('SELECT * FROM warnings WHERE code_id = ? ORDER BY state_by').all(id)
+    .filter(row => samePage(row.target, target));
+
+function forgetWarnings(db, id, target, by = ['admin', 'auto']) {
+    for (const row of warningsAt(db, id, target)) {
+        if (by.includes(row.state_by)) db.prepare('DELETE FROM warnings WHERE code_id = ? AND target = ?').run(id, row.target);
+    }
+}
+
 function createSafety({ db, webRisk, log, now }) {
     const domains = db.prepare('SELECT domain FROM blocked_domains');
     const refused = target => {
@@ -85,9 +103,6 @@ function createSafety({ db, webRisk, log, now }) {
         AND (state_reason = 'BLOCKLIST' OR ?)`);
     const renewReason = db.prepare(`UPDATE codes SET state_reason = ?
         WHERE id = ? AND target = ? AND state = 'flagged' AND state_by = 'auto'`);
-
-    const warningAt = db.prepare('SELECT state_by, state_reason FROM warnings WHERE code_id = ? AND target = ?');
-    const forgetWarning = db.prepare("DELETE FROM warnings WHERE code_id = ? AND target = ? AND state_by = 'auto'");
 
     // Google's warnings while they may be shown, for the warning page and the app. Only in memory.
     const remembered = new Map(); // target -> { threat, expires }
@@ -130,18 +145,17 @@ function createSafety({ db, webRisk, log, now }) {
     // Whether our own warning (a person's, or the blocklist's) was given for the address the code
     // has now, and not for one it had before.
     function isAboutTarget(code) {
-        const given = warningAt.get(code.id, code.target);
-        return refused(code.target) || (given?.state_by === code.state_by && (code.state_by === 'admin' || given.state_reason === code.state_reason));
+        return refused(code.target) || warningsAt(db, code.id, code.target).some(given => given.state_by === code.state_by
+            && (code.state_by === 'admin' || given.state_reason === code.state_reason));
     }
 
     // Only a clean answer from Web Risk ends what Web Risk said.
-    const foundClean = (id, target) => { if (webRisk) forgetWarning.run(id, target); };
+    const foundClean = (id, target) => { if (webRisk) forgetWarnings(db, id, target, ['auto']); };
 
     // The warning a code must have again when it comes back to this target, or null.
     // Not the blocklist's: that list is always at hand.
     function earlierWarning(id, target) {
-        const given = warningAt.get(id, target);
-        return given && !(given.state_by === 'auto' && given.state_reason === 'BLOCKLIST') ? given : null;
+        return warningsAt(db, id, target).find(given => given.state_by === 'admin' || given.state_reason !== 'BLOCKLIST') ?? null;
     }
 
     // Returns whether the code was flagged.
@@ -162,7 +176,7 @@ function createSafety({ db, webRisk, log, now }) {
             lift.run(code.id, code.target, webRisk ? 1 : 0);
             if (!threat && webRisk) {
                 db.prepare('UPDATE codes SET released_target = NULL WHERE id = ? AND target = ?').run(code.id, code.target);
-                forgetWarning.run(code.id, code.target);
+                foundClean(code.id, code.target);
             }
         }
         return false;
@@ -215,4 +229,4 @@ function createSafety({ db, webRisk, log, now }) {
     return { check, recheck, refused, canClear, isAboutTarget, earlierWarning, foundClean, sweep, renew, remember, known, forget };
 }
 
-module.exports = { SHORTENERS, createSafety, createWebRisk, parseTarget, within };
+module.exports = { SHORTENERS, createSafety, createWebRisk, forgetWarnings, parseTarget, samePage, within };

@@ -13,7 +13,7 @@ const { createMailer } = require('./mailer');
 const mails = require('./mails');
 const { createRevenueCat } = require('./revenuecat');
 const { withoutReviewMail } = require('./review');
-const { within } = require('./safety');
+const { forgetWarnings, within } = require('./safety');
 const { createStoreDeletions } = require('./store-deletions');
 const { strings } = require('./strings');
 const { createStripe } = require('./stripe');
@@ -122,6 +122,9 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
             const code = retired || find(subject);
             if (retired) print(`${code.slug} deleted${code.blocked ? ', was blocked' : ''}`);
             else print(`${code.slug} ${code.state}${code.state_reason ? ` (${code.state_by}: ${code.state_reason})` : ''}\n${code.target}`);
+            for (const w of retired ? [] : db.prepare('SELECT * FROM warnings WHERE code_id = ? AND target <> ?').all(code.id, code.target)) {
+                print(`Earlier warning (${w.state_by}: ${w.state_reason}) at ${w.target}`);
+            }
             for (const r of db.prepare('SELECT * FROM reports WHERE slug = ? ORDER BY id').all(code.slug)) {
                 print(`#${r.id} ${r.reason}${r.handled_at ? ' (handled)' : ''}: ${r.details || '-'}${r.contact ? ` (reply to ${r.contact})` : ''}`);
             }
@@ -149,7 +152,7 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
             const code = find(subject);
             transaction(db, () => {
                 setState(code, 'active', null);
-                db.prepare('DELETE FROM warnings WHERE code_id = ? AND target = ?').run(code.id, code.target);
+                forgetWarnings(db, code.id, code.target);
             });
             closeReports(code.slug);
             print(`${code.slug} redirects again`);

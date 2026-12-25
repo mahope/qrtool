@@ -5,7 +5,7 @@ const crypto = require('node:crypto');
 const { transaction } = require('./db');
 const { HttpError } = require('./http');
 const { keepAppleTokens } = require('./identities');
-const { parseTarget } = require('./safety');
+const { parseTarget, samePage } = require('./safety');
 
 const DAY = 24 * 60 * 60 * 1000;
 const SLUG_ALPHABET = '23456789abcdefghjkmnpqrstuvwxyz'; // no 0/o, 1/i/l
@@ -96,7 +96,7 @@ function createAccounts({ db, config, billing, safety, storeDeletions, identitie
             // A destination that was checked and is clean, new or not, lifts an automatic warning;
             // unchecked, the warning waits for the sweep. One set by a person stays until
             // a person lifts it, and so does a block made meanwhile, or a warning set or
-            // given a new reason meanwhile on the same target. One from Web Risk also stays
+            // given a new reason meanwhile on the same page. One from Web Risk also stays
             // when there is no key. A target that had a warning gets it back with the target, also
             // after a release at another one.
             const current = db.prepare("SELECT * FROM codes WHERE id = ? AND state <> 'blocked'").get(code.id);
@@ -105,10 +105,10 @@ function createAccounts({ db, config, billing, safety, storeDeletions, identitie
                 .run(read.name, read.target, verdict.checkedAt, now(), code.id);
             const setState = db.prepare('UPDATE codes SET state = ?, state_by = ?, state_reason = ? WHERE id = ?');
             const checked = verdict.checkedAt !== null;
-            const moved = current.target !== read.target;
+            const moved = !samePage(current.target, read.target);
             const seen = code.state === 'flagged' && code.state_reason === current.state_reason;
-            if (checked && (seen || moved)) safety.foundClean(code.id, read.target);
-            const earlier = moved && safety.earlierWarning(code.id, read.target);
+            if (checked && !read.result.threat && (seen || moved)) safety.foundClean(code.id, read.target);
+            const earlier = moved && current.released_target !== read.target && safety.earlierWarning(code.id, read.target);
             if (earlier) {
                 if (current.state_by !== 'admin') setState.run('flagged', earlier.state_by, earlier.state_reason, code.id);
             } else if (checked && safety.canClear(current) && (seen || moved)) {

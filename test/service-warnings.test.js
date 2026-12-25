@@ -79,6 +79,89 @@ test('an earlier warning is forgotten when the code comes back to an address tha
     assert.equal(row().state, 'active');
 });
 
+// The same page, written in other ways.
+const SAME = ['https://shop.example.net/#a', 'https://shop.example.net/?', 'https://shop.example.net./', 'http://shop.example.net/'];
+
+test('after a release the address with the warning gets it back in whatever way it is written', async t => {
+    for (const warn of [warnedByGoogle, warnedByPerson]) {
+        const { s, slug, save, scan, row } = await movedAndReleased(t, warn);
+        for (const target of SAME) {
+            assert.equal(await save(target), 303);
+            assert.equal(row().state, 'flagged', target);
+            assert.equal((await scan()).location, null);
+            assert.equal(await save(CLEAN), 303);
+            await admin(s, 'release', slug);
+        }
+        for (const target of ['https://shop.example.net/?1', 'https://shop.example.net/andet', 'https://www.shop.example.net/', 'https://shop.example.net:8443/']) {
+            assert.equal(await save(target), 303);
+            assert.equal(row().state, 'active', `${target} is another page`);
+        }
+    }
+});
+
+test('a release at one way of writing an address holds for the others', async t => {
+    const { s, slug, save, row } = await movedAndReleased(t, warnedByPerson);
+    await save(SAME[0]);
+    await admin(s, 'release', slug);
+    for (const target of [CLEAN, BAD, CLEAN, SAME[3]]) {
+        assert.equal(await save(target), 303);
+        assert.equal(row().state, 'active', target);
+    }
+});
+
+test('a released address stays released when the same page got a warning in another form', async t => {
+    const code = await start(t);
+    const { s, slug, save, row } = code;
+    await warnedByGoogle(code);
+    await admin(s, 'release', slug);
+    s.webRiskDown = true;
+    await save(SAME[0]);
+    s.webRiskDown = false;
+    s.threats.set(SAME[0], 'MALWARE');
+    s.time += DAY + 1;
+    await s.app.maintain();
+    assert.equal(row().state, 'flagged');
+    for (const target of [CLEAN, BAD]) assert.equal(await save(target), 303);
+    assert.equal(row().state, 'active', 'a person has judged this one');
+    // Google did not find it clean, so the other form still has its warning.
+    s.webRiskDown = true;
+    for (const target of [CLEAN, SAME[0]]) assert.equal(await save(target), 303);
+    assert.equal(row().state, 'flagged');
+});
+
+test('a warning that comes during a save is not lifted when the save only writes the address in another way', async t => {
+    const { s, save, row } = await start(t);
+    s.duringLookup = async () => {
+        s.duringLookup = null;
+        s.db.prepare("UPDATE codes SET state = 'flagged', state_by = 'auto', state_reason = 'MALWARE'").run();
+    };
+    assert.equal(await save(SAME[0]), 303);
+    assert.equal(s.duringLookup, null, 'the lookup ran');
+    assert.equal(row().state, 'flagged');
+});
+
+test('the daily check and a scan forget a warning when Google finds the address clean', async t => {
+    for (const look of [({ s }) => s.app.maintain(), ({ scan }) => scan()]) {
+        const code = await start(t);
+        const { s, save, row } = code;
+        await warnedByGoogle(code);
+        s.threats.clear();
+        s.time += DAY + 1;
+        await look(code);
+        assert.equal(row().state, 'active');
+        s.webRiskDown = true;
+        for (const target of [CLEAN, BAD]) assert.equal(await save(target), 303);
+        assert.equal(row().state, 'active');
+    }
+});
+
+test('admin: show lists the warnings a code has at other addresses', async t => {
+    const { s, slug } = await movedAndReleased(t, warnedByPerson);
+    const lines = [];
+    await run(s.db, ['show', slug], { config: s.config, send: s.send, now: s.now, print: line => lines.push(line) });
+    assert.deepEqual(lines, [`${slug} active\n${CLEAN}`, `Earlier warning (admin: Under vurdering) at ${BAD}`]);
+});
+
 test('without a Web Risk key a release does not open the way back to an address with a warning', async t => {
     const { s, slug, save, scan } = await start(t, { WEB_RISK_API_KEY: '' });
     // The warning is from when there was a key.
@@ -122,6 +205,8 @@ test('warning page: a warning from a person is not said to be about an address t
     const { s, slug, save, scan } = code;
     await warnedByPerson(code);
     assert.match((await scan()).text, OURS.da);
+    await save(SAME[0]);
+    assert.match((await scan()).text, OURS.da, 'the same page');
     await save(CLEAN);
     for (const [lang, earlier] of [['da', /på grund af en adresse, den førte til før/], ['en', /because of an address it led to before/]]) {
         const { text, location } = await scan(lang);

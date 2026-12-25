@@ -609,6 +609,9 @@ one address. That is our own reading (24 December 2026) and not an answer from G
   unless its domain is refused with `block-domain`.
 - A code remembers each target it got a warning for (the table `warnings`), until the code is deleted. If the owner
   changes back to one, also after a `release` at another target, the code gets that warning again, without a new mail.
+  `http` or `https`, a dot after the host, an empty `?` and what comes after `#` make no difference. Any other change,
+  such as `?1`, another path or another subdomain, is a new target that only the check at the save and the daily check judge.
+  `show` lists the warnings a code has at other addresses than its current one.
   A warning from Web Risk is forgotten when Web Risk finds that target clean. One set with `flag` is only forgotten
   when you run `release` while the code leads to that target. A target that only the blocklist refused is not kept
   back once its domain is allowed again.
