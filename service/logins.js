@@ -62,7 +62,8 @@ function createLogins({ db, config, send, networks, emails, codeGuesses, passwor
     async function sendMail(email, ip, build) {
         // Anyone can ask for links to someone else's address. The window is as long
         // as a link lives, so an owner who is refused still has working links in the
-        // inbox, unless they have used them or have ended them with a code since (endMails).
+        // inbox, unless they have used them, ended them with a code since (endMails)
+        // or deleted the account.
         // The refusal must therefore not promise that they work. The slot is taken before sending, or parallel requests would pass
         // the limit, and given back if the mail fails. Until then nothing may have
         // arrived, so the refusal must not say that links were sent. One network cannot
