@@ -3,6 +3,8 @@
 // Reads and validates the environment once at start, so a missing or wrong
 // setting stops the service instead of surfacing on a customer's request.
 
+const crypto = require('node:crypto');
+
 const { readReview, readSandboxUsers } = require('./review');
 
 function origin(name, value) {
@@ -27,6 +29,27 @@ function checkKey(name, value) {
 
 // By the hour too, so that a burst cannot use up the day: 300 of 2,500.
 const linkLimits = daily => ({ daily, hourly: Math.ceil(daily * 0.12) });
+
+// For what must not stop the service when it is wrong: the printed codes matter more than a login. Returns
+// the settings, or null and a line for the log, which names the settings and never shows them.
+function optional(env, feature, tests, off) {
+    const names = Object.keys(tests);
+    const wrong = names.filter(name => !env[name] || !tests[name](env[name]));
+    if (!wrong.length) return true;
+    if (names.some(name => env[name])) off.push(`${feature} is off: ${wrong.join(', ')} ${wrong.length > 1 ? 'are' : 'is'} missing or wrong`);
+    return false;
+}
+
+// Apple's .p8 file: as it is, with \n for the line breaks, or in base64. Returns the key, or null.
+function appleKey(text) {
+    const pem = text.includes('BEGIN') ? text.replaceAll('\\n', '\n') : Buffer.from(text, 'base64').toString('utf8');
+    try {
+        const key = crypto.createPrivateKey(pem);
+        return key.asymmetricKeyDetails?.namedCurve === 'prime256v1' ? key : null;
+    } catch {
+        return null; // the error could quote the key
+    }
+}
 
 function loadConfig(env) {
     const required = ['BASE_URL', 'DATABASE_PATH', 'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET',
@@ -75,6 +98,16 @@ function loadConfig(env) {
     } : null;
 
     const baseUrl = origin('BASE_URL', env.BASE_URL);
+    const off = [];
+    const visible = text => /^[\x21-\x7e]+$/.test(text);
+    const googleOn = optional(env, 'login with Google', {
+        GOOGLE_CLIENT_ID: id => /^[\w-]+\.apps\.googleusercontent\.com$/.test(id), GOOGLE_CLIENT_SECRET: visible
+    }, off);
+    const appleOn = optional(env, 'login with Apple', {
+        APPLE_LOGIN_TEAM_ID: id => /^[A-Z0-9]{10}$/.test(id), APPLE_LOGIN_KEY_ID: id => /^[A-Z0-9]{10}$/.test(id),
+        APPLE_LOGIN_BUNDLE_ID: id => /^[\w-]+(\.[\w-]+)+$/.test(id), APPLE_LOGIN_PRIVATE_KEY: appleKey
+    }, off);
+    if (env.PASSWORD_LOGIN && !['0', '1'].includes(env.PASSWORD_LOGIN)) off.push('login with a password is off: PASSWORD_LOGIN must be 1');
     return {
         baseUrl,
         redirectUrl: origin('REDIRECT_BASE_URL', env.REDIRECT_BASE_URL || baseUrl),
@@ -96,6 +129,13 @@ function loadConfig(env) {
         revenuecat,
         review: readReview(env, revenuecat),
         mail: { smtpUrl: env.SMTP_URL || null, dir: env.MAIL_DIR || null, from: env.MAIL_FROM, abuse: env.ABUSE_EMAIL },
+        // Login in the app. Off unless asked for, and a mistake here must not stop the printed codes.
+        passwordLogin: env.PASSWORD_LOGIN === '1',
+        google: googleOn ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET, redirectUri: `${baseUrl}/app/login/google/callback` } : null,
+        apple: appleOn ? {
+            teamId: env.APPLE_LOGIN_TEAM_ID, keyId: env.APPLE_LOGIN_KEY_ID, bundleId: env.APPLE_LOGIN_BUNDLE_ID, privateKey: appleKey(env.APPLE_LOGIN_PRIVATE_KEY)
+        } : null,
+        off,
         webRiskKey: env.WEB_RISK_API_KEY || null,
         // The app's check of scanned links. Off unless asked for. A missing key only switches it off:
         // printed codes must not stop for it. The app's 2,500 a day is at most 77,500 of Google's

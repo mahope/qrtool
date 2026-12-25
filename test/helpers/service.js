@@ -6,9 +6,12 @@
 const crypto = require('node:crypto');
 const http = require('node:http');
 const { createApp } = require('../../service/app');
+const { createApple } = require('../../service/apple');
 const { createBilling } = require('../../service/billing');
 const { loadConfig } = require('../../service/config');
 const { openDatabase } = require('../../service/db');
+const { createGoogle } = require('../../service/google');
+const { createIdentities } = require('../../service/identities');
 const { createLinks } = require('../../service/links');
 const { createRevenueCat } = require('../../service/revenuecat');
 const { withoutReviewMail } = require('../../service/review');
@@ -33,7 +36,7 @@ const storeSubscription = (time, changes = {}) => ({
     management_url: 'https://apps.apple.com/account/subscriptions', ...changes
 });
 
-async function startService(t, env = {}, { linkDeadlineMs = 30000, maxKeys } = {}) {
+async function startService(t, env = {}, { linkDeadlineMs = 30000, maxKeys, fetchGoogle, fetchApple } = {}) {
     const server = http.createServer((req, res) => app.handle(req, res));
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
@@ -145,7 +148,8 @@ async function startService(t, env = {}, { linkDeadlineMs = 30000, maxKeys } = {
             return answerOf(s.redirects.get(url.href)) || null;
         }
     });
-    const app = createApp({ db, config, billing, safety, links, store, send, log, now, maxKeys });
+    const identities = createIdentities({ db, google: config.google && createGoogle({ ...config.google, now, fetch: fetchGoogle }), apple: config.apple && createApple({ ...config.apple, now, fetch: fetchApple }), log, now });
+    const app = createApp({ db, config, billing, safety, links, identities, store, send, log, now, maxKeys });
     Object.assign(s, { app, billing, links, safety, store, send, now });
 
     s.request = async (path, { method = 'GET', data, cookie, headers = {}, body } = {}) => {

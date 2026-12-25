@@ -82,17 +82,18 @@ test('login: asking for links to someone else\'s address never locks them out', 
 
 test('login: a mail that was not sent does not count towards the limit', async t => {
     const s = await startService(t);
-    const ask = () => s.request('/login', { data: { email: 'owner@example.com' } });
+    const ask = (i = 9) => s.request('/login', { data: { email: 'owner@example.com' }, headers: { 'X-Forwarded-For': `192.0.2.${i}` } });
     s.mailDown = true;
     for (let i = 0; i < 6; i++) assert.equal((await ask()).status, 500);
     s.mailDown = false;
-    for (let i = 0; i < 5; i++) assert.equal((await ask()).status, 200);
+    for (let i = 0; i < 5; i++) assert.equal((await ask(i)).status, 200);
     assert.equal((await ask()).status, 429);
 });
 
 test('login: a refusal does not claim links were sent while they are still on their way', { timeout: 5000 }, async t => {
     const s = await startService(t);
-    const ask = (lang = 'da') => s.request('/login', { data: { email: 'owner@example.com', lang } });
+    let network = 0;
+    const ask = (lang = 'da') => s.request('/login', { data: { email: 'owner@example.com', lang }, headers: { 'X-Forwarded-For': `192.0.2.${network += 1}` } });
     // Starts 5 requests and resolves once all of them wait for the mail server.
     const hang = async () => {
         const releases = [];

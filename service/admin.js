@@ -66,6 +66,7 @@ async function deleteAccount(db, options, { config, billing, store = null, print
         print(`Withdrawals that are kept: ${kept.total} (${kept.open} open)`);
         print(`Customer at Stripe: ${account.stripe_customer_id ? 'yes, deleted too if it has no subscriptions, invoices or payments, else kept with them' : 'no'}`);
         print(`Used in the app: ${account.app_used ? 'yes' : 'no'}`);
+        if (db.prepare("SELECT 1 FROM identities WHERE account_id = ? AND provider = 'apple'").get(account.id)) print('Logs in with Apple: the service ends that access within 10 minutes, and /health/logins says if it cannot');
         print(blocker ? `Refused as it is now: ${strings.en[blocker]}` : 'Can be deleted, unless Stripe or RevenueCat has newer information: they are asked first');
         if (kept.open) {
             print('WARNING: handle the open withdrawal first (admin.js withdrawals). When the account is deleted, the link to the customer at Stripe and to the request to begin at once is lost, and the refund depends on both');

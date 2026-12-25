@@ -121,19 +121,49 @@ function login({ lang, url, config }) {
 }
 
 // The code is for the app. The button is for the browser, so a mail asked for in the
-// app by somebody else still lets the owner in on the pages.
-function loginCode({ lang, code, url, config }) {
+// app by somebody else still lets the owner in on the pages. `adds` is what the code does besides
+// logging in. The mail must say it, or a stranger could ask for the code as if it were for something else.
+function loginCode({ lang, code, adds = [], url, config }) {
     const da = lang === 'da';
+    const connects = name => da ? `Koden forbinder også din konto med ${name}, så der kan logges ind på den måde.` : `The code also connects your account to ${name}, which can then be used to log in.`;
+    const also = {
+        google: connects('Google'), apple: connects('Apple'),
+        password: da ? 'Koden godkender også den adgangskode, der lige er valgt i appen. Er du logget ind andre steder, bliver du logget ud dér.'
+            : 'The code also approves the password just chosen in the app. If you are logged in elsewhere, you are logged out there.'
+    };
     return layout({
         lang, config, code, quiet: true,
         subject: da ? 'Din kode til QR Tool-appen' : 'Your code for the QR Tool app',
         preheader: da ? 'Koden virker i 15 minutter og kan bruges én gang.' : 'The code works for 15 minutes and can be used once.',
         heading: da ? 'Log ind i appen' : 'Log in to the app',
         paragraphs: [da ? 'Skriv koden i appen. Den virker i 15 minutter og kan bruges én gang.'
-            : 'Enter the code in the app. It works for 15 minutes and can be used once.'],
+            : 'Enter the code in the app. It works for 15 minutes and can be used once.', ...adds.map(way => also[way])],
         button: { url, label: da ? 'Log ind i browseren i stedet' : 'Log in in the browser instead' },
         note: da ? 'Giv aldrig koden til andre. Har du ikke bedt om at logge ind, kan du se bort fra mailen.'
             : 'Never give the code to anyone. If you did not ask to log in, you can ignore this email.'
+    });
+}
+
+// To the owner of an account that already existed, when it gets another way in.
+function loginAdded({ lang, added, config }) {
+    const da = lang === 'da';
+    const connected = name => da ? { subject: `Din QR Tool-konto er forbundet med ${name}`, text: `Der kan nu logges ind på din konto med ${name}.` }
+        : { subject: `Your QR Tool account is connected to ${name}`, text: `Your account can now be opened with ${name}.` };
+    const { subject, text } = {
+        google: connected('Google'), apple: connected('Apple'),
+        password: da ? { subject: 'Ny adgangskode til QR Tool', text: 'Din konto har fået en ny adgangskode, og alle andre telefoner og browsere er logget ud.' }
+            : { subject: 'New password for QR Tool', text: 'Your account has a new password, and all other phones and browsers have been logged out.' }
+    }[added];
+    return layout({
+        lang, config, subject, heading: subject, preheader: text,
+        paragraphs: [text, da ? 'Var det dig, skal du ikke gøre noget.' : 'If it was you, there is nothing to do.'],
+        // A new password alone would leave a stranger's Google or Apple connected.
+        note: [
+            da ? 'Var det ikke dig, så har nogen måske adgang til din mail. Skift først koden til din mailkonto. Log derefter ind i appen med en kode på mail, og slå "Log alle andre ud" til, før du bruger koden. Så bliver alle andre logget ud, og de gamle måder at logge ind på bliver fjernet.'
+                : 'If it was not you, somebody may have access to your email. First change the password of your email account. Then log in to the app with a code by email, and turn on "Log everybody else out" before you use the code. Everybody else is then logged out, and the old ways to log in are removed.',
+            config.passwordLogin && (da ? 'Vælg også en ny adgangskode til QR Tool.' : 'Choose a new password for QR Tool too.'),
+            da ? 'Skriv til kontakt@mahope.dk, hvis du ikke kan komme ind.' : 'Write to kontakt@mahope.dk if you cannot get in.'
+        ].filter(Boolean).join(' ')
     });
 }
 
@@ -280,4 +310,4 @@ function withdrawalNotice({ withdrawal, customer, config }) {
     });
 }
 
-module.exports = { abuseNotice, codeBlocked, login, loginCode, ended, paymentFailed, receipt, withdrawalNotice, withdrawalReceipt };
+module.exports = { abuseNotice, codeBlocked, login, loginAdded, loginCode, ended, paymentFailed, receipt, withdrawalNotice, withdrawalReceipt };
