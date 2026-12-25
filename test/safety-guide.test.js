@@ -32,6 +32,17 @@ test('safety guide: the same six articles in both languages, each with a source'
     }
 });
 
+test('safety guide: the app writes the full address of every source, since it cannot link to it', () => {
+    for (const file of [DA, EN]) {
+        const links = [...read(file).matchAll(/<p class="note sources">[\s\S]*?<\/p>/g)].flatMap(([p]) => [...p.matchAll(/href="(https:[^"]+)"/g)].map(([, href]) => href));
+        assert.ok(links.length > 20, file);
+        const app = shown(read(`app/${file}`));
+        // The article about the site's own scanner is not in the app, but its source is.
+        for (const href of links) assert.ok(app.includes(`(${href})`), `app/${file}: ${href}`);
+        assert.doesNotMatch(app, /href="https:/, file);
+    }
+});
+
 // Looked up on nets.eu, mitid.dk, sikkerdigital.dk and politi.dk on 25 December 2026.
 test('safety guide: every number can be called, and is the one that is written', () => {
     for (const file of FILES) {
@@ -52,6 +63,8 @@ test('safety guide: what the app checks is only told in the app', () => {
     for (const file of [DA, EN]) {
         assert.doesNotMatch(words(shown(read(file))), /Ingen kendte advarsler|No known warnings/, file);
         assert.match(words(shown(read(`app/${file}`))), /Ingen kendte advarsler|No known warnings/, file);
+        // Help in version 0.1.1 opens these pages too, and it has no warnings.
+        assert.match(words(shown(read(`app/${file}`))), /version 0\.1\.2/, file);
         assert.doesNotMatch(words(shown(read(`app/${file}`))), /i din browser|in your browser/, file);
     }
 });

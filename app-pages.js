@@ -6,7 +6,8 @@
 // dist/app/ from the <main> of the ordinary pages, so each text is kept in one place.
 //
 // - A link to a page in the list goes to the app's edition of it.
-// - Any other link becomes plain text, so a new link can never lead to a sale.
+// - Any other link becomes plain text, so a new link can never lead to a sale. In a
+//   <p class="note sources"> the address is written after it, so the source can be found.
 // - What only makes sense on the site is put between <!-- web:only --> and
 //   <!-- /web:only --> in the ordinary page and left out here.
 // - What only is true of the app is put in the ordinary page as one comment,
@@ -52,6 +53,7 @@ function adaptMain(main, file) {
         // "Front page / Guides / Events" starts at Guides here, and a trail without links says nothing.
         .replace(/(<nav class="breadcrumb"[^>]*>)<a href="\/(?:en\/)?">[^<]*<\/a> \/ /, '$1')
         .replace(/<nav class="breadcrumb"[^>]*>(?:(?!<a )[\s\S])*?<\/nav>/, '')
+        .replace(/<p class="note sources">[\s\S]*?<\/p>/g, sources => sources.replace(/<a href="(https:\/\/[^"]+)">([^<]*)<\/a>/g, '$2 ($1)'))
         .replace(/<a\s([^>]*)>([\s\S]*?)<\/a>/g, (whole, attributes, content) => {
             const href = /(?:^|\s)href="([^"]*)"/.exec(attributes)?.[1] ?? '';
             const target = linkFor(href);
