@@ -6,6 +6,7 @@
 const crypto = require('node:crypto');
 const http = require('node:http');
 const { createApp } = require('../../service/app');
+const { createApple } = require('../../service/apple');
 const { createBilling } = require('../../service/billing');
 const { loadConfig } = require('../../service/config');
 const { openDatabase } = require('../../service/db');
@@ -35,7 +36,7 @@ const storeSubscription = (time, changes = {}) => ({
     management_url: 'https://apps.apple.com/account/subscriptions', ...changes
 });
 
-async function startService(t, env = {}, { linkDeadlineMs = 30000, maxKeys, fetchGoogle } = {}) {
+async function startService(t, env = {}, { linkDeadlineMs = 30000, maxKeys, fetchGoogle, fetchApple } = {}) {
     const server = http.createServer((req, res) => app.handle(req, res));
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
@@ -147,7 +148,7 @@ async function startService(t, env = {}, { linkDeadlineMs = 30000, maxKeys, fetc
             return answerOf(s.redirects.get(url.href)) || null;
         }
     });
-    const identities = createIdentities({ db, google: config.google && createGoogle({ ...config.google, now, fetch: fetchGoogle }), log, now });
+    const identities = createIdentities({ db, google: config.google && createGoogle({ ...config.google, now, fetch: fetchGoogle }), apple: config.apple && createApple({ ...config.apple, now, fetch: fetchApple }), log, now });
     const app = createApp({ db, config, billing, safety, links, identities, store, send, log, now, maxKeys });
     Object.assign(s, { app, billing, links, safety, store, send, now });
 

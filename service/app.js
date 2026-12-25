@@ -51,7 +51,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
     };
     const logins = createLogins({ db, config, send, networks: limits.loginNetworks, emails: limits.loginEmails, guesses: limits.passwords, identities, log, now });
     const storeDeletions = createStoreDeletions({ db, config, store, log, now });
-    const accounts = createAccounts({ db, config, billing, safety, storeDeletions, now });
+    const accounts = createAccounts({ db, config, billing, safety, storeDeletions, identities, now });
     const withdrawals = createWithdrawals({ db, config, send, log, now });
     const secure = config.baseUrl.startsWith('https:');
     const cookieName = secure ? '__Host-qrtool' : 'qrtool';
@@ -504,6 +504,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
         }
         await billing.refreshStores();
         await storeDeletions.maintain();
+        await identities.maintain();
     }
 
     return { handle, maintain };

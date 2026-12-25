@@ -194,7 +194,10 @@ function createLogins({ db, config, send, networks, emails, guesses, identities,
         const { email, provider, trust } = identity;
         const { token, account, link, tellOwner } = transaction(db, () => {
             const mine = identities.find(identity);
-            if (mine) return { token: newToken(mine.id) };
+            if (mine) {
+                identities.renew(identity);
+                return { token: newToken(mine.id) };
+            }
             if (!email || email === review?.email) return {};
             const known = accountOf(email);
             if (trust !== 'owner' && (known || trust !== 'verified')) {
@@ -281,6 +284,7 @@ function createLogins({ db, config, send, networks, emails, guesses, identities,
     function removeWay(accountId, way) {
         if (way === 'password') db.prepare('DELETE FROM passwords WHERE account_id = ?').run(accountId);
         else transaction(db, () => identities.remove(accountId, way));
+        identities.revokeSoon();
     }
 
     function tokenAccount(token) {

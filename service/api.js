@@ -153,6 +153,15 @@ function createApi({ config, billing, safety, accounts, logins, identities, netw
         return json(res, 200, { token: logins.useHandoff(code, verifier) });
     }
 
+    async function appleLogin(req, res, params, url, lang) {
+        if (!identities.on('apple')) throw new HttpError(404, 'notFound');
+        if (!networks.take('apple', clientIp(req), 100)) throw new HttpError(429, 'tooMany');
+        const body = await readJson(req);
+        const { authorizationCode = '', identityToken = '', nonce = '' } = texts(body, 'authorizationCode', 'identityToken', 'nonce');
+        const chosen = languageIn(body, lang);
+        return json(res, 200, { token: logins.enter(await identities.identify('apple', { authorizationCode, identityToken, nonce }), chosen) });
+    }
+
     const tokenOf = req => /^Bearer +([\w-]+)$/i.exec(req.headers.authorization || '')?.[1] || '';
 
     // Wraps a handler that needs a token: handler(account, req, res, params, url).
@@ -250,6 +259,7 @@ function createApi({ config, billing, safety, accounts, logins, identities, netw
         ['POST', /^\/login\/verify$/, verifyLogin],
         ['POST', /^\/login\/password$/, passwordLogin],
         ['POST', /^\/login\/handoff$/, useHandoff],
+        ['POST', /^\/login\/apple$/, appleLogin],
         // So that the app only shows the buttons that work.
         ['GET', /^\/logins$/, (req, res) => json(res, 200, { password: config.passwordLogin, google: identities.on('google'), apple: identities.on('apple') })],
         // Also while it is switched off here: it is the customer's. A code by mail always works.

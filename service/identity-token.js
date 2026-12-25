@@ -33,9 +33,8 @@ function checkClaims({ iss, aud, exp }, { issuers, audience, now }) {
 
 // Posts a form and returns { status, body }, with body null when it is not JSON.
 async function post(fetch, url, fields) {
-    let response;
     try {
-        response = await fetch(url, {
+        const response = await fetch(url, {
             method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
             headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body: new URLSearchParams(fields).toString()
         });
