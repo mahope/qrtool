@@ -76,7 +76,7 @@ one-hour window nearly twice 5. A mail counts from the moment sending starts and
 while the mail server hangs, a request can be refused although nothing has arrived yet.
 
 **Networks.** For IPv6, "one IP address" is a /64 network, which one subscriber has. The /48 around it, which one rented server can have,
-gets ten times as much for login, wrong codes, reports and withdrawals, and twice as much for the link check. A /64 at its own limit uses up nothing of its /48.
+gets ten times as much for login, reports and withdrawals, no more than one /64 for wrong codes at one address, and twice as much for the link check. A /64 at its own limit uses up nothing of its /48.
 
 **When the memory is full.** The counters are in memory: at most 50,000 networks and 100,000 addresses or accounts of each kind. A stranger with many networks can fill that, and must
 then neither keep new customers out nor lift a limit:
@@ -338,8 +338,9 @@ the RevenueCat settings, but then `canSubscribe` is false and `/account/refresh`
 | `POST /login/handoff` | `{code, verifier}` | `{token}`, after Google |
 | `POST /login/apple` | `{authorizationCode, identityToken, nonce, lang?}` | `{token}` |
 | `POST /logout` | | 204 |
+| `POST /logout/others` | | 204; logs out every other phone and browser |
 | `GET /account` | | `{email, lang, appUserId, maxCodes, subscription, canManagePayment, canSubscribe, deletion, logins}` |
-| `DELETE /account/logins/{password\|google\|apple}` | | the account, without that way to log in |
+| `DELETE /account/logins/{password\|google\|apple}` | | the account, without that way to log in; logs out every other phone and browser |
 | `PATCH /account` | `{lang}` | the account |
 | `POST /account/refresh` | | the account, read again from RevenueCat; call it after a purchase or restore |
 | `POST /account/manage` | | `{url}`: a short-lived link to the account's own customer portal at Stripe |
@@ -413,9 +414,16 @@ looked up; look them up again on the official pages when the page is changed (`t
 
 **Guessing the code.** A code lasts 15 minutes, works once and allows 5 wrong guesses, and only together with the
 `loginId` from the same request, so a stranger's guesses do not use up the owner's code. One IP address gets 30
-wrong guesses per hour. One email address gets 20 per day across all codes, which leaves a guesser a chance of
-1 in 50,000 per day. The price is that somebody can use up those 20 and keep the owner from logging in to the app
-until the day has passed. Phones that are already logged in, and login on the site, are not affected. The
+wrong guesses per hour, and 20 per day at one email address. For this a whole IPv6 /48 counts as one. So a stranger who uses up
+their share does not close for the owner, who comes from another network.
+
+All networks together get 60 wrong guesses per day at one address. A guess is right 1 time in 1,000,000, so somebody with one network has a chance of
+1 in 50,000 per day, and somebody with three or more 1 in 16,667. Kept up every day for a year that is 2.2 %, with at least 12 mails
+a day to the owner. Without the 60 it would be up to 2,400 guesses a day, five for each code we mail, or 1 in 417.
+
+Two things are left. Somebody with at least three networks can use up all 60 and keep the owner from logging in to the app with a code until the day has passed. And
+somebody who keeps asking for mails to the address uses up its 5 per 15 minutes, also from one network. The mails have a link
+that logs in on the site, but the app needs a code of its own. Phones that are already logged in, login on the site, Google, Apple and a password are not affected. The
 counters are in memory and start over when the service restarts.
 
 The mails share the login limits above. Each also has a link for the browser, so a mail that a stranger asked for
@@ -428,7 +436,7 @@ affected: everybody logs in there with a link by mail. A wrong setting switches 
 because the printed codes matter more.
 
 **A password** is chosen together with a mailed code, whether the account is new, the old password is forgotten or it is only to be changed: `POST /login` with
-`password`, and then `/login/verify`. So nobody can choose one for an address they cannot read. A new password logs everybody else out.
+`password`, and then `/login/verify`. So nobody can choose one for an address they cannot read. A new password logs everybody out, also the one who chose it: the app must keep the token it gets.
 
 - 10 to 128 characters. The most used ones, repeats, runs and the address itself are refused.
 - Kept as scrypt with N=2^15, r=8, p=3 and a salt of its own, with the settings in the text so they can be raised later. A check takes about a quarter
@@ -449,7 +457,7 @@ service checks the token's signature, sender, receiver, age and nonce, then exch
 
 | The address | There is an account already | There is none |
 |---|---|---|
-| In a mailbox the provider runs: `@gmail.com` or a Workspace (`hd`) for Google; `icloud.com`, `me.com`, `mac.com` and Apple's relays for Apple | That one is opened, and the owner gets a mail | New account |
+| In a mailbox the provider runs: `@gmail.com` or the Workspace's own domain (`hd`) for Google; `icloud.com`, `me.com`, `mac.com` and Apple's relays for Apple | That one is opened, and the owner gets a mail | New account |
 | Another one, verified | `use_mail` | New account, marked as not shown to be theirs |
 | Not verified | `use_mail` | `use_mail` |
 
@@ -458,15 +466,17 @@ service checks the token's signature, sender, receiver, age and nonce, then exch
   through the one who runs the mailbox, whoever made the account is logged out and loses that way in. A customer with such an address who also logs in on the pages is therefore logged
   out of the app once.
 - **The reviewers' address** never gets a password or a connection.
-- **A way in can be removed** in the app, also while it is switched off here. A code by mail always works. Warn a customer who removes Apple from an account with a hidden address:
-  without the relay they get no code.
+- **A way in can be removed** in the app, also while it is switched off here. That logs out every other phone and browser, because a stranger may have used it. Removing it is
+  therefore the first thing the mail about a new way in asks for, and a new password the last: alone it would leave the stranger's Google or Apple connected.
+- **A hidden address at Apple** gets no code when the relay is off, so warn a customer who removes Apple. It ends in `@privaterelay.appleid.com` or `@private.icloud.com`, but can
+  also end in `@icloud.com`. Only `is_private_email` in Apple's token says it for certain, and the app can read it there.
 
 **Ending Apple's access.** Apple requires it when the account is deleted. So Apple's refresh token is kept with the account. At deletion it moves to `apple_revocations`, which says nothing about whose it was,
 in the same transaction. Apple is called right after and every 10 minutes, with growing pauses, for up to 30 days. The deletion never waits for it. Apple may then ask the customer to
 approve again if they come back.
 
-**`GET /health/logins`** answers 503 when Google or Apple has failed three times in a row within the hour, or when a deleted account has waited over a day for Apple. What a visitor can cause, such as a used code or a
-forged token, does not count.
+**`GET /health/logins`** answers 503 when Google or Apple has failed three times in a row within the hour, or when a deleted account has waited over a day for Apple. What a visitor can cause, such as a used code, a
+forged token or a real one for another app, does not count. A wrong `APPLE_LOGIN_BUNDLE_ID` looks like the last one, so it only gives a line in the log, once an hour: log in once after switching on.
 
 **Known limits.** On Android another app can claim `dk.mahoje.qrtool:` and begin a login itself, and the customer would see our name at Google. A link that only our app can open (App Links) would end that. The
 notices Apple can send when somebody withdraws their approval are not received; the account then stays until the customer deletes it.
@@ -475,6 +485,7 @@ Read on 25 December 2026:
 [Google's flow](https://developers.google.com/identity/openid-connect/openid-connect),
 [when Google vouches for an address](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token),
 [Google's policies](https://developers.google.com/identity/protocols/oauth2/policies),
+[what Google verifies about an app](https://support.google.com/cloud/answer/13463073) and [its home page](https://support.google.com/cloud/answer/13464321),
 [verifying a user at Apple](https://developer.apple.com/documentation/signinwithapple/verifying-a-user),
 [tokens](https://developer.apple.com/documentation/signinwithapplerestapi/generate-and-validate-tokens),
 [revoking them](https://developer.apple.com/documentation/signinwithapplerestapi/revoke-tokens),
@@ -643,7 +654,7 @@ docker exec <container> node service/admin.js block-domain example.com   # toget
 | `REVENUECAT_SANDBOX` | `1` lets everybody's sandbox purchases give access. Leave it out in production |
 | `REVENUECAT_SANDBOX_USERS` | App user ids with commas between them: only their sandbox purchases give access. Not together with `REVENUECAT_SANDBOX` |
 | `REVIEW_LOGIN_EMAIL`, `REVIEW_LOGIN_CODE_HASH`, `REVIEW_LOGIN_APP_USER_ID` | The one account that logs in to the app with a fixed code. All three or none; made by `service/review.js` |
-| `PASSWORD_LOGIN` | `1` lets the app log in with a password |
+| `PASSWORD_LOGIN` | `1` lets the app log in with a password. Anything else is off, and the log says so |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | A client of the type "Web application". Both, or login with Google is off |
 | `APPLE_LOGIN_TEAM_ID`, `APPLE_LOGIN_KEY_ID`, `APPLE_LOGIN_BUNDLE_ID`, `APPLE_LOGIN_PRIVATE_KEY` | The team, the key for Sign in with Apple, the app's bundle id and the contents of the `.p8` file (as it is, with `\n` for the line breaks, or in base64). All four, or login with Apple is off |
 | `SMTP_URL` | `smtps://user:password@host:465`, URL-encoded |
