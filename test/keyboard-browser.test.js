@@ -8,13 +8,20 @@ const { describe, test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { qrSvg } = require('../service/views');
+const qrcode = require('../lib/qrcode.js');
 
 const ROOT = path.join(__dirname, '..');
 const DIST = process.env.KEYBOARD_DIST || path.join(ROOT, 'dist');
 const quality = file => import(pathToFileURL(path.join(ROOT, 'scripts', 'quality', file)));
 const HOMES = ['/', '/en/'];
 const SCANNERS = ['/scan-qr-kode', '/en/scan-qr-code'];
+
+function qrSvg(text) {
+    const qr = qrcode(0, 'M');
+    qr.addData(text);
+    qr.make();
+    return qr.createSvgTag({ cellSize: 8 });
+}
 
 let browser;
 let server;
