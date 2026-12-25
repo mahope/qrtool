@@ -799,8 +799,10 @@ function handleLogoFile(file) {
         currentLogoObjectUrl = url;
         currentLogoImage = img;
         logoPreviewImg.src = url;
+        const hadFocus = document.activeElement === logoBrowseBtn;
         logoDropzoneContent.hidden = true;
         logoPreviewWrap.hidden = false;
+        if (hadFocus) logoRemoveBtn.focus();
 
         // A logo covers part of the code, so it needs the strongest correction
         if (errorCorrection.value === 'L' || errorCorrection.value === 'M') {
@@ -1231,7 +1233,10 @@ function validateForm() {
         const field = event.target;
         if (!field.id || !document.getElementById(field.id + 'Error')) return;
         const problem = eventType === 'change' && formProblems().find(item => item.field === field.id && item.kind === 'invalid');
+        const hadError = field.getAttribute('aria-invalid') === 'true';
         setFieldError(field.id, problem ? problem.message : '');
+        // Focus has left the field by now, so say the message too. Emptied on the next edit, so the same one can be said again.
+        if (qrAnnouncement && (problem || hadError)) qrAnnouncement.textContent = problem ? problem.message : '';
     });
 });
 
@@ -1336,7 +1341,11 @@ function showExample(problems, title) {
     const invalid = problems.find(problem => problem.kind === 'invalid');
     const hint = title || invalid || hasContent() ? (invalid || problems[0] || {}).message : '';
     setState(title || t('state.example'), hint || typeHint());
-    if (drawn && qrAnnouncement) qrAnnouncement.textContent = title || t('state.example');
+    // A mistake already shown at its field matters more than the example: leaving
+    // the field quickly must not replace the message before it is read.
+    const shown = problems.find(problem => problem.kind === 'invalid' && document.getElementById(problem.field)?.getAttribute('aria-invalid') === 'true');
+    const message = title || (shown ? shown.message : t('state.example'));
+    if (drawn && qrAnnouncement && qrAnnouncement.textContent !== message) qrAnnouncement.textContent = message;
     redrawCompare();
 }
 
@@ -2831,6 +2840,7 @@ function renderHistory() {
 
         const item = document.createElement('div');
         item.className = 'history-item' + (entry.favorite ? ' history-item-favorite' : '');
+        item.dataset.index = entry.originalIndex;
 
         const info = document.createElement('div');
         info.className = 'history-item-info';
@@ -2933,21 +2943,32 @@ function loadFromHistory(index) {
     tool.scrollIntoView({ block: 'start' });
 }
 
+// Saves and draws the list again. Focus stays on the same button in the same row
+// of the shown list, or the last row when the entry was at the end. With no rows
+// left it goes to the filter or search that hides the rest, or to the opt-in.
+function updateHistory(history, index, button) {
+    const position = [...historyList.children].findIndex(row => row.dataset.index === String(index));
+    localStorage.setItem('qr-history', JSON.stringify(history));
+    renderHistory();
+    const rows = historyList.querySelectorAll('.history-item');
+    const row = rows[Math.min(position, rows.length - 1)];
+    const control = history.length === 0 ? historyOptIn : historyFilter.value !== 'all' ? historyFilter : historySearch;
+    (row ? row.querySelectorAll('button')[button] : control).focus();
+}
+
 function toggleFavorite(index) {
     const history = getHistory();
     const entry = history[index];
     if (!entry) return;
     entry.favorite = !entry.favorite;
-    localStorage.setItem('qr-history', JSON.stringify(history));
-    renderHistory();
+    updateHistory(history, index, 0);
     showToast(entry.favorite ? t('history.addedFav') : t('history.removedFav'), 'success');
 }
 
 function deleteFromHistory(index) {
     const history = getHistory();
     history.splice(index, 1);
-    localStorage.setItem('qr-history', JSON.stringify(history));
-    renderHistory();
+    updateHistory(history, index, 3);
 }
 
 function renameHistoryEntry(index) {
@@ -2957,8 +2978,7 @@ function renameHistoryEntry(index) {
     const name = prompt(t('history.rename'), entry.label || '');
     if (name === null) return; // Cancelled
     entry.label = name.trim();
-    localStorage.setItem('qr-history', JSON.stringify(history));
-    renderHistory();
+    updateHistory(history, index, 1);
 }
 
 // Search and filter listeners
@@ -2979,6 +2999,7 @@ if (clearHistory) {
         if (confirm(t('history.confirmClear'))) {
             localStorage.removeItem('qr-history');
             renderHistory();
+            historyOptIn.focus();
         }
     });
 }
@@ -3201,10 +3222,10 @@ if (vcardExampleBtn) {
         const last = index === steps.length - 1;
         box.innerHTML = `
             <p class="onboarding-step">${t('onboard.step', { n: index + 1, total: steps.length })}</p>
-            <p class="onboarding-text">${steps[index].text}</p>
+            <p class="onboarding-text" id="onboardingText">${steps[index].text}</p>
             <div class="onboarding-btns">
                 <button type="button" class="btn btn-secondary onboarding-btn-skip">${t('onboard.skip')}</button>
-                <button type="button" class="btn btn-secondary onboarding-btn-next">${last ? t('onboard.done') : t('onboard.next')}</button>
+                <button type="button" class="btn btn-secondary onboarding-btn-next" aria-describedby="onboardingText">${last ? t('onboard.done') : t('onboard.next')}</button>
             </div>`;
         const skip = box.querySelector('.onboarding-btn-skip');
         const next = box.querySelector('.onboarding-btn-next');
@@ -3279,8 +3300,13 @@ qrPreview.addEventListener('keydown', event => {
 const shortcutsBtn = document.getElementById('shortcutsBtn');
 if (shortcutsBtn) shortcutsBtn.addEventListener('click', () => shortcutsDialog.showModal());
 
+// WCAG 2.1.4: single keys can be turned off, for speech input and stray keys.
+// The choice lasts until the next page: the cookie policy lists all that is stored.
+const shortcutsEnabled = document.getElementById('shortcutsEnabled');
+
 document.addEventListener('keydown', event => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (shortcutsEnabled && !shortcutsEnabled.checked) return;
     if (event.target.closest('input, textarea, select, [contenteditable], dialog, .onboarding-tooltip')) return;
 
     const key = event.key.toLowerCase();

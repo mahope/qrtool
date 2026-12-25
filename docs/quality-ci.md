@@ -12,6 +12,10 @@ Workflowen `.forgejo/workflows/quality.yml` kører på pull requests (og manuelt
 
 Budgetterne ligger i `scripts/quality/budgets.json`, og logikken i `scripts/quality/budgets.mjs` har enhedstests i `test/quality-budgets.test.js`.
 
+## Tastatur og fokus
+
+axe ser kun den færdige side. Det, der sker undervejs, dækkes af `test/keyboard-browser.test.js`, som kører med `npm test` i `ci.yml`: synligt fokus ved hvert Tab-stop, hvor fokus lander, når noget åbnes, lukkes, slettes eller scannes, og om fejl og resultater bliver meldt til skærmlæsere. Den bygger på WCAG 2.2 A/AA og kan køres mod en anden build med `KEYBOARD_DIST=<mappe>`. Den erstatter ikke en gennemgang med en rigtig skærmlæser.
+
 ## Udgangspunkt
 
 Første kørsel (5/11-2026, på `master` før designsystemet) viste, at `master` overskred flere budgetter: tilgængelighed 84 til 92 mod 95, vandret overløb op til 95 px ved 320 px, 354 axe-noder med color-contrast og 123,8 KB JavaScript på forsiden mod budgettet 80 KB. De målte værdier stod dengang i `known` i `budgets.json` som udgangspunkt, der ikke måtte blive værre.

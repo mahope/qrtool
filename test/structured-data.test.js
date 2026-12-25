@@ -107,3 +107,41 @@ test('structured data: the organization is QR Tool, a part of Mahoje', () => {
         assert.ok(!(org.sameAs || []).includes('https://mahoje.dk'), `${rel}: sameAs points at the parent`);
     }
 });
+
+// The marked answers had drifted from the ones on the page (32 of them, 2026-12-23). Google
+// wants FAQ markup to repeat what a visitor can read.
+test('structured data: every FAQ answer in the markup is the answer on the page', () => {
+    const plain = html => html.replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+        .replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+    const hidden = [];
+    let answers = 0;
+    for (const rel of htmlFiles()) {
+        const html = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+        const visible = plain(html.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ''));
+        for (const raw of blocksOf(rel)) {
+            walkNodes(JSON.parse(raw), node => {
+                if (node['@type'] !== 'Question') return;
+                answers += 1;
+                if (!visible.includes(plain(node.acceptedAnswer.text))) hidden.push(`${rel}: ${node.name}`);
+            });
+        }
+    }
+    assert.ok(answers > 30, `only ${answers} FAQ answers found`);
+    assert.deepEqual(hidden, []);
+});
+
+test('structured data: every guide article names an image', () => {
+    const missing = [];
+    let articles = 0;
+    for (const rel of htmlFiles()) {
+        for (const raw of blocksOf(rel)) {
+            walkNodes(JSON.parse(raw), node => {
+                if (node['@type'] !== 'Article') return;
+                articles += 1;
+                if (!node.image) missing.push(rel);
+            });
+        }
+    }
+    assert.ok(articles >= 6, `only ${articles} articles found`);
+    assert.deepEqual(missing, []);
+});
