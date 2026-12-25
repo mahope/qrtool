@@ -648,7 +648,7 @@ one address. That is our own reading (24 December 2026) and not an answer from G
 docker exec <container> node service/admin.js reports
 docker exec <container> node service/admin.js show <slug>             # also the reporter's email, if given
 docker exec <container> node service/admin.js block <slug> <reason>   # the owner is mailed the reason
-docker exec <container> node service/admin.js release <slug>
+docker exec <container> node service/admin.js release <slug>          # only for the address the code has now
 docker exec <container> node service/admin.js block-domain example.com   # together with block, never for a host many people share
 ```
 
