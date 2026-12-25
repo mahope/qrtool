@@ -103,6 +103,89 @@ test('network limiter: a /48 has a limit too, which one network at its own does 
     for (let i = 0; i < 9; i += 1) assert.ok(take(`198.51.100.${i}`), 'an IPv4 address has nothing around it');
 });
 
+test('limiter: with a sliding window nobody gets twice the limit around a change of day', () => {
+    for (const [sliding, most] of [[true, 4], [false, 7]]) {
+        const { limiter, clock } = limiterOf({ sliding });
+        const hits = [];
+        for (const hour of [0, 23, 23.1, 23.2, 24, 24.1, 24.2, 24.3, 47.1]) {
+            clock.time = hour * HOUR;
+            if (limiter.take('a', 4, DAY)) hits.push(hour);
+        }
+        const inADay = Math.max(...hits.map(start => hits.filter(hour => hour >= start && hour < start + 24).length));
+        assert.equal(inADay, most, hits.join());
+    }
+});
+
+test('limiter: with a sliding window each hit counts for its own time, and can be given back', () => {
+    const { limiter, clock } = limiterOf({ sliding: true });
+    assert.ok(limiter.take('a', 2));
+    clock.time = HOUR / 2;
+    const second = limiter.take('a', 2);
+    assert.ok(limiter.full('a', 2));
+    second.giveBack();
+    assert.ok(!limiter.full('a', 2));
+    assert.ok(limiter.take('a', 2));
+    clock.time = HOUR;
+    second.giveBack(); // once is enough
+    assert.ok(limiter.take('a', 2), 'the first one no longer counts');
+    assert.equal(limiter.take('a', 2), null, 'the second still does');
+});
+
+test('limiter: what is given back leaves nothing in the memory', () => {
+    const { limiter } = limiterOf({ maxKeys: 2 });
+    for (let i = 0; i < 9; i += 1) limiter.take(`key ${i}`, 5).giveBack();
+    assert.equal(limiter.problem(), null);
+    const networks = createNetworkLimiter(() => 0, { maxKeys: 2 });
+    for (let i = 0; i < 9; i += 1) networks.take('login', `2001:db8:1:${i}::/64`, 2).giveBack();
+    assert.equal(networks.problem(), null);
+});
+
+test('attack: requests that are refused leave nothing in the memory, so one network cannot fill it', async t => {
+    const s = await startService(t, { LINK_CHECK: '1', PASSWORD_LOGIN: '1' }, { maxKeys: 50 });
+    const one = '203.0.113.9';
+    const token = await s.appLogin('stranger@example.com');
+    const known = await s.api('POST', '/login', { body: { email: 'known@example.com' }, ...from('192.0.2.1') });
+    const ways = {
+        login: i => appLogin(s, `app${i}@example.com`, one),
+        'login on the pages': i => siteLogin(s, `site${i}@example.com`, one),
+        'wrong code': () => wrongCode(s, one),
+        'wrong code for an address': () => statusOf(s.api('POST', '/login/verify', { body: { loginId: known.json.loginId, code: 'x' }, ...from(one) })),
+        password: i => statusOf(s.api('POST', '/login/password', { body: { email: `password${i}@example.com`, password: 'not the right one' }, ...from(one) })),
+        report: () => report(s, one),
+        withdraw: i => withdraw(s, `form${i}@example.com`, one),
+        'link check': () => checkLink(s, one),
+        'log out others': () => statusOf(s.api('POST', '/logout/others', { token })),
+        refresh: () => statusOf(s.api('POST', '/account/refresh', { token }))
+    };
+    for (const [name, ask] of Object.entries(ways)) {
+        const statuses = [];
+        for (let i = 0; i < 120; i += 1) statuses.push(await ask(i));
+        if (name !== 'refresh') assert.equal(statuses.at(-1), 429, name);
+        assert.deepEqual(await health(s), [200, 'ok'], name);
+        assert.deepEqual(await health(s, 'link-check'), [200, 'ok'], name);
+    }
+});
+
+test('attack: a stranger cannot have their wrong guesses at a code forgotten by asking for more', async t => {
+    const s = await startService(t, {}, { maxKeys: 50 });
+    const [one, victim] = ['203.0.113.9', 'owner@example.com'];
+    const guess = async () => {
+        let wrong = 0;
+        for (let round = 0; round < 6; round += 1) {
+            if (round % 3 === 0) s.time += HOUR;
+            const { json } = await s.api('POST', '/login', { body: { email: victim }, ...from(one) });
+            for (let i = 0; i < 5 && json.loginId; i += 1) wrong += await statusOf(s.api('POST', '/login/verify', { body: { loginId: json.loginId, code: 'x' }, ...from(one) })) === 400;
+        }
+        return wrong;
+    };
+    assert.equal(await guess(), 10);
+    for (let hour = 0; hour < 5; hour += 1) {
+        s.time += HOUR;
+        for (let i = 0; i < 60; i += 1) await appLogin(s, `filler${hour}-${i}@example.com`, one);
+    }
+    assert.equal(await guess(), 0);
+});
+
 test('attack: every /64 of two /48 networks cannot keep a new customer from logging in', async t => {
     const s = await startService(t);
     for (const wide of ['2001:db8:1', '2001:db8:2']) {
@@ -170,7 +253,7 @@ test('attack: the limits on one address hold although strangers fill the memory'
 });
 
 test('attack: filling one kind of limit does not touch another', async t => {
-    const s = await startService(t, {}, { maxKeys: 30 });
+    const s = await startService(t, {}, { maxKeys: 45 });
     const one = '203.0.113.9';
     for (let i = 0; i < 20; i += 1) assert.equal(await siteLogin(s, `one${i}@example.com`, one), 200);
     for (let i = 1; i <= 60; i += 1) {

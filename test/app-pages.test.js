@@ -149,6 +149,9 @@ test('app pages: what the site keeps in the browser is not told to the app\'s us
         assert.match(shown(read(path.join(APP, file))), /bortset fra links, når appen tjekker dem|except links when the app checks them/, `app/${file}`);
         assert.doesNotMatch(shown(read(path.join(DIST, file))), /når appen tjekker|when the app checks/, file);
     }
+    // True of the service whether or not the new ways to log in are on (service/logins.js).
+    assert.match(shown(read(path.join(DIST, 'privatlivspolitik.html'))), /IP-adressen sammen med mailadressen: i cirka et kvarter.*i cirka et døgn/);
+    assert.match(shown(read(path.join(DIST, 'en/privacy-policy.html'))), /IP address together with the email address: for about 15 minutes.*for about a day/);
     for (const file of ['privatlivspolitik.html', 'en/privacy-policy.html']) assert.doesNotMatch(shown(read(path.join(DIST, file))), /Tjek af links|Checking links/, file);
 });
 

@@ -44,12 +44,13 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
     const limits = {
         loginNetworks: createNetworkLimiter(now, memory('networks at login')),
         loginEmails: createLimiter(now, memory('email addresses at login')),
-        passwords: createLimiter(now, memory('email addresses at login with a password')),
+        loginGuesses: createLimiter(now, { ...memory('wrong guesses at login codes'), sliding: true }),
+        passwords: createLimiter(now, { ...memory('email addresses at login with a password'), sliding: true }),
         formNetworks: createNetworkLimiter(now, memory('networks at the forms')),
         receipts: createLimiter(now, memory('email addresses for receipts')),
         accounts: createLimiter(now, memory('accounts in the app'))
     };
-    const logins = createLogins({ db, config, send, networks: limits.loginNetworks, emails: limits.loginEmails, guesses: limits.passwords, identities, log, now });
+    const logins = createLogins({ db, config, send, networks: limits.loginNetworks, emails: limits.loginEmails, codeGuesses: limits.loginGuesses, passwordGuesses: limits.passwords, identities, log, now });
     const storeDeletions = createStoreDeletions({ db, config, store, log, now });
     const accounts = createAccounts({ db, config, billing, safety, storeDeletions, identities, now });
     const withdrawals = createWithdrawals({ db, config, send, log, now });
@@ -408,7 +409,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
     // Apart from /health, which restarts the container when it fails: these are for a person to look at.
     const healthOf = part => (req, res) => {
         const problem = part.problem();
-        return reply(res, problem ? 503 : 200, problem || 'ok', { 'Content-Type': 'text/plain' });
+        return reply(res, problem ? 503 : 200, problem || ['ok', part.figures?.()].filter(Boolean).join('\n'), { 'Content-Type': 'text/plain' });
     };
 
     function staticFile(req, res, { file }) {
@@ -453,7 +454,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
         ['GET', /^\/health\/withdrawals$/, healthOf(withdrawals)],
         ['GET', /^\/health\/store-deletions$/, healthOf(storeDeletions)],
         ['GET', /^\/health\/limits$/, healthOf({ problem: () => Object.values(limits).map(limiter => limiter.problem()).find(Boolean) || null })],
-        ['GET', /^\/health\/logins$/, healthOf(identities)],
+        ['GET', /^\/health\/logins$/, healthOf({ problem: () => identities.problem() || logins.problem(), figures: logins.figures })],
         ['GET', /^\/health\/link-check$/, healthOf(links || { problem: () => null })],
         ['GET', /^\/robots\.txt$/, (req, res) => reply(res, 200, 'User-agent: *\nDisallow: /\n', { 'Content-Type': 'text/plain' })],
         ['GET', /^\/static\/(?<file>[\w.-]+)$/, staticFile]

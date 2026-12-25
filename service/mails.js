@@ -157,11 +157,11 @@ function loginAdded({ lang, added, config }) {
     return layout({
         lang, config, subject, heading: subject, preheader: text,
         paragraphs: [text, da ? 'Var det dig, skal du ikke gøre noget.' : 'If it was you, there is nothing to do.'],
-        // In this order: a new password alone leaves a stranger's Google or Apple connected.
+        // A new password alone would leave a stranger's Google or Apple connected.
         note: [
-            da ? 'Var det ikke dig, så har nogen måske adgang til din mail. Skift først koden til din mailkonto. Log derefter ind i appen med en kode på mail, og fjern under Konto det, du ikke kender. Så bliver alle andre logget ud.'
-                : 'If it was not you, somebody may have access to your email. First change the password of your email account. Then log in to the app with a code by email, and under Account remove what you do not know. Everybody else is then logged out.',
-            config.passwordLogin && (da ? 'Vælg til sidst en ny adgangskode til QR Tool.' : 'Finally choose a new password for QR Tool.'),
+            da ? 'Var det ikke dig, så har nogen måske adgang til din mail. Skift først koden til din mailkonto. Log derefter ind i appen med en kode på mail, og slå "Log alle andre ud" til, før du bruger koden. Så bliver alle andre logget ud, og de gamle måder at logge ind på bliver fjernet.'
+                : 'If it was not you, somebody may have access to your email. First change the password of your email account. Then log in to the app with a code by email, and turn on "Log everybody else out" before you use the code. Everybody else is then logged out, and the old ways to log in are removed.',
+            config.passwordLogin && (da ? 'Vælg også en ny adgangskode til QR Tool.' : 'Choose a new password for QR Tool too.'),
             da ? 'Skriv til kontakt@mahope.dk, hvis du ikke kan komme ind.' : 'Write to kontakt@mahope.dk if you cannot get in.'
         ].filter(Boolean).join(' ')
     });

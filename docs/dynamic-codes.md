@@ -66,21 +66,23 @@ the disk.
 
 ## Login limits
 
-An email address can get 5 login links per 15 minutes, and one IP address can ask for 20 per hour. The first
+An email address can get 5 login links per 15 minutes, at most 3 of them asked for by one network, and one IP address can ask for 20 per hour. The first
 window is as long as a link lives, and mails that could not be sent do not count. Someone who asks for links
 to a customer's address therefore cannot lock the customer out: whenever a new link is refused, the ones
-already in the inbox still work. The price is deliberate: an address can now get about 20 login mails an hour,
-where a one-hour window would allow 5 per window but could keep the customer out. Windows are fixed and start
+already in the inbox still work. The price is deliberate: an address can get 20 login mails an hour and 480 a day,
+where a one-hour window would allow 5 per window but could keep the customer out. From one network it is 12 an hour and 288 a day. Windows are fixed and start
 with the first request, so 60 minutes that begin late in one window can hold a few more than 20, and with a
 one-hour window nearly twice 5. A mail counts from the moment sending starts and is given back if it fails, so
 while the mail server hangs, a request can be refused although nothing has arrived yet.
 
 **Networks.** For IPv6, "one IP address" is a /64 network, which one subscriber has. The /48 around it, which one rented server can have,
-gets ten times as much for login, reports and withdrawals, no more than one /64 for wrong codes at one address, and twice as much for the link check. A /64 at its own limit uses up nothing of its /48.
+gets ten times as much for login, reports and withdrawals, no more than one /64 for mails to one address and wrong codes at it, and twice as much for the link check. A /64 at its own limit uses up nothing of its /48.
 
 **When the memory is full.** The counters are in memory: at most 50,000 networks and 100,000 addresses or accounts of each kind. A stranger with many networks can fill that, and must
 then neither keep new customers out nor lift a limit:
 
+- Nothing that is refused or given back takes any room, and the limit on a network is counted before the one on an address. So one network cannot fill the memory: every counter costs it one of its own 10 to 100 tries an hour.
+- Wrong guesses at codes and passwords have a memory each, apart from the mails.
 - Login, the forms (reports and withdrawals) and the link check each have their own memory, and networks are never in the same one as email addresses and accounts.
 - When there is no room, the oldest network is forgotten. That stranger has plenty of others anyway.
 - Of email addresses and accounts the least used is forgotten, never one that has reached its limit. New ones are only refused if every one of the 100,000 has reached its limit.
@@ -333,12 +335,12 @@ the RevenueCat settings, but then `canSubscribe` is false and `/account/refresh`
 |---|---|---|
 | `GET /logins` | | `{password, google, apple}`: which ways are switched on, without a token. Show no button for the others |
 | `POST /login` | `{email, lang?, password?, link?}` | 202 `{loginId, expiresIn}`; mails a 6-digit code. `password` is the account's from when the code is used, and `link` is from a `use_mail` answer |
-| `POST /login/verify` | `{loginId, code}` | `{token}` |
+| `POST /login/verify` | `{loginId, code, logoutOthers?}` | `{token}`. With `logoutOthers: true` everybody else is logged out, and Google, Apple and the password are removed, except what this code adds |
 | `POST /login/password` | `{email, password}` | `{token}` |
 | `POST /login/handoff` | `{code, verifier}` | `{token}`, after Google |
 | `POST /login/apple` | `{authorizationCode, identityToken, nonce, lang?}` | `{token}` |
 | `POST /logout` | | 204 |
-| `POST /logout/others` | | 204; logs out every other phone and browser |
+| `POST /logout/others` | | 204; logs out every other phone and browser. 10 an hour for each token, together with the one below |
 | `GET /account` | | `{email, lang, appUserId, maxCodes, subscription, canManagePayment, canSubscribe, deletion, logins}` |
 | `DELETE /account/logins/{password\|google\|apple}` | | the account, without that way to log in; logs out every other phone and browser |
 | `PATCH /account` | `{lang}` | the account |
@@ -414,17 +416,28 @@ looked up; look them up again on the official pages when the page is changed (`t
 
 **Guessing the code.** A code lasts 15 minutes, works once and allows 5 wrong guesses, and only together with the
 `loginId` from the same request, so a stranger's guesses do not use up the owner's code. One IP address gets 30
-wrong guesses per hour, and 20 per day at one email address. For this a whole IPv6 /48 counts as one. So a stranger who uses up
+wrong guesses per hour, and 10 in any 24 hours at one email address. For this a whole IPv6 /48 counts as one. So a stranger who uses up
 their share does not close for the owner, who comes from another network.
 
-All networks together get 60 wrong guesses per day at one address. A guess is right 1 time in 1,000,000, so somebody with one network has a chance of
-1 in 50,000 per day, and somebody with three or more 1 in 16,667. Kept up every day for a year that is 2.2 %, with at least 12 mails
-a day to the owner. Without the 60 it would be up to 2,400 guesses a day, five for each code we mail, or 1 in 417.
+All networks together get 40 wrong guesses in any 24 hours at one address. Each guess counts for its own 24 hours, so nobody gets more by waiting for a new day.
+A guess is right 1 time in 1,000,000:
 
-Two things are left. Somebody with at least three networks can use up all 60 and keep the owner from logging in to the app with a code until the day has passed. And
-somebody who keeps asking for mails to the address uses up its 5 per 15 minutes, also from one network. The mails have a link
-that logs in on the site, but the app needs a code of its own. Phones that are already logged in, login on the site, Google, Apple and a password are not affected. The
-counters are in memory and start over when the service restarts.
+| A stranger with | Guesses in 24 hours | Chance | Every day for a year |
+|---|---|---|---|
+| one network | 10 | 1 in 100,000 | 0.4 % |
+| four or more | 40 | 1 in 25,000 | 1.4 % |
+
+That takes at least 8 mails a day to the owner. Without the 40 it would be up to 2,400 guesses a day, five for each code we mail, or 1 in 417.
+The two numbers belong together: 10 and 40 mean that it takes four networks to close for the owner. 20 and 60 would take three and be 1.5 times as risky, and 20 and 40 only two.
+
+The sum is for one address. Somebody who tries 1,000 addresses every day hits one of them on 3.9 % of the days, with 8,000 mails a day. No limit on one address or one
+network sees that, so the monitor counts the mails: `GET /health/logins` answers with the number in the last 24 hours, and 503 from 1,000, where the chance is about 0.5 % a day. Nothing is
+closed by it, or a stranger could close the login for everybody. The number is in memory and starts over with the service.
+
+Two things are left. Somebody with at least four networks can use up all 40 and keep the owner from logging in to the app with a code for as long as they go on. And
+somebody with at least two networks can use up the 5 mails per 15 minutes. Those have a link that logs in on the site, but the app needs a code of its own.
+Phones that are already logged in, login on the site and a password still work. Google and Apple only do for a customer who has connected them already, or whose
+address is in a mailbox they run; anybody else gets `use_mail`, which needs a mail. The counters are in memory and start over when the service restarts.
 
 The mails share the login limits above. Each also has a link for the browser, so a mail that a stranger asked for
 still lets the owner in on the site. A token expires 90 days after the app was last used.
@@ -442,7 +455,7 @@ because the printed codes matter more.
 - Kept as scrypt with N=2^15, r=8, p=3 and a salt of its own, with the settings in the text so they can be raised later. A check takes about a quarter
   of a second and 32 MB, so two run at a time, 20 wait and the rest get `busy`.
 - A wrong password, an account without one and an address without an account get the same answer and take equally long.
-- 20 wrong ones per address a day, 30 per network an hour. They have a counter of their own, so guessing never closes the login with a code.
+- 20 wrong ones per address in any 24 hours, 30 per network an hour. They have a counter of their own, so guessing never closes the login with a code.
 
 **Google.** The app opens `BASE_URL/app/login/google?challenge=<S256>&lang=da` in the phone's login window, where `challenge` is the SHA-256 in base64url of
 32 random bytes in base64url (`verifier`). Google returns to `BASE_URL/app/login/google/callback`, and the service opens `dk.mahoje.qrtool:/login?code=…`, or
@@ -466,8 +479,11 @@ service checks the token's signature, sender, receiver, age and nonce, then exch
   through the one who runs the mailbox, whoever made the account is logged out and loses that way in. A customer with such an address who also logs in on the pages is therefore logged
   out of the app once.
 - **The reviewers' address** never gets a password or a connection.
-- **A way in can be removed** in the app, also while it is switched off here. That logs out every other phone and browser, because a stranger may have used it. Removing it is
-  therefore the first thing the mail about a new way in asks for, and a new password the last: alone it would leave the stranger's Google or Apple connected.
+- **A way in can be removed** in the app, also while it is switched off here. That logs out every other phone and browser, because a stranger may have used it. `POST /logout/others` does
+  the same and removes nothing. Neither ends the codes and links on their way to the inbox: a stranger with a token could go on doing that and keep the owner out.
+- **Getting a stranger out** is one step: a mailed code with `logoutOthers: true`. In the same transaction it ends every token and session and removes Google, Apple and the password. What
+  the code itself adds, such as a new password, is kept. The mail about a new way in asks for that. In two steps, a stranger who keeps calling could log the owner out in between.
+  A new password alone logs everybody out too, but leaves the stranger's Google or Apple connected.
 - **A hidden address at Apple** gets no code when the relay is off, so warn a customer who removes Apple. It ends in `@privaterelay.appleid.com` or `@private.icloud.com`, but can
   also end in `@icloud.com`. Only `is_private_email` in Apple's token says it for certain, and the app can read it there.
 
@@ -475,7 +491,7 @@ service checks the token's signature, sender, receiver, age and nonce, then exch
 in the same transaction. Apple is called right after and every 10 minutes, with growing pauses, for up to 30 days. The deletion never waits for it. Apple may then ask the customer to
 approve again if they come back.
 
-**`GET /health/logins`** answers 503 when Google or Apple has failed three times in a row within the hour, or when a deleted account has waited over a day for Apple. What a visitor can cause, such as a used code, a
+**`GET /health/logins`** answers 503 when at least 1,000 login mails were sent in 24 hours (see "Guessing the code"), when Google or Apple has failed three times in a row within the hour, and when a deleted account has waited over a day for Apple. What a visitor can cause, such as a used code, a
 forged token or a real one for another app, does not count. A wrong `APPLE_LOGIN_BUNDLE_ID` looks like the last one, so it only gives a line in the log, once an hour: log in once after switching on.
 
 **Known limits.** On Android another app can claim `dk.mahoje.qrtool:` and begin a login itself, and the customer would see our name at Google. A link that only our app can open (App Links) would end that. The

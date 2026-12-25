@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('node:crypto');
 const { HttpError, readBody } = require('./http');
 const { parseEmail } = require('./logins');
 const { MAX, MIN, passwordProblem } = require('./passwords');
@@ -141,8 +142,11 @@ function createApi({ config, billing, safety, accounts, logins, identities, netw
     }
 
     async function verifyLogin(req, res) {
-        const { loginId = '', code = '' } = texts(await readJson(req), 'loginId', 'code');
-        return json(res, 200, { token: logins.useCode(loginId, code, clientIp(req)) });
+        const body = await readJson(req);
+        const { loginId = '', code = '' } = texts(body, 'loginId', 'code');
+        const { logoutOthers = false } = body;
+        if (typeof logoutOthers !== 'boolean') throw new HttpError(400, 'badRequest');
+        return json(res, 200, { token: logins.useCode(loginId, code, clientIp(req), { logoutOthers }) });
     }
 
     // The app has been to Google and back: it trades what it got for a token.
@@ -163,6 +167,11 @@ function createApi({ config, billing, safety, accounts, logins, identities, netw
     }
 
     const tokenOf = req => /^Bearer +([\w-]+)$/i.exec(req.headers.authorization || '')?.[1] || '';
+
+    // For each token, so a stranger who has one cannot use up the owner's.
+    function limitLogouts(req) {
+        if (!limiter.take(`logout:${crypto.createHash('sha256').update(tokenOf(req)).digest('hex')}`, 10)) throw new HttpError(429, 'tooMany');
+    }
 
     // Wraps a handler that needs a token: handler(account, req, res, params, url).
     const member = handler => (req, res, params, url) => {
@@ -264,6 +273,7 @@ function createApi({ config, billing, safety, accounts, logins, identities, netw
         ['GET', /^\/logins$/, (req, res) => json(res, 200, { password: config.passwordLogin, google: identities.on('google'), apple: identities.on('apple') })],
         // Also while it is switched off here: it is the customer's. A code by mail always works.
         ['DELETE', /^\/account\/logins\/(?<way>password|google|apple)$/, member((account, req, res, { way }) => {
+            limitLogouts(req);
             logins.removeWay(account, way, tokenOf(req));
             return json(res, 200, accountJson(account));
         })],
@@ -272,6 +282,7 @@ function createApi({ config, billing, safety, accounts, logins, identities, netw
             return done(res);
         })],
         ['POST', /^\/logout\/others$/, member((account, req, res) => {
+            limitLogouts(req);
             logins.endOthers(account, tokenOf(req));
             return done(res);
         })],

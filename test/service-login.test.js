@@ -81,7 +81,7 @@ test('password: a new one logs everybody else out and tells the owner', async t 
     assert.equal(notice.to, OWNER);
     assert.match(notice.subject, /Ny adgangskode/);
     assert.ok(!JSON.stringify(s.mails).includes(SECRET));
-    assert.match(notice.text, /fjern under Konto det, du ikke kender.*Vælg til sidst en ny adgangskode/);
+    assert.match(notice.text, /slå "Log alle andre ud" til.*Vælg også en ny adgangskode/);
 
     s.time += 15 * 60 * 1000;
     await choose(s, OTHER);
@@ -259,7 +259,7 @@ test('password: removing a way to log in logs out everybody but the one who does
     assert.equal((await s.api('GET', '/account', { token: mine })).status, 200, 'keeps its own token');
     assert.equal((await s.api('GET', '/account', { token: lost })).status, 401);
     assert.equal((await s.request('/konto', { cookie })).status, 303);
-    assert.equal((await verify(s, asked, waiting)).status, 410, 'a code on its way');
+    assert.equal((await verify(s, asked, waiting)).status, 200, 'a code on its way still works: it is in the owner\'s inbox');
     assert.equal((await enter(s, SECRET, 'other@example.com')).status, 200, 'another customer');
 });
 
@@ -273,6 +273,66 @@ test('log out everywhere else: every other phone and browser, and only on this a
     for (const token of [mine, lost, other]) statuses.push((await s.api('GET', '/account', { token })).status);
     assert.deepEqual(statuses, [200, 401, 200]);
     assert.equal((await s.request('/konto', { cookie })).status, 303);
+});
+
+test('log out everywhere else: a stranger who goes on and on cannot stop the owner, who wins with one code', async t => {
+    for (const [method, way] of [['POST', '/logout/others'], ['DELETE', '/account/logins/google'], ['DELETE', '/account/logins/password']]) {
+        const s = await startService(t, ON);
+        const old = await choose(s, OTHER);
+        const stranger = (await enter(s, OTHER)).json.token;
+        const again = () => s.api(method, way, { token: stranger });
+        const cookie = await s.login(OWNER);
+        await s.request('/login', { data: { email: OWNER } });
+        const link = /\/login\/[\w-]+/.exec(s.mails.at(-1).text)[0];
+        const asked = await ask(s, {}, '192.0.2.7');
+        const mail = s.mails.at(-1);
+        for (let i = 0; i < 5; i += 1) await again();
+        assert.equal((await s.request('/konto', { cookie })).status, 303);
+        assert.equal((await s.request(link, { data: {} })).status, 303, 'a link on its way');
+        const body = { loginId: asked.json.loginId, code: s.codeIn(mail), logoutOthers: true };
+        const { token } = (await s.api('POST', '/login/verify', { body })).json;
+        assert.equal((await again()).status, 401);
+        assert.equal((await s.api('GET', '/account', { token: old })).status, 401);
+        assert.deepEqual((await account(s, token)).logins, { password: false, google: false, apple: false });
+        assert.deepEqual(refusal(await enter(s, OTHER)), [400, 'login_wrong'], 'the old password is gone');
+        assert.equal(s.db.prepare('SELECT count(*) AS n FROM sessions').get().n, 0);
+    }
+});
+
+test('log out everybody else with a code: with a new password at once, only when asked, and only on this account', async t => {
+    const s = await startService(t, ON);
+    const other = await choose(s, SECRET, 'other@example.com');
+    const mine = await choose(s);
+    const send = async (more, body = {}, code) => {
+        const asked = await ask(s, body, `192.0.2.${s.mails.length}`);
+        return s.api('POST', '/login/verify', { body: { loginId: asked.json.loginId, code: code || s.codeIn(s.mails.at(-1)), ...more } });
+    };
+    assert.equal((await send({ logoutOthers: false })).status, 200);
+    for (const wrong of ['true', 1, null]) assert.deepEqual(refusal(await send({ logoutOthers: wrong })), [400, 'bad_request']);
+    s.time += 15 * 60 * 1000;
+    assert.equal((await send({ logoutOthers: true }, {}, 'x')).status, 400);
+    assert.equal((await account(s, mine)).logins.password, true, 'nothing yet');
+    const { token } = (await send({ logoutOthers: true }, { password: OTHER })).json;
+    assert.equal((await s.api('GET', '/account', { token: mine })).status, 401);
+    assert.equal((await account(s, token)).logins.password, true);
+    assert.equal((await enter(s, OTHER)).status, 200);
+    assert.equal((await s.api('GET', '/account', { token: other })).status, 200);
+    assert.equal((await enter(s, SECRET, 'other@example.com')).status, 200);
+});
+
+test('log out everywhere else: ten times an hour for each token, also when removing a way in', async t => {
+    const s = await startService(t, ON);
+    const [first, second] = [await s.appLogin(), await s.appLogin('other@example.com')];
+    for (let i = 0; i < 5; i += 1) {
+        assert.equal((await s.api('POST', '/logout/others', { token: first })).status, 204);
+        assert.equal((await s.api('DELETE', '/account/logins/google', { token: first })).status, 200);
+    }
+    assert.deepEqual(refusal(await s.api('POST', '/logout/others', { token: first })), [429, 'too_many']);
+    assert.deepEqual(refusal(await s.api('DELETE', '/account/logins/google', { token: first })), [429, 'too_many']);
+    assert.equal((await s.api('POST', '/logout/others', { token: await s.appLogin() })).status, 204, 'the owner has a limit of their own');
+    assert.equal((await s.api('POST', '/logout/others', { token: second })).status, 204);
+    s.time += 60 * 60 * 1000;
+    assert.equal((await s.api('POST', '/logout/others', { token: second })).status, 204);
 });
 
 test('password: a full queue does not count as a wrong password', async t => {
