@@ -51,7 +51,7 @@ test('store deletion: the customer is deleted, with the key made for it, until R
     s.time += DAY;
     await s.app.maintain();
     assert.equal(deletes(s).length, 2, 'done');
-    assert.deepEqual(s.logs, []);
+    assert.deepEqual(s.logs.filter(line => !line.startsWith('login mails in the last 24 hours')), []);
 });
 
 test('store deletion: only the deleted account\'s customer, never the others that use the app', async t => {

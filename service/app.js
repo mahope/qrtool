@@ -487,6 +487,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
     }
 
     async function maintain() {
+        logins.logMails();
         logins.clean();
         db.prepare('DELETE FROM reports WHERE handled_at <= ?').run(now() - REPORT_KEEP_MS);
         db.prepare('DELETE FROM stripe_events WHERE received_at <= ?').run(now() - 90 * DAY);
