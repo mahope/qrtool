@@ -174,11 +174,11 @@
                 <h3>What you can do</h3>
                 <ul>
                     <li>If you need an app, search for it yourself in the App Store or Google Play.</li>
-                    <li>Say no if a page wants you to install an app from outside the store, or a profile on your iPhone.</li>
+                    <li>Say no if a page wants you to install an app from outside the store, or a profile on your iPhone. A profile can change settings and give others access to information on the phone.</li>
                     <li>Keep your phone up to date. Updates close known flaws.</li>
                     <li>If you have downloaded a file you do not know, delete it without opening it.</li>
                 </ul>
-                <p class="note sources">Sources: <a href="https://www.cyber.gc.ca/en/guidance/security-considerations-qr-codes-itsap00141">Canadian Centre for Cyber Security on QR codes</a>, <a href="https://www.ic3.gov/PSA/2025/PSA250731">FBI, 31 July 2025</a>, <a href="https://support.google.com/googleplay/answer/2812853?hl=en">Google on harmful apps</a> and <a href="https://support.apple.com/en-us/102400">Apple on profiles</a>.</p>
+                <p class="note sources">Sources: <a href="https://www.cyber.gc.ca/en/guidance/security-considerations-qr-codes-itsap00141">Canadian Centre for Cyber Security on QR codes</a>, <a href="https://www.ic3.gov/PSA/2025/PSA250731">FBI, 31 July 2025</a>, <a href="https://support.google.com/googleplay/answer/2812853?hl=en">Google on harmful apps</a> and <a href="https://support.apple.com/guide/personal-safety/review-and-delete-configuration-profiles-ips327569a75/web">Apple on what a profile can do</a>.</p>
             </article>
 
             <article class="content-block" id="fake-code">
@@ -199,25 +199,28 @@
                 <h2>Check the address before you open it</h2>
                 <p>When you scan a link, you can usually see the address before the page opens. This is how to read it:</p>
                 <ol class="guide-list">
-                    <li>Find the first slash after <code>https://</code>. If there is none, use the end of the address.</li>
-                    <li>Read the name just before the slash. That is the site you will reach.</li>
-                    <li>Do not be fooled by what comes before or after it. Scammers can write anything there.</li>
+                    <li>If there is an <code>@</code> in the address, do not open it. It can hide where you will end up.</li>
+                    <li>Read the name that comes after <code>https://</code>. It ends at the first <code>/</code>, <code>?</code>, <code>#</code> or <code>:</code>. If there are none, the name is all that is left.</li>
+                    <li>If the name has anything but letters, numbers, dots and hyphens in it, do not open the address either.</li>
+                    <li>Look at the last part of the name, just before it ends. That is the site you will reach. Scammers can use everything else in the address to fool you.</li>
                 </ol>
                 <p>MitID, the Danish digital ID, gives <code>www.MitID.dk</code> and <code>DinBank.MitID.dk</code> as examples of genuine addresses. Both have MitID.dk at the end.</p>
                 <h3>Try it yourself</h3>
-                <p>You want to pay at <code>my-parking.example</code>. The ending .example is only used for examples, so read it as .com. Which of these four addresses belong to the site?</p>
+                <p>You want to pay at <code>citypark.example</code>. The ending .example is only used for examples, so read it as .com. Which of these five addresses belong to the site?</p>
                 <ol class="guide-list">
-                    <li><code>https://my-parking.example.pay-here.example/</code></li>
-                    <li><code>https://app.my-parking.example/pay</code></li>
-                    <li><code>https://pay-here.example/my-parking.example</code></li>
-                    <li><code>https://my-parklng.example/</code></li>
+                    <li><code>https://citypark.example.pay.example/</code></li>
+                    <li><code>https://app.citypark.example/ticket</code></li>
+                    <li><code>https://pay.example/citypark.example</code></li>
+                    <li><code>https://pay.example?citypark.example</code></li>
+                    <li><code>https://cltypark.example/</code></li>
                 </ol>
                 <h3>Answers</h3>
                 <ol class="guide-list">
-                    <li>No. The name just before the slash is pay-here.example.</li>
+                    <li>No. The name ends with pay.example.</li>
                     <li>Yes. What comes first, followed by a dot, is part of the same site.</li>
-                    <li>No. The real name comes after the slash and means nothing there.</li>
-                    <li>No. There is an l instead of an i in "parking".</li>
+                    <li>No. The name ends at the slash. What comes after it is not the site.</li>
+                    <li>No. The name ends at the question mark, so you will reach pay.example.</li>
+                    <li>No. There is an l instead of an i in "city".</li>
                 </ol>
                 <p>A shortened link does not show where it ends. If in doubt, type the address into the browser yourself.</p>
                 <p class="note sources">Source: <a href="https://www.mitid.dk/en-gb/security/phishing/fake-websites/">MitID on fake websites</a>.</p>
@@ -241,20 +244,25 @@
 
             <article class="content-block" id="help">
                 <h2>If you opened a wrong link or gave away details</h2>
-                <p>Close the page and type nothing more on it. Then do what fits your case, starting with cards and MitID. The phone numbers are for Denmark. If you live elsewhere, call your own bank and your local police.</p>
+                <p>Close the page and type nothing more on it. Then do what fits your case, starting with cards and MitID. The phone numbers are Danish. Outside Denmark, call your own bank and the local police.</p>
                 <ul>
-                    <li><strong>Card or money:</strong> Call your bank and have the card blocked. Ask if a transfer can be stopped. Nets answers day and night: <a href="tel:+4544892929">+45 44 89 29 29</a> for Dankort, Visa/Dankort and Visa Electron, and <a href="tel:+4544892750">+45 44 89 27 50</a> for Mastercard and Visa.</li>
-                    <li><strong>MitID:</strong> Block it temporarily at MitID.dk, or call MitID Support on <a href="tel:+4533980010">+45 33 98 00 10</a>. They are open 8-20 on weekdays and 10-16 at weekends. Outside those hours, the Cyberhotline can block it on <a href="tel:+4533370037">+45 33 37 00 37</a>.</li>
+                    <li><strong>Card or money:</strong> Block the card in your mobile or online bank right away. Ask the bank if a transfer can be stopped. If you cannot block the card yourself, call the bank or Nets, which answers day and night:
+                        <ul>
+                            <li><a href="tel:+4544892929">+45 44 89 29 29</a> for Dankort, Visa/Dankort and Visa Electron</li>
+                            <li><a href="tel:+4544892750">+45 44 89 27 50</a> for Mastercard and Visa</li>
+                        </ul>
+                    </li>
+                    <li><strong>MitID:</strong> Block it temporarily at MitID.dk, or call MitID Support on <a href="tel:+4533980010">+45 33 98 00 10</a>. They are open 8-20 on weekdays and 10-16 at weekends, on public holidays and on Constitution Day (5 June). On 24 and 31 December they are open 10-14. Outside those hours, the Cyberhotline can block it on <a href="tel:+4533370037">+45 33 37 00 37</a>.</li>
                     <li><strong>Password:</strong> Change it on the real site, and everywhere else you use the same one.</li>
                     <li><strong>App, file or device:</strong> Delete what you installed. Remove devices you do not know from your accounts.</li>
-                    <li><strong>CPR number:</strong> Add a credit warning at borger.dk. It asks banks and companies to take extra care before they give loans or credit in your name.</li>
+                    <li><strong>CPR number:</strong> Add a credit warning at borger.dk. It asks banks and companies to take extra care before they give loans or credit in your name. Checking it is optional, and borrowing can become harder for you too. You need MitID to add it. If yours is blocked, ask the Cyberhotline for advice.</li>
                 </ul>
                 <h3>Report it</h3>
                 <p>Report fraud at politi.dk, or call <a href="tel:114">114</a> in Denmark. You can report it even if your MitID is blocked. Keep messages, receipts and screenshots.</p>
                 <h3>Get advice</h3>
                 <p>The Danish Cyberhotline helps on <a href="tel:+4533370037">+45 33 37 00 37</a>, 8-20 on weekdays and 10-16 at weekends and on public holidays. There is more help in Danish at sikkerdigital.dk.</p>
                 <p>If someone calls you afterwards, hang up and call the bank or MitID yourself. Scammers can pretend to be them.</p>
-                <p class="note sources">Phone numbers and opening hours were looked up on 25 December 2026. Sources, mostly in Danish: <a href="https://www.sikkerdigital.dk/borger/naar-skaden-er-sket/misbrug-af-kortoplysninger">sikkerdigital.dk on cards</a>, <a href="https://www.sikkerdigital.dk/borger/naar-skaden-er-sket/saadan-spaerrer-du-dit-mitid-midlertidigt">sikkerdigital.dk on MitID</a>, <a href="https://www.sikkerdigital.dk/cyberhotline">Cyberhotline</a>, <a href="https://lifeindenmark.borger.dk/apps-and-digital-services/credit-warning">lifeindenmark.dk on credit warnings</a>, <a href="https://politi.dk/anmeld-kriminalitet/digital-kriminalitet/anmeld-oekonomisk-svindel-paa-nettet-og-digital-kriminalitet">politi.dk</a> and <a href="https://www.mitid.dk/en-gb/security/phishing/">MitID on fraud</a>.</p>
+                <p class="note sources">Phone numbers and opening hours were looked up on 25 December 2026. Sources, mostly in Danish: <a href="https://www.sikkerdigital.dk/borger/naar-skaden-er-sket/misbrug-af-kortoplysninger">sikkerdigital.dk on cards</a>, <a href="https://www.sikkerdigital.dk/borger/naar-skaden-er-sket/saadan-spaerrer-du-dit-mitid-midlertidigt">sikkerdigital.dk on MitID</a>, <a href="https://www.mitid.dk/en-gb/help/mitid-support/">MitID Support</a>, <a href="https://www.sikkerdigital.dk/cyberhotline">Cyberhotline</a>, <a href="https://lifeindenmark.borger.dk/apps-and-digital-services/credit-warning">lifeindenmark.dk on credit warnings</a>, <a href="https://politi.dk/anmeld-kriminalitet/digital-kriminalitet/anmeld-oekonomisk-svindel-paa-nettet-og-digital-kriminalitet">politi.dk</a> and <a href="https://www.mitid.dk/en-gb/security/phishing/">MitID on fraud</a>.</p>
             </article>
 
             <!-- web:only -->

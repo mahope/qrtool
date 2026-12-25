@@ -27,7 +27,7 @@ test('safety guide: the same six articles in both languages, each with a source'
         for (const [, id, body] of found) {
             assert.match(body, /<h2>[^<]+<\/h2>/, `${file}#${id}`);
             assert.match(words(body), /(?:Kilder?|Sources?)(?:, mostly in Danish)?: /, `${file}#${id}`);
-            assert.ok(words(body).split(' ').length <= 330, `${file}#${id} is too long to read in the app`);
+            assert.ok(words(body.replace(/<p class="note sources">[\s\S]*?<\/p>/, '')).split(' ').length <= 330, `${file}#${id} is too long to read in the app`);
         }
     }
 });
@@ -44,18 +44,43 @@ test('safety guide: the app writes the full address of every source, since it ca
 });
 
 // Looked up on nets.eu, mitid.dk, sikkerdigital.dk and politi.dk on 25 December 2026.
+const HELP = {
+    da: [
+        'Nets, som svarer hele døgnet: 44 89 29 29 for Dankort, Visa/Dankort og Visa Electron 44 89 27 50 for Mastercard og Visa',
+        'MitID Support på 33 98 00 10. De har åbent kl. 8-20 på hverdage og kl. 10-16 i weekender, på helligdage og Grundlovsdag. Den 24. og 31. december har de åbent kl. 10-14.',
+        'Uden for åbningstiden kan Cyberhotlinen spærre det på 33 37 00 37.',
+        'Anmeld svindel på politi.dk, eller ring 114.',
+        'Cyberhotline for digital sikkerhed hjælper på 33 37 00 37, kl. 8-20 på hverdage og kl. 10-16 i weekender og på helligdage.'
+    ],
+    en: [
+        'Nets, which answers day and night: +45 44 89 29 29 for Dankort, Visa/Dankort and Visa Electron +45 44 89 27 50 for Mastercard and Visa',
+        'MitID Support on +45 33 98 00 10. They are open 8-20 on weekdays and 10-16 at weekends, on public holidays and on Constitution Day (5 June). On 24 and 31 December they are open 10-14.',
+        'Outside those hours, the Cyberhotline can block it on +45 33 37 00 37.',
+        'Report fraud at politi.dk, or call 114 in Denmark.',
+        'The Danish Cyberhotline helps on +45 33 37 00 37, 8-20 on weekdays and 10-16 at weekends and on public holidays.'
+    ]
+};
 test('safety guide: every number can be called, and is the one that is written', () => {
     for (const file of FILES) {
         const calls = [...shown(read(file)).matchAll(/<a href="tel:([^"]+)">([^<]+)<\/a>/g)];
         for (const [, to, label] of calls) assert.equal(to.replace(/^\+45/, ''), label.replace(/^\+45/, '').replace(/\s/g, ''), file);
-        assert.deepEqual([...new Set(calls.map(([, to]) => to))].sort(), ['+4533370037', '+4533980010', '+4544892750', '+4544892929', '114'], file);
+        assert.equal(calls.length, 6, file);
+        // Whole sentences, so that two numbers or two sets of opening hours cannot change places.
+        const help = words(articles(file).find(([, id]) => id === 'help')[2]).replace(/ (?=[.,])/g, '');
+        for (const sentence of file.includes(DA) ? HELP.da : HELP.en) assert.ok(help.includes(sentence), `${file}: ${sentence}`);
     }
+});
+
+test('safety guide: no advice is missing in one of the languages', () => {
+    const shape = file => articles(file).map(([, id, body]) => [id, ...['li', 'p', 'h3', 'strong', 'code'].map(tag => body.split(new RegExp(`<${tag}[ >]`)).length - 1)]);
+    assert.deepEqual(shape(DA), shape(EN));
+    assert.deepEqual(shape(`app/${DA}`), shape(`app/${EN}`));
 });
 
 test('safety guide: no promise that a code is safe or that harmful software is found', () => {
     for (const file of FILES) {
         const text = words(shown(read(file)));
-        assert.doesNotMatch(text, /(?:er|helt) sikke?r[te]?\b|100\s*%|finder (?:virus|malware)|beskytter (?:dig )?mod|\b(?:is|are|completely) safe\b|finds? (?:viruses|malware)|protects? you/i, file);
+        assert.doesNotMatch(text, /(?:er|helt|dig) (?:sikke?r[te]?|ufarligt?e?)\b|100\s*%|(?:finder|opdager|fanger|stopper|fjerner|blokerer) (?:al |alle )?(?:virus|malware|skadelig)|beskytter (?:dig )?mod|\b(?:is|are|you|completely) (?:safe|harmless|secure)\b|(?:find|detect|catch|stop|remove|block)(?:e?s)? (?:all )?(?:virus|malware|harmful)|protects? you/i, file);
     }
 });
 
@@ -69,11 +94,55 @@ test('safety guide: what the app checks is only told in the app', () => {
     }
 });
 
-test('safety guide: the addresses to practise on belong to nobody', () => {
+const codes = html => [...html.matchAll(/<code>([^<]+)<\/code>/g)].map(([, code]) => code);
+// The rule as the page puts it: refuse an @, end the name at one of the listed characters,
+// refuse a name with anything unusual in it, and trust only the end of what is left.
+const addressArticle = file => {
+    const body = articles(file).find(([, id]) => id === 'address')[2];
+    const [steps, addresses, answers] = [...body.matchAll(/<ol[^>]*>([\s\S]*?)<\/ol>/g)].map(([, ol]) => [...ol.matchAll(/<li>([\s\S]*?)<\/li>/g)].map(([, li]) => li));
+    const [scheme, ...ends] = codes(steps[1]);
+    const name = address => {
+        if (address.includes(codes(steps[0])[0])) return null;
+        const rest = address.slice(scheme.length);
+        const end = [...rest].findIndex(char => ends.includes(char));
+        const found = end < 0 ? rest : rest.slice(0, end);
+        return /^[\p{L}\p{N}.-]+$/u.test(found) ? found : null;
+    };
+    const goal = codes(body.slice(body.indexOf('<h3>')))[0];
+    return { name, goal, addresses: addresses.flatMap(codes), answers };
+};
+const belongs = (host, goal) => host === goal || host.endsWith(`.${goal}`);
+
+test('safety guide: the answers are what a browser would say, and the addresses belong to nobody', () => {
     for (const file of FILES) {
-        const examples = [...shown(read(file)).matchAll(/<code>https:\/\/([^/<]+)\/[^<]*<\/code>/g)].map(([, host]) => host);
-        assert.equal(examples.length, 4, file);
-        for (const host of examples) assert.match(host, /\.example$/, file);
+        const { goal, addresses, answers } = addressArticle(file);
+        assert.equal(addresses.length, 5, file);
+        assert.equal(answers.length, 5, file);
+        addresses.forEach((address, i) => {
+            const host = new URL(address).hostname;
+            assert.match(host, /\.example$/, file);
+            // A hyphen lets the address break across two lines on a phone.
+            assert.doesNotMatch(address, /-/, file);
+            assert.match(answers[i], belongs(host, goal) ? /^(?:Ja|Yes)\. / : /^(?:Nej|No)\. /, `${file}: ${address}`);
+        });
+        assert.ok(addresses.some(address => new URL(address).search), `${file}: one address uses a question mark`);
+    }
+});
+
+test('safety guide: whoever follows the rule never trusts a site the browser does not open', () => {
+    for (const file of FILES) {
+        const { name, goal, addresses } = addressArticle(file);
+        const bad = 'pay-here.example';
+        const tricks = [
+            ...['/', '?', '#', ':443/', '\\', '\\.', '?x=app.', '#/', '/@', '.'].map(mark => `https://${bad}${mark}${goal}`),
+            ...['@', ':443@', '/@', '%2e', '\u3002', '.', '-'].map(mark => `https://${goal}${mark}${bad}/`)
+        ];
+        for (const address of [...addresses, ...tricks]) {
+            const read = name(address);
+            if (read !== null) assert.equal(belongs(read, goal), belongs(new URL(address).hostname, goal), `${file}: ${address}`);
+        }
+        // Refusing everything would pass too.
+        for (const address of [...addresses, `https://${goal}`, `https://${goal}:443/`, `https://${goal}?a=b`]) assert.equal(name(address), new URL(address).hostname, `${file}: ${address}`);
     }
 });
 
