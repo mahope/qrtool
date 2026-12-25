@@ -332,8 +332,8 @@ test('log out everybody else with a code: with a new password at once, only when
     assert.equal((await enter(s, SECRET, 'other@example.com')).status, 200);
 });
 
-test('log out everybody else or a new password: the refusal of a fourth mail does not promise that the ended links work', async t => {
-    for (const [first, more] of [[{}, { logoutOthers: true }], [{ password: SECRET }, {}]]) {
+test('log out everybody else, a new password or a deleted account: the refusal of a fourth mail does not promise that the ended links work', async t => {
+    for (const [first, more, gone] of [[{}, { logoutOthers: true }], [{ password: SECRET }, {}], [{}, {}, true]]) {
         const s = await startService(t, ON);
         await ask(s, {});
         const link = /\/login\/[\w-]+/.exec(s.mails.at(-1).text)[0];
@@ -341,8 +341,9 @@ test('log out everybody else or a new password: the refusal of a fourth mail doe
         const asked = await ask(s, first);
         const used = await s.api('POST', '/login/verify', { body: { loginId: asked.json.loginId, code: s.codeIn(s.mails.at(-1)), ...more } });
         assert.equal(used.status, 200);
+        if (gone) assert.equal((await s.api('DELETE', '/account?confirm=1', { token: used.json.token })).status, 204);
         assert.equal((await s.request(link, { data: {} })).status, 410);
-        for (const [lang, text] of [['da', /virker de links måske ikke længere/], ['en', /those links may no longer work/]]) {
+        for (const [lang, text] of [['da', /slettet din konto, valgt en ny adgangskode eller logget alle andre ud, virker de links måske ikke længere/], ['en', /deleted your account, chosen a new password or logged everybody else out, those links may no longer work/]]) {
             const page = await s.request('/login', { data: { email: OWNER, lang }, headers: from('192.0.2.1') });
             assert.equal(page.status, 429);
             assert.match(page.text, text);
