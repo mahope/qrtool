@@ -98,4 +98,4 @@ if (require.main === module) {
     }
 }
 
-module.exports = { checkReviewAccount, codeHash, create, readReview, readSandboxUsers, withoutReviewMail };
+module.exports = { UUID, checkReviewAccount, codeHash, create, readReview, readSandboxUsers, withoutReviewMail };

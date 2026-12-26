@@ -28,8 +28,9 @@ const billing = createBilling({ db, config, send, log, now, store, stripe: creat
 const webRisk = createWebRisk({ key: config.webRiskKey });
 const safety = createSafety({ db, log, now, webRisk });
 const links = config.linkCheck && createLinks({ db, config, safety, webRisk, log, now });
+const googleClient = config.google || config.loginTest?.google;
 const identities = createIdentities({
-    db, google: config.google && createGoogle({ ...config.google, now }), apple: config.apple && createApple({ ...config.apple, now }), log, now
+    db, google: googleClient && createGoogle({ ...googleClient, now }), apple: config.apple && createApple({ ...config.apple, now }), log, now
 });
 const app = createApp({ db, config, billing, safety, links, identities, store, send, log, now });
 

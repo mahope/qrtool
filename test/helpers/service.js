@@ -151,7 +151,8 @@ async function startService(t, env = {}, { linkDeadlineMs = 30000, maxKeys, fetc
             return answerOf(s.redirects.get(url.href)) || null;
         }
     });
-    const identities = createIdentities({ db, google: config.google && createGoogle({ ...config.google, now, fetch: fetchGoogle }), apple: config.apple && createApple({ ...config.apple, now, fetch: fetchApple }), log, now });
+    const googleClient = config.google || config.loginTest?.google;
+    const identities = createIdentities({ db, google: googleClient && createGoogle({ ...googleClient, now, fetch: fetchGoogle }), apple: config.apple && createApple({ ...config.apple, now, fetch: fetchApple }), log, now });
     const app = createApp({ db, config, billing, safety, links, identities, store, send, log, now, maxKeys });
     Object.assign(s, { app, billing, links, safety, store, send, now });
 

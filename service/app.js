@@ -12,6 +12,7 @@ const { emptyLog, withoutSync } = require('./db');
 const { html } = require('./html');
 const { createIdentities } = require('./identities');
 const { HttpError, createLimiter, createNetworkLimiter, readBody } = require('./http');
+const { createLoginWays } = require('./login-ways');
 const { SESSION_MS, createLogins, parseEmail } = require('./logins');
 const mails = require('./mails');
 const { sameSecret } = require('./revenuecat');
@@ -50,7 +51,9 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
         receipts: createLimiter(now, memory('email addresses for receipts')),
         accounts: createLimiter(now, memory('accounts in the app'))
     };
-    const logins = createLogins({ db, config, send, networks: limits.loginNetworks, emails: limits.loginEmails, codeGuesses: limits.loginGuesses, passwordGuesses: limits.passwords, identities, log, now });
+    const ways = createLoginWays({ db, config, identities });
+    if (config.loginTest) log(ways.note());
+    const logins = createLogins({ db, config, ways, send, networks: limits.loginNetworks, emails: limits.loginEmails, codeGuesses: limits.loginGuesses, passwordGuesses: limits.passwords, identities, log, now });
     const storeDeletions = createStoreDeletions({ db, config, store, log, now });
     const accounts = createAccounts({ db, config, billing, safety, storeDeletions, identities, now });
     const withdrawals = createWithdrawals({ db, config, send, log, now });
@@ -100,7 +103,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
     }
 
     const clientIp = createClientIp({ header: config.clientIpHeader, log, now });
-    const api = createApi({ config, billing, safety, accounts, logins, identities, networks: limits.loginNetworks, limiter: limits.accounts, links, clientIp, reply, log });
+    const api = createApi({ config, billing, safety, accounts, logins, ways, identities, networks: limits.loginNetworks, limiter: limits.accounts, links, clientIp, reply, log });
 
     async function form(req) {
         const { origin } = req.headers;
@@ -204,7 +207,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
     function checkGoogle(req) {
         const redirectHost = new URL(config.redirectUrl).host;
         const wrongHost = redirectHost !== new URL(config.baseUrl).host && req.headers.host === redirectHost;
-        if (!identities.on('google') || wrongHost) throw new HttpError(404, 'notFound');
+        if (!ways.on('google') || wrongHost) throw new HttpError(404, 'notFound');
         if (!limits.loginNetworks.take('google', clientIp(req), 100)) throw new HttpError(429, 'tooMany');
     }
 
@@ -228,6 +231,8 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
         if (!code) return back({ error: url.searchParams.get('error') === 'access_denied' ? 'cancelled' : 'failed' });
         try {
             const identity = await identities.identify('google', { code, verifier, nonce });
+            // Nothing is kept about somebody who may not go on.
+            if (!ways.admits(identity)) return back({ error: 'failed' });
             return back({ code: logins.handOff(identity, appChallenge, lang === 'en' ? 'en' : 'da') });
         } catch (error) {
             if (!(error instanceof HttpError)) log(`login with Google not finished: ${error.message}`);
