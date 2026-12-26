@@ -18,6 +18,10 @@ function createLoginWays({ db, config, identities }) {
     // Whether this account may get in that way, or have it added.
     const allows = (way, accountId) => on(way) && (!test || tester().id === accountId);
 
+    // Whether a password can be chosen by whoever asks. In the test only by the tester, logged in: nothing is done for an
+    // address alone, not even the tester's, so there is nothing a stranger could see, count or measure.
+    const mayChoose = (account, email) => on('password') && (!test || (account?.id === tester().id && account.email === email));
+
     // Whether a person Google or Apple has named may go on. In the test only the one whose id is on the tester's account,
     // or whose verified address is the account's when no Google is on it yet.
     function admits(identity) {
@@ -33,7 +37,7 @@ function createLoginWays({ db, config, identities }) {
     const note = () => (tester() ? `the closed login test is open for 1 account: password${test.google ? ', Google' : ''}. Everybody else logs in as before`
         : 'the closed login test is closed: no account has the id in LOGIN_TEST_USERS');
 
-    return { admits, allows, note, on };
+    return { admits, allows, mayChoose, note, on };
 }
 
 module.exports = { createLoginWays };

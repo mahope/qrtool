@@ -19,10 +19,10 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const net = require('node:net');
+const { StatementSync } = require('node:sqlite');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const { loadConfig } = require('../service/config');
-const { afterwards } = require('../service/logins');
 const { codeHash } = require('../service/review');
 const { ID, back, fetchToken, open, resultOf, s256, settled, startWithGoogle, strangers } = require('./helpers/google');
 const { ENV, STORE_ENV } = require('./helpers/service');
@@ -70,7 +70,6 @@ async function start(t, env = TEST) {
     return s.again(env);
 }
 
-const begin = (s, email, body = {}) => s.api('POST', '/login', { body: { email, ...body } });
 async function calculations(count) {
     const deadline = Date.now() + 10000;
     while (hashes < count) {
@@ -78,12 +77,24 @@ async function calculations(count) {
         await settled();
     }
 }
-// Lets the time pass that the mail in the test waits.
-const pass = s => Promise.all(s.later.splice(0).map(({ work }) => work()));
-async function ask(s, email, body) {
-    const answer = await begin(s, email, body);
-    await pass(s);
-    return answer;
+const ask = (s, email, body = {}, token) => s.api('POST', '/login', { token, body: { email, ...body } });
+// The key of a phone that is logged in.
+function tokenFor(s, email, ms = 90 * 24 * 60 * 60 * 1000) {
+    const token = crypto.randomBytes(32).toString('base64url');
+    s.db.prepare('INSERT INTO api_tokens (hash, account_id, expires_at) VALUES (?, ?, ?)').run(crypto.createHash('sha256').update(token).digest('hex'), idOf(s, email), s.time + ms);
+    return token;
+}
+// Counts what is asked of the database.
+function counting(t) {
+    const work = { calls: 0 };
+    for (const name of ['get', 'all', 'run']) {
+        const real = StatementSync.prototype[name];
+        t.mock.method(StatementSync.prototype, name, function count(...args) {
+            work.calls += 1;
+            return real.apply(this, args);
+        });
+    }
+    return work;
 }
 const verify = (s, { json }, mail = s.mails.at(-1)) => s.api('POST', '/login/verify', { body: { loginId: json.loginId, code: s.codeIn(mail) } });
 const enter = (s, email, password = SECRET) => s.api('POST', '/login/password', { body: { email, password } });
@@ -94,7 +105,7 @@ const waysOf = async s => (await s.api('GET', '/logins')).json;
 const OFF = { password: false, google: false, apple: false };
 
 async function choose(s, email = TESTER, password = SECRET) {
-    const answer = await verify(s, await ask(s, email, { password }));
+    const answer = await verify(s, await ask(s, email, { password }, tokenFor(s, email)));
     await settled();
     return answer;
 }
@@ -172,151 +183,82 @@ test('closed test: the pages and the app that is out are the same with and witho
     for (const email of [TESTER, OTHER, UNKNOWN]) assert.equal((await verify(on, await ask(on, email))).status, 200, 'a code by mail');
 });
 
-test('closed test: a password is chosen and used by the tester only, and nobody else gets a mail or leaves a trace', async t => {
+test('closed test: only the tester, logged in, can choose a password, and all others get the answer of a service without it', async t => {
     const s = await start(t);
+    const off = await s.again({});
+    const token = tokenFor(s, TESTER);
+    const others = tokenFor(s, OTHER);
+    const old = tokenFor(s, TESTER, 0);
     const everything = () => Object.fromEntries(s.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map(({ name }) => [name, s.db.prepare(`SELECT * FROM ${name}`).all()]));
     const before = everything();
-    const seen = [];
-    for (const email of [OTHER, UNKNOWN, TESTER]) {
+    const answerOf = async (service, email, key) => {
+        const answer = await ask(service, email, { password: SECRET }, key);
+        return [answer.status, answer.text, [...answer.headers.keys()]];
+    };
+    const today = await answerOf(off, OTHER);
+    assert.equal(today[0], 404);
+    const work = counting(t);
+    const seen = {};
+    for (const [who, email, key] of [
+        ['the tester\'s address', TESTER], ['another account', OTHER], ['no account', UNKNOWN], ['somebody else\'s token', TESTER, others], ['their own token and address', OTHER, others],
+        ['the tester\'s token and another address', OTHER, token], ['a token that is too old', TESTER, old], ['no token at all', TESTER, 'x']
+    ]) {
         const started = hashes;
-        const answers = [await ask(s, email, { password: SECRET })];
-        const [{ json: { loginId, ...rest }, headers }] = answers;
-        const work = [hashes - started];
-        for (let i = 0; i < 6; i += 1) answers.push(await s.api('POST', '/login/verify', { body: { loginId, code: 'x' } }));
-        const again = hashes;
-        answers.push(await enter(s, email, 'en helt anden kode'));
-        work.push(hashes - again);
-        seen.push(JSON.stringify([loginId.length, rest, [...headers.keys()], headers.get('content-length'), answers.map(outcome), answers.slice(1).map(({ json }) => json), work]));
-        if (email !== TESTER) assert.deepEqual([s.mails, everything()], [[], before], email);
+        work.calls = 0;
+        assert.deepEqual(await answerOf(s, email, key), today, who);
+        seen[who] = work.calls;
+        assert.equal(hashes, started, who);
     }
-    assert.equal(seen[1], seen[0]);
-    assert.equal(seen[2], seen[0], 'the tester gets the very same answers');
-    assert.match(seen[0], /(\[400,"code_wrong"\],){5}\[410,"code_expired"\]/);
-    assert.match(seen[0], /\[1,1\]\]$/, 'one calculation each');
+    assert.equal(seen['another account'], seen['the tester\'s address'], 'the same questions to the database');
+    assert.equal(seen['no account'], seen['the tester\'s address']);
+    assert.deepEqual([s.mails, everything()], [[], before], 'no mail and no row');
+
+    const asked = await ask(s, TESTER, { password: SECRET }, token);
+    assert.equal(asked.status, 202);
     assert.deepEqual(s.mails.map(mail => [mail.to, /adgangskode/.test(mail.text)]), [[TESTER, true]]);
-
-    assert.equal((await choose(s)).status, 200);
-    assert.deepEqual(s.mails.slice(2).map(mail => [mail.to, mail.subject]), [[TESTER, 'Ny adgangskode til QR Tool']]);
-    assert.equal((await accountOf(s, await enter(s, TESTER))).appUserId, TESTER_ID);
-    for (const email of [OTHER, UNKNOWN]) assert.deepEqual(outcome(await enter(s, email)), WRONG);
-    assert.deepEqual(kept(s).accounts.map(row => row.email), [TESTER, OTHER]);
-});
-
-test('closed test: the answer does not wait for the tester\'s mail, or tell that it failed', async t => {
-    const s = await start(t);
-    const links = () => s.db.prepare('SELECT count(*) AS n FROM login_tokens').get().n;
-    const before = links();
-    for (let i = 0; i < 3; i += 1) assert.equal((await begin(s, TESTER, { password: SECRET })).status, 202);
-    await settled();
-    assert.deepEqual([s.mails, links()], [[], before], 'nothing is done that the next call could wait for');
-    const waits = s.later.map(({ ms }) => ms);
-    assert.ok(waits.length === 3 && waits.every(ms => ms >= 1000 && ms <= 5000), String(waits));
-    assert.ok(new Set(waits).size > 1, 'at random');
-    await pass(s);
-    assert.equal(s.mails.length, 3);
-    assert.equal((await begin(s, TESTER)).status, 202);
-    assert.deepEqual([s.mails.length, s.later], [4, []], 'an ordinary code does not wait');
-    s.time += 16 * 60 * 1000;
-    s.mailDown = true;
-    assert.equal((await ask(s, TESTER, { password: SECRET })).status, 202);
-    assert.match(s.logs.join('\n'), /mail in the closed login test not sent: mail server down/);
-    assert.doesNotMatch(s.logs.join('\n'), /tester@/);
-});
-
-test('closed test: a mail that waits is not sent when the code has ended, is too old, or the account is gone', async t => {
-    for (const [why, change] of Object.entries({
-        'too old': async s => { s.time += 16 * 60 * 1000; },
-        'the others were logged out': async s => {
-            const asked = await begin(s, TESTER);
-            assert.equal((await s.api('POST', '/login/verify', { body: { loginId: asked.json.loginId, code: s.codeIn(s.mails.pop()), logoutOthers: true } })).status, 200);
-        },
-        'no account': async s => s.db.prepare('DELETE FROM accounts WHERE app_user_id = ?').run(TESTER_ID)
-    })) {
-        const s = await start(t);
-        await begin(s, TESTER, { password: SECRET });
-        assert.equal(s.later.length, 1);
-        await change(s);
-        const links = s.db.prepare('SELECT count(*) AS n FROM login_tokens').get().n;
-        await pass(s);
-        assert.deepEqual([s.mails, s.db.prepare('SELECT count(*) AS n FROM login_tokens').get().n], [[], links], why);
-    }
-    const timer = afterwards(1000, () => {});
-    assert.equal(timer.hasRef(), false, 'and it never keeps the process running');
-    clearTimeout(timer);
-});
-
-test('closed test: an error in the database while a mail waits is logged, and never stops the service', async t => {
-    const s = await start(t);
-    await begin(s, TESTER, { password: SECRET });
-    const broken = t.mock.method(s.db, 'prepare', () => { throw new Error('disk I/O error'); });
-    await assert.doesNotReject(pass(s));
-    broken.mock.restore();
-    assert.deepEqual(s.mails, []);
-    assert.equal(s.logs.at(-1), 'mail in the closed login test not sent: disk I/O error');
-    assert.equal((await s.request('/health')).status, 200);
-});
-
-test('closed test: a chosen password ends with the owner\'s other codes, and a stranger cannot see that it did', async t => {
-    for (const ending of ['log the others out', 'a new password']) {
-        const s = await start(t);
-        const answers = {};
-        for (const email of [OTHER, TESTER]) {
-            const stranger = await ask(s, email, { password: SECRET });
-            const mail = s.mails.at(-1);
-            // Only the tester can get a password here, the other account logs the others out both times.
-            const chosen = await ask(s, email, ending === 'a new password' && email === TESTER ? { password: 'syv stille lamper i haven' } : {});
-            const used = await s.api('POST', '/login/verify', { body: { loginId: chosen.json.loginId, code: s.codeIn(s.mails.at(-1)), logoutOthers: ending !== 'a new password' || email === OTHER } });
-            assert.equal(used.status, 200);
-            await settled();
-            const before = kept(s).passwords;
-            answers[email] = outcome(await verify(s, stranger, email === TESTER ? mail : { text: '\n123456\n' }));
-            assert.deepEqual(kept(s).passwords, before, 'the earlier choice is not made');
-        }
-        assert.deepEqual(answers[TESTER], answers[OTHER], ending);
-        assert.deepEqual(answers[TESTER], [400, 'code_wrong']);
-    }
-});
-
-test('closed test: the code for a chosen password works once, for 15 minutes, and is then forgotten', async t => {
-    const s = await start(t);
-    const asked = await ask(s, TESTER, { password: SECRET });
     assert.equal((await verify(s, asked)).status, 200);
-    assert.deepEqual(outcome(await verify(s, asked, s.mails[0])), [410, 'code_expired'], 'once');
-
-    const began = s.time;
-    const old = await ask(s, TESTER, { password: SECRET });
-    const mail = s.mails.findLast(({ text }) => /^\d{6}$/m.test(text));
-    s.time = began + 15 * 60 * 1000;
-    assert.deepEqual(outcome(await verify(s, old, mail)), [410, 'code_expired'], '15 minutes');
-    await s.app.maintain();
-    s.time = began; // so that only what is forgotten is refused
-    assert.deepEqual(outcome(await verify(s, old, mail)), [410, 'code_expired'], 'forgotten');
+    await settled();
+    assert.equal(s.mails[1].subject, 'Ny adgangskode til QR Tool');
+    assert.equal((await accountOf(s, await enter(s, TESTER))).appUserId, TESTER_ID);
+    assert.equal((await ask(s, TESTER, { password: SECRET }, token)).status, 404, 'the new password logged that token out');
 });
 
-test('closed test: what is refused because too many wait counts against nobody', async t => {
+test('closed test: a wrong password is the same answer and the same work for the tester, others and nobody', async t => {
     const s = await start(t);
-    let release;
-    held = new Promise(resolve => { release = resolve; });
-    t.after(() => {
-        held = null;
-        release();
-    });
-    const started = hashes;
-    // From networks of their own: two are calculated and twenty wait.
-    const waiting = Array.from({ length: 22 }, (_, i) => s.api('POST', '/login', { body: { email: `x${i}@example.com`, password: SECRET }, headers: { 'X-Forwarded-For': `198.51.100.${i}` } }));
-    await calculations(started + 2);
-    let busy = 0;
-    for (let i = 0; i < 200 && busy < 21; i += 1) if (outcome(await begin(s, i % 2 ? TESTER : OTHER, { password: SECRET }))[0] === 503) busy += 1;
-    held = null;
-    instant = true;
-    t.after(() => { instant = false; });
-    release();
-    await Promise.all(waiting);
-    assert.equal(busy, 21);
-    for (const email of [TESTER, OTHER]) for (let i = 0; i < 3; i += 1) assert.equal((await begin(s, email, { password: SECRET })).status, 202, email);
+    await choose(s);
+    const work = counting(t);
+    const seen = [];
+    for (const email of [TESTER, OTHER, UNKNOWN]) {
+        const started = hashes;
+        work.calls = 0;
+        const { status, text, headers } = await enter(s, email, 'en helt anden kode');
+        seen.push([status, text, [...headers.keys()], work.calls, hashes - started]);
+    }
+    assert.deepEqual(seen[1], seen[0]);
+    assert.deepEqual(seen[2], seen[0]);
+    assert.deepEqual([seen[0][0], seen[0][4]], [400, 1]);
 });
 
-test('closed test: server.js uses the Google client of the test, and stops while a mail waits', async t => {
+test('closed test: a new password ends the owner\'s other codes, and whoever asked for one cannot see that it did', async t => {
+    const s = await start(t);
+    const answers = {};
+    for (const email of [OTHER, TESTER]) {
+        const stranger = await ask(s, email);
+        const mail = s.mails.at(-1);
+        if (email === TESTER) assert.equal((await choose(s)).status, 200);
+        const wrong = await s.api('POST', '/login/verify', { body: { loginId: stranger.json.loginId, code: 'x' } });
+        answers[email] = [wrong.status, wrong.text];
+        assert.equal((await verify(s, stranger, mail)).status, email === TESTER ? 400 : 200, email);
+    }
+    assert.deepEqual(answers[TESTER], answers[OTHER]);
+    // Outside the test they are gone, as before.
+    const open = await s.again(PUBLIC);
+    const stranger = await ask(open, OTHER);
+    await choose(open, OTHER);
+    assert.deepEqual(outcome(await verify(open, stranger, open.mails[0])), [410, 'code_expired']);
+});
+
+test('closed test: server.js uses the Google client of the test', async t => {
     const s = await start(t);
     s.db.exec('PRAGMA wal_checkpoint');
     const mailDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qrtool-closed-mail-'));
@@ -342,14 +284,7 @@ test('closed test: server.js uses the Google client of the test, and stops while
     const google = await fetch(`http://127.0.0.1:${port}/app/login/google?challenge=${s256(VERIFIER)}`, { redirect: 'manual' });
     assert.equal(google.status, 303);
     assert.equal(new URL(google.headers.get('location')).searchParams.get('client_id'), ID);
-    const chosen = await fetch(`http://127.0.0.1:${port}/api/v1/login`, { method: 'POST', body: JSON.stringify({ email: TESTER, password: SECRET }) });
-    assert.equal(chosen.status, 202);
-    await chosen.text();
-    const ended = once(child, 'exit');
-    child.kill();
-    assert.deepEqual(await ended, [0, null]);
-    assert.doesNotMatch(output, /not sent|Error/);
-    assert.deepEqual(fs.readdirSync(mailDir), [], 'the mail that waited is dropped, as the choice is');
+    assert.match(output, /the closed login test is open for 1 account: password, Google/);
 });
 
 test('closed test: a code that connects a Google does not add a second one', async t => {
@@ -375,34 +310,29 @@ test('closed test: a stranger who calls the new addresses closes nobody\'s code 
     const seen = {};
     for (const email of [TESTER, OTHER, UNKNOWN]) {
         const answers = [];
-        for (let round = 0; round < 4; round += 1) {
-            s.time += 16 * 60 * 1000;
-            for (let i = 0; i < 7; i += 1) {
-                const ip = `198.51.100.${network += 1}`;
-                const asked = await post('/login', { email, password: SECRET }, ip);
-                answers.push(outcome(asked));
-                for (let n = 0; n < 5 && asked.status === 202; n += 1) answers.push(outcome(await post('/login/verify', { loginId: asked.json.loginId, code: 'x' }, ip)));
-                answers.push(outcome(await post('/login/password', { email, password: 'forkert' }, ip)));
-                answers.push(outcome(await post('/login/handoff', { code: 'x', verifier: 'x' }, ip)));
-            }
-            if (round) continue;
-            // All five mails that anybody can ask for are left.
-            for (const ip of ['192.0.2.1', '192.0.2.1', '192.0.2.1', '192.0.2.2', '192.0.2.2']) assert.equal((await post('/login', { email }, ip)).status, 202, email);
-            assert.equal((await post('/login', { email }, '192.0.2.3')).status, 429);
+        for (let i = 0; i < 45; i += 1) {
+            const ip = `198.51.100.${network += 1}`;
+            answers.push(outcome(await post('/login', { email, password: SECRET }, ip)));
+            answers.push(outcome(await post('/login', { email, link: 'x' }, ip)));
+            answers.push(outcome(await post('/login/password', { email, password: 'forkert' }, ip)));
+            answers.push(outcome(await post('/login/handoff', { code: 'x', verifier: 'x' }, ip)));
         }
-        const asked = await post('/login', { email }, '192.0.2.1');
-        assert.deepEqual(outcome(await post('/login/verify', { loginId: asked.json.loginId, code: 'x' }, '192.0.2.1')), [400, 'code_wrong']);
-        assert.equal((await verify(s, asked)).status, 200, `${email} after 40 wrong codes`);
         seen[email] = JSON.stringify(answers);
-        assert.match(seen[email], /\[429,"too_many"\]/, 'five times in 15 minutes for one address');
-        assert.match(seen[email], /\[429,"too_many_codes"\]/, 'and 40 wrong codes');
+        assert.match(seen[email], /\[429,"too_many_passwords"\]/);
+        assert.deepEqual(s.mails, []);
+        // All five mails that anybody can ask for are left, and so are the guesses at the code.
+        let asked;
+        for (const ip of ['192.0.2.1', '192.0.2.1', '192.0.2.1', '192.0.2.2', '192.0.2.2']) {
+            asked = await post('/login', { email }, ip);
+            assert.equal(asked.status, 202, email);
+        }
+        assert.equal((await post('/login', { email }, '192.0.2.3')).status, 429);
+        assert.deepEqual(outcome(await post('/login/verify', { loginId: asked.json.loginId, code: 'x' }, '192.0.2.1')), [400, 'code_wrong']);
+        assert.equal((await verify(s, asked)).status, 200, email);
+        s.mails.length = 0;
     }
     assert.equal(seen[OTHER], seen[TESTER]);
     assert.equal(seen[UNKNOWN], seen[TESTER]);
-    const one = [];
-    for (let i = 0; i < 21; i += 1) one.push((await post('/login', { email: `x${i}@example.com`, password: SECRET }, '203.0.113.9')).status);
-    assert.deepEqual([one.slice(0, 20).every(status => status === 202), one[20]], [true, 429], '20 calculations an hour for one network');
-    assert.equal((await post('/login', { email: 'new@example.com' }, '203.0.113.9')).status, 202, 'and that network can still get a code');
 });
 
 test('closed test: a password somebody else has already does not open their account', async t => {
@@ -508,16 +438,17 @@ const steps = async s => {
     s.g.claims = AS_TESTER;
     const { code } = await google(s, AS_TESTER);
     const { link } = (await fetchToken(s, (await google(s, { sub: 'g-tester', email: TESTER })).code)).json.error;
-    const adds = await ask(s, TESTER, { password: 'syv stille lamper i haven' });
+    const token = tokenFor(s, TESTER);
+    const adds = await ask(s, TESTER, { password: 'syv stille lamper i haven' }, token);
     const mail = s.mails.at(-1);
     const connects = await ask(s, TESTER, { link });
-    return { flow, code, link, adds, mail, connects, linkMail: s.mails.at(-1) };
+    return { token, flow, code, link, adds, mail, connects, linkMail: s.mails.at(-1) };
 };
 
-async function allRefuse(s, { flow, code, link }) {
+async function allRefuse(s, { token, flow, code, link }) {
     assert.deepEqual(await waysOf(s), OFF);
     assert.deepEqual(outcome(await enter(s, TESTER)), NOT_FOUND);
-    assert.deepEqual(outcome(await ask(s, TESTER, { password: SECRET })), NOT_FOUND);
+    assert.deepEqual(outcome(await ask(s, TESTER, { password: SECRET }, token)), NOT_FOUND);
     assert.deepEqual(outcome(await fetchToken(s, code)), NOT_FOUND);
     assert.deepEqual(outcome(await ask(s, TESTER, { link })), GONE);
     assert.equal((await s.request(`/app/login/google?challenge=${s256(VERIFIER)}`)).status, 404);
@@ -534,8 +465,8 @@ for (const [name, env] of Object.entries({
         const after = await s.again(env);
         after.g.codes = s.g.codes;
         await allRefuse(after, begun);
-        assert.deepEqual(outcome(await verify(after, begun.adds, begun.mail)), [410, 'code_expired'], 'a chosen password was in memory only');
-        assert.equal((await verify(after, begun.connects, begun.linkMail)).status, 200, 'the code still logs in');
+        assert.equal((await verify(after, begun.adds, begun.mail)).status, 200, 'the code still logs in');
+        assert.equal((await verify(after, begun.connects, begun.linkMail)).status, 200);
         await settled();
         assert.deepEqual([kept(after).passwords, kept(after).identities], [before.passwords, before.identities], 'and adds nothing');
         assert.deepEqual(after.mails, []);
@@ -550,9 +481,7 @@ test('closed test: it closes for everybody when the account goes away, also in t
     const s = await start(t);
     const begun = await steps(s);
     s.time += 20 * 60 * 1000;
-    const { token } = (await verify(s, await ask(s, TESTER))).json;
-    const chosen = await ask(s, TESTER, { password: SECRET });
-    const mail = s.mails.at(-1);
+    const token = tokenFor(s, TESTER);
     let release;
     held = new Promise(resolve => { release = resolve; });
     t.after(() => {
@@ -560,19 +489,15 @@ test('closed test: it closes for everybody when the account goes away, also in t
         release();
     });
     const started = hashes;
-    const mails = s.mails.length;
-    const waiting = [enter(s, TESTER), ask(s, TESTER, { password: SECRET })];
+    const waiting = [enter(s, TESTER), ask(s, TESTER, { password: SECRET }, token)];
     await calculations(started + 2);
     assert.equal((await s.api('DELETE', '/account?confirm=1', { token })).status, 204);
     held = null;
     release();
     const [entered, asked] = await Promise.all(waiting);
     assert.deepEqual(outcome(entered), WRONG);
-    assert.equal(asked.status, 202);
-    await pass(s);
-    assert.equal(s.mails.length, mails, 'and no mail for the password');
-    assert.deepEqual(outcome(await verify(s, chosen, mail)), [410, 'code_expired']);
-    assert.equal(idOf(s, TESTER), undefined, 'the code does not make the account again');
+    assert.equal((await verify(s, asked)).status, 200, 'a code by mail makes an account, as for anybody');
+    assert.deepEqual(kept(s).passwords, [], 'without the password');
     await allRefuse(s, begun);
     assert.deepEqual([kept(s).passwords, kept(s).identities, kept(s).login_handoffs, kept(s).login_additions], [[], [], [], []]);
     await s.appLogin(UNKNOWN);
@@ -624,7 +549,7 @@ test('closed test: the stores\' reviewers log in as before and get nothing else'
     const id = '33333333-3333-4333-8333-333333333333';
     const s = await start(t, { ...TEST, ...STORE_ENV, REVENUECAT_SANDBOX_USERS: id, REVIEW_LOGIN_EMAIL: email, REVIEW_LOGIN_CODE_HASH: codeHash(email, '480317'), REVIEW_LOGIN_APP_USER_ID: id });
     const use = async asked => s.api('POST', '/login/verify', { body: { loginId: asked.json.loginId, code: '480317' } });
-    assert.deepEqual(outcome(await use(await ask(s, email, { password: SECRET }))), [400, 'code_wrong'], 'as for everybody else who chooses a password');
+    assert.deepEqual(outcome(await ask(s, email, { password: SECRET })), NOT_FOUND);
     const answer = await use(await ask(s, email));
     assert.equal((await accountOf(s, answer)).appUserId, id);
     assert.deepEqual(outcome(await enter(s, email)), WRONG);

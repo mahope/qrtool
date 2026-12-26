@@ -128,7 +128,7 @@ function createApi({ config, billing, safety, accounts, logins, ways, identities
         const chosen = languageIn(body, lang);
         if (password !== undefined) {
             // Not ignored: the customer would believe that they had a password.
-            if (!ways.on('password')) throw new HttpError(404, 'notFound');
+            if (!ways.mayChoose(config.loginTest && logins.tokenAccount(tokenOf(req)), email)) throw new HttpError(404, 'notFound');
             const problem = passwordProblem(password, email);
             if (problem) throw new HttpError(400, problem, { min: MIN, max: MAX });
         }

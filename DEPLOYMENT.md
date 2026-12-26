@@ -143,7 +143,7 @@ Slukket, til variablerne er sat på `dynamisk`. Hver af de tre tændes for sig, 
 
 ### Lukket test af login for én konto
 
-Én konto kan prøve adgangskode og Google i produktion, mens begge er slukket for alle andre. Reglerne, og hvad andre kan se imens, står i [The closed login test](docs/dynamic-codes.md#the-closed-login-test). Ingen migration, og `web` skal ikke udrulles. Appen med knapperne må kun ligge i intern test, for den viser dem til alle, der har den. Lad kun testen stå tændt kort, dage og ikke måneder: imens er der dobbelt så mange gæt på testerens koder.
+Én konto kan prøve adgangskode og Google i produktion, mens begge er slukket for alle andre. Reglerne, og hvad andre kan se imens, står i [The closed login test](docs/dynamic-codes.md#the-closed-login-test). Ingen migration, og `web` skal ikke udrulles. Appen med knapperne må kun ligge i intern test, for den viser dem til alle, der har den. Lad kun testen stå tændt kort, dage og ikke måneder.
 
 **Tænd:**
 
@@ -155,9 +155,9 @@ Slukket, til variablerne er sat på `dynamisk`. Hver af de tre tændes for sig, 
 
 **Kontrol:** loggen skal sige `the closed login test is open for 1 account: password, Google`. Står der `is closed`, siger linjen hvorfor. `/api/v1/logins` skal sige `password` og `google` `true` og `apple` `false`. `/health/logins` og en trykt kode skal svare som før.
 
-**Andre, der prøver at vælge en adgangskode,** får samme svar som testeren, men ingen mail, og intet gemmes. Testerens mail kommer 1-5 sekunder efter svaret. Kommer den ikke, så se efter `mail in the closed login test not sent` i loggen.
+**Prøv:** testeren logger ind med en kode på mail og vælger så en adgangskode under Konto. Det kræver en app, der sender sit token med (fra 0.1.5); 0.1.4 får svaret, at det er slukket. Bagefter kan testeren logge ud og ind med adgangskoden. "Glemt adgangskode" uden at være logget ind er ikke med i testen. Alle andre får samme svar, som når det hele er slukket, og ingen mail. Google virker også uden at være logget ind.
 
-**Sluk kun Google:** fjern de to `LOGIN_TEST_GOOGLE_…`, og udrul. **Sluk alt:** fjern alle tre, udrul, og kontrollér, at `/api/v1/logins` siger `false` tre gange. Login, der er begyndt på de nye måder, kan ikke gøres færdige. Almindelige koder på mail virker som før.
+**Sluk kun Google:** fjern de to `LOGIN_TEST_GOOGLE_…`, og udrul. **Sluk alt:** fjern alle tre, udrul, og kontrollér, at `/api/v1/logins` siger `false` tre gange. Login, der er begyndt, kan ikke gøres færdige. Koder på mail virker stadig, men tilføjer ingen loginmåde.
 
 **Ryd op:** testeren fjerner adgangskode og Google under kontoen i appen, også efter at testen er slukket. Gør det, før loginnet tændes for alle, hvis de ikke skal virke dér. Telefoner, der er logget ind, bliver det, til der logges ud. Tilladelsen hos Google fjernes på Google-kontoen under "Tredjepartsapps og -tjenester". Slettede rækker er ude af sikkerhedskopierne efter 30 dage.
 
@@ -166,7 +166,7 @@ Slukket, til variablerne er sat på `dynamisk`. Hver af de tre tændes for sig, 
 1. Fjern alle tre `LOGIN_TEST_…`, og udrul. Kontrollér, at `/api/v1/logins` siger `false` tre gange. Det lukker testen og er som regel nok.
 2. Skal koden også tilbage, så vælg imaget fra `db1b0e97`, udgaven før den lukkede test. "Det forrige image" er ikke nok: `dynamisk` udrulles to gange, når testen tændes, så det forrige kan være den samme udgave. Databasen er den samme version.
 
-Vent gerne 15 minutter mellem de to trin. `db1b0e97` spørger ikke igen, om Google er tændt, så en kode, der allerede er sendt for at forbinde Google, kan ellers stadig gøre det. Det kan kun ske på testerens egen konto og med koden fra mailen.
+Vent gerne 15 minutter mellem de to trin. `db1b0e97` spørger ikke igen, om loginmåden er tændt, så en kode, der allerede er sendt for at vælge en adgangskode eller forbinde Google, kan ellers stadig gøre det. Den åbner dog intet, så længe loginmåden er slukket. Det kan kun ske på testerens egen konto og med koden fra mailen.
 
 ### Cloudflares adresser
 
