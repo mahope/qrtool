@@ -33,7 +33,7 @@ Sitet har ingen database, ingen migrationer og ingen `.env`-fil, og det læser i
 | Variabel | Formål |
 |---|---|
 | `CHROME_BIN` | Chrome til raster-testen (standard: `google-chrome`) |
-| `QUALITY_CHROME` | Chrome til `npm run quality`, CSP-audit og browsertestene af lazy loading og tastatur |
+| `QUALITY_CHROME` | Chrome til `npm run quality`, CSP-audit og browsertestene af lazy loading, tastatur og tjenestens tekstombrydning |
 | `CHROME_PATH` | Bruges, hvis `QUALITY_CHROME` ikke er sat |
 | `QUALITY_CONCURRENCY` | Antal samtidige sider i kvalitetsjobbet (standard: 4) |
 | `CI` | Gør manglende browser til en fejl i stedet for et spring over, og starter Chrome uden sandbox |
