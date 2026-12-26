@@ -47,13 +47,14 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
         loginEmails: createLimiter(now, memory('email addresses at login')),
         loginGuesses: createLimiter(now, { ...memory('wrong guesses at login codes'), sliding: true }),
         passwords: createLimiter(now, { ...memory('email addresses at login with a password'), sliding: true }),
+        closedTest: createLimiter(now, { ...memory('email addresses in the closed login test'), sliding: true }),
         formNetworks: createNetworkLimiter(now, memory('networks at the forms')),
         receipts: createLimiter(now, memory('email addresses for receipts')),
         accounts: createLimiter(now, memory('accounts in the app'))
     };
     const ways = createLoginWays({ db, config, identities });
     if (config.loginTest) log(ways.note());
-    const logins = createLogins({ db, config, ways, send, networks: limits.loginNetworks, emails: limits.loginEmails, codeGuesses: limits.loginGuesses, passwordGuesses: limits.passwords, identities, log, now });
+    const logins = createLogins({ db, config, ways, send, networks: limits.loginNetworks, emails: limits.loginEmails, codeGuesses: limits.loginGuesses, passwordGuesses: limits.passwords, testLimits: limits.closedTest, identities, log, now });
     const storeDeletions = createStoreDeletions({ db, config, store, log, now });
     const accounts = createAccounts({ db, config, billing, safety, storeDeletions, identities, now });
     const withdrawals = createWithdrawals({ db, config, send, log, now });

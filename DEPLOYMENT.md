@@ -155,7 +155,9 @@ Slukket, til variablerne er sat på `dynamisk`. Hver af de tre tændes for sig, 
 
 **Kontrol:** loggen skal sige `the closed login test is open for 1 account: password, Google`. Står der `is closed`, siger linjen hvorfor. `/api/v1/logins` skal sige `password` og `google` `true` og `apple` `false`. `/health/logins` og en trykt kode skal svare som før.
 
-**Sluk kun Google:** fjern de to `LOGIN_TEST_GOOGLE_…`, og udrul. **Sluk alt:** fjern alle tre, udrul, og kontrollér, at `/api/v1/logins` siger `false` tre gange. Login, der er begyndt, kan ikke gøres færdige. Koder på mail virker stadig, men tilføjer ingen loginmåde.
+**Andre, der prøver at vælge en adgangskode,** får samme svar som testeren, men ingen mail, og intet gemmes. Får testeren ingen mail, så se efter `mail in the closed login test not sent` i loggen.
+
+**Sluk kun Google:** fjern de to `LOGIN_TEST_GOOGLE_…`, og udrul. **Sluk alt:** fjern alle tre, udrul, og kontrollér, at `/api/v1/logins` siger `false` tre gange. Login, der er begyndt på de nye måder, kan ikke gøres færdige. Almindelige koder på mail virker som før.
 
 **Ryd op:** testeren fjerner adgangskode og Google under kontoen i appen, også efter at testen er slukket. Gør det, før loginnet tændes for alle, hvis de ikke skal virke dér. Telefoner, der er logget ind, bliver det, til der logges ud. Tilladelsen hos Google fjernes på Google-kontoen under "Tredjepartsapps og -tjenester". Slettede rækker er ude af sikkerhedskopierne efter 30 dage.
 

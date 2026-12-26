@@ -556,18 +556,24 @@ Lets one named account try a password and Google in production while both are of
 - **The public settings win.** Is any of `PASSWORD_LOGIN`, `GOOGLE_CLIENT_…` or `APPLE_LOGIN_…` set, also to something wrong, the test is closed and they do what they do without it. Only `PASSWORD_LOGIN=0` counts as not set.
 - **Google** needs both `LOGIN_TEST_GOOGLE_…`. Without them only the password is in the test. Apple never is.
 - **Asked at every step**, also about what began earlier and waits in the database: the start, the return from Google, `/login/handoff`, `/login` with `password` or `link`, `/login/verify` and
-  `/login/password`. After the test is closed, a code in the inbox still logs in, but adds no password and no Google.
-- **Google's person** must have `email_verified`, and either be on the account already or have its address while no Google is on it. Everybody else gets `?error=failed`, and nothing is stored about them.
-- **Everybody else who chooses a password** gets the same answer as the tester, the same calculation is made, and the ordinary code comes by mail. The password is not kept. Afterwards it is `login_wrong`, as for
-  an address without an account.
+  `/login/password`. After the test is closed, a code sent to connect Google still logs in, but connects nothing. One sent with a chosen password is `code_expired`.
+- **Google's person** must have `email_verified`, and either be on the account already or have its address while no Google is on it. Everybody else gets `?error=failed`, and nothing is stored about them. The code by mail
+  (`use_mail`) is only for a verified address in a mailbox that Google does not run. An address that is not verified never gets that far, not the tester's either.
+- **Everybody else who chooses a password** gets the same answers as the tester, here and at `/login/verify`, and the same calculation is made. But no mail is sent, no account made and nothing stored. The tester's mail leaves after
+  the answer, so the time does not tell, and a mail that fails is only in the log. A chosen password waits in memory, so it is gone when the service restarts.
+- **Limits of its own** for choosing a password, the same for the tester and everybody else: 20 an hour from one network, and for one address 3 in 15 minutes from one network and 5 from all, then
+  `too_many`. Wrong codes are 10 and 40 in 24 hours as for the ordinary ones, but counted apart. So nothing a stranger does here counts against the codes that
+  everybody gets by mail. While the test is open, the tester's account can be guessed at 80 times in 24 hours in place of 40.
 
 A stranger can see that a test is open, but not whose it is. This is what differs from a service with everything off:
 
 | Request | Everything off | Test open, everybody else |
 |---|---|---|
 | `GET /logins` | all `false` | `password` and, with a client, `google` are `true`, for everybody |
-| `POST /login` with `password` | 404, no mail | 202 and the ordinary code by mail, within the same limits as without a password. 400 for one that is too easy |
-| `POST /login/password` | 404 | 400 `login_wrong`, or 429 |
+| `POST /login` with `password` | 404, no mail | 202, no mail. 400 for one that is too easy, 429, or 503 `busy` when many calculations wait |
+| `POST /login` with a `link` | 410 | 410 |
+| `POST /login/verify` after that 202 | There is no such login | 400 `code_wrong` five times, then 410 |
+| `POST /login/password` | 404 | 400 `login_wrong`, 429 or 503 `busy` |
 | `GET /app/login/google` and its return | 404 | To Google, and back to the app with `error=failed` |
 | `POST /login/handoff` | 404 | 410 `handoff_expired` |
 
@@ -575,7 +581,7 @@ An app that asks `/logins` therefore shows the buttons to everybody who has it, 
 
 **What is left** when the test is closed: the account's row in `passwords` and in `identities`, which open nothing while the logins are off, but work again if they are switched on for everybody. A phone that logged in stays logged in for
 up to 90 days, like after a mailed code. Half-finished logins (`login_codes`, `login_additions`, `login_handoffs`) last at most
-15 minutes and are deleted at the next maintenance. Deleted rows leave the file at night and the backups after 30 days. Counters with the address and network are in memory until they expire or the service restarts.
+15 minutes and are deleted at the next maintenance. Nothing about anybody else is in the database. Deleted rows leave the file at night and the backups after 30 days. Counters with the address, or a hash of it, and the network are in memory for up to 24 hours or until the service restarts.
 The tester removes the password and Google in the app under the account, also after the test is closed: `DELETE /account/logins/{way}` does not ask whether the way is on.
 
 ## Access for the stores' reviewers
