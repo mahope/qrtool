@@ -245,6 +245,17 @@ test('closed test: a mail that waits is not sent when the code has ended, is too
     clearTimeout(timer);
 });
 
+test('closed test: an error in the database while a mail waits is logged, and never stops the service', async t => {
+    const s = await start(t);
+    await begin(s, TESTER, { password: SECRET });
+    const broken = t.mock.method(s.db, 'prepare', () => { throw new Error('disk I/O error'); });
+    await assert.doesNotReject(pass(s));
+    broken.mock.restore();
+    assert.deepEqual(s.mails, []);
+    assert.equal(s.logs.at(-1), 'mail in the closed login test not sent: disk I/O error');
+    assert.equal((await s.request('/health')).status, 200);
+});
+
 test('closed test: a chosen password ends with the owner\'s other codes, and a stranger cannot see that it did', async t => {
     for (const ending of ['log the others out', 'a new password']) {
         const s = await start(t);

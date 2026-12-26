@@ -567,8 +567,9 @@ Lets one named account try a password and Google in production while both are of
   everybody gets by mail. While the test is open, the tester's account can be guessed at 80 times in 24 hours in place of 40: 1 in 12,500 a day, 0.11 % in two weeks and 2.9 % in a year. So keep the test short.
   A choice refused with `busy` does not count.
 
-**Two things can still be seen,** and are accepted. The limit for one address is shared, so a stranger with two networks who gets 4 tries in place of 5 knows that somebody else chose a password for that address within 15 minutes, which
-only the app in the test does. And somebody who measures without a pause for all five seconds, many times, may find the moment when the mail is made. Each try costs the tester a mail.
+**Two things can still be seen,** which is one more reason to keep the test short. The limit for one address is shared, so a stranger with two networks who gets 4 tries in place of 5 knows that somebody else chose a password for that address within 15 minutes, which
+only the app in the test does. And somebody who
+keeps calling another address, such as `/health`, through all five seconds may notice the moment when the mail is made, and so whose account it is. The random wait makes that harder and does not prevent it. Each try sends the tester a mail.
 
 A stranger can see that a test is open, but not whose it is. This is what differs from a service with everything off:
 

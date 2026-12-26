@@ -199,9 +199,10 @@ function createLogins({ db, config, ways, send, networks, emails, codeGuesses, p
             // Making a mail holds up whoever calls next, so it is made at a random moment. Only then would the time
             // of the answer, or of the next call, not tell whose address it was.
             later(crypto.randomInt(1000, 5001), async () => {
-                // The code may have been ended or grown old, or the test closed, while it waited.
-                if (!row.email || row.expires_at <= now() || !ways.allows('password', accountOf(email)?.id)) return;
+                // Nobody waits for this, so an error that got out would stop the service, and the printed codes with it.
                 try {
+                    // The code may have been ended or grown old, or the test closed, while it waited.
+                    if (!row.email || row.expires_at <= now() || !ways.allows('password', accountOf(email)?.id)) return;
                     await send(email, mails.loginCode({ lang, code, adds: ['password'], url: newLink(email, lang), config }));
                     countMail();
                 } catch (error) {
