@@ -141,6 +141,26 @@ Slukket, til variablerne er sat på `dynamisk`. Hver af de tre tændes for sig, 
 
 **Sluk:** fjern variablerne, og genstart. Alle kan stadig logge ind med en kode på mail, og ingen bliver logget ud. Sluk først for Apple, når ingen slettede konti venter; ellers melder `/health/logins` det efter et døgn, og efter 30 dage bliver de opgivet.
 
+### Lukket test af login for én konto
+
+Én konto kan prøve adgangskode og Google i produktion, mens begge er slukket for alle andre. Reglerne, og hvad andre kan se imens, står i [The closed login test](docs/dynamic-codes.md#the-closed-login-test). Ingen migration, og `web` skal ikke udrulles. Appen med knapperne må kun ligge i intern test, for den viser dem til alle, der har den.
+
+**Tænd:**
+
+1. Udrul `dynamisk` uden de nye variabler, og kontrollér en trykt kode. `https://konto.qrtool.dk/api/v1/logins` skal sige `false` tre gange.
+2. Find kontoens id med en schedule på selve appen `dynamisk` (`sh` som shell, tidspunkt langt fremme, kør den i hånden, og slet den bagefter). Ret `2` til kontoens nummer. Den læser kun og skriver kun id'et:
+   `node -e "const d=new (require('node:sqlite').DatabaseSync)('/data/qrtool.db',{readOnly:true});console.log(d.prepare('SELECT app_user_id FROM accounts WHERE id = 2').get()?.app_user_id ?? 'no account')"`
+3. Sæt `LOGIN_TEST_USERS` til id'et, og kun det ene. Skal Google med, så sæt også `LOGIN_TEST_GOOGLE_CLIENT_ID` og `LOGIN_TEST_GOOGLE_CLIENT_SECRET` (samme klient som i afsnittet ovenfor, og Google-kontoen skal være testbruger, så længe samtykkeskærmen står til "Testing"). `PASSWORD_LOGIN`, `GOOGLE_CLIENT_…` og `APPLE_LOGIN_…` skal være tomme, ellers er testen lukket.
+4. Udrul igen, så variablerne kommer med.
+
+**Kontrol:** loggen skal sige `the closed login test is open for 1 account: password, Google`. Står der `is closed`, siger linjen hvorfor. `/api/v1/logins` skal sige `password` og `google` `true` og `apple` `false`. `/health/logins` og en trykt kode skal svare som før.
+
+**Sluk kun Google:** fjern de to `LOGIN_TEST_GOOGLE_…`, og udrul. **Sluk alt:** fjern alle tre, udrul, og kontrollér, at `/api/v1/logins` siger `false` tre gange. Login, der er begyndt, kan ikke gøres færdige. Koder på mail virker stadig, men tilføjer ingen loginmåde.
+
+**Ryd op:** testeren fjerner adgangskode og Google under kontoen i appen, også efter at testen er slukket. Gør det, før loginnet tændes for alle, hvis de ikke skal virke dér. Telefoner, der er logget ind, bliver det, til der logges ud. Tilladelsen hos Google fjernes på Google-kontoen under "Tredjepartsapps og -tjenester". Slettede rækker er ude af sikkerhedskopierne efter 30 dage.
+
+**Tilbagerulning:** udrul det forrige image. Det kender ikke variablerne, så adgangskode og Google er slukket for alle. Databasen er den samme version.
+
 ### Cloudflares adresser
 
 Serveren kan nås uden om Cloudflare, og så kan hvem som helst skrive `cf-connecting-ip` selv. Tjenesten bruger derfor kun headeren, når den, der forbinder (sidste led i `X-Forwarded-For`, som Traefik skriver), har en af Cloudflares adresser. Ellers tæller grænserne den, der forbinder. Listen står i `service/client-ip.js` med dato og kilde.

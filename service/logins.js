@@ -41,7 +41,7 @@ function openAccount(db, { email, lang }, review, now) {
 // Login by mail, for the pages (link and cookie) and the app (code and token).
 // The two kinds of keys are in separate tables, so neither opens the other's door.
 // networks, emails, codeGuesses and passwordGuesses are limiters (http.js), one for each kind of key.
-function createLogins({ db, config, send, networks, emails, codeGuesses, passwordGuesses, identities, log, now, passwords = createPasswords() }) {
+function createLogins({ db, config, ways, send, networks, emails, codeGuesses, passwordGuesses, identities, log, now, passwords = createPasswords() }) {
     const { review } = config; // null, unless the stores are reviewing the app (review.js)
     const sending = new Map(); // address -> login mails the mail server has not answered for
     const mailsSent = new Map(); // hour -> login mails sent in it, for the monitor and the log
@@ -145,12 +145,15 @@ function createLogins({ db, config, send, networks, emails, codeGuesses, passwor
     // The same goes for a person at Google or Apple whose address must be shown to be theirs (`link`).
     async function sendCode(email, lang, ip, { password, link } = {}) {
         const identity = link === undefined ? null : db.prepare('SELECT * FROM login_handoffs WHERE hash = ? AND challenge IS NULL AND email = ? AND expires_at > ?').get(sha256(link), email, now());
-        if (link !== undefined && !identity) throw new HttpError(410, 'handoffExpired');
+        const account = accountOf(email);
+        if (link !== undefined && !(identity && ways.allows(identity.provider, account?.id))) throw new HttpError(410, 'handoffExpired');
         countRequest(ip);
         if (noGuessLeft(email, ip)) throw new HttpError(429, 'tooManyCodes'); // the code could not be used
         const loginId = randomToken();
         await sendMail(email, ip, async () => {
-            const hash = password === undefined ? null : await passwords.hash(password);
+            // Calculated for everybody, so the time does not tell whose is kept.
+            const given = password === undefined ? null : await passwords.hash(password);
+            const hash = ways.allows('password', accountOf(email)?.id) ? given : null;
             const code = String(crypto.randomInt(1e6)).padStart(6, '0');
             transaction(db, () => {
                 db.prepare('INSERT INTO login_codes (hash, code_hash, email, lang, expires_at) VALUES (?, ?, ?, ?, ?)')
@@ -238,9 +241,13 @@ function createLogins({ db, config, send, networks, emails, codeGuesses, passwor
                 shutOut(opened.id);
                 endMails(opened.email);
             }
-            if (additions?.password) setPassword(opened, additions.password);
-            if (additions?.provider) identities.add(opened.id, additions);
-            return { token: newToken(opened.id), account: opened, added: known ? [additions?.password && 'password', additions?.provider].filter(Boolean) : [] };
+            // Asked again: it may have been switched off since the code was sent.
+            const adds = way => Boolean(way) && ways.allows(way, opened.id);
+            const password = additions?.password && adds('password');
+            const provider = adds(additions?.provider) && additions.provider;
+            if (password) setPassword(opened, additions.password);
+            if (provider) identities.add(opened.id, additions);
+            return { token: newToken(opened.id), account: opened, added: known ? [password && 'password', provider].filter(Boolean) : [] };
         });
         identities.revokeSoon();
         for (const way of added) tell(account, way);
@@ -275,6 +282,7 @@ function createLogins({ db, config, send, networks, emails, codeGuesses, passwor
     function enter(identity, lang) {
         const { email, provider, trust } = identity;
         const { token, account, link, tellOwner } = transaction(db, () => {
+            if (!ways.admits(identity)) return {};
             const mine = identities.find(identity);
             if (mine) {
                 identities.renew(identity);
@@ -342,7 +350,10 @@ function createLogins({ db, config, send, networks, emails, codeGuesses, passwor
         if (!networkSlot) throw new HttpError(429, 'tooMany');
         const slot = passwordGuesses.take(email, WRONG_PASSWORDS_PER_DAY, DAY);
         if (!slot) throw new HttpError(429, 'tooManyPasswords');
-        const stored = () => db.prepare('SELECT account_id AS id, hash FROM passwords JOIN accounts ON accounts.id = account_id WHERE email = ?').get(email);
+        const stored = () => {
+            const row = db.prepare('SELECT account_id AS id, hash FROM passwords JOIN accounts ON accounts.id = account_id WHERE email = ?').get(email);
+            return row && ways.allows('password', row.id) ? row : null;
+        };
         const before = stored();
         let right;
         try {

@@ -5,7 +5,7 @@
 
 const crypto = require('node:crypto');
 
-const { readReview, readSandboxUsers } = require('./review');
+const { UUID, readReview, readSandboxUsers } = require('./review');
 
 function origin(name, value) {
     const url = new URL(value);
@@ -38,6 +38,28 @@ function optional(env, feature, tests, off) {
     if (!wrong.length) return true;
     if (names.some(name => env[name])) off.push(`${feature} is off: ${wrong.join(', ')} ${wrong.length > 1 ? 'are' : 'is'} missing or wrong`);
     return false;
+}
+
+const GOOGLE_ID = /^[\w-]+\.apps\.googleusercontent\.com$/;
+const visible = text => /^[\x21-\x7e]+$/.test(text);
+
+// The password and Google for one named account, while they are off for everybody else (login-ways.js). It has settings
+// of its own, so a missing one, or an older version of the service, closes the test and never opens the login for all.
+function readLoginTest(env, review, redirectUri, off) {
+    const id = env.LOGIN_TEST_USERS;
+    if (id === undefined && !env.LOGIN_TEST_GOOGLE_CLIENT_ID && !env.LOGIN_TEST_GOOGLE_CLIENT_SECRET) return null;
+    const closed = why => {
+        off.push(`the closed login test is closed: ${why}`);
+        return null;
+    };
+    if (!UUID.test(id || '')) return closed('LOGIN_TEST_USERS must be the id of exactly one account');
+    if (id === review?.appUserId) return closed('LOGIN_TEST_USERS is the account of the stores\' reviewers');
+    const others = Object.keys(env).filter(name => /^(PASSWORD_LOGIN$|GOOGLE_CLIENT_|APPLE_LOGIN_)/.test(name) && env[name] && !(name === 'PASSWORD_LOGIN' && env[name] === '0'));
+    if (others.length) return closed(`${others.join(', ')} must not be set at the same time`);
+    const googleOn = optional(env, 'Google in the closed login test', {
+        LOGIN_TEST_GOOGLE_CLIENT_ID: text => GOOGLE_ID.test(text), LOGIN_TEST_GOOGLE_CLIENT_SECRET: visible
+    }, off);
+    return { appUserId: id, google: googleOn ? { clientId: env.LOGIN_TEST_GOOGLE_CLIENT_ID, clientSecret: env.LOGIN_TEST_GOOGLE_CLIENT_SECRET, redirectUri } : null };
 }
 
 // Apple's .p8 file: as it is, with \n for the line breaks, or in base64. Returns the key, or null.
@@ -99,15 +121,16 @@ function loadConfig(env) {
 
     const baseUrl = origin('BASE_URL', env.BASE_URL);
     const off = [];
-    const visible = text => /^[\x21-\x7e]+$/.test(text);
     const googleOn = optional(env, 'login with Google', {
-        GOOGLE_CLIENT_ID: id => /^[\w-]+\.apps\.googleusercontent\.com$/.test(id), GOOGLE_CLIENT_SECRET: visible
+        GOOGLE_CLIENT_ID: id => GOOGLE_ID.test(id), GOOGLE_CLIENT_SECRET: visible
     }, off);
     const appleOn = optional(env, 'login with Apple', {
         APPLE_LOGIN_TEAM_ID: id => /^[A-Z0-9]{10}$/.test(id), APPLE_LOGIN_KEY_ID: id => /^[A-Z0-9]{10}$/.test(id),
         APPLE_LOGIN_BUNDLE_ID: id => /^[\w-]+(\.[\w-]+)+$/.test(id), APPLE_LOGIN_PRIVATE_KEY: appleKey
     }, off);
     if (env.PASSWORD_LOGIN && !['0', '1'].includes(env.PASSWORD_LOGIN)) off.push('login with a password is off: PASSWORD_LOGIN must be 1');
+    const review = readReview(env, revenuecat);
+    const redirectUri = `${baseUrl}/app/login/google/callback`;
     return {
         baseUrl,
         redirectUrl: origin('REDIRECT_BASE_URL', env.REDIRECT_BASE_URL || baseUrl),
@@ -127,14 +150,15 @@ function loadConfig(env) {
             appPortalConfiguration: env.STRIPE_PORTAL_CONFIGURATION_APP || env.STRIPE_PORTAL_CONFIGURATION || null
         },
         revenuecat,
-        review: readReview(env, revenuecat),
+        review,
         mail: { smtpUrl: env.SMTP_URL || null, dir: env.MAIL_DIR || null, from: env.MAIL_FROM, abuse: env.ABUSE_EMAIL },
         // Login in the app. Off unless asked for, and a mistake here must not stop the printed codes.
         passwordLogin: env.PASSWORD_LOGIN === '1',
-        google: googleOn ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET, redirectUri: `${baseUrl}/app/login/google/callback` } : null,
+        google: googleOn ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET, redirectUri } : null,
         apple: appleOn ? {
             teamId: env.APPLE_LOGIN_TEAM_ID, keyId: env.APPLE_LOGIN_KEY_ID, bundleId: env.APPLE_LOGIN_BUNDLE_ID, privateKey: appleKey(env.APPLE_LOGIN_PRIVATE_KEY)
         } : null,
+        loginTest: readLoginTest(env, review, redirectUri, off),
         off,
         webRiskKey: env.WEB_RISK_API_KEY || null,
         // The app's check of scanned links. Off unless asked for. A missing key only switches it off:

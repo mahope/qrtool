@@ -12,7 +12,7 @@ const iso = ms => (ms === null ? null : new Date(ms).toISOString());
 // The app's API under /api/v1. It reads the token from Authorization and never a
 // cookie, so no website can act for a visitor, and it sends no CORS headers.
 // The rules are in accounts.js, logins.js and billing.js, shared with the pages.
-function createApi({ config, billing, safety, accounts, logins, identities, networks, limiter, links, clientIp, reply, log }) {
+function createApi({ config, billing, safety, accounts, logins, ways, identities, networks, limiter, links, clientIp, reply, log }) {
     const accountHost = new URL(config.baseUrl).host;
     const redirectHost = new URL(config.redirectUrl).host;
 
@@ -128,7 +128,7 @@ function createApi({ config, billing, safety, accounts, logins, identities, netw
         const chosen = languageIn(body, lang);
         if (password !== undefined) {
             // Not ignored: the customer would believe that they had a password.
-            if (!config.passwordLogin) throw new HttpError(404, 'notFound');
+            if (!ways.on('password')) throw new HttpError(404, 'notFound');
             const problem = passwordProblem(password, email);
             if (problem) throw new HttpError(400, problem, { min: MIN, max: MAX });
         }
@@ -137,7 +137,7 @@ function createApi({ config, billing, safety, accounts, logins, identities, netw
     }
 
     async function passwordLogin(req, res) {
-        if (!config.passwordLogin) throw new HttpError(404, 'notFound');
+        if (!ways.on('password')) throw new HttpError(404, 'notFound');
         const { email: given, password = '' } = texts(await readJson(req), 'email', 'password');
         const email = parseEmail(given);
         if (!email) throw new HttpError(400, 'emailInvalid');
@@ -154,14 +154,14 @@ function createApi({ config, billing, safety, accounts, logins, identities, netw
 
     // The app has been to Google and back: it trades what it got for a token.
     async function useHandoff(req, res) {
-        if (!identities.on('google')) throw new HttpError(404, 'notFound');
+        if (!ways.on('google')) throw new HttpError(404, 'notFound');
         if (!networks.take('handoff', clientIp(req), 100)) throw new HttpError(429, 'tooMany');
         const { code = '', verifier = '' } = texts(await readJson(req), 'code', 'verifier');
         return json(res, 200, { token: logins.useHandoff(code, verifier) });
     }
 
     async function appleLogin(req, res, params, url, lang) {
-        if (!identities.on('apple')) throw new HttpError(404, 'notFound');
+        if (!ways.on('apple')) throw new HttpError(404, 'notFound');
         if (!networks.take('apple', clientIp(req), 100)) throw new HttpError(429, 'tooMany');
         const body = await readJson(req);
         const { authorizationCode = '', identityToken = '', nonce = '' } = texts(body, 'authorizationCode', 'identityToken', 'nonce');
@@ -273,7 +273,7 @@ function createApi({ config, billing, safety, accounts, logins, identities, netw
         ['POST', /^\/login\/handoff$/, useHandoff],
         ['POST', /^\/login\/apple$/, appleLogin],
         // So that the app only shows the buttons that work.
-        ['GET', /^\/logins$/, (req, res) => json(res, 200, { password: config.passwordLogin, google: identities.on('google'), apple: identities.on('apple') })],
+        ['GET', /^\/logins$/, (req, res) => json(res, 200, { password: ways.on('password'), google: ways.on('google'), apple: ways.on('apple') })],
         // Also while it is switched off here: it is the customer's. A code by mail always works.
         ['DELETE', /^\/account\/logins\/(?<way>password|google|apple)$/, member((account, req, res, { way }) => {
             limitLogouts(req);
