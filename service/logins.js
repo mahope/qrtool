@@ -29,6 +29,9 @@ const MANY_MAILS = 1000; // in a day, from the whole service: far more than the 
 const sha256 = text => crypto.createHash('sha256').update(text).digest('hex');
 const randomToken = () => crypto.randomBytes(32).toString('base64url');
 
+// Never keeps the process running.
+const afterwards = (ms, work) => setTimeout(work, ms).unref();
+
 // The account with the address, made if there is none. One made by the previous version
 // during a deploy has no app_user_id yet. It opens nothing: only a login does.
 function openAccount(db, { email, lang }, review, now) {
@@ -41,7 +44,7 @@ function openAccount(db, { email, lang }, review, now) {
 // Login by mail, for the pages (link and cookie) and the app (code and token).
 // The two kinds of keys are in separate tables, so neither opens the other's door.
 // networks, emails, codeGuesses, passwordGuesses and testLimits are limiters (http.js), one for each kind of key.
-function createLogins({ db, config, ways, send, networks, emails, codeGuesses, passwordGuesses, testLimits, identities, log, now, passwords = createPasswords() }) {
+function createLogins({ db, config, ways, send, networks, emails, codeGuesses, passwordGuesses, testLimits, identities, log, now, later = afterwards, passwords = createPasswords() }) {
     const { review } = config; // null, unless the stores are reviewing the app (review.js)
     const sending = new Map(); // address -> login mails the mail server has not answered for
     const mailsSent = new Map(); // hour -> login mails sent in it, for the monitor and the log
@@ -169,24 +172,35 @@ function createLogins({ db, config, ways, send, networks, emails, codeGuesses, p
     }
 
     // A password chosen in the closed login test (login-ways.js). Everybody gets the same answers after the same
-    // work, here and in useCode, but only the tester gets a mail, and nobody waits for it. It is kept in memory and has limits of
+    // work, here and in useCode, but only the tester gets a mail. It is kept in memory and has limits of
     // its own, so nothing a stranger does here is stored or counts against the codes that everybody gets by mail.
     // For the others only a hash of the address is kept, for the limits. The time a hash takes bounds how many can wait.
     async function chooseInTest(email, lang, ip, password) {
         const who = sha256(email);
-        if (!networks.take('choose password', ip, 20)) throw new HttpError(429, 'tooMany');
+        const slots = [networks.take('choose password', ip, 20)];
+        if (!slots[0]) throw new HttpError(429, 'tooMany');
         const [share, all] = testGuesses(who, ip);
         if (testLimits.full(...share) || testLimits.full(...all)) throw new HttpError(429, 'tooManyCodes');
-        if (!takeBoth(testLimits, [`mail ${who} ${widerThan(ip)}`, MAILS_FROM_ONE], [`mail ${who}`, MAILS], LOGIN_MS)) throw new HttpError(429, 'tooMany');
-        const hash = await passwords.hash(password);
+        slots.push(takeBoth(testLimits, [`mail ${who} ${widerThan(ip)}`, MAILS_FROM_ONE], [`mail ${who}`, MAILS], LOGIN_MS));
+        if (!slots[1]) throw new HttpError(429, 'tooMany');
+        let hash;
+        try {
+            hash = await passwords.hash(password);
+        } catch (error) {
+            for (const slot of slots) slot.giveBack();
+            throw error;
+        }
         const loginId = randomToken();
         const code = String(crypto.randomInt(1e6)).padStart(6, '0');
         const codeHash = sha256(`${loginId}:${code}`);
         const row = { who, email: null, code_hash: null, attempts: 0, expires_at: now() + LOGIN_MS };
         if (ways.allows('password', accountOf(email)?.id)) {
             Object.assign(row, { email, lang, password: hash, code_hash: codeHash });
-            // After the answer has left, so its time does not tell that there is a mail.
-            setImmediate(async () => {
+            // Making a mail holds up whoever calls next, so it is made at a random moment. Only then would the time
+            // of the answer, or of the next call, not tell whose address it was.
+            later(crypto.randomInt(1000, 5001), async () => {
+                // The code may have been ended or grown old, or the test closed, while it waited.
+                if (!row.email || row.expires_at <= now() || !ways.allows('password', accountOf(email)?.id)) return;
                 try {
                     await send(email, mails.loginCode({ lang, code, adds: ['password'], url: newLink(email, lang), config }));
                     countMail();
@@ -277,10 +291,9 @@ function createLogins({ db, config, ways, send, networks, emails, codeGuesses, p
                 shutOut(opened.id);
                 endMails(opened.email);
             }
-            // Asked again: it may have been switched off since the code was sent.
-            const adds = way => Boolean(way) && ways.allows(way, opened.id);
-            const password = additions?.password && adds('password');
-            const provider = adds(additions?.provider) && additions.provider;
+            // Asked again: it may have been switched off since the code was sent, or somebody else at Google connected.
+            const password = additions?.password && ways.allows('password', opened.id);
+            const provider = additions?.provider && ways.admits({ ...additions, email: opened.email, trust: 'verified' }) && additions.provider;
             if (password) setPassword(opened, additions.password);
             if (provider) identities.add(opened.id, additions);
             return { token: newToken(opened.id), account: opened, added: known ? [password && 'password', provider].filter(Boolean) : [] };
@@ -364,7 +377,8 @@ function createLogins({ db, config, ways, send, networks, emails, codeGuesses, p
     function endMails(email) {
         db.prepare('DELETE FROM login_tokens WHERE email = ?').run(email);
         db.prepare('DELETE FROM login_codes WHERE email = ?').run(email);
-        for (const [key, row] of inTest) if (row.email === email) inTest.delete(key);
+        // Then like everybody else's in the test: deleted, they would answer codeExpired for the tester alone.
+        for (const row of inTest.values()) if (row.email === email) Object.assign(row, { email: null, code_hash: null, password: null });
     }
 
     function setPassword(account, hash) {
@@ -449,4 +463,4 @@ function createLogins({ db, config, ways, send, networks, emails, codeGuesses, p
     };
 }
 
-module.exports = { SESSION_MS, createLogins, openAccount, parseEmail };
+module.exports = { SESSION_MS, afterwards, createLogins, openAccount, parseEmail };

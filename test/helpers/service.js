@@ -58,7 +58,8 @@ async function startService(t, env = {}, { linkDeadlineMs = 30000, maxKeys, fetc
         expireTime: undefined, webRiskCalls: [], webRiskAnswer: undefined, // a body in place of the ordinary one
         addresses: new Map(), // host -> list of addresses, or a function that gives one for each lookup
         redirects: new Map(), // short link -> where it leads, or a function that gives it
-        visits: [] // what was fetched, and from which address
+        visits: [], // what was fetched, and from which address
+        later: [] // what the service does by itself after a while: { ms, work }
     };
     const now = () => {
         s.onClock?.();
@@ -153,7 +154,7 @@ async function startService(t, env = {}, { linkDeadlineMs = 30000, maxKeys, fetc
     });
     const googleClient = config.google || config.loginTest?.google;
     const identities = createIdentities({ db, google: googleClient && createGoogle({ ...googleClient, now, fetch: fetchGoogle }), apple: config.apple && createApple({ ...config.apple, now, fetch: fetchApple }), log, now });
-    const app = createApp({ db, config, billing, safety, links, identities, store, send, log, now, maxKeys });
+    const app = createApp({ db, config, billing, safety, links, identities, store, send, log, now, maxKeys, later: (ms, work) => s.later.push({ ms, work }) });
     Object.assign(s, { app, billing, links, safety, store, send, now });
 
     s.request = async (path, { method = 'GET', data, cookie, headers = {}, body } = {}) => {

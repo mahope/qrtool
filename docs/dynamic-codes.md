@@ -557,13 +557,18 @@ Lets one named account try a password and Google in production while both are of
 - **Google** needs both `LOGIN_TEST_GOOGLE_…`. Without them only the password is in the test. Apple never is.
 - **Asked at every step**, also about what began earlier and waits in the database: the start, the return from Google, `/login/handoff`, `/login` with `password` or `link`, `/login/verify` and
   `/login/password`. After the test is closed, a code sent to connect Google still logs in, but connects nothing. One sent with a chosen password is `code_expired`.
-- **Google's person** must have `email_verified`, and either be on the account already or have its address while no Google is on it. Everybody else gets `?error=failed`, and nothing is stored about them. The code by mail
+- **Google's person** must have `email_verified`, and either be on the account already or have its address while no Google is on it. Everybody else gets `?error=failed`, and nothing is stored about them. A code that waits connects nobody when another Google has been connected meanwhile. The code by mail
   (`use_mail`) is only for a verified address in a mailbox that Google does not run. An address that is not verified never gets that far, not the tester's either.
-- **Everybody else who chooses a password** gets the same answers as the tester, here and at `/login/verify`, and the same calculation is made. But no mail is sent, no account made and nothing stored. The tester's mail leaves after
-  the answer, so the time does not tell, and a mail that fails is only in the log. A chosen password waits in memory, so it is gone when the service restarts.
+- **Everybody else who chooses a password** gets the same answers as the tester, here and at `/login/verify`, and the same calculation is made. But no mail is sent, no account made and nothing stored. The tester's mail is made 1 to 5 seconds after
+  the answer, at random, because making it holds up the next call for a moment. A mail that fails is only in the log. A chosen password waits in memory, so it is gone when the service restarts. If the account's other codes are ended
+  meanwhile, the code for it is `code_wrong`, as everybody else's is.
 - **Limits of its own** for choosing a password, the same for the tester and everybody else: 20 an hour from one network, and for one address 3 in 15 minutes from one network and 5 from all, then
   `too_many`. Wrong codes are 10 and 40 in 24 hours as for the ordinary ones, but counted apart. So nothing a stranger does here counts against the codes that
-  everybody gets by mail. While the test is open, the tester's account can be guessed at 80 times in 24 hours in place of 40.
+  everybody gets by mail. While the test is open, the tester's account can be guessed at 80 times in 24 hours in place of 40: 1 in 12,500 a day, 0.11 % in two weeks and 2.9 % in a year. So keep the test short.
+  A choice refused with `busy` does not count.
+
+**Two things can still be seen,** and are accepted. The limit for one address is shared, so a stranger with two networks who gets 4 tries in place of 5 knows that somebody else chose a password for that address within 15 minutes, which
+only the app in the test does. And somebody who measures without a pause for all five seconds, many times, may find the moment when the mail is made. Each try costs the tester a mail.
 
 A stranger can see that a test is open, but not whose it is. This is what differs from a service with everything off:
 
