@@ -42,7 +42,7 @@ they were last changed: move the date in both languages when the meaning changes
 | `views.js`, `strings.js`, `static/` | Pages, texts in Danish and English, styles |
 | `shell.js` | Top menu and footer, the same as the site's. Change both when the site's menu changes |
 | `db.js` | Schema. Append to `MIGRATIONS`, never edit an entry |
-| `admin.js` | Command line tool for abuse, withdrawals and deleting an account for a customer |
+| `admin.js` | Command line tool for abuse, withdrawals, deleting an account for a customer and giving one free access |
 
 ## What a scan does
 
@@ -107,6 +107,33 @@ subscription on our prices has no account anyway, the log says `subscription sub
 no account`. Cancel and refund it in Stripe; the service does not do it by itself.
 
 The code accepts test keys only, unless `STRIPE_LIVE_MODE=1` is set together with a live key.
+
+### Free access for one account
+
+One account can have lasting access without a subscription: a row in `free_access`, set by hand. There is no list of
+addresses in the code or the environment. `billing.hasAccess` answers for both kinds, so the pages, the API, the scan
+numbers and maintenance treat it like a running subscription. It has no end and no maximum of codes, and nothing is sold to
+it. It gives no rights over other accounts, and login, limits, checks of targets and blocks are the same as for everybody.
+
+```bash
+docker exec -i <container> node service/admin.js free-access            # is the account there, and is it on
+docker exec -i <container> node service/admin.js free-access --on       # an account that is there
+docker exec -i <container> node service/admin.js free-access --create   # the same, and makes the account first if there is none
+docker exec -i <container> node service/admin.js free-access --off
+```
+
+Type the address on the next line, as with `delete-account`. It is never shown. DEPLOYMENT.md says how to do it from Dokploy
+without a shell on the server.
+
+- An account made with `--create` has no way in. It opens when somebody logs in with a mail to the address, like any other, so
+  check the address first: whoever has that mailbox gets the access. An account whose address nobody has proven (made with
+  Google or Apple) is refused until its owner logs in by mail.
+- A real subscription on the same account goes on and **still charges**. The command says so, and the pages and the app show it
+  as ever, so it can be cancelled. When it ends, no mail is sent, because access has not ended. A payment page that was open
+  when the access was given can still be paid for up to 31 minutes.
+- Switched off, the printed codes still work, also those above the maximum, but they cannot be edited without a subscription.
+  No mail is sent: tell the owner.
+- It is deleted with the account. A new account with the same address does not have it.
 
 ## What the customer is told before and after a purchase
 
@@ -357,7 +384,10 @@ the RevenueCat settings, but then `canSubscribe` is false and `/account/refresh`
 | `POST /links/check` | `{url}` | `{result, warning, redirect}`, without a token; see [Checking scanned links](#checking-scanned-links) |
 
 `subscription` is null or `{active, source, store, status, plan, endsAt, renews, manageUrl}`: `source` is `stripe`
-or `store`, `store` is `app_store`, `play_store` or null, and `plan` is only known for Stripe. It is also shown
+`store` or `free`, `store` is `app_store`, `play_store` or null, and `plan` is only known for Stripe. `free` is [lasting access
+without a subscription](#free-access-for-one-account): always active, with `plan`, `endsAt` and `manageUrl` null and `renews` false, and
+`maxCodes` is 9007199254740991, which means no maximum. Say nothing about payment for it. A real subscription on such an account is
+shown instead, with `active: true` also while it is paused. The subscription is also shown
 with `active: false` while it gives no access but can still charge. Sell only when `canSubscribe` is true.
 `logins` is `{password, google, apple}`: what this account has.
 For Stripe, `manageUrl` is the account page, which also sells and needs a login in the browser; it is kept for

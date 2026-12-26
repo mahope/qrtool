@@ -70,14 +70,14 @@ function createAccounts({ db, config, billing, safety, storeDeletions, identitie
 
     // { id } or { error }
     async function createCode(account, data) {
-        if (!billing.subscriptionOf(account.id)) throw new HttpError(403, 'needSubscription');
+        if (!billing.hasAccess(account.id)) throw new HttpError(403, 'needSubscription');
         const read = await readCode(data);
         if (read.error) return read;
         return transaction(db, () => {
             const verdict = judge(read);
             if (verdict.error) return verdict;
             const { count } = db.prepare('SELECT count(*) AS count FROM codes WHERE account_id = ?').get(account.id);
-            if (count >= config.maxCodes) return { error: 'maxReached' };
+            if (count >= billing.maxCodesOf(account.id)) return { error: 'maxReached' };
             const { lastInsertRowid } = db.prepare('INSERT INTO codes (slug, account_id, name, target, checked_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
                 .run(newSlug(), account.id, read.name, read.target, verdict.checkedAt, now(), now());
             return { id: lastInsertRowid };
@@ -86,7 +86,7 @@ function createAccounts({ db, config, billing, safety, storeDeletions, identitie
 
     // {} or { error }
     async function updateCode(account, code, data) {
-        if (!billing.subscriptionOf(account.id)) return { error: 'needSubscription' };
+        if (!billing.hasAccess(account.id)) return { error: 'needSubscription' };
         if (code.state === 'blocked') return { error: 'blockedNotice' };
         const read = await readCode(data);
         if (read.error) return read;

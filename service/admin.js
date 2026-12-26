@@ -8,7 +8,7 @@ const { createAccounts } = require('./accounts');
 const { createBilling } = require('./billing');
 const { loadConfig } = require('./config');
 const { compact, openDatabase, transaction } = require('./db');
-const { parseEmail } = require('./logins');
+const { openAccount, parseEmail } = require('./logins');
 const { createMailer } = require('./mailer');
 const mails = require('./mails');
 const { createRevenueCat } = require('./revenuecat');
@@ -34,6 +34,10 @@ const USAGE = `Commands:
   app-user <email>               the account's id for REVENUECAT_SANDBOX_USERS
   delete-account                 what deleting an account would do; the email is read from stdin
   delete-account --delete <id>   delete it, with the id that the line above printed
+  free-access                    whether an account exists and has free access; the email is read from stdin
+  free-access --on               give it free access: no subscription, no end and no maximum of codes
+  free-access --create           the same, and make the account first if there is none
+  free-access --off              end it; the printed codes still work
   compact                        rewrite the database file, so nothing deleted is left in it`;
 
 // For a customer who cannot log in. It goes through the same accounts.deleteAccount as the
@@ -62,6 +66,7 @@ async function deleteAccount(db, options, { config, billing, store = null, print
         for (const sub of db.prepare('SELECT * FROM subscriptions WHERE account_id = ? ORDER BY id').all(account.id)) {
             print(`Subscription: ${sub.store || sub.source}, ${sub.status}${sub.cancels ? ', cancelled' : ''}${sub.ends_at ? `, period ends ${day(sub.ends_at)}` : ''}`);
         }
+        if (billing.isFree(account.id)) print('Free access: on, and it ends with the account');
         if (lost) print(`Paid time that is lost: until ${day(lost.ends_at)}`);
         print(`Withdrawals that are kept: ${kept.total} (${kept.open} open)`);
         print(`Customer at Stripe: ${account.stripe_customer_id ? 'yes, deleted too if it has no subscriptions, invoices or payments, else kept with them' : 'no'}`);
@@ -90,6 +95,41 @@ async function deleteAccount(db, options, { config, billing, store = null, print
     if (db.prepare('SELECT 1 FROM store_deletions WHERE app_user_id = ?').get(account.app_user_id)) {
         print('The service now deletes the customer at RevenueCat. /health/store-deletions says if it cannot');
     }
+}
+
+// Lasting access for one account, without a subscription. Like delete-account, the email comes
+// on stdin and is never shown. It changes nothing about how the account is opened: one made
+// here has no way in but a login that shows whose the mailbox is.
+async function freeAccess(db, options, { config, billing, print, input, now }) {
+    const [flag, ...more] = options;
+    if (more.length || ![undefined, '--on', '--create', '--off'].includes(flag)) {
+        throw new Error('Use free-access, or free-access with --on, --create or --off. The email is read from stdin, never given as an argument');
+    }
+    const email = parseEmail(await input());
+    if (!email) throw new Error('Give the account\'s email on stdin');
+    const find = () => db.prepare('SELECT * FROM accounts WHERE email = ?').get(email);
+    let account = find();
+    if (flag === '--on' || flag === '--create') {
+        // Their own purchases in the store's sandbox are what they come to try.
+        if (email === config.review?.email) throw new Error('Nothing changed: this is the account for the stores\' reviewers, who must be able to buy');
+        if (!account && flag === '--create') {
+            account = openAccount(db, { email, lang: 'da' }, null, now);
+            print('The account is made. It opens when the owner logs in with a mail to the address');
+        }
+        // Whoever made it at Google or Apple has not shown that the mailbox is theirs.
+        if (account && db.prepare('SELECT 1 FROM unproven_emails WHERE account_id = ?').get(account.id)) {
+            throw new Error('Nothing changed: nobody has shown that the address is theirs. Log in with a code by mail first');
+        }
+    }
+    if (!account) throw new Error('No account with that address');
+    if (flag) billing.setFree(account.id, flag !== '--off');
+
+    const { codes } = db.prepare('SELECT count(*) AS codes FROM codes WHERE account_id = ?').get(account.id);
+    print(`Account ${account.id}, made ${new Date(account.created_at).toISOString().slice(0, 10)}, codes: ${codes}`);
+    print(`Free access: ${billing.isFree(account.id) ? 'on' : 'off'}`);
+    const subs = ['stripe', 'store'].map(source => billing.unfinishedIn(account.id, source)).filter(Boolean);
+    for (const sub of subs) print(`Subscription: ${sub.store || sub.source}, ${sub.status}${sub.cancels ? ', cancelled' : ', still charges: free access does not cancel it'}`);
+    if (flag === '--off' && !billing.hasAccess(account.id)) print('The printed codes still work, but the owner cannot edit them or see scans. No mail is sent about it');
 }
 
 async function run(db, [command, subject, ...rest], { config, send, print, now = Date.now, ...services }) {
@@ -213,6 +253,9 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
             print(account.app_user_id);
             return;
         }
+        case 'free-access':
+            await freeAccess(db, [subject, ...rest].filter(value => value !== undefined), { config, print, now, ...services });
+            return;
         case 'compact':
             if (!compact(db)) throw new Error('The database is rewritten, but its log was in use and can still hold deleted data. Run this again');
             print('Nothing deleted is left in the database or its log');

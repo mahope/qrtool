@@ -248,15 +248,15 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
     function accountPage(res, account, extra = {}, status = 200) {
         return reply(res, status, views.account(account, {
             codes: accounts.listCodes(account), subscription: billing.liveIn(account.id, 'stripe'), store: billing.unfinishedIn(account.id, 'store'),
-            storeOpen: Boolean(billing.liveIn(account.id, 'store')), open: Boolean(billing.subscriptionOf(account.id)), deleteBlocker: billing.deleteBlocker(account.id), lost: billing.paidPeriodLost(account.id), ...extra
+            storeOpen: Boolean(billing.liveIn(account.id, 'store')), open: billing.hasAccess(account.id), free: billing.isFree(account.id), maxCodes: billing.maxCodesOf(account.id), deleteBlocker: billing.deleteBlocker(account.id), lost: billing.paidPeriodLost(account.id), ...extra
         }));
     }
 
     function codePage(res, account, code, extra = {}, status = 200) {
-        const subscription = billing.subscriptionOf(account.id);
+        const open = billing.hasAccess(account.id);
         const canClear = safety.canClear(code);
-        if (!subscription) return reply(res, status, views.code(account, { code, subscription, canClear, ...extra }));
-        return reply(res, status, views.code(account, { code, subscription, canClear, ...accounts.scansOf(code), ...extra }));
+        if (!open) return reply(res, status, views.code(account, { code, open, canClear, ...extra }));
+        return reply(res, status, views.code(account, { code, open, canClear, ...accounts.scansOf(code), ...extra }));
     }
 
     async function createCode(account, data, res) {
@@ -294,7 +294,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
         // A second subscription would charge twice, so an active one goes to the portal,
         // and one bought in the app goes to the page that says where it is managed.
         if (billing.unfinishedIn(account.id, 'stripe')) return redirect(res, await billing.portalUrl(account));
-        if (billing.unfinishedIn(account.id, 'store')) return redirect(res, '/konto');
+        if (billing.unfinishedIn(account.id, 'store') || billing.isFree(account.id)) return redirect(res, '/konto');
         const plan = data.get('plan');
         if (plan !== 'month' && plan !== 'year') throw new HttpError(400, 'error');
         // Section 13, part 3: the customer must ask for it to begin within the 14 days.

@@ -29,6 +29,22 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
     // One that can still charge, or is still running, also when it gives no access.
     const unfinishedIn = (accountId, source) => unfinished.get(accountId, now(), source) || null;
 
+    // Set by hand for one account at a time (admin.js free-access). It is not a subscription: nothing is
+    // charged or sold, it has no end, and a real subscription on the same account works as ever beside it.
+    const free = db.prepare('SELECT 1 FROM free_access WHERE account_id = ?');
+    const isFree = accountId => Boolean(free.get(accountId));
+    // Whether the owner can make and edit codes and see their scans, and how many codes they can have.
+    const hasAccess = accountId => isFree(accountId) || Boolean(subscriptionOf(accountId));
+    const maxCodesOf = accountId => (isFree(accountId) ? Infinity : config.maxCodes);
+
+    // No mail about an ended subscription is due while access is free, and none when it is switched off:
+    // there may never have been a subscription.
+    const setFree = (accountId, on) => transaction(db, () => {
+        if (!on) return db.prepare('DELETE FROM free_access WHERE account_id = ?').run(accountId);
+        db.prepare('UPDATE accounts SET pause_mail_due = 0 WHERE id = ?').run(accountId);
+        return db.prepare('INSERT OR IGNORE INTO free_access (account_id, created_at) VALUES (?, ?)').run(accountId, now());
+    });
+
     // Why the account must be kept, as a key in strings.js, or null. Only the customer can
     // cancel in a store; once that is done nothing is charged, so the account can go.
     function deleteBlocker(accountId) {
@@ -52,14 +68,14 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
         return result;
     }
 
-    // Null when the account was deleted while this waited its turn, or has a store subscription.
+    // Null when the account was deleted or given free access while this waited its turn, or has a store subscription.
     async function startCheckout(accountId, plan) {
         const account = byId.get(accountId);
         if (!account) return null;
         // A purchase in the app can be newer than the last event. When RevenueCat does not
         // answer, only customers who use the app have to wait.
         await syncStore(accountId);
-        if (unfinishedIn(accountId, 'store')) return null;
+        if (unfinishedIn(accountId, 'store') || isFree(accountId)) return null;
         let customer = account.stripe_customer_id;
         if (!customer) {
             // The key makes two quick clicks end up with the same customer.
@@ -188,10 +204,10 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
     // of access ends. Kept as a flag so the mail is still sent later when it fails now.
     function changeAccess(accountIds, write) {
         transaction(db, () => {
-            const before = accountIds.map(subscriptionOf);
+            const before = accountIds.map(hasAccess);
             write();
             accountIds.forEach((id, i) => {
-                if (subscriptionOf(id)) db.prepare('UPDATE accounts SET pause_mail_due = 0 WHERE id = ?').run(id);
+                if (hasAccess(id)) db.prepare('UPDATE accounts SET pause_mail_due = 0 WHERE id = ?').run(id);
                 else if (before[i]) db.prepare('UPDATE accounts SET pause_mail_due = 1 WHERE id = ?').run(id);
             });
         });
@@ -330,7 +346,7 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
 
     return {
         settled: () => Promise.all(cleaning), // when customers at Stripe are deleted or kept
-        deleteBlocker, handleStoreEvent, liveIn, paidPeriodLost, portalUrl, refreshStores, subscriptionOf, unfinishedIn,
+        deleteBlocker, handleStoreEvent, hasAccess, isFree, liveIn, maxCodesOf, paidPeriodLost, portalUrl, refreshStores, setFree, subscriptionOf, unfinishedIn,
         refreshStore: accountId => inTurn(() => syncStore(accountId)),
         checkoutUrl: (accountId, plan) => inTurn(() => startCheckout(accountId, plan)),
         closeAccount: (account, remove) => inTurn(() => closeAccount(account, remove)),
