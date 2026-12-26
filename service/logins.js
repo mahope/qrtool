@@ -2,6 +2,7 @@
 
 const crypto = require('node:crypto');
 
+const { dayOf } = require('./accounts');
 const { transaction } = require('./db');
 const { parseEmail } = require('./email');
 const { HttpError, widerThan } = require('./http');
@@ -34,7 +35,9 @@ const randomToken = () => crypto.randomBytes(32).toString('base64url');
 function createLogins({ db, config, send, networks, emails, codeGuesses, passwordGuesses, identities, log, now, passwords = createPasswords() }) {
     const { review } = config; // null, unless the stores are reviewing the app (review.js)
     const sending = new Map(); // address -> login mails the mail server has not answered for
-    const mailsSent = new Map(); // hour -> login mails sent in it, for the monitor
+    const mailsSent = new Map(); // hour -> login mails sent in it, for the monitor and the log
+    const startedAt = now();
+    let loggedDay = dayOf(startedAt);
     // What one network does at one address. A whole /48 counts as one: a rented server can have that many.
     const shareOf = (email, ip) => `${email} ${widerThan(ip)}`;
     const noGuessLeft = (email, ip) => codeGuesses.full(shareOf(email, ip), WRONG_CODES_FROM_ONE) || codeGuesses.full(email, WRONG_CODES_PER_DAY);
@@ -101,6 +104,16 @@ function createLogins({ db, config, send, networks, emails, codeGuesses, passwor
     function problem() {
         const sent = mailsInADay();
         return sent >= MANY_MAILS ? `login mails in the last 24 hours: ${sent}, which is more than customers need` : null;
+    }
+
+    // Once a day, just after midnight in Denmark: what is normal, so MANY_MAILS can be chosen from it. The same
+    // number as the monitor's, which counts whole hours, so the last 23 to 24 of them. Never an address.
+    function logMails() {
+        const today = dayOf(now());
+        if (today === loggedDay) return;
+        loggedDay = today;
+        const hours = Math.floor((now() - startedAt) / HOUR);
+        log(`login mails in the last 24 hours: ${mailsInADay()}${hours < 24 ? `, counted for ${hours} hours since the service started` : ''}`);
     }
 
     function newLink(email, lang) {
@@ -377,7 +390,7 @@ function createLogins({ db, config, send, networks, emails, codeGuesses, passwor
     }
 
     return {
-        clean, endOthers: (account, token) => transaction(db, () => endAccess(account.id, token)), enter, handOff, linkLanguage, problem, removeWay, sendCode, sendLink, tokenAccount, useCode, useHandoff, useLink, usePassword, waysIn,
+        clean, endOthers: (account, token) => transaction(db, () => endAccess(account.id, token)), enter, handOff, linkLanguage, logMails, problem, removeWay, sendCode, sendLink, tokenAccount, useCode, useHandoff, useLink, usePassword, waysIn,
         sessionAccount: value => session.get(sha256(value), now()),
         endSession: value => db.prepare('DELETE FROM sessions WHERE hash = ?').run(sha256(value)),
         endToken: token => db.prepare('DELETE FROM api_tokens WHERE hash = ?').run(sha256(token))

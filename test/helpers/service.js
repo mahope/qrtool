@@ -38,6 +38,9 @@ const storeSubscription = (time, changes = {}) => ({
 
 async function startService(t, env = {}, { linkDeadlineMs = 30000, maxKeys, fetchGoogle, fetchApple } = {}) {
     const server = http.createServer((req, res) => app.handle(req, res));
+    // Never close an idle connection: on a busy machine the process can stand still for longer than Node's 5 seconds, and
+    // the server then closes the connection that fetch is sending the next request on (ECONNRESET, "fetch failed").
+    server.keepAliveTimeout = 0;
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
     // Not localhost: that is tried as ::1 first, where another process can have the same port.

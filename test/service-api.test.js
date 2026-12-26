@@ -208,6 +208,38 @@ test('login: the monitor hears when far too many mails were sent in a day, and n
     assert.equal((await health())[0], 503, '998 of the old ones still do');
 });
 
+test('login: the number of mails is logged once a day, and never an address', async t => {
+    const s = await startService(t); // 13:00 in Denmark
+    const lines = () => s.logs.filter(line => line.startsWith('login mails'));
+    await s.app.maintain();
+    await ask(s, 'owner@example.com');
+    await s.request('/login', { data: { email: 'other@example.com' } });
+    s.mailDown = true;
+    await ask(s, 'third@example.com');
+    s.mailDown = false;
+    s.time += 10 * 60 * MINUTE;
+    await s.app.maintain();
+    assert.deepEqual(lines(), [], 'the day is not over');
+    s.time += 60 * MINUTE;
+    await s.app.maintain();
+    s.time += 10 * MINUTE;
+    await s.app.maintain();
+    const first = 'login mails in the last 24 hours: 2, counted for 11 hours since the service started';
+    assert.deepEqual(lines(), [first]);
+    await ask(s, 'owner@example.com');
+    s.time += DAY;
+    await s.app.maintain();
+    s.time += DAY;
+    await s.app.maintain();
+    assert.deepEqual(lines(), [first, 'login mails in the last 24 hours: 0', 'login mails in the last 24 hours: 0']);
+    s.time += 2 * 60 * MINUTE;
+    await ask(s, 'owner@example.com');
+    s.time += 22 * 60 * MINUTE;
+    await s.app.maintain();
+    assert.equal(lines().at(-1), 'login mails in the last 24 hours: 1');
+    assert.doesNotMatch(s.logs.join(), /@|example/);
+});
+
 test('a cookie never opens the API, and a token never opens the pages', async t => {
     const s = await startService(t);
     const { cookie, token } = await appSubscriber(s);
