@@ -3,12 +3,10 @@
 const crypto = require('node:crypto');
 
 const { parseEmail } = require('./email');
-const { checkClaims, checkSignature, post, problem, read } = require('./identity-token');
+const { checkClaims, checkSignature, createKeys, post, problem, read } = require('./identity-token');
 
 // https://appleid.apple.com/.well-known/openid-configuration
 const ISSUER = 'https://appleid.apple.com';
-const KEYS_MS = 24 * 60 * 60 * 1000;
-const RETRY_MS = 60 * 1000;
 // The mailboxes Apple runs itself, and the relays for a hidden address. For others Apple only says
 // that the address was the person's when they gave it.
 const OWN = /@(icloud\.com|me\.com|mac\.com|privaterelay\.appleid\.com|private\.icloud\.com)$/;
@@ -21,8 +19,7 @@ function trustOf({ email_verified: verified }, email) {
 // Login with Apple from the button in the iPhone app, and the end of Apple's access when an account is
 // deleted. privateKey signs what Apple calls the client secret, new for every call.
 function createApple({ teamId, keyId, privateKey, bundleId, now, fetch = globalThis.fetch }) {
-    let keys = new Map();
-    let keysAt = -Infinity;
+    const keyOf = createKeys({ url: `${ISSUER}/auth/keys`, now, fetch });
 
     // https://developer.apple.com/documentation/accountorganizationaldatasharing/creating-a-client-secret
     function clientSecret() {
@@ -33,24 +30,6 @@ function createApple({ teamId, keyId, privateKey, bundleId, now, fetch = globalT
     }
 
     const call = (path, fields) => post(fetch, `${ISSUER}/auth/${path}`, { client_id: bundleId, client_secret: clientSecret(), ...fields });
-
-    // Apple changes its keys now and then, so an unknown one is looked up, but not again and again
-    // for a stranger who makes them up.
-    async function keyOf({ kid }) {
-        const age = now() - keysAt;
-        if (age > KEYS_MS || (!keys.has(kid) && age > RETRY_MS)) {
-            let found;
-            try {
-                const response = await fetch(`${ISSUER}/auth/keys`, { redirect: 'error', signal: AbortSignal.timeout(10000) });
-                found = (await response.json()).keys.map(key => [key.kid, key]);
-            } catch {
-                throw problem('no keys');
-            }
-            keys = new Map(found);
-            keysAt = now();
-        }
-        return keys.get(kid);
-    }
 
     // https://developer.apple.com/documentation/signinwithapple/verifying-a-user
     // The app gives Apple the SHA-256 of nonce (hex) and sends nonce itself here.
