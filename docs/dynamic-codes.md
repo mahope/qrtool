@@ -464,7 +464,8 @@ The two numbers belong together: 10 and 40 mean that it takes four networks to c
 The sum is for one address. Somebody who tries 1,000 addresses every day hits one of them on 3.9 % of the days, with 8,000 mails a day. No limit on one address or one
 network sees that, so the monitor counts the mails: `GET /health/logins` answers 503 with the number from 1,000 in the last 24 hours, where the chance is about 0.5 % a day.
 Somebody who stays just below that every day has a chance of about 84 % of hitting one of the many addresses within a year. The answer is otherwise `ok`, because anybody can read it. Nothing is
-closed by it, or a stranger could close the login for everybody. The number is in memory and starts over with the service.
+closed by it, or a stranger could close the login for everybody. The number is in memory and starts over with the service. It is
+written to the log once a day, just after midnight in Denmark, so it can be seen what is normal before the alarm. Only the number, and for how many hours it was counted when the service started less than a day ago.
 
 Two things are left. Somebody with at least four networks can use up all 40 and keep the owner from logging in to the app with a code for as long as they go on. And
 somebody with at least two networks can use up the 5 mails per 15 minutes. Those have a link that logs in on the site, but the app needs a code of its own.
