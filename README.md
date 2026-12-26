@@ -33,7 +33,7 @@ Sitet har ingen database, ingen migrationer og ingen `.env`-fil, og det læser i
 | Variabel | Formål |
 |---|---|
 | `CHROME_BIN` | Chrome til raster-testen (standard: `google-chrome`) |
-| `QUALITY_CHROME` | Chrome til `npm run quality`, CSP-audit og browsertestene af lazy loading og tastatur |
+| `QUALITY_CHROME` | Chrome til `npm run quality`, CSP-audit og browsertestene af lazy loading, tastatur og tjenestens tekstombrydning |
 | `CHROME_PATH` | Bruges, hvis `QUALITY_CHROME` ikke er sat |
 | `QUALITY_CONCURRENCY` | Antal samtidige sider i kvalitetsjobbet (standard: 4) |
 | `CI` | Gør manglende browser til en fejl i stedet for et spring over, og starter Chrome uden sandbox |
@@ -44,12 +44,16 @@ Sitet har ingen database, ingen migrationer og ingen `.env`-fil, og det læser i
 |---|---|
 | `npm start` | Lokal server på port 8080 |
 | `npm run build` | Sletter og genopbygger `dist/`, minificerer og stempler cache-busting-token |
-| `npm run lint` | oxlint på egen kode (fillisten står i `package.json`; føj nye filer til der) |
-| `npm test` | Bygger (`pretest`) og kører `node --test` |
+| `npm run lint` | oxlint på egen kode (fillisten står i `package.json`; føj nye filer til der); advarsler får kommandoen til at fejle |
+| `npm test` | Bygger (`pretest`) og kører `node --test`. Nogle tests kræver en Chrome, se [Canvas and browser tests](#canvas-and-browser-tests) |
+| `node --test test/service-*.test.js` | Kun testene, hvis filnavn begynder med `service-` (kræver ikke build) |
+| `node --test $(ls test/*.test.js \| grep -v /service-)` | Resten af testene. Kør `npm run build` først |
 | `npm run quality` | axe, vandret overløb og Lighthouse mod `dist/`. Kør `npm run build` først. Se [docs/quality-ci.md](docs/quality-ci.md) |
 | `node scripts/site-shell.js` | Skriver menu, værktøj og bund ind i alle HTML-sider (`--check` tjekker kun). Se [docs/design.md](docs/design.md) |
 | `node scripts/csp-audit.mjs` | Kører sitet i Chromium med begge CSP'er. Se [docs/csp.md](docs/csp.md) |
 | `node scripts/update-sitemap-lastmod.js` | Sætter `<lastmod>` i `sitemap.xml` ud fra git-historikken (`--check` tjekker kun) |
+
+`node --test` uden filnavne tæller også hjælpefilerne i `test/helpers/` med, så de to deltests giver tilsammen færre tests end `npm test`. Skriv den præcise kommando sammen med resultatet, når du angiver testtal i en PR eller rapport.
 
 Der er intet typecheck; koden er ren JavaScript.
 
@@ -102,7 +106,7 @@ Guider, om-siden, politikker og vilkår bygges også til `/app/...` uden menu, b
 
 ## 🚢 Deploy og drift
 
-Et push til `master` får Dokploy til at bygge `Dockerfile` (Node bygger `dist/`, nginx serverer den på port 80) og udrulle til qrtool.dk. Der er intet health-endepunkt; tjek roden med `curl -fsI https://qrtool.dk/`. Se [DEPLOYMENT.md](DEPLOYMENT.md) for CI, headers, CSP og manuelle trin.
+Automatisk udrulning er slået fra. Efter en merge til `master` udrulles appen `web` manuelt i Dokploy, som bygger `Dockerfile` (Node bygger `dist/`, nginx serverer den på port 80). Der er intet health-endepunkt; følg build-loggen til ende, tjek roden med `curl -fsI https://qrtool.dk/`, og se ændringen på den berørte side. Den gamle version svarer også 200, så et 200 alene viser ikke, at ændringen er ude. Se [DEPLOYMENT.md](DEPLOYMENT.md) for CI, headers, CSP og manuelle trin.
 
 ## 📚 Dokumentation
 
@@ -146,13 +150,26 @@ Før annoncer kan tændes:
 - Google skal udlevere en samtykkedialog til qrtool.dk. Den 22. december 2026 gjorde Google det ikke (kørt fra Tyskland). Beskeden udgives i AdSense under Privatliv og meddelelser, med "Giv ikke samtykke" slået til.
 - Politikkerne og påstanden om, at det indtastede aldrig forlader browseren, skal skrives om. Et annoncescript kan læse siden og QR-historikken.
 
-## Canvas regression tests
+## Canvas and browser tests
 
 Run `npm test` to build the site and run the suite. The raster decoding test uses
 an installed Chrome (`google-chrome` by default; override with `CHROME_BIN`). It
 renders real antialiased circles and rounded cells and decodes raw pixels with the
 bundled jsQR, covering four sizes and four payloads on both rendering paths.
 No additional npm packages are needed.
+
+The other browser tests (the CSP audit, lazy loading, keyboard and the service's
+text wrapping) start a browser through Playwright. They ignore `CHROME_BIN` and
+use `QUALITY_CHROME`, then `CHROME_PATH`, then the Chromium revision Playwright
+expects. If none is usable, they are skipped locally, and with `CI` set they
+fail. To run everything with an installed Chrome:
+
+```bash
+QUALITY_CHROME="$(command -v google-chrome)" npm test
+```
+
+When you report test results, include the command, the skipped count and which
+Chrome was used; the pass and fail counts cannot be reproduced without them.
 
 Canvas cells use rounded integer boundaries, including the four-module quiet
 zone. The two `moduleBounds` helpers are checked for equality to avoid adding a
