@@ -6,7 +6,7 @@
   "scripts": {
     "start": "npx http-server -p 8080 -o",
     "build": "node build.js",
-    "lint": "oxlint app.js lib/site.js lib/qr-scan.js build.js build-version.js app-pages.js sw.js og-images.js scripts service",
+    "lint": "oxlint --deny-warnings app.js lib/site.js lib/qr-scan.js build.js build-version.js app-pages.js sw.js og-images.js scripts service",
     "quality": "node scripts/quality/run.mjs",
     "verify-cmp": "node scripts/verify-cmp.mjs",
     "pretest": "node build.js",
