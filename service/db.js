@@ -175,6 +175,12 @@ CREATE TABLE IF NOT EXISTS apple_revocations (
     attempts INTEGER NOT NULL DEFAULT 0,
     next_at INTEGER NOT NULL
 ) STRICT;
+`, `
+-- Accounts with lasting access and no subscription, set by hand with admin.js free-access.
+CREATE TABLE IF NOT EXISTS free_access (
+    account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL
+) STRICT;
 `];
 
 const BUSY_MS = 5000;

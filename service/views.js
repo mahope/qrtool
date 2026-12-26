@@ -99,10 +99,13 @@ ${field({ name: 'email', label: t('email'), type: 'email', value: email, invalid
     const manageButton = (t, account) => account.stripe_customer_id
         && html`<form method="post" action="/konto/betaling"><button class="btn btn-secondary">${t('manage')}</button></form>`;
 
+    // Shown above a subscription too: that one still charges, and is managed below.
+    const freePanel = (t, account, managed) => row(t('freeTitle'), html`<p>${t('freeText')}</p>`, !managed && manageButton(t, account));
+
     // A subscription bought in the app. Nothing is sold here while it can still charge.
-    function storePanel(t, account, item, open) {
+    function storePanel(t, account, item, open, free) {
         const store = storeName(item);
-        const problem = !open ? 'storeStopped' : item.status === 'past_due' && 'storePastDue';
+        const problem = !open ? !free && 'storeStopped' : item.status === 'past_due' && 'storePastDue';
         return row(t('subscription'), html`${problem && notice('warn', t(problem, { store }))}
 <p><strong>${store}.</strong> ${open && item.ends_at && t(item.cancels ? 'ends' : 'renews', { date: dateText(item.ends_at, account.lang) })}</p>
 <p class="hint">${t('storeManaged', { store })}</p>`,
@@ -146,11 +149,11 @@ ${account.stripe_customer_id && html`<form method="post" action="/konto/betaling
 ${status(t, code)}${open && html`<span class="scans">${code.total === 1 ? t('scansOne') : t('scansOf', { n: number(code.total, lang) })}</span>`}</a></li>`)}</ul>`;
     }
 
-    function account(user, { subscription, store, storeOpen, open, codes, waiting, deleteBlocker, lost, error, form = {}, deleteError, startMissing }) {
+    function account(user, { subscription, store, storeOpen, open, free, maxCodes, codes, waiting, deleteBlocker, lost, error, form = {}, deleteError, startMissing }) {
         const { lang } = user;
         const t = translator(lang);
-        const create = codes.length >= config.maxCodes
-            ? notice('info', t('maxReached', { max: config.maxCodes }))
+        const create = codes.length >= maxCodes
+            ? notice('info', t('maxReached', { max: maxCodes }))
             : html`<details class="new"${(error || codes.length === 0) && raw(' open')}><summary class="btn btn-primary">${t('newCode')}</summary>
 <form class="new-form" method="post" action="/konto/koder">${errorText(t, error)}
 ${field({ name: 'name', label: t('name'), hint: t('nameHint'), value: form.name, invalid: error?.startsWith('name'), attrs: 'required maxlength="80"' })}
@@ -159,8 +162,9 @@ ${field({ name: 'target', label: t('target'), hint: t('targetHint'), value: form
         return page({
             lang, title: t('accountTitle'), account: true, current: 'account',
             body: html`<div class="page-head"><h1>${t('accountTitle')}</h1><p class="lead">${user.email}</p></div>
-${(subscription || !store) && subscriptionPanel(t, user, subscription, codes, waiting, startMissing)}
-${store && storePanel(t, user, store, storeOpen)}
+${free && freePanel(t, user, subscription || store)}
+${(subscription || (!store && !free)) && subscriptionPanel(t, user, subscription, codes, waiting, startMissing)}
+${store && storePanel(t, user, store, storeOpen, free)}
 ${open && html`<section class="create" aria-label="${t('newCode')}">${create}</section>`}
 ${codes.length > 0 ? codeList(t, lang, codes, open) : open && html`<p class="empty">${t('noCodes')}</p>`}
 <details class="danger"${deleteError && raw(' open')}><summary>${t('deleteAccount')}</summary>
@@ -180,7 +184,7 @@ ${days.length > 0 ? html`<table class="days"><thead><tr><th scope="col">${t('day
         : html`<p class="empty">${t('noScans')}</p>`}</section>`;
     }
 
-    function code(user, { code: item, subscription, canClear, days, total, recent, saved, error, form }) {
+    function code(user, { code: item, open, canClear, days, total, recent, saved, error, form }) {
         const { lang } = user;
         const t = translator(lang);
         const url = shortUrl(item.slug);
@@ -188,7 +192,7 @@ ${days.length > 0 ? html`<table class="days"><thead><tr><th scope="col">${t('day
         const opens = html`<div class="fact"><h2>${t('opens')}</h2><p class="url">${item.target}</p></div>`;
         let edit;
         if (item.state === 'blocked') edit = html`${notice('err', t('blockedNotice'))}${opens}`;
-        else if (!subscription) edit = html`${notice('warn', t(item.state !== 'flagged' ? 'endedNotice' : canClear ? 'flaggedEnded' : 'flaggedStays'))}${opens}<p><a class="btn btn-secondary" href="/konto">${t('restart')}</a></p>`;
+        else if (!open) edit = html`${notice('warn', t(item.state !== 'flagged' ? 'endedNotice' : canClear ? 'flaggedEnded' : 'flaggedStays'))}${opens}<p><a class="btn btn-secondary" href="/konto">${t('restart')}</a></p>`;
         else {
             edit = html`${item.state === 'flagged' && notice('warn', canClear ? `${t('flaggedNotice')} ${t('flaggedRecheck')}` : t('flaggedStays'))}
 <form class="stack" method="post" action="/konto/koder/${item.id}">
@@ -205,7 +209,7 @@ ${field({ name: 'name', label: t('name'), value: values.name, invalid: error?.st
 <button class="btn btn-secondary" id="png" type="button" data-name="qr-${item.slug}.png" hidden>${t('downloadPng')}</button></div></section>
 <section class="edit">${edit}
 <div class="fact"><h2>${t('address')}</h2><p class="url">${url}</p><p class="hint">${t('addressHint')} <a href="${siteUrl(lang, 'home')}">${t('openGenerator')}</a></p></div></section></div>
-${subscription && scansSection(t, lang, { days, total, recent })}
+${open && scansSection(t, lang, { days, total, recent })}
 <details class="danger"><summary>${t('deleteCode')}</summary>${item.state === 'blocked' ? html`<p>${t('deleteBlocked')}</p>` : html`<p>${t('deleteCodeText')}</p>
 <form method="post" action="/konto/koder/${item.id}/slet"><label class="check"><input type="checkbox" name="confirm" value="1" required>${t('deleteCodeConfirm')}</label>
 <button class="btn btn-danger">${t('deleteCode')}</button></form>`}</details>

@@ -58,15 +58,18 @@ function createApi({ config, billing, safety, accounts, logins, identities, netw
     function accountJson(account) {
         const t = translator(account.lang);
         const sub = billing.subscriptionOf(account.id) || billing.unfinishedIn(account.id, 'stripe') || billing.unfinishedIn(account.id, 'store');
+        const free = billing.isFree(account.id);
         const blocker = billing.deleteBlocker(account.id);
         const lost = blocker ? null : billing.paidPeriodLost(account.id);
         return {
             email: account.email,
             lang: account.lang,
             appUserId: account.app_user_id,
-            maxCodes: config.maxCodes,
-            subscription: sub && {
-                active: Boolean(billing.subscriptionOf(account.id)),
+            // Always a number: the app cannot read the account without one.
+            maxCodes: free ? Number.MAX_SAFE_INTEGER : config.maxCodes,
+            // A real one comes first, because it can still charge and must be managed.
+            subscription: sub ? {
+                active: billing.hasAccess(account.id),
                 source: sub.source,
                 store: sub.store,
                 status: sub.status,
@@ -74,12 +77,12 @@ function createApi({ config, billing, safety, accounts, logins, identities, netw
                 endsAt: iso(sub.ends_at),
                 renews: !sub.cancels,
                 manageUrl: sub.source === 'store' ? sub.manage_url : `${config.baseUrl}/konto`
-            },
+            } : free ? { active: true, source: 'free', store: null, status: 'active', plan: null, endsAt: null, renews: false, manageUrl: null } : null,
             // Also after the subscription has ended: the invoices are still there.
             canManagePayment: Boolean(account.stripe_customer_id),
             logins: logins.waysIn(account.id),
             // False also when a purchase could not be registered here.
-            canSubscribe: Boolean(config.revenuecat) && !sub,
+            canSubscribe: Boolean(config.revenuecat) && !sub && !free,
             deletion: {
                 allowed: !blocker, code: blocker && codeOf(blocker),
                 message: lost ? t('deleteStoreLeft', { store: storeName(lost), date: dateText(lost.ends_at, account.lang) }) : blocker && t(blocker)
@@ -94,9 +97,9 @@ function createApi({ config, billing, safety, accounts, logins, identities, netw
         return open ? `${t('flaggedNotice')} ${t('flaggedRecheck')}` : t('flaggedEndedApi');
     }
 
-    // Without a subscription the owner does not see numbers, as on the pages.
+    // Without access the owner does not see numbers, as on the pages.
     function codeJson(account, code, total) {
-        const open = Boolean(billing.subscriptionOf(account.id));
+        const open = billing.hasAccess(account.id);
         return {
             id: code.id,
             url: `${config.redirectUrl}/k/${code.slug}`,
@@ -206,7 +209,7 @@ function createApi({ config, billing, safety, accounts, logins, identities, netw
 
     function scans(account, req, res, { id }) {
         const code = accounts.ownCode(account, id);
-        if (!billing.subscriptionOf(account.id)) return refuse('needSubscription');
+        if (!billing.hasAccess(account.id)) return refuse('needSubscription');
         return json(res, 200, accounts.scansOf(code));
     }
 

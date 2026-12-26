@@ -56,7 +56,25 @@ En egen Dokploy-app ved siden af sitet: `dynamisk` i samme projekt, på samme se
 9. **Overvågning:** sundhedstjek på begge domæner. Er tjenesten nede, virker ingen af de trykte koder. Overvåg også `https://konto.qrtool.dk/health/withdrawals`: 503 betyder, at en fortrydelse har ventet over en time på sin mail, eller at en sag har været åben i over 10 dage. Se den med `node service/admin.js withdrawals`. Alarmen må ikke gå via den samme mailserver. Sælger appen abonnementer, så overvåg også `https://konto.qrtool.dk/health/store-deletions`: 503 betyder, at slettede konti stadig findes hos RevenueCat, og svaret siger hvorfor. Overvåg også `https://konto.qrtool.dk/health/limits`: 503 betyder, at tællerne for login, formularer eller appen har været fulde inden for den sidste time, og svaret siger hvilke. Kunderne kommer stadig ind, men nogen prøver sandsynligvis at omgå grænserne. Overvåg også `https://konto.qrtool.dk/health/logins`, også mens login med adgangskode, Google og Apple er slukket: 503 betyder også, at der er sendt mindst 1.000 loginmails i det seneste døgn, og svaret siger hvor mange. Så prøver nogen sandsynligvis at gætte koder til mange adresser på én gang. Intet lukker af sig selv. Ellers svarer den kun `ok`, for alle kan læse den. Tallet nulstilles, når tjenesten genstarter. Ligger det altid højt, fordi der er kommet flere kunder, så hæv `MANY_MAILS` i `service/logins.js`.
 
 10. **Sletning for en kunde:** skriver en kunde, at kontoen skal slettes, og kan de ikke selv logge ind, så brug `node service/admin.js delete-account`. Sørg først for, at den, der skriver, ejer mailadressen. Fremgangsmåden står i [Deleting an account for a customer](docs/dynamic-codes.md#deleting-an-account-for-a-customer).
-11. **En gang om året:** ryd op i kunder hos Stripe, hvis konto er slettet. Dem uden faktura og betaling slettes med det samme (tjenesten gør det selv, når den kan), og dem med faktura, når der er gået fem år fra udgangen af det regnskabsår, den sidste hører til. Se [Customers at Stripe](docs/dynamic-codes.md#customers-at-stripe).
+11. **Fri adgang til én konto:** se "Fri adgang til en konto" nedenfor.
+12. **En gang om året:** ryd op i kunder hos Stripe, hvis konto er slettet. Dem uden faktura og betaling slettes med det samme (tjenesten gør det selv, når den kan), og dem med faktura, når der er gået fem år fra udgangen af det regnskabsår, den sidste hører til. Se [Customers at Stripe](docs/dynamic-codes.md#customers-at-stripe).
+
+### Fri adgang til en konto
+
+En konto kan få varig adgang uden abonnement, udløb og loft over antal koder. Reglerne står i [Free access for one account](docs/dynamic-codes.md#free-access-for-one-account). Det gøres i Dokploy uden ssh eller docker på serveren. Mailadressen skrives kun i en variabel, så den ikke står i en kommando, en procesliste eller en log.
+
+1. Sæt variablen `FREE_ACCESS_EMAIL` på appen `dynamisk` ved siden af de andre, og udrul. Tjenesten bruger den ikke; kun kommandoerne herunder læser den.
+2. Opret en schedule på selve appen `dynamisk` med `sh` som shell og denne kommando. Vælg et tidspunkt langt fremme, fx `0 5 1 1 *`, for den skal kun køres i hånden:
+
+   ```sh
+   printf '%s\n' "$FREE_ACCESS_EMAIL" | node service/admin.js free-access
+   ```
+
+3. Kør den i hånden, og læs loggen. Den siger enten `No account with that address` eller kontoens nummer, antal koder, `Free access: off` og eventuelle abonnementer. Den ændrer intet.
+4. Ret kommandoen, så den slutter på `free-access --create`, og kør den i hånden. Loggen skal sige `Free access: on`. Findes kontoen ikke, bliver den oprettet, og ejeren åbner den ved at logge ind med en mail til adressen. Læs derfor adressen i variablen en ekstra gang først.
+5. Slet schedulen, og fjern variablen. Den forsvinder fra containeren ved næste udrulning. Adgangen ligger i databasen og bliver.
+
+Skal adgangen slukkes, så gør det samme med `free-access --off`. De trykte koder virker stadig. Siger loggen, at et abonnement `still charges`, bliver det ved med at blive opkrævet, til ejeren opsiger det.
 
 ### Slettede oplysninger i databasefilen
 
@@ -144,6 +162,8 @@ Sundhedstjek uden om Cloudflare virker som før.
 Er der ingen ny migration i udgaven, så udrul det forrige image. Er der en, så **ret helst fremad** med en ny udgave: ældre kode nægter at starte på en nyere database, og så virker ingen af de trykte koder. Tag altid en backup (punkt 7) før en udrulning med en ny migration.
 
 Migration 3 (appen og RevenueCat), 4 (fortrydelser), 5 (ønsket om straksstart) og 6 (sletning hos RevenueCat) tilføjer kun kolonner og tabeller, så den gamle kode kan køre på databasen, når versionsnummeret sættes tilbage. Prøvet fra 5 til 3 og fra 6 til 5 og frem igen uden datatab. Gendan ikke en backup i stedet: så mangler de koder, køb og fortrydelser, der er kommet til siden, og en kode, der er trykt i mellemtiden, dør.
+
+**Fra version 8 til 7** (fri adgang): følg punkt 3-5 herunder med `= 7` i punkt 4. Før den nye udgave udrulles igen, skal versionen ikke sættes: migration 8 kan køres to gange. `web` skal ikke rulles tilbage. Imens er en konto med fri adgang en almindelig konto uden abonnement: de trykte koder virker, men de kan ikke ændres, og siden tilbyder et køb. Køb ikke noget. Adgangen er der igen, når den nye udgave kører.
 
 **Fra version 7 til 6** (adgangskode, Google og Apple): følg punkt 3-5 herunder med `= 6` i punkt 4. Før den nye udgave udrulles igen, skal versionen ikke sættes: migration 7 kan køres to gange. `web` behøver kun at blive rullet tilbage, hvis politikkerne allerede fortæller om loginnet. Imens logger alle ind med en kode på mail, og de tre nye måder virker igen bagefter. To ting mangler, for den gamle udgave kender ikke tabellerne:
 

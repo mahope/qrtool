@@ -28,6 +28,15 @@ const MANY_MAILS = 1000; // in a day, from the whole service: far more than the 
 const sha256 = text => crypto.createHash('sha256').update(text).digest('hex');
 const randomToken = () => crypto.randomBytes(32).toString('base64url');
 
+// The account with the address, made if there is none. One made by the previous version
+// during a deploy has no app_user_id yet. It opens nothing: only a login does.
+function openAccount(db, { email, lang }, review, now) {
+    db.prepare(`INSERT INTO accounts (email, lang, app_user_id, created_at) VALUES (?, ?, ?, ?)
+        ON CONFLICT (email) DO UPDATE SET app_user_id = excluded.app_user_id WHERE app_user_id IS NULL`)
+        .run(email, lang, email === review?.email ? review.appUserId : crypto.randomUUID(), now());
+    return db.prepare('SELECT * FROM accounts WHERE email = ?').get(email);
+}
+
 // Login by mail, for the pages (link and cookie) and the app (code and token).
 // The two kinds of keys are in separate tables, so neither opens the other's door.
 // networks, emails, codeGuesses and passwordGuesses are limiters (http.js), one for each kind of key.
@@ -159,19 +168,13 @@ function createLogins({ db, config, send, networks, emails, codeGuesses, passwor
         for (const provider of identities.providersOf(id)) identities.remove(id, provider);
     }
 
+    // The account is created on first login, not when the mail is asked for.
+    const open = row => openAccount(db, row, review, now);
+
     function openProven(row) {
-        const account = openAccount(row);
+        const account = open(row);
         prove(account);
         return account;
-    }
-
-    // The account is created on first login, not when the mail is asked for.
-    // One made by the previous version during a deploy has no app_user_id yet.
-    function openAccount({ email, lang }) {
-        db.prepare(`INSERT INTO accounts (email, lang, app_user_id, created_at) VALUES (?, ?, ?, ?)
-            ON CONFLICT (email) DO UPDATE SET app_user_id = excluded.app_user_id WHERE app_user_id IS NULL`)
-            .run(email, lang, email === review?.email ? review.appUserId : crypto.randomUUID(), now());
-        return db.prepare('SELECT * FROM accounts WHERE email = ?').get(email);
     }
 
     const linkLanguage = token => db.prepare('SELECT lang FROM login_tokens WHERE hash = ? AND expires_at > ?').get(sha256(token), now())?.lang;
@@ -271,7 +274,7 @@ function createLogins({ db, config, send, networks, emails, codeGuesses, passwor
                 keep(ticket, identity, null, lang, LOGIN_MS);
                 return { link: ticket };
             }
-            const opened = trust === 'owner' ? openProven({ email, lang }) : openAccount({ email, lang });
+            const opened = trust === 'owner' ? openProven({ email, lang }) : open({ email, lang });
             if (trust !== 'owner') db.prepare('INSERT INTO unproven_emails (account_id) VALUES (?)').run(opened.id);
             identities.add(opened.id, identity);
             return { token: newToken(opened.id), account: opened, tellOwner: Boolean(known) };
@@ -384,4 +387,4 @@ function createLogins({ db, config, send, networks, emails, codeGuesses, passwor
     };
 }
 
-module.exports = { SESSION_MS, createLogins, parseEmail };
+module.exports = { SESSION_MS, createLogins, openAccount, parseEmail };
