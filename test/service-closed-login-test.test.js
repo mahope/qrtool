@@ -32,8 +32,11 @@ const OTHER = 'other@example.com';
 const UNKNOWN = 'unknown@example.com';
 const TESTER_ID = '11111111-1111-4111-8111-111111111111';
 const OTHER_ID = '22222222-2222-4222-8222-222222222222';
-const TEST = { LOGIN_TEST_USERS: TESTER_ID, LOGIN_TEST_GOOGLE_CLIENT_ID: ID, LOGIN_TEST_GOOGLE_CLIENT_SECRET: 'GOCSPX-closed-test' };
-const PASSWORD_ONLY = { LOGIN_TEST_USERS: TESTER_ID };
+const hashOf = email => crypto.createHash('sha256').update(email).digest('hex');
+// The account made last, so its number is used again when it is deleted.
+const NAMED = { LOGIN_TEST_ACCOUNT: '2', LOGIN_TEST_EMAIL_SHA256: hashOf(TESTER) };
+const TEST = { ...NAMED, LOGIN_TEST_GOOGLE_CLIENT_ID: ID, LOGIN_TEST_GOOGLE_CLIENT_SECRET: 'GOCSPX-closed-test' };
+const PASSWORD_ONLY = NAMED;
 const PUBLIC = { PASSWORD_LOGIN: '1', GOOGLE_CLIENT_ID: '99-public.apps.googleusercontent.com', GOOGLE_CLIENT_SECRET: 'GOCSPX-public' };
 const SECRET = 'grøn cykel under broen';
 const VERIFIER = 'v'.repeat(43);
@@ -62,10 +65,12 @@ async function start(t, env = TEST) {
         return s;
     }
     const s = await run({});
-    for (const [email, id] of [[TESTER, TESTER_ID], [OTHER, OTHER_ID]]) {
+    for (const [email, id] of [[OTHER, OTHER_ID], [TESTER, TESTER_ID]]) {
         await s.appLogin(email);
         s.db.prepare('UPDATE accounts SET app_user_id = ? WHERE email = ?').run(id, email);
     }
+    assert.equal(idOf(s, TESTER), 2);
+    s.billing.setFree(2, true);
     s.time += 20 * 60 * 1000; // the mails above no longer count
     return s.again(env);
 }
@@ -120,24 +125,40 @@ const waits = (s, { code, challenge = null, subject = 'g-1', email, trust = 'own
     s.db.prepare("INSERT INTO login_handoffs (hash, challenge, provider, subject, email, trust, lang, expires_at) VALUES (?, ?, 'google', ?, ?, ?, 'da', ?)")
         .run(crypto.createHash('sha256').update(code).digest('hex'), challenge, subject, email, trust, s.time + 60000);
 
-test('closed test: open only with the id of exactly one account, and the log says why not without the value', () => {
+test('closed test: open only with one number and one hash, and the log says why not without the value', () => {
     const read = env => loadConfig({ ...ENV, ...env });
     assert.deepEqual([read({}).loginTest, read({}).off], [null, []]);
-    assert.equal(read(TEST).loginTest.appUserId, TESTER_ID);
+    assert.deepEqual([read(TEST).loginTest.account, read(TEST).loginTest.emailHash.toString('hex')], [2, hashOf(TESTER)]);
     assert.equal(read(TEST).loginTest.google.clientId, ID);
-    for (const users of ['', ' ', 'x', TESTER, `${TESTER_ID},${OTHER_ID}`, `${TESTER_ID},`, `${TESTER_ID} `, `${TESTER_ID}\n`, TESTER_ID.replace('-4', '-1'), undefined]) {
-        const config = read({ ...TEST, LOGIN_TEST_USERS: users });
-        assert.equal(config.loginTest, null, String(users));
-        assert.deepEqual(config.off, ['the closed login test is closed: LOGIN_TEST_USERS must be the id of exactly one account']);
+    const hash = hashOf(TESTER);
+    const refused = (env, why) => {
+        for (const google of [true, false]) {
+            const config = read({ ...(google ? TEST : NAMED), ...env });
+            assert.equal(config.loginTest, null, JSON.stringify(env));
+            assert.deepEqual(config.off, [`the closed login test is closed: ${why}`]);
+            assert.deepEqual([config.passwordLogin, config.google, config.apple], [false, null, null]);
+        }
+    };
+    for (const number of [undefined, '', ' ', '0', '02', '-2', '+2', '2.0', '2e0', '0x2', '2,3', '2 3', '2,', '2 ', ' 2', '2\n', '٢', '9'.repeat(16), 'x', TESTER, TESTER_ID]) {
+        refused({ LOGIN_TEST_ACCOUNT: number }, 'LOGIN_TEST_ACCOUNT must be the number of exactly one account');
+    }
+    for (const value of [undefined, '', ' ', 'x', TESTER, hash.slice(1), `${hash}0`, `${hash},${hash}`, `${hash} `, `${hash}\n`, hash.toUpperCase(), 'g'.repeat(64)]) {
+        refused({ LOGIN_TEST_EMAIL_SHA256: value }, 'LOGIN_TEST_EMAIL_SHA256 must be 64 hex digits in small letters');
+    }
+    // The setting from before. It has never been in use, and nobody shall believe that it is.
+    for (const users of ['', TESTER_ID]) {
+        refused({ LOGIN_TEST_USERS: users }, 'LOGIN_TEST_USERS is not used any more');
+        assert.equal(read({ LOGIN_TEST_USERS: users }).loginTest, null);
     }
     for (const missing of [{ LOGIN_TEST_GOOGLE_CLIENT_ID: '' }, { LOGIN_TEST_GOOGLE_CLIENT_SECRET: '' }, { LOGIN_TEST_GOOGLE_CLIENT_ID: 'wrong' }, { LOGIN_TEST_GOOGLE_CLIENT_SECRET: 'a b' }]) {
         const { loginTest, off } = read({ ...TEST, ...missing });
-        assert.deepEqual(loginTest, { appUserId: TESTER_ID, google: null });
+        assert.deepEqual([loginTest.account, loginTest.google], [2, null]);
         assert.equal(off.length, 1);
         assert.doesNotMatch(off[0], /GOCSPX|a b|1234|: wrong/);
     }
     const review = { ...STORE_ENV, REVENUECAT_SANDBOX_USERS: TESTER_ID, REVIEW_LOGIN_EMAIL: 'review@example.com', REVIEW_LOGIN_CODE_HASH: codeHash('review@example.com', '480317'), REVIEW_LOGIN_APP_USER_ID: TESTER_ID };
-    assert.equal(read({ ...review, ...TEST }).loginTest, null, 'never the account whose code the reviewers share');
+    assert.ok(read({ ...review, ...TEST }).loginTest);
+    refused({ ...review, LOGIN_TEST_EMAIL_SHA256: hashOf('review@example.com') }, 'it is the account of the stores\' reviewers');
 });
 
 test('closed test: a public setting always wins, also a wrong one, and is never changed', async t => {
@@ -166,10 +187,21 @@ test('closed test: the app sees the ways while it is open, and the log says so w
     assert.match(s.logs.join('\n'), /the closed login test is open for 1 account: password, Google/);
     assert.deepEqual(outcome(await s.api('POST', '/login/apple', { body: {} })), NOT_FOUND);
 
-    const nobody = await s.again({ ...TEST, LOGIN_TEST_USERS: crypto.randomUUID() });
-    assert.match(nobody.logs.join('\n'), /closed login test is closed: no account has the id/);
-    assert.deepEqual(await waysOf(nobody), OFF);
-    for (const line of [...s.logs, ...nobody.logs]) assert.doesNotMatch(line, /-4111-|@example|GOCSPX/);
+    const logs = [...s.logs];
+    for (const [env, free, why] of [
+        [{ LOGIN_TEST_ACCOUNT: '3' }, true, 'no such account'],
+        [{ LOGIN_TEST_ACCOUNT: '1' }, true, 'not the original account'], // the right address, but the number is the other customer's
+        [{ LOGIN_TEST_EMAIL_SHA256: hashOf(OTHER) }, true, 'not the original account'],
+        [{}, false, 'no free access']
+    ]) {
+        s.billing.setFree(1, true);
+        s.billing.setFree(2, free);
+        const closed = await s.again({ ...TEST, ...env });
+        assert.deepEqual(closed.logs.filter(line => /closed login test/.test(line)), [`the closed login test is closed: ${why}`]);
+        assert.deepEqual(await waysOf(closed), OFF, why);
+        logs.push(...closed.logs);
+    }
+    for (const line of logs) assert.doesNotMatch(line, /@example|GOCSPX|[0-9a-f]{12}/);
 });
 
 test('closed test: the pages and the app that is out are the same with and without it', async t => {
@@ -456,7 +488,8 @@ async function allRefuse(s, { token, flow, code, link }) {
 }
 
 for (const [name, env] of Object.entries({
-    'switched off': {}, 'without an id': { ...TEST, LOGIN_TEST_USERS: '' }, 'with another id': { ...TEST, LOGIN_TEST_USERS: crypto.randomUUID() }
+    'switched off': {}, 'without a number': { ...TEST, LOGIN_TEST_ACCOUNT: '' }, 'without a hash': { ...TEST, LOGIN_TEST_EMAIL_SHA256: '' },
+    'with another number': { ...TEST, LOGIN_TEST_ACCOUNT: '1' }, 'with another address': { ...TEST, LOGIN_TEST_EMAIL_SHA256: hashOf(OTHER) }
 })) {
     test(`closed test: a login that has begun does not end well after a new start ${name}`, async t => {
         const s = await start(t);
@@ -506,10 +539,137 @@ test('closed test: it closes for everybody when the account goes away, also in t
     assert.deepEqual(await waysOf(s), OFF, 'the address alone does not open it again');
 });
 
+// Every way in, tried by whoever has the account now. All of it is as in a service with everything off, for everybody alike.
+async function closedTo(s, off, t, email, claims) {
+    const token = tokenFor(s, email);
+    const before = kept(s);
+    const mails = s.mails.length;
+    const work = counting(t);
+    const tryAll = async (service, address, key) => {
+        work.calls = 0;
+        const answers = [];
+        const started = hashes;
+        for (const [method, path, body] of [
+            ['GET', '/logins'], ['POST', '/login', { email: address, password: SECRET }], ['POST', '/login', { email: address, link: 'x' }],
+            ['POST', '/login/password', { email: address, password: SECRET }], ['POST', '/login/handoff', { code: 'x', verifier: VERIFIER }]
+        ]) {
+            const { status, text } = await service.api(method, path, { body, token: key });
+            answers.push([status, text]);
+        }
+        assert.equal(hashes, started, 'no calculation');
+        return { answers, calls: work.calls };
+    };
+    const mine = await tryAll(s, email, token);
+    assert.deepEqual(mine.answers, (await tryAll(off, email, token)).answers);
+    const [others, unknown] = [await tryAll(s, OTHER), await tryAll(s, UNKNOWN)];
+    assert.deepEqual([others.answers, unknown.answers], [mine.answers, mine.answers]);
+    assert.equal(others.calls, unknown.calls);
+    t.mock.restoreAll();
+    assert.deepEqual(mine.answers[0], [200, JSON.stringify(OFF)]);
+    assert.equal((await s.request(`/app/login/google?challenge=${s256(VERIFIER)}`)).status, 404);
+    waits(s, { code: 'late', challenge: s256(VERIFIER), subject: claims.sub, email });
+    assert.deepEqual(outcome(await fetchToken(s, 'late')), NOT_FOUND);
+    waits(s, { code: 'late-link', subject: claims.sub, email });
+    assert.deepEqual(outcome(await ask(s, email, { link: 'late-link' }, token)), GONE);
+    s.db.exec('DELETE FROM login_handoffs');
+    assert.deepEqual([kept(s), s.mails.length], [before, mails], 'nothing kept and no mail');
+    // A code by mail works, says nothing about other ways, and adds none.
+    const asked = await ask(s, email);
+    assert.doesNotMatch(s.mails.at(-1).text, /adgangskode|Google/);
+    s.db.prepare("INSERT INTO login_additions (login, password, provider, subject) VALUES (?, 'scrypt', 'google', ?)").run(hashOf(asked.json.loginId), claims.sub);
+    assert.equal((await verify(s, asked)).status, 200);
+    await settled();
+    assert.deepEqual([kept(s).passwords, kept(s).identities], [before.passwords, before.identities]);
+}
+
+test('closed test: whoever gets the number next is not the tester, with free access or without', async t => {
+    const s = await start(t);
+    await choose(s);
+    assert.equal((await fetchToken(s, (await google(s, AS_TESTER)).code)).status, 200);
+    await settled();
+    assert.equal((await s.api('DELETE', '/account?confirm=1', { token: tokenFor(s, TESTER) })).status, 204);
+    const next = 'next@example.com';
+    await s.appLogin(next);
+    assert.equal(idOf(s, next), 2, 'the number is used again');
+    assert.deepEqual([kept(s).passwords, kept(s).identities, s.billing.isFree(2)], [[], [], false], 'nothing is inherited');
+    s.billing.setFree(2, true);
+    const off = await s.again({});
+    s.time += 20 * 60 * 1000;
+    await closedTo(s, off, t, next, { sub: 'g-tester' });
+    for (const way of ['password', 'google']) {
+        const { status, json } = await s.api('DELETE', `/account/logins/${way}`, { token: tokenFor(s, next) });
+        assert.deepEqual([status, json.logins], [200, OFF], 'there is none to remove');
+    }
+    // The same after a new start, and the log knows why.
+    const again = await s.again(TEST);
+    assert.ok(again.logs.includes('the closed login test is closed: not the original account'));
+    assert.deepEqual(await waysOf(again), OFF);
+    // The first owner back with the same address, on another number.
+    again.time += 20 * 60 * 1000;
+    await again.appLogin(TESTER);
+    again.billing.setFree(idOf(again, TESTER), true);
+    assert.equal(idOf(again, TESTER), 3);
+    assert.deepEqual(await waysOf(again), OFF);
+});
+
+test('closed test: without free access it is closed for the right number and address too, and opens again with it', async t => {
+    const s = await start(t);
+    await choose(s);
+    await s.api('GET', '/logins');
+    s.billing.setFree(2, false);
+    const off = await s.again({});
+    s.time += 20 * 60 * 1000;
+    await closedTo(s, off, t, TESTER, AS_TESTER);
+    // A subscription is not free access.
+    s.db.prepare("INSERT INTO subscriptions (id, account_id, status, plan, ends_at, cancels) VALUES ('sub_1', 2, 'active', 'year', ?, 0)").run(s.time + 1e9);
+    assert.ok(s.billing.hasAccess(2));
+    assert.deepEqual(await waysOf(s), OFF);
+    s.billing.setFree(2, true);
+    assert.equal((await enter(s, TESTER)).status, 200);
+});
+
+test('closed test: free access that ends in the middle closes the next step', async t => {
+    const s = await start(t);
+    const begun = await steps(s);
+    const before = kept(s);
+    let release;
+    held = new Promise(resolve => { release = resolve; });
+    t.after(() => {
+        held = null;
+        release();
+    });
+    const started = hashes;
+    const waiting = enter(s, TESTER);
+    await calculations(started + 1);
+    s.billing.setFree(2, false);
+    held = null;
+    release();
+    assert.deepEqual(outcome(await waiting), WRONG, 'also while the password is being checked');
+    await allRefuse(s, begun);
+    assert.equal((await verify(s, begun.adds, begun.mail)).status, 200, 'the code still logs in');
+    assert.equal((await verify(s, begun.connects, begun.linkMail)).status, 200);
+    await settled();
+    assert.deepEqual([kept(s).passwords, kept(s).identities], [before.passwords, before.identities], 'and adds nothing');
+});
+
+test('closed test: the command in DEPLOYMENT.md makes the hash of the address as the service keeps it, and shows only that', async () => {
+    const guide = fs.readFileSync(path.join(__dirname, '../DEPLOYMENT.md'), 'utf8');
+    const [, script] = /^ *node -e '([^']*sha256[^']*)'$/m.exec(guide);
+    for (const [typed, expected] of [[' Tester@Example.com\n', `${hashOf(TESTER)}\n`], ['no address\n', 'not an email address\n']]) {
+        const child = spawn(process.execPath, ['-e', script], { cwd: path.join(__dirname, '..'), stdio: ['pipe', 'pipe', 'pipe'] });
+        let output = '';
+        for (const stream of [child.stdout, child.stderr]) stream.on('data', data => { output += data; });
+        child.stdin.end(typed);
+        await once(child, 'close');
+        assert.equal(output, expected);
+    }
+});
+
 test('closed test: somebody else is let in only when the setting names them, also with rows from the first', async t => {
     const s = await start(t);
     const begun = await steps(s);
-    const other = await s.again({ ...TEST, LOGIN_TEST_USERS: OTHER_ID });
+    s.billing.setFree(1, true);
+    const other = await s.again({ ...TEST, LOGIN_TEST_ACCOUNT: '1', LOGIN_TEST_EMAIL_SHA256: hashOf(OTHER) });
     assert.deepEqual(await waysOf(other), { password: true, google: true, apple: false });
     assert.deepEqual(outcome(await enter(other, TESTER)), WRONG);
     assert.deepEqual(outcome(await fetchToken(other, begun.code)), FAILED);
