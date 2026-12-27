@@ -8,6 +8,7 @@ const readline = require('node:readline');
 const { createAccounts } = require('./accounts');
 const { createBilling } = require('./billing');
 const { loadConfig } = require('./config');
+const { claimDatabase, cleanFiles } = require('./database-files');
 const { compact, openDatabase, transaction } = require('./db');
 const { openAccount, parseEmail } = require('./logins');
 const { createMailer } = require('./mailer');
@@ -39,7 +40,8 @@ const USAGE = `Commands:
   free-access --on               give it free access: no subscription, no end and no maximum of codes
   free-access --create           the same, and make the account first if there is none
   free-access --off              end it; the printed codes still work
-  compact                        rewrite the database file, so nothing deleted is left in it`;
+  compact                        rewrite the database file, so nothing deleted is left in it,
+                                 and delete the copy from before a migration`;
 
 // For a customer who cannot log in. It goes through the same accounts.deleteAccount as the
 // page and the app, so the rules are the same. The email comes on stdin and is never shown,
@@ -282,10 +284,13 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
         case 'free-access':
             await freeAccess(db, [subject, ...rest].filter(value => value !== undefined), { config, print, now, ...services });
             return;
-        case 'compact':
+        case 'compact': {
+            const problems = cleanFiles(db, { now: now(), night: true });
             if (!compact(db)) throw new Error('The database is rewritten, but its log was in use and can still hold deleted data. Run this again');
             print('Nothing deleted is left in the database or its log');
+            if (problems.length) throw new Error(problems.join('\n'));
             return;
+        }
         case 'delete-account':
             await deleteAccount(db, [subject, ...rest].filter(value => value !== undefined), { config, print, now, ...services });
             return;
@@ -310,6 +315,7 @@ const withoutAddresses = text => String(text).replace(/[^\s<>@]+@[^\s<>@]+/g, '[
 if (require.main === module) {
     const config = loadConfig(process.env);
     const send = withoutReviewMail(createMailer({ smtpUrl: config.mail.smtpUrl, dir: config.mail.dir, from: config.mail.from }), config.review);
+    const claim = claimDatabase(config.databasePath);
     const db = openDatabase(config.databasePath);
     const log = line => console.error(withoutAddresses(line));
     const store = config.revenuecat && createRevenueCat(config.revenuecat);
@@ -317,7 +323,7 @@ if (require.main === module) {
     run(db, process.argv.slice(2), { config, send, billing, store, log, input: readLine, print: console.log }).catch(error => {
         console.error(withoutAddresses(error.message));
         process.exitCode = 1;
-    });
+    }).finally(() => claim?.close());
 }
 
 module.exports = { run };

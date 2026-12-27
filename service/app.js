@@ -8,6 +8,7 @@ const { createAccounts, dayOf } = require('./accounts');
 const { createApi } = require('./api');
 const { createClientIp } = require('./client-ip');
 const { START_REQUEST } = require('./contract');
+const { cleanFiles } = require('./database-files');
 const { emptyLog, withoutSync } = require('./db');
 const { html } = require('./html');
 const { createIdentities } = require('./identities');
@@ -538,6 +539,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
         for (const limiter of Object.values(limits)) limiter.clean();
         links?.forget();
         safety.forget();
+        cleanFiles(db, { now: now() });
         emptyLog(db); // what was deleted since the last round
         await withdrawals.maintain();
         for (const slug of await safety.sweep()) {
