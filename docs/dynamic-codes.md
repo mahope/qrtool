@@ -163,8 +163,10 @@ again when one is mended. Anybody can read it, so it holds only what fails and a
   access. It comes at the first call, also for an event from Stripe, and ends when any call has worked.
 - `payments: no payment page could be opened for an hour or more`: at least two attempts have failed, with an hour or more from the first to
   the last, and none has worked in between, whatever the error is, for example a price that has been closed. It is for
-  few customers, where a lasting error does not give three in a day. It ends when a payment page is opened. One
-  failure alone is never an alarm, however long ago, and the portal is not in it.
+  few customers, where a lasting error does not give three in a day. It ends when a payment page is opened,
+  or a week after the last failure, so that it does not hide a new reason for good. Failures more than a week apart are not counted
+  together. One failure alone is never an alarm, and the portal is not in it. One customer whose own old page cannot be closed
+  can give it too, while others can buy.
 - `payments: payment pages not opened in the last 24 hours: 3`: customers pressed the button to buy and got the error page. Those
   who already had a subscription, and were to be sent to the portal instead, are in the number too; the account page's own button to the portal is not. It begins at three
   (`MANY_REFUSALS`), and each customer counts once for each hour of the clock. So one customer in an outage of up to an hour is

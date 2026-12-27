@@ -217,8 +217,8 @@ test('one new customer a day who cannot buy: an alarm from the first with a dead
     const price = await startService(t); // a price that has been closed
     price.stripeFails = (method, path) => method === 'POST' && path === 'checkout/sessions' && 400;
     assert.deepEqual(await oneADay(price, 10), [OK, ...Array(9).fill([503, CLOSED])]);
-    price.time += 40 * 24 * HOUR;
-    assert.deepEqual(await ask(price), [503, CLOSED], 'time alone mends nothing');
+    price.time += 5 * 24 * HOUR; // six days since the last one
+    assert.deepEqual(await ask(price), [503, CLOSED], 'it stands although nobody tries');
     price.stripeFails = null;
     assert.equal((await buy(price, await price.login('last@example.com'))).status, 303);
     assert.deepEqual(await ask(price), OK, 'a page was opened');
@@ -238,6 +238,26 @@ test('two refusals are an alarm from an hour apart, and not when a page was open
         await buy(s, cookie);
         assert.deepEqual(await ask(s), expected, String([apart, opened]));
     }
+});
+
+test('refusals more than a week apart are two outages, and the alarm ends a week after the last one', async t => {
+    const WEEK = 7 * 24 * HOUR;
+    const s = await startService(t);
+    s.stripeFails = (method, path) => method === 'POST' && path === 'checkout/sessions' && 400;
+    const press = async () => assert.equal((await buy(s, await s.login('owner@example.com'))).status, 503);
+    await press();
+    s.time += WEEK;
+    await press();
+    assert.deepEqual(await ask(s), OK, 'a week apart');
+    s.time += WEEK - 1;
+    await press();
+    assert.deepEqual(await ask(s), [503, CLOSED], 'less than a week apart');
+    s.time += WEEK - 1;
+    assert.deepEqual(await ask(s), [503, CLOSED]);
+    s.time += 1;
+    assert.deepEqual(await ask(s), OK, 'a week after the last one');
+    await press();
+    assert.deepEqual(await ask(s), OK, 'and it begins again with the next');
 });
 
 test('a portal that fails says nothing about whether a page can be opened', async t => {

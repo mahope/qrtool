@@ -449,11 +449,12 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
     const refusals = new Map(); // account and hour -> when
     const refusalsInADay = () => [...refusals.values()].filter(at => at > now() - 24 * HOUR).length;
     // The first and the last page that could not be opened since one was, or null. An hour between them is no short outage,
-    // and with few customers it can be days before there are three.
+    // and with few customers it can be days before there are three. More than a week apart they are two outages, not one.
     let shut = null;
+    const stillShut = () => shut && shut.last > now() - 7 * 24 * HOUR;
     // portal: the page was the portal, for somebody who has a subscription. That says nothing about whether others can buy.
     function noteRefusal(accountId, { portal = false } = {}) {
-        if (!portal) shut = { first: shut ? shut.first : now(), last: now() };
+        if (!portal) shut = { first: stillShut() ? shut.first : now(), last: now() };
         for (const [key, at] of refusals) if (at <= now() - 24 * HOUR) refusals.delete(key);
         const key = `${accountId} ${Math.floor(now() / HOUR)}`;
         if (!refusals.has(key)) refusals.set(key, now());
@@ -466,7 +467,7 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
         return [
             forbidden.length && `payments: Stripe refuses the key (403) for ${forbidden.join(', ')}`,
             stripe.rejected() && 'payments: Stripe does not accept the key (401)',
-            shut && shut.last - shut.first >= HOUR && 'payments: no payment page could be opened for an hour or more',
+            stillShut() && shut.last - shut.first >= HOUR && 'payments: no payment page could be opened for an hour or more',
             refused >= MANY_REFUSALS && `payments: payment pages not opened in the last 24 hours: ${refused}`
         ].filter(Boolean).join('; ') || null;
     }
