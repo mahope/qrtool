@@ -5,7 +5,7 @@ const crypto = require('node:crypto');
 const { transaction } = require('./db');
 const { HttpError } = require('./http');
 const { keepAppleTokens } = require('./identities');
-const { parseTarget, samePage, warningsAt } = require('./safety');
+const { parseTarget, sameHost, samePage, warningsOf } = require('./safety');
 
 const DAY = 24 * 60 * 60 * 1000;
 const SLUG_ALPHABET = '23456789abcdefghjkmnpqrstuvwxyz'; // no 0/o, 1/i/l
@@ -108,11 +108,11 @@ function createAccounts({ db, config, billing, safety, storeDeletions, identitie
             // Rollback version: a target that had a warning gets it back with the target, also after a
             // release at another one. One from Web Risk only when Web Risk has not just found the
             // target clean: here only the daily check and a scan delete it then. What a person
-            // has set meanwhile, a block too, stays.
+            // has set meanwhile, a block too, stays, and a person's warning holds for the whole host.
             if (current && !samePage(current.target, read.target) && current.released_target !== read.target) {
-                const earlier = warningsAt(db, code.id, read.target)
-                    .find(given => given.state_reason !== 'BLOCKLIST'
-                        && (verdict.checkedAt === null || !safety.canClear({ ...given, state: 'flagged' })));
+                const earlier = warningsOf(db, code.id)
+                    .find(given => (given.state_by === 'admin' ? sameHost(given.target, read.target) : samePage(given.target, read.target))
+                        && given.state_reason !== 'BLOCKLIST' && (verdict.checkedAt === null || !safety.canClear({ ...given, state: 'flagged' })));
                 if (earlier) {
                     db.prepare("UPDATE codes SET state = 'flagged', state_by = ?, state_reason = ? WHERE id = ? AND state_by IS NOT 'admin'")
                         .run(earlier.state_by, earlier.state_reason, code.id);

@@ -63,7 +63,8 @@ test('an earlier warning from Google does not come back when Google now finds th
 });
 
 // The same page, written in other ways.
-const SAME = ['https://shop.example.net/#a', 'https://shop.example.net/?', 'https://shop.example.net./', 'http://shop.example.net/'];
+const SAME = ['https://shop.example.net/#a', 'https://shop.example.net/?', 'https://shop.example.net./', 'http://shop.example.net/',
+    'https://SHOP.example.net:443/', 'http://shop.example.net:443/', 'https://sho%70.example.net/'];
 
 test('after a release the address with the warning gets it back in whatever way it is written', async t => {
     for (const warn of [warnedByGoogle, warnedByPerson]) {
@@ -77,8 +78,27 @@ test('after a release the address with the warning gets it back in whatever way 
         }
         for (const target of ['https://shop.example.net/?1', 'https://shop.example.net/andet', 'https://www.shop.example.net/', 'https://shop.example.net:8443/']) {
             assert.equal(await save(target), 303);
-            assert.equal(row().state, 'active', `${target} is another page`);
+            assert.equal(row().state, warn === warnedByPerson ? 'flagged' : 'active', `${target} is another page on the host`);
+            await save(CLEAN);
+            await admin(s, 'release', slug);
         }
+        assert.equal(await save('https://other.example.net/'), 303);
+        assert.equal(row().state, 'active', 'another host');
+    }
+});
+
+test('the same page written with codes for letters is the same page, and other codes are not', async t => {
+    const { s, slug, save, row } = await start(t);
+    await save('https://shop.example.net/login%2fa?b=%26');
+    s.threats.set('https://shop.example.net/login%2fa?b=%26', 'MALWARE');
+    s.time += DAY + 1;
+    await s.app.maintain();
+    s.webRiskDown = true;
+    for (const [target, state] of [['https://shop.example.net/%6Cogi%6e%2Fa?b=%26', 'flagged'], ['https://shop.example.net/login/a?b=%26', 'active'], ['https://shop.example.net/login%2fa?b=&', 'active']]) {
+        await save(CLEAN);
+        await admin(s, 'release', slug);
+        assert.equal(await save(target), 303);
+        assert.equal(row().state, state, target);
     }
 });
 
