@@ -160,7 +160,9 @@ function finish(file, begun) {
         sync(path.dirname(file));
     }
     fs.renameSync(begun, begun.replace(/\.begun$/, '.restored'));
-    sync(path.dirname(file));
+    try {
+        sync(path.dirname(file));
+    } catch { /* it is done, and if the name is lost in a power failure, the next start only gives it again */ }
     return aside;
 }
 
