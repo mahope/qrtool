@@ -398,6 +398,8 @@ test('the service itself: it answers, rehearses and is still at version 8', { ti
     assert.equal((await fetch('http://127.0.0.1:39418/k/aaaaaaa', { redirect: 'manual' })).status, 302);
     while (!/PASSED/.test(text)) await once(child.stderr, 'data');
     assert.match(text, /rehearsal of version 9: PASSED/);
+    assert.doesNotMatch(text, /database: marked/); // Docker has not asked yet
+    assert.equal((await fetch('http://127.0.0.1:39418/health')).status, 200);
     child.kill('SIGTERM');
     assert.deepEqual(await once(child, 'close'), [0, null]);
     const db = new DatabaseSync(s.file, { readOnly: true });
