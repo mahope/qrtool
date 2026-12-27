@@ -27,6 +27,15 @@ function folder(t) {
 const addAccount = (db, id, at) => db.prepare('INSERT INTO accounts (id, email, lang, created_at, app_user_id) VALUES (?, ?, \'da\', ?, ?)').run(id, `${id}@example.com`, at, `user-${id}`);
 const addCode = (db, id, account) => db.prepare("INSERT INTO codes (id, slug, account_id, name, target, created_at, updated_at) VALUES (?, ?, ?, 'x', 'https://example.com/', 1, 1)").run(id, `slug${id}`, account);
 
+// Everything that lets somebody in, on the site and in the app.
+const LOGINS = ['sessions', 'api_tokens', 'login_tokens', 'login_codes', 'login_handoffs'];
+function addLogins(db, until) {
+    db.prepare("INSERT INTO api_tokens VALUES ('app-1', 1, ?)").run(until);
+    db.prepare("INSERT INTO login_tokens VALUES ('link-1', '1@example.com', 'da', ?)").run(until);
+    db.prepare("INSERT INTO login_codes (hash, code_hash, email, lang, expires_at) VALUES ('code-1', 'x', '1@example.com', 'da', ?)").run(until);
+    db.prepare("INSERT INTO login_handoffs (hash, provider, subject, trust, lang, expires_at) VALUES ('handoff-1', 'google', '1', 'x', 'da', ?)").run(until);
+}
+
 // A database with accounts 1 and 2, a copy of it, and since then: 2 is deleted, 3 has come with a code, and 1 has logged out.
 function setUp(dir, copiedAt = Date.now()) {
     const file = path.join(dir, 'qrtool.db');
@@ -36,6 +45,7 @@ function setUp(dir, copiedAt = Date.now()) {
         addCode(db, id, id);
         db.prepare('INSERT INTO sessions VALUES (?, ?, ?)').run(`session-${id}`, id, copiedAt * 2);
     }
+    addLogins(db, copiedAt * 2);
     const copy = transaction(db, () => copyDatabase(file, examine(db), copiedAt));
     db.exec("DELETE FROM accounts WHERE id = 2; DELETE FROM sessions; INSERT INTO blocked_domains VALUES ('example.net')");
     addAccount(db, 3, copiedAt + 1);
@@ -48,7 +58,7 @@ function read(file) {
     const db = new DatabaseSync(file);
     try {
         assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
-        return { accounts: db.prepare('SELECT id FROM accounts ORDER BY id').all().map(row => row.id).join(), sessions: db.prepare('SELECT count(*) AS n FROM sessions').get().n };
+        return { accounts: db.prepare('SELECT id FROM accounts ORDER BY id').all().map(row => row.id).join(), logins: LOGINS.filter(table => db.prepare(`SELECT count(*) AS n FROM ${table}`).get().n) };
     } finally {
         db.close();
     }
@@ -69,11 +79,12 @@ const cut = (...args) => spawnSync(process.execPath, [CUT, ...args.map(String)],
 
 test('restore: the copy comes back once, and the database in use is set aside whole', t => {
     const { file, copy, copyPath } = setUp(folder(t));
+    assert.deepEqual(read(copyPath).logins, LOGINS, 'the copy has them all');
     const log = start(file, copy);
-    assert.match(log, new RegExp(`restored from ${copy}, version ${VERSION}, 6 rows`));
+    assert.match(log, new RegExp(`restored from ${copy}, version ${VERSION}, 10 rows`));
     assert.match(log, /accounts 1\/1, codes 1\/1, subscriptions 0\/0, withdrawals 0\/0/);
     assert.doesNotMatch(log, /example|slug|user-/, 'nothing from the database');
-    assert.deepEqual(read(file), { accounts: '1,2', sessions: 0 }, 'and nobody is let in who has logged out since');
+    assert.deepEqual(read(file), { accounts: '1,2', logins: [] }, 'and nobody is let in who has logged out since');
     const [aside, ...others] = files(file, '.aside-');
     assert.deepEqual(others, []);
     assert.equal(read(path.join(path.dirname(file), aside)).accounts, '1,3');
@@ -225,7 +236,11 @@ for (const way of ['kill', 'fail']) {
             assert.equal(without.status, 0, without.stdout);
             // With it: restored, once. One that was refused needs a new time.
             const refused = first.stdout.includes('NOT restored');
-            assert.equal(refused, refused && way === 'fail');
+            if (refused) {
+                assert.equal(way, 'fail');
+                assert.match(cut('none', 0, file, restore).stdout, /was refused before/);
+                assert.equal(read(file).accounts, '1,3', 'the next start does not do it after all');
+            }
             const again = cut('none', 0, file, refused ? later : restore);
             assert.equal(again.status, 0, `${first.stdout}${again.stdout}`);
             assert.equal(read(file).accounts, '1,2', first.stdout);
@@ -321,6 +336,47 @@ test('files: the copy and the database set aside are gone before the backup of t
     assert.ok(fs.existsSync(copyPath));
     cleanFiles(db, { now: Date.UTC(2026, 5, 29, 0, 31) }); // summer time
     assert.ok(!fs.existsSync(copyPath));
+});
+
+test('files: a database set aside that is still the one in use loses only its second name', t => {
+    const { file } = setUp(folder(t));
+    // A restore was killed after it had given the database its second name, and before it began.
+    const aside = `${file}.aside-20261228T110500Z`;
+    fs.linkSync(file, aside);
+    const db = openDatabase(file);
+    const before = bytes(file);
+    cleanFiles(db, { now: Date.now(), night: true });
+    assert.ok(!fs.existsSync(aside));
+    assert.equal(fs.statSync(file).nlink, 1);
+    assert.equal(bytes(file), before);
+    db.close();
+    assert.equal(read(file).accounts, '1,3');
+});
+
+test('files: nothing is deleted while a restore has begun and is not finished', t => {
+    const { file, copy } = setUp(folder(t), NOON);
+    const db = openDatabase(file);
+    t.after(() => db.close());
+    const needed = [`${file}.restoring`, `${file}.aside-20261228T110500Z`, path.join(path.dirname(file), copy)];
+    for (const name of needed.slice(0, 2)) fs.writeFileSync(name, 'x');
+    const begun = needed[2].replace(/copy$/, 'begun');
+    fs.writeFileSync(begun, 'x');
+    cleanFiles(db, { now: Date.now() + 48 * HOUR, night: true });
+    assert.ok(needed.every(name => fs.existsSync(name)));
+});
+
+test('files: after a restore and one night, nothing is left of a code or an account deleted since', t => {
+    const { file, copy } = setUp(folder(t));
+    assert.match(start(file, copy), /restored from/);
+    const db = openDatabase(file);
+    addAccount(db, 3, 1); // back with the same address
+    db.exec("DELETE FROM codes WHERE id = 1; DELETE FROM accounts WHERE id = 3");
+    cleanFiles(db, { now: Date.now() + 24 * HOUR });
+    db.exec('VACUUM; PRAGMA wal_checkpoint(TRUNCATE)');
+    db.close();
+    const all = files(file, '').map(name => fs.readFileSync(path.join(path.dirname(file), name), 'latin1')).join();
+    assert.ok(all.includes('1@example.com'));
+    for (const gone of ['slug1', '3@example.com', 'slug3']) assert.ok(!all.includes(gone), gone);
 });
 
 test('files: what a killed process left is deleted at night, but not one that is being made', t => {
