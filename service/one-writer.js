@@ -27,6 +27,9 @@ const LEND_MS = 20 * 1000;
 // Maintenance can ask others about many codes. The backup waits for it, and customers do not.
 const WORK_MS = 5 * 60 * 1000;
 const PROBLEM_MS = 60 * 1000;
+// When nobody asks for /health. Longer than Docker can take to call a container unhealthy: three checks 30 seconds apart that take 5
+// seconds each, at most 115 seconds after the start. Until then Swarm can still go back to an edition that the mark would stop.
+const MARK_MS = 3 * 60 * 1000;
 
 const isBusy = error => [5, 6].includes(error.errcode & 255);
 
@@ -94,7 +97,7 @@ const isAlive = pid => {
 };
 
 // onTake: called every time this process begins to write.
-function createWriter({ db, log, onTake = () => {}, waitMs = WAIT_MS, drainMs = DRAIN_MS, lendMs = LEND_MS, workMs = WORK_MS, problemMs = PROBLEM_MS, mostWaiting = MOST_WAITING }) {
+function createWriter({ db, log, onTake = () => {}, waitMs = WAIT_MS, drainMs = DRAIN_MS, lendMs = LEND_MS, workMs = WORK_MS, problemMs = PROBLEM_MS, markMs = MARK_MS, mostWaiting = MOST_WAITING }) {
     const counted = new Map(); // `${slug} ${day}` -> scans that are not in the database yet
     const waiting = new Set(); // functions that take an error or nothing
     let state = 'reads'; // or 'writes', 'drains', 'lent', 'stopped'
@@ -106,14 +109,28 @@ function createWriter({ db, log, onTake = () => {}, waitMs = WAIT_MS, drainMs = 
     let working = null; // maintenance under way
     let lending = false;
     let marked = false;
+    let reserve = null;
 
     // Before the first /health that says ok, because Swarm tells the older one to stop at that: from then on no new one can
-    // take its place. Not sooner: if this process dies while it starts, the older one goes on, and has to be able to start again.
+    // take its place. Not sooner: if this process dies while it starts, the older one goes on or comes back, and has to be able to
+    // start. That is also so when this one has the database alone: until the mark is there, the lock keeps others out.
     // Once, so that `admin.js allow-older` is not undone by the next /health.
     function mark() {
         if (marked) return;
         shutOutOlder(db, log);
         marked = true;
+        clearTimeout(reserve);
+    }
+
+    function markLater() {
+        reserve = setTimeout(() => {
+            try {
+                mark();
+            } catch (error) {
+                log(`database: not marked yet: ${error.message}`);
+                markLater();
+            }
+        }, markMs).unref();
     }
 
     // Slugs, not ids: the owner may have deleted the code meanwhile, and an id is used again.
@@ -133,7 +150,7 @@ function createWriter({ db, log, onTake = () => {}, waitMs = WAIT_MS, drainMs = 
     const total = () => [...counted.values()].reduce((sum, count) => sum + count, 0);
 
     function begin() {
-        mark(); // nobody may have asked for /health yet
+        if (!marked && !reserve) markLater();
         state = 'writes';
         holds = true;
         log('database: this process has it alone and writes');
@@ -208,6 +225,7 @@ function createWriter({ db, log, onTake = () => {}, waitMs = WAIT_MS, drainMs = 
         // Given directly to `docker exec` the command has no shell, and its parent is 0. No backup comes after it then.
         if (!Number.isInteger(until) || until <= 1 || !isAlive(until)) return;
         if (lending || state !== 'writes') throw new Error('The database cannot be read by the backup now. Run this again');
+        mark(); // the lock is let go of
         lending = true;
         try {
             await giveAway(until);
@@ -258,6 +276,7 @@ function createWriter({ db, log, onTake = () => {}, waitMs = WAIT_MS, drainMs = 
     function stop() {
         state = 'stopped';
         clearTimeout(timer);
+        clearTimeout(reserve);
         for (const go of waiting) go(new HttpError(503, 'waitedTooLong'));
         saveScans();
     }

@@ -130,6 +130,8 @@ Databasen til `dynamisk` er mærket, når en udgave med `service/one-writer.js` 
 - **Når appens gren skiftes, bliver den stående.** Peger den stadig på en gammel gren, tager næste udrulning den, også når du kun ville ændre en variabel. Læs grenen i Dokploy før hver udrulning.
 - Er databasen på version 9, kan `rollback/dynamisk-44c11656-guard` ikke starte. Vejen tilbage er da en af de to andre.
 
+Mærket kommer først ved Dockers første sundhedstjek. Fra Docker 25 sker det ca. 5 sekunder efter starten, på ældre versioner først efter ca. 30 sekunder. **Versionen på serveren er ikke målt; regn med 30 sekunder.** Rør intet andet imens, for indtil da kan en ekstra `44c11656` stadig starte, hvis den gamle kører. Har den nye databasen alene, holder låsen alle andre ude, også før mærket. Spørger ingen på `/health`, sætter den selv mærket, når den har haft databasen i 3 minutter. Sundhedstjekket fra `service/Dockerfile` skal være slået til: uden det stopper Swarm den gamle, før mærket er der.
+
 **Dør denne udgave lige efter sit første `ok`, mens en gammel `44c11656` kører alene videre,** er databasen mærket, og den gamle kan ikke starte igen, hvis den stopper. Udrul denne gren igen med det samme. Kan det ikke lade sig gøre, så se, at denne udgave er helt væk, og at der kører præcis én gammel, og fjern mærket derfra:
 `docker exec <den gamle container> node -e "new (require('node:sqlite').DatabaseSync)('/data/qrtool.db').exec('PRAGMA user_version = 8')"`
 
