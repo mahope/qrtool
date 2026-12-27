@@ -79,6 +79,7 @@ app.js                       Værktøjets logik på forsiden og typesiderne: teg
 style.css, fonts/            Fælles udseende (se docs/design.md)
 lib/site.js                  Alle sider: tema, visning (tekststørrelse, kontrast) og mobilmenu
 lib/qr-scan.js               Scannerens logik
+lib/qr-check.js              Tjekket i guiden om koder, der udløber: går koden gennem en kendt tjeneste?
 lib/*.js (øvrige)            Kopierede tredjepartsbiblioteker
 en/                          Engelsk spejl
 guides/                      Danske guider (engelske i en/guides/)

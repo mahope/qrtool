@@ -16,9 +16,9 @@ const read = file => fs.readFileSync(file, 'utf8');
 const { DONE, SOURCES, render, urlOf } = require('../app-pages');
 
 const EXPECTED = [
-    '/app/guides/', '/app/guides/sikre-qr-koder', '/app/guides/qr-koder-til-restauranter', '/app/guides/qr-koder-til-events', '/app/guides/visitkort-med-qr-kode',
+    '/app/guides/', '/app/guides/sikre-qr-koder', '/app/guides/kan-en-qr-kode-udloebe', '/app/guides/qr-koder-til-restauranter', '/app/guides/qr-koder-til-events', '/app/guides/visitkort-med-qr-kode',
     '/app/om-qr-tool', '/app/privatlivspolitik', '/app/cookiepolitik', '/app/vilkaar', '/app/slet-konto', '/app/faerdig',
-    '/app/en/guides/', '/app/en/guides/qr-code-safety', '/app/en/guides/qr-codes-for-restaurants', '/app/en/guides/qr-codes-for-events', '/app/en/guides/business-cards-with-qr-code',
+    '/app/en/guides/', '/app/en/guides/qr-code-safety', '/app/en/guides/do-qr-codes-expire', '/app/en/guides/qr-codes-for-restaurants', '/app/en/guides/qr-codes-for-events', '/app/en/guides/business-cards-with-qr-code',
     '/app/en/about', '/app/en/privacy-policy', '/app/en/cookie-policy', '/app/en/terms', '/app/en/delete-account', '/app/en/done'
 ];
 
