@@ -2,21 +2,24 @@
 
 // Starts the service's database in a process of its own and cuts it off at one step: `kill` ends the process with
 // SIGKILL just before the step, `fail` makes the step fail as on a full disk. A step is every call that changes a file.
-// Run by service-migration, service-restore and service-step: node test/helpers/cut.js <kill|fail|wait> <step> <file> [copy]
+// `full` lets nothing be written from that step on, only renamed or deleted, and `slow` holds the step up for 20 seconds.
+// Run by service-migration, service-restore and service-step: node test/helpers/cut.js <kill|fail|full|slow|wait> <step> <file> [value of RESTORE_DATABASE_COPY]
 // With `wait` nothing is cut off, and the process stays until its input ends.
 if (require.main === module && process.argv.length > 2) { // `node --test` starts every file in this folder
     const fs = require('node:fs');
     const { DatabaseSync } = require('node:sqlite');
-    const [, , way, at, file, copy] = process.argv;
+    const [, , way, at, file, restore] = process.argv;
     let step = 0;
     const before = name => {
         step += 1;
-        if (way === 'wait' || step !== Number(at)) return;
+        const writes = /^(copy|write|append|VACUUM)/.test(name);
+        if (way === 'wait' || (way === 'full' ? step < Number(at) || !writes : step !== Number(at))) return;
         console.log(`cut at ${step}: ${name}`);
         if (way === 'kill') process.kill(process.pid, 'SIGKILL');
+        if (way === 'slow') return void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20_000);
         throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' });
     };
-    for (const name of ['renameSync', 'linkSync', 'copyFileSync', 'writeFileSync', 'fsyncSync', 'rmSync']) {
+    for (const name of ['renameSync', 'linkSync', 'copyFileSync', 'writeFileSync', 'appendFileSync', 'fsyncSync', 'rmSync']) {
         const real = fs[name];
         fs[name] = (...args) => {
             if (name !== 'rmSync' || fs.existsSync(args[0])) before(name);
@@ -37,8 +40,8 @@ if (require.main === module && process.argv.length > 2) { // `node --test` start
     const { RUNS_ON, openDatabase } = require('../../service/db');
     const log = line => console.log(line);
     try {
-        const claim = claimDatabase(file, { copy, runsOn: RUNS_ON, log });
-        const db = openDatabase(file, { log });
+        const claim = claimDatabase(file, { restore, runsOn: RUNS_ON, log });
+        const db = openDatabase(file, { log, killMs: way === 'slow' ? 700 : undefined });
         console.log('open');
         if (way === 'wait') {
             process.stdin.on('end', () => { db.close(); claim.close(); }).resume();

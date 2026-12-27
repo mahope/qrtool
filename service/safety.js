@@ -85,8 +85,11 @@ const samePage = (a, b) => a === b || pageOf(a) === pageOf(b);
 const hostOf = target => new URL(target).hostname.replace(/\.$/, '').replace(/^www\./, '');
 const sameHost = (a, b) => hostOf(a) === hostOf(b);
 
-// The warnings a code has got, a person's first.
-const warningsOf = (db, id) => db.prepare('SELECT * FROM warnings WHERE code_id = ? ORDER BY state_by').all(id);
+// At version 8 (STAYS_ON in db.js) there is no such table and nothing to remember.
+const remembers = db => Boolean(db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'warnings'").get());
+// The warnings a code has got, a person's first. With id = null those of all codes.
+const warningsOf = (db, id) => (!remembers(db) ? []
+    : id === null ? db.prepare('SELECT * FROM warnings').all() : db.prepare('SELECT * FROM warnings WHERE code_id = ? ORDER BY state_by').all(id));
 
 function forgetWarnings(db, id, target, by = ['admin', 'auto']) {
     for (const row of warningsOf(db, id)) {
@@ -156,7 +159,7 @@ function createSafety({ db, webRisk, log, now }) {
         const given = warningsOf(db, code.id).filter(row => row.state_by === code.state_by);
         const here = row => samePage(row.target, code.target);
         if (code.state_by !== 'admin') return given.some(row => row.state_reason === 'BLOCKLIST' && code.state_reason === 'BLOCKLIST' && here(row)) ? 'warning' : null;
-        if (given.some(here)) return 'warning';
+        if (given.some(here) || !remembers(db)) return 'warning';
         return given.some(row => sameHost(row.target, code.target)) ? 'sameHost' : 'moved';
     }
 
@@ -164,7 +167,7 @@ function createSafety({ db, webRisk, log, now }) {
     // the address as the page a visitor sees.
     function ownerNotice(code, open) {
         const clears = canClear(code);
-        const about = ourWarning(code) ?? (warningsOf(db, code.id).some(row => samePage(row.target, code.target)) ? 'warning' : 'moved');
+        const about = ourWarning(code) ?? (!remembers(db) || warningsOf(db, code.id).some(row => samePage(row.target, code.target)) ? 'warning' : 'moved');
         if (about !== 'warning') return ['flaggedEarlier', ...(!clears ? ['flaggedUntilUs'] : open ? ['flaggedRecheck'] : [])];
         if (!clears) return ['flaggedStays'];
         return open ? ['flaggedNotice', 'flaggedRecheck'] : ['flaggedEnded'];
@@ -182,8 +185,8 @@ function createSafety({ db, webRisk, log, now }) {
     }
 
     // Whether a person has marked this page in another code than this one.
-    const markedElsewhere = (target, id) => db.prepare("SELECT target FROM warnings WHERE state_by = 'admin' AND code_id IS NOT ?").all(id)
-        .some(row => samePage(row.target, target));
+    const markedElsewhere = (target, id) => warningsOf(db, null)
+        .some(row => row.state_by === 'admin' && row.code_id !== id && samePage(row.target, target));
 
     // Returns whether the code was flagged.
     function record(code, result) {
@@ -256,4 +259,4 @@ function createSafety({ db, webRisk, log, now }) {
     return { check, recheck, refused, canClear, ourWarning, ownerNotice, earlierWarning, markedElsewhere, foundClean, sweep, renew, remember, known, forget };
 }
 
-module.exports = { SHORTENERS, createSafety, createWebRisk, forgetWarnings, parseTarget, samePage, within };
+module.exports = { SHORTENERS, createSafety, createWebRisk, forgetWarnings, parseTarget, samePage, warningsOf, within };

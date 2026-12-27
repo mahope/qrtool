@@ -15,7 +15,7 @@ const { createMailer } = require('./mailer');
 const mails = require('./mails');
 const { createRevenueCat } = require('./revenuecat');
 const { withoutReviewMail } = require('./review');
-const { forgetWarnings, samePage, within } = require('./safety');
+const { forgetWarnings, samePage, warningsOf, within } = require('./safety');
 const { createStoreDeletions } = require('./store-deletions');
 const { strings } = require('./strings');
 const { createStripe } = require('./stripe');
@@ -182,7 +182,7 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
             if (retired) print(`${code.slug} deleted${code.blocked ? ', was blocked' : ''}`);
             else print(`${code.slug} ${code.state}${code.state_reason ? ` (${code.state_by}: ${code.state_reason})` : ''}\n${code.target}`);
             if (!retired) print(`Mark of this address: ${markOf(code.target)}`);
-            for (const w of retired ? [] : db.prepare('SELECT * FROM warnings WHERE code_id = ? AND target <> ?').all(code.id, code.target)) {
+            for (const w of retired ? [] : warningsOf(db, code.id).filter(given => given.target !== code.target)) {
                 print(`Earlier warning (${w.state_by}: ${w.state_reason}) at ${w.target}\nMark of that address: ${markOf(w.target)}`);
             }
             for (const r of db.prepare('SELECT * FROM reports WHERE slug = ? ORDER BY id').all(code.slug)) {
@@ -204,7 +204,7 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
             // also be released after the code has left it: until then no other code can use it.
             const { code, target } = transaction(db, () => {
                 const code = find(subject);
-                const targets = [code.target, ...db.prepare('SELECT target FROM warnings WHERE code_id = ?').all(code.id).map(row => row.target)];
+                const targets = [code.target, ...warningsOf(db, code.id).map(row => row.target)];
                 const target = targets.find(one => markOf(one) === reason);
                 if (!target) throw new Error(`Nothing is released. ${code.slug} leads to\n${code.target}\nMark of this address: ${markOf(code.target)}`);
                 const here = samePage(target, code.target);
@@ -285,10 +285,9 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
             await freeAccess(db, [subject, ...rest].filter(value => value !== undefined), { config, print, now, ...services });
             return;
         case 'compact': {
-            const problems = cleanFiles(db, { now: now(), night: true });
+            cleanFiles(db, { now: now(), night: true });
             if (!compact(db)) throw new Error('The database is rewritten, but its log was in use and can still hold deleted data. Run this again');
             print('Nothing deleted is left in the database or its log');
-            if (problems.length) throw new Error(problems.join('\n'));
             return;
         }
         case 'delete-account':
@@ -316,7 +315,7 @@ if (require.main === module) {
     const config = loadConfig(process.env);
     const send = withoutReviewMail(createMailer({ smtpUrl: config.mail.smtpUrl, dir: config.mail.dir, from: config.mail.from }), config.review);
     const claim = claimDatabase(config.databasePath);
-    const db = openDatabase(config.databasePath);
+    const db = openDatabase(config.databasePath, { migrate: false });
     const log = line => console.error(withoutAddresses(line));
     const store = config.revenuecat && createRevenueCat(config.revenuecat);
     const billing = createBilling({ db, config, send, log, now: Date.now, store, stripe: createStripe(config.stripe) });

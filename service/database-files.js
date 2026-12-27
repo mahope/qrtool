@@ -4,8 +4,10 @@
 // each of them is deleted. docs/dynamic-codes.md, "Migrations and the way back", has the whole story.
 //
 //   qrtool.db.v8-20261227T120000Z-<hash>.copy      made just before the database left version 8
-//   qrtool.db.v8-20261227T120000Z-<hash>.restored  that copy has been taken back once; names only
-//   qrtool.db.aside-<time of the copy>-<now>       the database that was in use until then
+//   qrtool.db.v8-20261227T120000Z-<hash>.begun     that copy is being taken back, and the next start does the rest
+//   qrtool.db.v8-20261227T120000Z-<hash>.restored  it has been taken back, once
+//   qrtool.db.aside-20261227T130000Z               the database that was in use until then
+//   qrtool.db.refused                              values of RESTORE_DATABASE_COPY that are not tried again
 //   qrtool.db.lock                                 always empty; who uses the database is seen by its lock
 //
 // Nothing here logs what is in the database: only names of files, sizes, versions and numbers.
@@ -16,9 +18,8 @@ const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 
 const HOUR = 60 * 60 * 1000;
-// `compact` deletes the copies every night, before the volume is backed up. This is for when it does not run.
-const COPY_KEEP_MS = 24 * HOUR;
-const ASIDE_KEEP_MS = 7 * 24 * HOUR;
+// How far ahead the time in RESTORE_DATABASE_COPY may be. It ends the matter when a refusal cannot be written down.
+const AHEAD_MS = 2 * HOUR;
 const MOST_COPIES = 3;
 const SPARE_BYTES = 16 * 1024 * 1024;
 const BUSY_MS = 5000;
@@ -27,7 +28,12 @@ const SIDES = ['-wal', '-shm', '-journal'];
 const stampOf = ms => `${new Date(ms).toISOString().slice(0, 19).replace(/[-:]/g, '')}Z`;
 const timeOf = stamp => Date.parse(stamp.replace(/^(....)(..)(..)T(..)(..)(..)Z$/, '$1-$2-$3T$4:$5:$6Z'));
 const COPY = /^\.v(?<version>\d+)-(?<stamp>\d{8}T\d{6}Z)-(?<hash>[0-9a-f]{16})\.copy$/;
-const ASIDE = /^\.aside-(?<copied>\d{8}T\d{6}Z)-(?<stamp>\d{8}T\d{6}Z)$/;
+const ASIDE = /^\.aside-(?<stamp>\d{8}T\d{6}Z)$/;
+
+// The night a time belongs to: a new one begins at 02:30 in Copenhagen. The service cleans up every 10 minutes, so
+// that is done before `compact` at 03:20 and the backup at 03:35.
+const COPENHAGEN = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Copenhagen', dateStyle: 'short', timeStyle: 'medium' });
+const nightOf = ms => Math.floor((Date.parse(`${COPENHAGEN.format(ms).replace(' ', 'T')}Z`) - 2.5 * HOUR) / (24 * HOUR));
 
 const isBusy = error => [5, 6].includes(error.errcode & 255);
 // SQLite's own message can name a table; the general one for the number cannot name anything else either.
@@ -134,26 +140,18 @@ function copyDatabase(file, before, now) {
     }
 }
 
-const markOf = (file, name) => path.join(path.dirname(file), name.replace(/\.copy$/, '.restored'));
-
-function writeMark(mark, content) {
-    fs.writeFileSync(`${mark}.new`, JSON.stringify(content), { flush: true });
-    fs.renameSync(`${mark}.new`, mark);
-    sync(path.dirname(mark));
-}
-
-const readMark = mark => (fs.existsSync(mark) ? JSON.parse(fs.readFileSync(mark, 'utf8')) : null);
+const markOf = (file, name, end) => path.join(path.dirname(file), name.replace(/\.copy$/, end));
 
 function unfinished(file) {
     const base = path.basename(file);
-    return fs.readdirSync(path.dirname(file)).filter(name => name.startsWith(`${base}.v`) && name.endsWith('.restored'))
-        .map(name => path.join(path.dirname(file), name)).find(mark => !readMark(mark).finished);
+    const name = fs.readdirSync(path.dirname(file)).find(one => one.startsWith(`${base}.v`) && one.endsWith('.begun'));
+    return name && path.join(path.dirname(file), name);
 }
 
 // From here on it only goes forward: a process that is killed is followed by one that does the rest. Until the
-// rename at the end the old database is in its place, and after it the copy is.
-function finish(file, mark) {
-    const { aside } = readMark(mark);
+// rename of the copy the old database is in its place, and after it the copy is. Only renames, which a full disk allows.
+function finish(file, begun) {
+    const aside = fs.readFileSync(begun, 'utf8');
     const ready = `${file}.restoring`;
     if (fs.existsSync(ready)) {
         // The log of one database must never be read into another. There only is one when the old one cannot be read.
@@ -161,7 +159,8 @@ function finish(file, mark) {
         fs.renameSync(ready, file);
         sync(path.dirname(file));
     }
-    writeMark(mark, { aside, finished: true });
+    fs.renameSync(begun, begun.replace(/\.begun$/, '.restored'));
+    sync(path.dirname(file));
     return aside;
 }
 
@@ -194,7 +193,7 @@ function compare(file, copy) {
 // Everything that can be refused is refused before anything is changed.
 function begin(file, name, { runsOn, log, now }) {
     const copy = path.join(path.dirname(file), name);
-    const { version, stamp, hash } = COPY.exec(name.slice(path.basename(file).length)).groups;
+    const { version, hash } = COPY.exec(name.slice(path.basename(file).length)).groups;
     if (!fs.existsSync(copy)) throw new Error('there is no such copy');
     if (!runsOn.includes(Number(version))) throw new Error(`it is at version ${version}, and this edition runs on ${runsOn.join(' and ')}`);
     if (hashOf(copy) !== hash) throw new Error('the copy is damaged: its content is not what its name says');
@@ -244,64 +243,89 @@ function begin(file, name, { runsOn, log, now }) {
     } catch (error) {
         difference = `the old database cannot be compared: ${reasonOf(error)}`;
     }
-    // The old database gets its second name first, so that nothing after the mark needs more than a rename.
-    const mark = markOf(file, name);
-    const old = `${file}.aside-${stamp}-${stampOf(now)}`;
+    // The old database gets its second name first, so that nothing after `.begun` needs more than a rename.
+    const begun = markOf(file, name, '.begun');
+    const old = `${file}.aside-${stampOf(now)}`;
     try {
         // Left by one that was killed in this same second.
         if (fs.existsSync(old) && fs.statSync(old).ino === fs.statSync(file).ino) fs.rmSync(old);
         if (fs.existsSync(file)) fs.linkSync(file, old);
-        writeMark(mark, { aside: path.basename(old), finished: false });
+        fs.writeFileSync(`${begun}.new`, path.basename(old), { flush: true });
+        fs.renameSync(`${begun}.new`, begun);
+        sync(path.dirname(file));
     } catch (error) {
-        if (fs.existsSync(mark)) throw error; // it has begun, and the next start does the rest
-        for (const made of [ready, `${mark}.new`]) fs.rmSync(made, { force: true });
+        if (fs.existsSync(begun)) throw error; // it has begun, and the next start does the rest
+        for (const made of [ready, `${begun}.new`]) fs.rmSync(made, { force: true });
         // Never one that holds another database.
         if (error.code !== 'EEXIST') fs.rmSync(old, { force: true });
         throw error;
     }
-    const aside = finish(file, mark);
+    const aside = finish(file, begun);
     log(`database: restored from ${name}, version ${version}, ${facts.total} rows. The old one is ${aside}`);
     log(`database: ${difference}`);
 }
 
+// RESTORE_DATABASE_COPY is <name of the copy>@<until when it may be tried>, such as ….copy@2026-12-27T14:30Z.
+function readRestore(file, value) {
+    const base = path.basename(file);
+    const [, copy, time] = /^(.*)@(\d{4}-\d\d-\d\dT\d\d:\d\dZ)$/.exec(value) ?? [];
+    const until = Date.parse(time);
+    return copy?.startsWith(base) && COPY.test(copy.slice(base.length)) && until ? { copy, time, until } : {};
+}
+
+// A refusal is final for this value: a restart in the afternoon must not put this morning's copy back. Another try takes
+// a new time, set by a person. A process that was killed has refused nothing, so the next start tries again until the time.
+const refusedOf = file => (fs.existsSync(`${file}.refused`) ? fs.readFileSync(`${file}.refused`, 'utf8').split('\n') : []);
+
 // Called once, before the service opens the database, and kept by the caller for as long as the process runs: the lock
 // tells a restore in another process that this one uses the database. The system lets go of it when the process
 // ends, however it ends.
-// copy: the name of the one copy to take back, from RESTORE_DATABASE_COPY. It works once: the mark beside it stays.
-function claimDatabase(file, { copy = null, runsOn = [], log = () => {}, now = Date.now() } = {}) {
+// restore: the value of RESTORE_DATABASE_COPY. A copy is taken back once: the mark beside it stays.
+function claimDatabase(file, { restore = null, runsOn = [], log = () => {}, now = Date.now() } = {}) {
     if (file === ':memory:') return null;
-    const base = path.basename(file);
     const lock = new DatabaseSync(`${file}.lock`);
     lock.exec(`PRAGMA busy_timeout = ${BUSY_MS}`);
-    const used = () => Boolean(copy && fs.existsSync(markOf(file, copy)) && readMark(markOf(file, copy)).finished);
-    if (copy && !(copy.startsWith(base) && COPY.test(copy.slice(base.length)))) {
-        log('database: NOT restored, RESTORE_DATABASE_COPY is not the name of a copy. The database is as it was');
-        copy = null;
-    }
-    let restored = false;
-    if (unfinished(file) || (copy && !used())) {
+    const { copy, time, until } = restore ? readRestore(file, restore) : {};
+    const used = () => Boolean(copy && fs.existsSync(markOf(file, copy, '.restored')));
+    const REMOVE = 'Remove RESTORE_DATABASE_COPY';
+    const DONE = `database: ${copy} has been restored once and is not used again. ${REMOVE}`;
+    const refuse = why => {
+        log(`database: NOT restored, ${why}. The database is as it was. This is not tried again: for a new try, set a new time. ${REMOVE}`);
+        try {
+            fs.appendFileSync(`${file}.refused`, `${restore}\n`, { flush: true });
+        } catch (error) {
+            log(`database: that was not remembered (${reasonOf(error)}), so a restart tries again until ${time}. ${REMOVE} now`);
+        }
+    };
+    let wanted = false;
+    if (restore && !copy) log(`database: NOT restored, RESTORE_DATABASE_COPY is not the name of a copy and a time, <copy>@2026-12-27T14:30Z. ${REMOVE}`);
+    else if (used()) log(DONE);
+    else if (copy && refusedOf(file).includes(restore)) log(`database: NOT restored, this value was refused before and is not tried again. ${REMOVE}`);
+    else if (copy && until <= now) log(`database: NOT restored, the time in RESTORE_DATABASE_COPY has passed. ${REMOVE}`);
+    else if (copy && until > now + AHEAD_MS) refuse('the time in RESTORE_DATABASE_COPY is more than 2 hours ahead');
+    else wanted = Boolean(copy);
+    if (unfinished(file) || wanted) {
+        // This start stops. The system starts the service again, so the restore happens as soon as the other process is
+        // gone, which is what a person who has just set the variable wants. After the time it no longer does.
+        const inUse = error => new Error(`database: not restored yet, another process uses it (${reasonOf(error)}). The next start tries again${wanted ? ` until ${time}` : ''}`);
         try {
             lock.exec('BEGIN EXCLUSIVE');
         } catch (error) {
-            // Another one may just have done it. If not, stop: waiting for a later start would restore at a time nobody expects.
-            if (!isBusy(error) || unfinished(file) || !used()) throw new Error(`database: not restored, another process uses it (${reasonOf(error)}). Stop the service first`);
+            if (!isBusy(error) || unfinished(file) || !used()) throw inUse(error); // or another one has just done it
         }
         try {
-            const mark = unfinished(file);
-            if (mark) log(`database: finished a restore that was cut off. The old one is ${finish(file, mark)}`);
-            if (lock.isTransaction && copy && !used()) begin(file, copy, { runsOn, log, now });
-            restored = lock.isTransaction;
+            const begun = unfinished(file);
+            if (begun) log(`database: finished a restore that was cut off. The old one is ${finish(file, begun)}`);
+            if (wanted && used()) log(DONE);
+            else if (wanted) begin(file, copy, { runsOn, log, now });
         } catch (error) {
-            if (isBusy(error)) throw new Error('database: not restored, another process uses it. Stop the service first');
+            if (isBusy(error)) throw inUse(error);
             // The printed codes come first: the service goes on with the database it has.
             if (unfinished(file)) throw error;
-            log(`database: NOT restored, ${reasonOf(error)}. The database is as it was`);
+            refuse(reasonOf(error));
         } finally {
             if (lock.isTransaction) lock.exec('COMMIT');
         }
-    }
-    if (copy && !restored && used()) {
-        log(`database: ${copy} has been restored once and is not used again. Remove RESTORE_DATABASE_COPY`);
     }
     lock.exec('BEGIN');
     lock.prepare('SELECT count(*) FROM sqlite_schema').get(); // takes the shared lock
@@ -309,55 +333,28 @@ function claimDatabase(file, { copy = null, runsOn = [], log = () => {}, now = D
 }
 
 // What the start says about the files, so that the name to restore can be read in the log.
-function listFiles(file) {
+function listFiles(file, runsOn) {
     if (file === ':memory:') return [];
-    return [...besides(file, COPY).map(({ name }) => `database: ${name} can be restored until tonight`),
-        ...besides(file, ASIDE).map(({ name, stamp }) => `database: ${name} is deleted ${new Date(timeOf(stamp) + ASIDE_KEEP_MS).toISOString().slice(0, 10)}`)];
+    return [...besides(file, COPY).map(({ name, version }) => `database: ${name} can be restored ${runsOn.includes(Number(version))
+        ? 'by this edition, until 02:30 tonight' : `until 02:30 tonight, but not by this edition: only by one that runs on version ${version}`}`),
+    ...besides(file, ASIDE).map(({ name }) => `database: ${name} is deleted at 02:30 tonight`)];
 }
 
-// Takes the accounts out of a database set aside that have been deleted since: the ones the copy had and `db` has not.
-function forgetDeleted(aside, copiedAt, db) {
-    const kept = new Set(db.prepare('SELECT app_user_id FROM accounts').all().map(account => account.app_user_id));
-    const old = new DatabaseSync(aside);
-    try {
-        old.exec('PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON');
-        const gone = old.prepare('SELECT id, app_user_id FROM accounts WHERE created_at < ?').all(copiedAt).filter(account => !kept.has(account.app_user_id));
-        for (const { id } of gone) old.prepare('DELETE FROM accounts WHERE id = ?').run(id);
-        if (gone.length) old.exec('VACUUM');
-    } finally {
-        old.close();
-    }
-}
-
-// Every 10 minutes, and with night = true from `compact`, which runs just before the nightly backups. The site promises
-// that what is deleted is out of the backups after 30 days, and they are kept for 30 days, so no copy may last
-// a night. Returns what a person must look at.
+// Every 10 minutes, and with night = true from `compact`. The site promises that what is deleted is out of the backups
+// after 30 days, and they are kept for 30 days, so neither a copy nor a database set aside may be there when the volume
+// is backed up at night. Either way is enough: this does not depend on `compact`, nor `compact` on the service.
 function cleanFiles(db, { now, night = false }) {
     const file = db.location();
-    if (!file) return []; // in memory
-    const problems = [];
-    for (const { path: copy, stamp } of besides(file, COPY)) if (night || now - timeOf(stamp) > COPY_KEEP_MS) remove(copy);
-    if (night) {
-        for (const left of [`${file}.partial`, !unfinished(file) && `${file}.restoring`]) {
-            // Not one that is being made.
-            if (left && fs.existsSync(left) && now - fs.statSync(left).mtimeMs > HOUR) remove(left);
-        }
+    if (!file || unfinished(file)) return; // in memory, or a restore needs them
+    const old = ms => night || nightOf(ms) < nightOf(now);
+    for (const { path: one, stamp } of [...besides(file, COPY), ...besides(file, ASIDE)]) if (old(timeOf(stamp))) remove(one);
+    // What a killed process left, but not what is being made.
+    const base = path.basename(file);
+    for (const name of fs.readdirSync(path.dirname(file)).filter(one => ['.partial', '.restoring', '.trial'].some(part => one.startsWith(base + part)))) {
+        const left = path.join(path.dirname(file), name);
+        const { mtimeMs } = fs.statSync(left, { throwIfNoEntry: false }) ?? {};
+        if (mtimeMs && old(mtimeMs) && now - mtimeMs > HOUR) fs.rmSync(left, { force: true });
     }
-    for (const { name, path: aside, stamp, copied } of besides(file, ASIDE)) {
-        if (fs.statSync(aside).ino === fs.statSync(file).ino) {
-            // A restore was cut off before it began: this is only a second name of the database in use.
-            if (night && !unfinished(file)) fs.rmSync(aside);
-        } else if (now - timeOf(stamp) > ASIDE_KEEP_MS) {
-            remove(aside);
-        } else if (night) {
-            try {
-                forgetDeleted(aside, timeOf(copied), db);
-            } catch (error) {
-                problems.push(`${name} cannot be cleaned of deleted accounts (${reasonOf(error)}): delete it within 30 days of the first deletion, and the backups that hold it`);
-            }
-        }
-    }
-    return problems;
 }
 
 module.exports = { claimDatabase, cleanFiles, copyDatabase, examine, listFiles, reasonOf, remove, versionOf };

@@ -8,8 +8,8 @@ const { createAccounts, dayOf } = require('./accounts');
 const { createApi } = require('./api');
 const { createClientIp } = require('./client-ip');
 const { START_REQUEST } = require('./contract');
-const { cleanFiles } = require('./database-files');
-const { emptyLog, withoutSync } = require('./db');
+const { cleanFiles, versionOf } = require('./database-files');
+const { MIGRATIONS, emptyLog, withoutSync } = require('./db');
 const { html } = require('./html');
 const { createIdentities } = require('./identities');
 const { HttpError, createLimiter, createNetworkLimiter, readBody } = require('./http');
@@ -450,6 +450,8 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
         return reply(res, 200, 'ok', { 'Content-Type': 'text/plain' });
     }
 
+    const notMigrated = () => (versionOf(db) < MIGRATIONS.length
+        ? `the database is still at version ${versionOf(db)}: the log says why at the start, deploy the edition from before this one` : null);
     // Apart from /health, which restarts the container when it fails: these are for a person to look at.
     const healthOf = part => (req, res) => {
         const problem = part.problem();
@@ -496,7 +498,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
         ['POST', /^\/revenuecat\/webhook$/, storeWebhook],
         ['GET', /^\/health$/, health],
         // The shop's problems are here too, because this one is watched: a new address would need a new monitor.
-        ['GET', /^\/health\/withdrawals$/, healthOf({ problem: () => [withdrawals.problem(), billing.problem()].filter(Boolean).join('; ') || null })],
+        ['GET', /^\/health\/withdrawals$/, healthOf({ problem: () => [withdrawals.problem(), billing.problem(), notMigrated()].filter(Boolean).join('; ') || null })],
         ['GET', /^\/health\/store-deletions$/, healthOf(storeDeletions)],
         ['GET', /^\/health\/limits$/, healthOf({ problem: () => Object.values(limits).map(limiter => limiter.problem()).find(Boolean) || null })],
         ['GET', /^\/health\/logins$/, healthOf({ problem: () => identities.problem() || logins.problem() })],

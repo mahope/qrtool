@@ -101,15 +101,17 @@ Fra og med udgaven med `secure_delete` skriver tjenesten nuller over det, der sl
    Den skal skrive `Nothing deleted is left in the database or its log`. Skriver den, at loggen var i brug, eller `database is locked`, så kør den igen. Går den galt, er databasen uændret.
 3. Tjek `/health` og en trykt kode.
 4. Tag en ny backup med kommandoen i punkt 7. Den overskriver `/data/backup.db`, som ellers stadig har det slettede.
-5. De gamle kopier i Object Storage forsvinder af sig selv efter 30 dage. Kopien fra før en migration sletter `compact` selv. Slet kopier, der er taget i hånden, også `foer-tilbagerulning.db` med `-shm` og `-wal`, senest 30 dage efter, at de er taget.
+5. De gamle kopier i Object Storage forsvinder af sig selv efter 30 dage. Kopien fra før en migration og den gamle database efter en gendannelse sletter tjenesten selv kl. 02:30. Slet kopier, der er taget i hånden, også `foer-tilbagerulning.db` med `-shm` og `-wal`, senest 30 dage efter, at de er taget.
 
-**Hver nat:** ret Dokploy-schedulen kl. 03:20, så den skriver databasen om lige før backuppen. SQLite kan efterlade enkelte kopier, når den flytter rækker, og siden lover, at de er ude af sikkerhedskopierne efter 30 dage. `compact` sletter også kopien fra før en migration, så den ikke kommer med i Object Storage. Backuppen skal tages, også hvis det første fejler, og så skal schedulen stadig melde fejl:
+**Hver nat:** ret Dokploy-schedulen kl. 03:20, så den skriver databasen om lige før backuppen. SQLite kan efterlade enkelte kopier, når den flytter rækker, og siden lover, at de er ude af sikkerhedskopierne efter 30 dage. Kopien fra før en migration og den gamle database fra en gendannelse sletter tjenesten selv mellem kl. 02:30 og 02:40, og `compact` sletter dem også, så de ikke kommer med i Object Storage kl. 03:35. Det ene afhænger ikke af det andet. Backuppen skal tages, også hvis det første fejler, og så skal schedulen stadig melde fejl:
 
 ```sh
 node service/admin.js compact; c=$?; node -e "const s=require('node:sqlite');s.backup(new s.DatabaseSync('/data/qrtool.db'),'/data/backup.db').then(()=>console.log('ok'))" && exit $c
 ```
 
-Schedulen ligger på selve appen i Dokploy med `sh` som shell, så skriv linjen præcis sådan: Dokploy sætter selv `docker exec` og `sh -c` foran. Står `ok` i loggen, er backuppen taget, også når kørslen er rød. Så er det `compact`, der fejlede; kør den igen i hånden.
+Schedulen ligger på selve appen i Dokploy med `sh` som shell, så skriv linjen præcis sådan: Dokploy sætter selv `docker exec` og `sh -c` foran. Står `ok` i loggen, er backuppen taget, også når kørslen er rød. Så er det `compact`, der fejlede; kør schedulen igen fra Dokploy samme dag.
+
+**Når `compact` har fejlet en nat:** backuppen kl. 03:20 og volumet i Object Storage kl. 03:35 kan have enkelte rester af det, der blev slettet døgnet før. De 30 dage bliver så én dag længere for hver nat i træk, den fejler. Løftet holder kun, hvis et menneske sletter de nætters kopier i Object Storage senest 30 dage efter sletningen. **Var `dynamisk` stoppet hele natten,** eller kørte en udgave uden denne oprydning (`44c11656`), så kan en `.copy` eller `.aside-…` være kommet med. Slet også den nats kopi i Object Storage inden 30 dage. Filerne på volumet sletter tjenesten selv, når den kører igen.
 
 ### Køb i appen (RevenueCat)
 
@@ -218,26 +220,30 @@ Er der ingen ny migration i udgaven, så udrul det forrige image. Er der en, så
 
 Kun når selve databasen er gået i stykker ved migrationen, så heller ikke fortrinnet kan køre på den. Er det kun den nye udgave, der fejler, så brug "Vejen tilbage" ovenfor: den taber ingenting. Det gøres med en variabel i Dokploy, uden adgang til containeren. Kræver Mads' ja, for alt siden kopien går tabt.
 
-Kopien ligger ved siden af databasen og hedder fx `qrtool.db.v8-20261228T080000Z-0123456789abcdef.copy`. Navnet står i loggen ved hver start. Den slettes kl. 03:20 natten efter migrationen, så indtil da er fristen. Bagefter er der kun de daglige backupper, og de kræver adgang til serveren.
+Kopien ligger ved siden af databasen og hedder fx `qrtool.db.v8-20261228T080000Z-0123456789abcdef.copy`. Navnet står i loggen ved hver start, sammen med, om den udgave, der kører, kan gendanne den.
+
+**Fristen er kl. 02:30 natten efter migrationen.** Så bliver kopien slettet, og bagefter er der ingen vej til version 8 uden adgang til serveren og de daglige backupper. Det er et valg: kopien ville ellers gøre løftet om 30 dage forkert. Fortrinnet kan stadig køre på version 9, så en fejl i den nye udgave kan også rulles tilbage senere.
 
 1. Gem loggen, og skriv kopiens navn ned.
-2. Stop `dynamisk` i Dokploy. Fra nu af virker ingen trykte koder, til punkt 4 er færdigt. Uden stoppet nægter gendannelsen, hvis den gamle udgave stadig har databasen åben.
-3. Peg appens gren på `release/dynamisk-step1`, og sæt `RESTORE_DATABASE_COPY` til navnet. `master` afviser kopien, for den ville straks lave migrationen igen.
-4. Udrul. Loggen skal sige `database: restored from … version 8` og bagefter `database: version 8, this edition runs on 8 and 9`. Tjek `/health` og en trykt kode.
-5. Fjern variablen, og udrul igen. Glemmes det, sker der ikke noget: kopien bruges kun én gang, også efter en genstart, og loggen siger `has been restored once`.
-6. Afstem, se nedenfor.
+2. Peg appens gren på `release/dynamisk-step1`, og udrul **uden** variablen. Så er det meste bygget, før noget stoppes, og kan fortrinnet køre på databasen, er resten ikke nødvendigt.
+3. Stop `dynamisk` i Dokploy. Fra nu af virker ingen trykte koder, til punkt 4 er færdigt. Stoppet skal med: `44c11656` og nattens backup-kommando kender ikke tjenestens låsefil, og en af dem kunne ellers åbne den gamle fil i det øjeblik, den bliver skiftet.
+4. Sæt `RESTORE_DATABASE_COPY` til `<navnet>@<tid>`, fx `qrtool.db.v8-20261228T080000Z-0123456789abcdef.copy@2026-12-28T10:30Z`, og udrul. Tiden er, hvor længe det må prøves: vælg en halv time frem og højst to timer. Den er i UTC, altså dansk tid minus en time om vinteren og minus to om sommeren. Loggen skal sige `database: restored from … version 8` og bagefter `database: version 8, this edition runs on 8 and 9`. Tjek `/health` og en trykt kode.
+5. Fjern variablen, og udrul igen. Glemmes det, sker der ikke noget: kopien bruges kun én gang, og loggen siger `has been restored once`.
+6. Afstem samme dag, se nedenfor.
 
-Kan fortrinnet heller ikke køre på den gendannede database, så peg grenen på `drift/dynamisk-44c11656` (den uændrede `44c11656`), og udrul: databasen er da på version 8, og det er den udgave, der kørte før. Vend tilbage til fortrinnet hurtigst muligt, for kun det og nyere udgaver sletter kopierne i tide.
+`master` afviser kopien, for den ville straks lave migrationen igen. Kan fortrinnet heller ikke køre på den gendannede database, så peg grenen på `drift/dynamisk-44c11656` (den uændrede `44c11656`), og udrul: databasen er da på version 8. Vend tilbage til fortrinnet før kl. 02:30, for `44c11656` sletter ikke kopierne. Se ellers "Når `compact` har fejlet en nat".
 
-Siger loggen `NOT restored`, er intet ændret, og tjenesten kører videre på den database, den har. Linjen siger hvorfor: kopien er væk, er beskadiget eller passer ikke til udgaven, eller disken er fuld. Siger den `another process uses it`, er tjenesten ikke startet: stop den først. Bliver gendannelsen afbrudt, gør næste start den færdig.
+**Siger loggen `NOT restored`,** er intet ændret, og tjenesten kører videre på den database, den har. Linjen siger hvorfor: kopien er væk, er beskadiget eller passer ikke til udgaven, disken er fuld, eller tiden er gået. **Fjern variablen med det samme.** Afvisningen bliver husket, så samme værdi ikke bliver prøvet igen ved en senere genstart eller udrulning. Et nyt forsøg er en bevidst handling: sæt variablen igen med en ny tid. Siger loggen også `that was not remembered`, kunne afvisningen ikke skrives, fx fordi disken er fuld. Så kan en genstart prøve igen, men kun til tiden i variablen.
 
-**Den gamle database slettes ikke.** Den flyttes til side som `qrtool.db.aside-…` og slettes af sig selv efter syv dage. Hver nat fjernes de konti fra den, der er slettet siden gendannelsen. Kan den ikke læses, bliver nattens schedule rød med `cannot be cleaned of deleted accounts`: så skal et menneske slette den, og de backupper i Object Storage, den er med i, inden 30 dage efter den første sletning.
+**Siger den `not restored yet, another process uses it`,** er tjenesten ikke startet. Swarm starter den igen, og gendannelsen sker af sig selv, når den anden proces er væk, dog kun til tiden i variablen. Fjern variablen, hvis den ikke skal ske. Bliver gendannelsen afbrudt, gør næste start den færdig.
+
+**Den gamle database** flyttes til side som `qrtool.db.aside-…` og slettes kl. 02:30 samme nat. Den må ikke ligge længere: det, kunder sletter efter gendannelsen, står der stadig, og den ville komme med i nattens backup. Afstemningen har altså kun resten af dagen. Skal der bruges mere tid, skal Mads sige ja til at tage en kopi ud af serveren, og den skal slettes senest 30 dage efter gendannelsen.
 
 **Det går tabt** (alt fra migrationen til gendannelsen). Loggen siger, hvor mange konti, koder, abonnementer og fortrydelser der kun er i den gamle database, og hvor mange der kun er i kopien, som `accounts 2/1`:
 
 | Tabt | Følge | Det skal gøres |
 |---|---|---|
-| Nye koder | Trykte koder fra perioden giver 404 | Opret dem igen med samme slug ud fra den gamle database. Det er det vigtigste |
+| Nye koder | Trykte koder fra perioden giver 404 | Opret dem igen med samme slug ud fra den gamle database, før den slettes kl. 02:30. Det er det vigtigste |
 | Ændrede destinationer | Koden fører til den gamle adresse | Sammenlign `codes` i de to databaser, og skriv til ejeren |
 | Nye konti | Kunden kan logge ind igen med samme mail, men får en ny, tom konto | Flyt koder og Stripe-kunde til den nye konto |
 | Køb hos Stripe | Kunden har betalt uden at have adgang og kan komme til at købe igen | Send hændelserne fra perioden igen fra Stripes dashboard. Står der `is active but has no account` i loggen, mangler kontoen sit `stripe_customer_id`: sæt det, eller betal købet tilbage |
@@ -288,16 +294,20 @@ En automatisk løsning, hvor enhver gammel kode accepterer en nyere database, er
 
 Databasen går fra version 8 til 9. Tjenesten begynder at gemme de adresser, en kode har fået advarsler for, så teksten om det skal være ude først. Alt kan styres med grenen, variablerne og loggen i Dokploy. Ingen ssh, ingen root og ingen Docker-kommandoer.
 
-**Før:** nattens schedule skal køre `compact` før backuppen (se "Hver nat"), ellers kommer kopien fra migrationen med i Object Storage. Udrul efter kl. 04 og før middag, så der er længst tid til at opdage en fejl, før kopien slettes kl. 03:20.
+**Før:** nattens schedule skal køre `compact` før backuppen (se "Hver nat"), ellers kommer kopien fra migrationen med i Object Storage. Udrul efter kl. 04 og før middag, så der er længst tid til at opdage en fejl, før kopien slettes kl. 02:30. Udrul aldrig mellem kl. 02 og 04.
+
+**Swarm er ikke vejen tilbage.** Dokploy bruger efter sin kildekode det samme navn, `:latest`, til alle udgaver og gemmer ikke et image pr. udgave. Swarms egen tilbagerulning kan derfor starte den nye udgave igen. Vejen tilbage er altid, at et menneske peger grenen på den udgave, der skal køre, og udruller. De seneste 11 udrulninger tog 44-47 sekunder. Er tjenesten helt nede, er et rimeligt skøn for nedetiden mindst et minut plus den tid, det tager at opdage fejlen.
 
 | Trin | Gren | Databasen | Går det galt |
 |---|---|---|---|
-| 1. Fortrin | `release/dynamisk-step1` | Uændret, version 8 | Udrul `drift/dynamisk-44c11656`, som er den udgave, der kører i dag. Swarm gør det selv, hvis tjenesten ikke starter |
+| 1. Fortrin | `release/dynamisk-step1` | Uændret, version 8 | Udrul `drift/dynamisk-44c11656`, som er den udgave, der kører i dag |
 | 2. `web` | `master` | Ingen | Udrul den forrige `web` |
-| 3. Den nye udgave | `master` | Kopi, kontrol og migration til 9 i én transaktion | Før COMMIT: databasen er stadig version 8, og fortrinnet kører. Efter: udrul fortrinnet, som også kører på 9 |
+| 3. Den nye udgave | `master` | Kopi, kontrol og migration til 9 i én transaktion | Nægtes migrationen, kører den nye udgave selv videre på version 8, og alarmen går. Udrul fortrinnet, både før og efter migrationen |
 | 4. Nødsituation | `release/dynamisk-step1` med `RESTORE_DATABASE_COPY` | Tilbage til kopien, version 8 | Udrul `drift/dynamisk-44c11656`, som kører på version 8 |
 
-1. **Fortrin:** peg `dynamisk` på `release/dynamisk-step1`, og udrul. Loggen skal sige `database: version 8, this edition runs on 8 and 9`. Tjek `/health`, en trykt kode og et login. Lad den køre mindst et døgn, også gennem nattens schedule. Det er nu den udgave, Swarm ruller tilbage til.
+1. **Fortrin:** peg `dynamisk` på `release/dynamisk-step1`, og udrul. Loggen skal sige `database: version 8, this edition runs on 8 and 9`. Tjek `/health`, en trykt kode og et login. Lad den køre mindst et døgn, også gennem nattens schedule.
+   - **Generalprøven:** få sekunder efter starten prøver fortrinnet migrationen på en kopi, som bliver slettet igen. Databasen bliver kun læst, og scanninger venter ikke. Loggen siger størrelse, ledig disk, antal rækker og tid, og til sidst `rehearsal of version 9: PASSED` eller `NOT PASSED`.
+   - **Trin 3 må først udrulles, når der står `PASSED`.** Er der gået mere end et døgn siden, så genstart fortrinnet i Dokploy, og læs linjen igen. Står der `NOT PASSED`, siger linjen før hvorfor.
 2. **`web`:** udrul, og kontrollér, at `https://qrtool.dk/privatlivspolitik` og `https://qrtool.dk/en/privacy-policy` er opdateret 27. december 2026.
 3. **Den nye udgave:** peg `dynamisk` på `master`, og udrul. Loggen skal sige:
    - `database: version 8 to 9 in … ms, … rows before and … after, all checks passed`
@@ -306,7 +316,11 @@ Databasen går fra version 8 til 9. Tjenesten begynder at gemme de adresser, en 
 4. Tjek `/health`, en trykt kode, et login og en ændring af en kode.
 5. Dagen efter: nattens schedule skal være grøn, og loggen ved næste start må ikke nævne en `.copy`.
 
-Siger loggen `Migration 8 to 9 not done, the database is as it was`, er intet sket med databasen, og linjen siger hvorfor. Swarm skal selv gå tilbage til fortrinnet. Kontrollér det med en trykt kode, og udrul ellers fortrinnet i hånden. Migrationen giver op efter 20 sekunder, så fejlen kommer, mens Swarm stadig holder øje (30 sekunder).
+Siger loggen `Migration 8 to 9 not done, the database is as it was`, er intet sket med databasen, og linjen siger hvorfor. Den nye udgave kører så videre på version 8 med trykte koder, login og salg åbent. Kun det nye om advarsler pr. adresse mangler. `/health` er grøn, men `/health/withdrawals` svarer 503 med `the database is still at version 8`, så alarmen går. Udrul fortrinnet, og find årsagen. En genstart af den nye udgave prøver migrationen igen.
+
+Migrationen nægter på forhånd, hvis disken mangler plads, eller hvis den første læsning viser, at det hele vil tage over 20 sekunder. Den nægter også, hvis tiden er gået, når der ses efter mellem trinene. Et enkelt kald til SQLite eller disken kan ikke afbrydes indefra. Hænger det, slår tjenesten sig selv ihjel 25 sekunder efter, at den gik i gang, og databasen er stadig på version 8. Den start, der følger, prøver ikke igen i den første time, men kører på version 8. Imens virker de trykte koder ikke. Kun selve COMMIT er uden grænse.
+
+**PR og CI for fortrinnet:** grenen må ikke flettes til `master`. Opret PR'en mod `drift/dynamisk-44c11656`, så kører CI, eller start CI i hånden på grenen. Dokploy kan udrulle grenen direkte.
 
 **Adgang, der skal bruges:** at skifte gren, sætte variabler, udrulle, stoppe og læse loggen på appen `dynamisk` i Dokploy, og skriveadgang til repoet på Forgejo. Til afstemning efter en gendannelse også Stripes og RevenueCats dashboards.
 

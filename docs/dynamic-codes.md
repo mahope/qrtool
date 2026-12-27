@@ -326,8 +326,7 @@ can be left open for up to 31 minutes. If it is then paid, the log says `subscri
   It holds the database while it runs, so a scan waits. That is milliseconds as long as the file is small.
 - Copies somebody makes by hand are not in any clean-up. Delete them within 30 days.
 
-- The copy made before a migration is deleted by the same command, so it never reaches a backup. A database set aside by a restore stays for
-  seven days, and `compact` takes the accounts deleted since out of it every night. See the next section.
+- The copy made before a migration and a database set aside by a restore are deleted the same night, by the service and by `compact`, so they never reach a backup. See the next section.
 
 ### Migrations and the way back
 
@@ -340,18 +339,27 @@ while it holds SQLite's write lock:
 3. Migrates, sets the version, and checks again before the `COMMIT`: the version, `integrity_check`, no new row without its parent, and no table with fewer rows.
    A later migration that is meant to delete rows must change that rule on purpose.
 
-Whatever fails, the database stays at the version it had, the copy of that try is deleted, and the service does not start. It also gives up when the disk has
-less than three times the size of the database (and 16 MB) free, or after 20 seconds. The log gets versions, sizes and numbers, never content.
+Whatever fails, the database stays at the version it had, and the copy of that try is deleted. The log gets versions, sizes and numbers, never content.
 
+- **The service goes on.** The printed codes must work, so an edition that can (`STAYS_ON` in `db.js`) runs on at the old version, with everything but what the migration was for. The log says why, and
+  `GET /health/withdrawals` answers 503 until it is mended. `/health` stays green, or the container would be restarted. A database that cannot be read at all, or is at an unknown version, still stops it.
+  The admin CLI never migrates such a database: it works at the version there is.
+- **The limits.** It is refused beforehand when the disk has less than three times the size of the database (and 16 MB) free, or when the first reading takes over a quarter of the 20 seconds there are for all of it.
+  The time is looked at again between the steps. A call to SQLite cannot be stopped from the thread that waits for it, so a second thread kills the process after 25 seconds, unless the `COMMIT` has begun.
+  That leaves a file ending in `.hung`, and a start within the next hour does not try again.
 - **Two processes.** Swarm can start the new container while the old one runs. The old one can read during the migration and waits with its writes, up to 5 seconds. A second new one waits
   and finds the work done. Measured on a test database: 1 MB took 41 ms and 17 MB (20,000 codes) 473 ms.
 - **The step before.** An edition can be made that runs on the old and the new version and changes neither (`ALSO_RUNS_ON` in `db.js`, branch
-  `release/dynamisk-step1` for version 9). It is deployed first, so there is always one that can take over. It accepts exactly the versions it names.
-- **Taking the copy back.** `RESTORE_DATABASE_COPY` names one copy. The service checks its hash and content, sets the database in use aside as `qrtool.db.aside-…` and puts the
-  copy in its place, before anything else opens it. A file ending in `.restored` remembers that it is done, so a restart does nothing, and a restore that was cut off is finished at the next start.
+  `release/dynamisk-step1` for version 9). It is deployed first, so there is always one that can take over. It accepts exactly the versions it names. When it starts, it rehearses the migration
+  on a copy in a process of its own, with the same code and limits, and logs `PASSED` or `NOT PASSED` (`next-migration.js` there).
+- **Taking the copy back.** `RESTORE_DATABASE_COPY` names one copy and a time. The service checks the copy's hash and content, sets the database in use aside as `qrtool.db.aside-…` and puts the
+  copy in its place, before anything else opens it. A file ending in `.begun` lets the next start finish one that was cut off, and it is renamed to `.restored` when it is done, so a restart does nothing.
   All logins are deleted from the restored database. A copy that is missing, damaged or at a version this edition does not run on is refused: nothing is touched and the service goes on.
+- **A refusal is final.** The value is written to `qrtool.db.refused` and not tried again, or a restart in the afternoon could put the morning's copy in place of everything made since. A new try takes a new time.
+  When not even that can be written, the time in the value ends it. After a mark is made only renames are left, so a full disk cannot stop it halfway.
 - **The lock.** `qrtool.db.lock` is always empty. Every process that has the database open holds a shared lock on it, and a restore needs it alone.
-- **The 30 days.** The backups are kept for 30 days, so a file that lasts a night makes the promise a day late. That is why a copy is gone the same night, and after 24 hours at the latest if `compact` does not run.
+- **The 30 days.** The backups are kept for 30 days, so a file that lasts a night makes the promise a day late. The copy and the database set aside are therefore deleted at 02:30 in Copenhagen by the service itself, and by `compact`
+  at 03:20, whichever comes first. The one set aside used to stay for a week with the deleted accounts taken out, but a single code deleted since, or an account made again after the restore, stayed in it.
 
 What is lost in a restore, and what to compare with Stripe and RevenueCat, is in [DEPLOYMENT.md](../DEPLOYMENT.md).
 
@@ -855,7 +863,7 @@ docker exec <container> node service/admin.js block-domain example.com   # toget
 | `BASE_URL` | Account pages, e.g. `https://konto.qrtool.dk` |
 | `REDIRECT_BASE_URL` | Address in printed codes, e.g. `https://go.qrtool.dk` (default: `BASE_URL`). Never change it after launch |
 | `DATABASE_PATH` | SQLite file (`/data/qrtool.db` in the image) |
-| `RESTORE_DATABASE_COPY` | Only in an emergency: the name of the one copy from before a migration to take back. Works once |
+| `RESTORE_DATABASE_COPY` | Only in an emergency: `<name of the copy from before a migration>@<until when it may be tried>`, such as `….copy@2026-12-28T10:30Z`, in UTC and at most 2 hours ahead. Works once, and a value that was refused is not tried again |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Test keys unless `STRIPE_LIVE_MODE=1` |
 | `STRIPE_PRICE_MONTH`, `STRIPE_PRICE_YEAR` | Price ids. The amounts on the pages are written in `strings.js` and the two pricing pages. The terms promise that a customer keeps the price they bought at, so a new price is only for new purchases: never move a running subscription to it. Only a customer who switches between month and year gets the price of that day |
 | `STRIPE_PORTAL_CONFIGURATION` | Optional `bpc_...` for the customer portal. Set it when the Stripe account's default portal belongs to other products |

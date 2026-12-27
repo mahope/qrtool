@@ -118,7 +118,7 @@ test('migration: one that fails, loses rows or takes too long is undone, and lea
         refused(why);
     }
     MIGRATIONS[OLD] = last;
-    refused(/it took more than 0 seconds/, { limitMs: 0 });
+    refused(/it took more than|so all of it would take more than/, { limitMs: 0 });
     openDatabase(file).close();
     assert.equal(dump(file).version, NEW);
 });
@@ -185,6 +185,39 @@ for (const way of ['kill', 'fail']) {
     });
 }
 
+test('migration: one that hangs is killed, and the database is as it was', t => {
+    const base = folder(t);
+    const before = dump(older(base));
+    const names = new Set();
+    for (let at = 4; ; at++) { // after BEGIN, which has a limit of its own
+        const dir = folder(t);
+        fs.cpSync(base, dir, { recursive: true });
+        const file = path.join(dir, 'qrtool.db');
+        const { stdout, stderr, signal } = cut('slow', at, file);
+        const step = /cut at \d+: (.*)/.exec(stdout)?.[1];
+        if (step.startsWith('COMMIT')) break;
+        names.add(step.split(' ')[0]);
+        assert.equal(signal, 'SIGKILL', stdout);
+        assert.match(stderr, /migration stopped after 0\.7 seconds, the database is as it was/);
+        assert.deepEqual(dump(file), before, step);
+        // Not again at once, or the service would never answer.
+        assert.throws(() => openDatabase(file), /it hung less than an hour ago/);
+        const hung = `${file}.hung`;
+        fs.utimesSync(hung, new Date(), new Date(Date.now() - 3601e3));
+        openDatabase(file).close();
+        assert.ok(!fs.existsSync(hung));
+    }
+    assert.ok(names.has('VACUUM') && names.size > 3, [...names].join());
+});
+
+test('migration: a database that takes long to read is refused before anything is copied', t => {
+    const file = older(folder(t));
+    const before = dump(file);
+    assert.throws(() => openDatabase(file, { limitMs: 2 }), /not done, the database is as it was: reading it took \d+ ms, so all of it would take more than 0\.002 seconds/);
+    assert.deepEqual(dump(file), before);
+    assert.deepEqual(files(file, '.copy'), []);
+});
+
 test('migration: a disk that takes no more leaves everything as it was', t => {
     const file = older(folder(t));
     const running = new DatabaseSync(file);
@@ -244,31 +277,81 @@ test('migration: this edition does not take back a copy it would migrate again',
     const file = older(folder(t));
     openDatabase(file).close();
     const logs = [];
-    claimDatabase(file, { copy: files(file, '.copy')[0], runsOn: RUNS_ON, log: line => logs.push(line) }).close();
+    claimDatabase(file, { restore: `${files(file, '.copy')[0]}@${new Date(Date.now() + 3600e3).toISOString().slice(0, 16)}Z`, runsOn: RUNS_ON, log: line => logs.push(line) }).close();
     assert.match(logs.join(), new RegExp(`NOT restored, it is at version ${OLD}, and this edition runs on ${NEW}`));
     assert.equal(dump(file).version, NEW);
 });
 
-test('the service itself: it migrates, says so and which copy there is, and answers; a damaged database stops it', { timeout: 60_000 }, async t => {
-    const file = older(folder(t));
-    const start = () => {
-        const child = spawn(process.execPath, ['service/server.js'], { cwd: path.join(__dirname, '..'), env: { PATH: process.env.PATH, ...ENV, WEB_RISK_API_KEY: '', DATABASE_PATH: file, PORT: '39417' } });
-        child.text = '';
-        child.stderr.on('data', data => { child.text += data; });
-        t.after(() => child.kill('SIGKILL'));
-        return child;
+// The service and the CLI as processes of their own.
+const SERVICE_ENV = file => ({ PATH: process.env.PATH, ...ENV, WEB_RISK_API_KEY: '', DATABASE_PATH: file, PORT: '39417' });
+const ROOT = path.join(__dirname, '..');
+const URL_ = 'http://127.0.0.1:39417';
+function serve(t, file, env = {}) {
+    const child = spawn(process.execPath, ['service/server.js'], { cwd: ROOT, env: { ...SERVICE_ENV(file), ...env } });
+    child.text = '';
+    child.stderr.on('data', data => { child.text += data; });
+    t.after(() => child.kill('SIGKILL'));
+    child.listening = async () => { while (!/listening on/.test(child.text)) await once(child.stderr, 'data'); };
+    child.end = async () => {
+        child.kill('SIGTERM');
+        assert.deepEqual(await once(child, 'close'), [0, null]);
     };
-    const child = start();
-    while (!/listening on/.test(child.text)) await once(child.stderr, 'data');
-    assert.match(child.text, new RegExp(`version ${OLD} to ${NEW} in [^]*version ${NEW}, this edition runs on ${NEW}\n[^]*\\.copy can be restored until tonight`));
-    assert.equal((await fetch('http://127.0.0.1:39417/health')).status, 200);
-    child.kill('SIGTERM');
-    assert.deepEqual(await once(child, 'close'), [0, null]);
+    return child;
+}
+const admin = (file, ...args) => spawnSync(process.execPath, ['service/admin.js', ...args], { cwd: ROOT, env: SERVICE_ENV(file), encoding: 'utf8' });
 
-    fs.rmSync(file);
-    const broken = fs.readFileSync(older(path.dirname(file)));
-    fs.writeFileSync(file, broken.fill(0xff, 4096 * 40, 4096 * 41));
-    const stopped = start();
-    assert.deepEqual(await once(stopped, 'close'), [1, null]);
-    assert.match(stopped.text, /not done, the database is as it was/);
+test('the service itself: it migrates, says so and which copy there is, and answers', { timeout: 60_000 }, async t => {
+    const file = older(folder(t));
+    const child = serve(t, file);
+    await child.listening();
+    assert.match(child.text, new RegExp(`version ${OLD} to ${NEW} in [^]*version ${NEW}, this edition runs on ${NEW}\n[^]*\\.copy can be restored until 02:30 tonight, but not by this edition: only by one that runs on version ${OLD}`));
+    for (const page of ['/health', '/health/withdrawals']) assert.equal((await fetch(URL_ + page)).status, 200);
+    await child.end();
+});
+
+test('the service itself: when the migration is refused it goes on at the version it had, and the alarm says so', { timeout: 60_000 }, async t => {
+    const damaged = older(folder(t));
+    fs.writeFileSync(damaged, fs.readFileSync(damaged).fill(0xff, 4096 * 40, 4096 * 41));
+    const hung = older(folder(t));
+    fs.writeFileSync(`${hung}.hung`, '');
+    for (const [file, why] of [[damaged, /as it was: /], [hung, /it hung less than an hour ago/]]) {
+        const add = new DatabaseSync(file);
+        add.exec("INSERT INTO codes (slug, account_id, name, target, created_at, updated_at) VALUES ('aaaaaaa', 1, 'x', 'https://example.com/a', 1, 1)");
+        add.close();
+        const child = serve(t, file);
+        await child.listening();
+        assert.match(child.text, why);
+        assert.match(child.text, new RegExp(`The service goes on at version ${OLD}, and nothing is lost. Deploy the edition from before this one`));
+        const scan = await fetch(`${URL_}/k/aaaaaaa`, { redirect: 'manual' });
+        assert.deepEqual([scan.status, scan.headers.get('location')], [302, 'https://example.com/a']);
+        assert.equal((await fetch(`${URL_}/health`)).status, 200, 'or the container would be restarted');
+        const alarm = await fetch(`${URL_}/health/withdrawals`);
+        assert.equal(alarm.status, 503);
+        assert.match(await alarm.text(), new RegExp(`still at version ${OLD}`));
+        // The CLI works too and leaves the migration to the service.
+        const flagged = admin(file, 'show', 'aaaaaaa');
+        assert.equal(flagged.status, 0, flagged.stderr);
+        const mark = /Mark of this address: (\w+)/.exec(flagged.stdout)[1];
+        for (const command of [['flag', 'aaaaaaa', mark, 'x'], ['show', 'aaaaaaa']]) assert.equal(admin(file, ...command).status, 0);
+        assert.equal((await fetch(`${URL_}/k/aaaaaaa`, { redirect: 'manual' })).status, 200, 'the warning is shown');
+        assert.equal(admin(file, 'release', 'aaaaaaa', mark).status, 0);
+        assert.equal((await fetch(`${URL_}/k/aaaaaaa`, { redirect: 'manual' })).status, 302);
+        if (file === hung) assert.equal(admin(file, 'compact').status, 0);
+        await child.end();
+        const db = new DatabaseSync(file);
+        assert.equal(db.prepare('PRAGMA user_version').get().user_version, OLD);
+        db.close();
+        assert.deepEqual(files(file, '.copy'), []);
+    }
+});
+
+test('the service itself: a database it cannot read at all, or a newer one, stops it', { timeout: 60_000 }, async t => {
+    const file = older(folder(t));
+    fs.writeFileSync(file, 'not a database'.repeat(1000));
+    assert.deepEqual(await once(serve(t, file), 'close'), [1, null]);
+    const newer = older(folder(t));
+    const db = new DatabaseSync(newer);
+    db.exec(`PRAGMA user_version = ${NEW + 1}`);
+    db.close();
+    assert.deepEqual(await once(serve(t, newer), 'close'), [1, null]);
 });
