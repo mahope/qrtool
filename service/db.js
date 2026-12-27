@@ -326,7 +326,8 @@ function openDatabase(file, { log = () => {}, now = Date.now, limitMs = MIGRATIO
     const db = new DatabaseSync(file);
     // The admin CLI opens the same file while the service runs. Without secure_delete a
     // deleted email stays in the file, and in every backup, until its place is used again.
-    db.exec(`PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_timeout = ${BUSY_MS}; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;`);
+    // The time to wait comes first: after a crash another process can be repairing the log, and the first line would fail.
+    db.exec(`PRAGMA busy_timeout = ${BUSY_MS}; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;`);
     try {
         migrate(db, file, { log, now, limitMs, killMs });
     } catch (error) {
