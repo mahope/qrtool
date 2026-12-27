@@ -4,12 +4,13 @@
 // runs in a process of its own once the service answers, on a copy that is deleted afterwards. The database is only
 // read, which holds up no scan: in WAL a reader does not keep anybody from writing. Whatever happens here, the service
 // goes on. The copy goes through the same openDatabase() as the real one, so it is the same checks and limits.
+// This process has the database alone (one-writer.js), so it makes the copy itself, page for page, faults and all.
 
 const { execFile } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { DatabaseSync } = require('node:sqlite');
+const { DatabaseSync, backup } = require('node:sqlite');
 const { NIGHT, examine, isNight, needRoomToMigrate, reasonOf, versionOf } = require('./database-files');
 const { MIGRATIONS, openDatabase } = require('./db');
 
@@ -40,17 +41,11 @@ function clear(file) {
     for (const name of fs.readdirSync(path.dirname(file))) if (name.startsWith(start)) fs.rmSync(path.join(path.dirname(file), name), { force: true });
 }
 
-// In the process of its own. Returns the sizes; throws the reason when the migration would be refused.
-function rehearse(file, print) {
-    const trial = `${file}.trial`;
-    const { bavail, bsize } = fs.statfsSync(path.dirname(file));
-    print(`the database is ${fs.statSync(file).size} bytes and the disk has ${bavail * bsize} free`);
-    const db = new DatabaseSync(file, { readOnly: true });
+// In the process of its own, on a copy of the database. Throws the reason when the migration would be refused.
+function rehearse(trial, print) {
+    const db = new DatabaseSync(trial, { readOnly: true });
     try {
-        examine(db); // VACUUM INTO builds the indexes again, so the trial copy can be sound when the database is not
-        // What the migration asks for, and the trial copy beside it.
-        needRoomToMigrate(file, fs.statSync(file).size);
-        db.prepare('VACUUM INTO ?').run(trial);
+        examine(db); // the migration builds the indexes again in its own copy, so one that does not fit its table is found here
     } finally {
         db.close();
     }
@@ -60,43 +55,49 @@ function rehearse(file, print) {
 }
 
 if (require.main === module) {
-    const [, , file] = process.argv;
     os.setPriority(10);
-    clear(file);
     try {
-        rehearse(file, console.log);
+        rehearse(process.argv[2], console.log);
     } catch (error) {
         console.log(`refused: ${reasonOf(error)}`);
         process.exitCode = 1;
-    } finally {
-        clear(file);
     }
 }
 
 // Logs one line that ends the matter: PASSED or NOT PASSED. Returns a promise for the tests; the service does not wait.
-function rehearseNext({ db, log, now = Date.now, limitMs = REHEARSAL_MS }) {
+async function rehearseNext({ db, log, now = Date.now, limitMs = REHEARSAL_MS }) {
     const file = db.location();
-    if (!file || versionOf(db) > MIGRATIONS.length) return Promise.resolve();
-    const next = MIGRATIONS.length + 1;
-    if (isNight(now())) {
-        log(`database: rehearsal of version ${next}: NOT HELD ${NIGHT}. Restart the service after 06:00`);
-        return Promise.resolve();
-    }
+    if (!file || versionOf(db) > MIGRATIONS.length) return undefined;
+    const say = text => log(`database: rehearsal of version ${MIGRATIONS.length + 1}: ${text}`);
+    if (isNight(now())) return say(`NOT HELD ${NIGHT}. Restart the service after 06:00`);
     const started = performance.now();
-    return new Promise(resolve => {
-        execFile(process.execPath, [__filename, file], { env: {}, timeout: limitMs, killSignal: 'SIGKILL' }, (error, stdout) => {
-            const lines = stdout.trim().split('\n').filter(Boolean);
-            try {
-                clear(file); // a process that was killed has not
-            } catch (problem) {
-                lines.push(`the trial copy could not be deleted (${reasonOf(problem)})`);
-            }
-            for (const line of lines) log(`database: rehearsal of version ${next}: ${line}`);
-            if (error?.killed) log(`database: rehearsal of version ${next}: it did not finish in ${limitMs / 1000} seconds`);
-            log(`database: rehearsal of version ${next}: ${error ? 'NOT PASSED. Do not deploy the next edition' : 'PASSED'} (${Math.round(performance.now() - started)} ms)`);
-            resolve(!error);
+    const trial = `${file}.trial`;
+    let passed = false;
+    try {
+        clear(file);
+        const { size } = fs.statSync(file);
+        const { bavail, bsize } = fs.statfsSync(path.dirname(file));
+        say(`the database is ${size} bytes and the disk has ${bavail * bsize} free`);
+        needRoomToMigrate(file, size); // what the migration asks for, and the trial copy beside it
+        db.exec('PRAGMA shrink_memory'); // or a page this process has in memory would hide one that is damaged on the disk
+        await backup(db, trial);
+        passed = await new Promise(resolve => {
+            execFile(process.execPath, [__filename, trial], { env: {}, timeout: limitMs, killSignal: 'SIGKILL' }, (error, stdout) => {
+                for (const line of stdout.trim().split('\n').filter(Boolean)) say(line);
+                if (error?.killed) say(`it did not finish in ${limitMs / 1000} seconds`);
+                resolve(!error);
+            });
         });
-    });
+    } catch (error) {
+        say(`refused: ${reasonOf(error)}`);
+    }
+    try {
+        clear(file);
+    } catch (problem) {
+        say(`the trial copy could not be deleted (${reasonOf(problem)})`);
+    }
+    say(`${passed ? 'PASSED' : 'NOT PASSED. Do not deploy the next edition'} (${Math.round(performance.now() - started)} ms)`);
+    return passed;
 }
 
-module.exports = { NEXT, rehearse, rehearseNext };
+module.exports = { NEXT, rehearseNext };

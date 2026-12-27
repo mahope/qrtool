@@ -16,6 +16,7 @@ const { HttpError, createLimiter, createNetworkLimiter, readBody } = require('./
 const { createLoginWays } = require('./login-ways');
 const { SESSION_MS, createLogins, parseEmail } = require('./logins');
 const mails = require('./mails');
+const { alone } = require('./one-writer');
 const { sameSecret } = require('./revenuecat');
 const { checkReviewAccount } = require('./review');
 const { verifyWebhook } = require('./stripe');
@@ -28,6 +29,8 @@ const DAY = 24 * 60 * 60 * 1000;
 const REPORT_KEEP_MS = 365 * DAY;
 const GOOGLE_MS = 10 * 60 * 1000; // to finish at Google
 const APP_LINK = 'dk.mahoje.qrtool:/login'; // opens the app
+// These are answered while another process has the database. Everything else waits for it.
+const READS = /^\/(k\/|health(\/|$)|static\/|robots\.txt$)/;
 const BOTS = /(?<!cu)bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|monitor|curl|wget/i;
 
 const STATIC = {
@@ -38,7 +41,7 @@ const STATIC = {
     'schibsted-grotesk-latin.woff2': [path.join(__dirname, '../fonts/schibsted-grotesk-latin.woff2'), 'font/woff2']
 };
 
-function createApp({ db, config, billing, safety, links = null, store = null, send, log = console.error, now = Date.now, maxKeys, identities = createIdentities({ db, log, now }) }) {
+function createApp({ db, config, billing, safety, links = null, store = null, send, log = console.error, now = Date.now, maxKeys, writer = alone, identities = createIdentities({ db, log, now }) }) {
     checkReviewAccount(db, config.review);
     const views = createViews(config);
     // Login has its own, and networks are apart from addresses, so nobody can fill one from another.
@@ -127,7 +130,8 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
         const prefetch = /prefetch|preview/i.test(req.headers['sec-purpose'] || req.headers.purpose || '');
         if (req.method === 'GET' && !prefetch && !BOTS.test(req.headers['user-agent'] || '')) {
             try {
-                withoutSync(db, () => statements.countScan.run(code.id, dayOf(now())));
+                if (writer.writes()) withoutSync(db, () => statements.countScan.run(code.id, dayOf(now())));
+                else writer.count(slug, dayOf(now()));
             } catch (error) {
                 log(`scan not counted: ${error.message}`); // the visitor still gets through
             }
@@ -495,7 +499,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
         ['POST', /^\/revenuecat\/webhook$/, storeWebhook],
         ['GET', /^\/health$/, health],
         // The shop's problems are here too, because this one is watched: a new address would need a new monitor.
-        ['GET', /^\/health\/withdrawals$/, healthOf({ problem: () => [withdrawals.problem(), billing.problem()].filter(Boolean).join('; ') || null })],
+        ['GET', /^\/health\/withdrawals$/, healthOf({ problem: () => [writer.problem(), withdrawals.problem(), billing.problem()].filter(Boolean).join('; ') || null })],
         ['GET', /^\/health\/store-deletions$/, healthOf(storeDeletions)],
         ['GET', /^\/health\/limits$/, healthOf({ problem: () => Object.values(limits).map(limiter => limiter.problem()).find(Boolean) || null })],
         ['GET', /^\/health\/logins$/, healthOf({ problem: () => identities.problem() || logins.problem() })],
@@ -506,11 +510,14 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
 
     async function handle(req, res) {
         let lang = 'da';
+        let leave = () => {};
+        const enter = async () => { leave = await writer.enter({ res }); };
         try {
             const url = new URL(req.url, config.baseUrl);
             lang = languageOf(req, url);
-            if (url.pathname.startsWith('/api/')) return void await api.handle(req, res, url, lang);
+            if (url.pathname.startsWith('/api/')) return void await api.handle(req, res, url, lang, enter);
             const method = req.method === 'HEAD' ? 'GET' : req.method;
+            if (method !== 'GET' || !READS.test(url.pathname)) await enter();
             for (const [verb, pattern, handler] of routes) {
                 const match = verb === method && pattern.exec(url.pathname);
                 if (match) return void await handler(req, res, match.groups || {}, lang, url);
@@ -526,11 +533,14 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
             const text = key === 'needSubscription' ? { title: t('choosePlan'), text: t(key) } : { title: t(`${key}Title`), text: t(`${key}Text`) };
             // The period may end today, so a visitor who cannot use the function is told the other way.
             if (/^\/fortryd\b/.test(req.url)) text.text += ` ${t('withdrawByMail')}`;
-            reply(res, known ? error.status : 500, views.message(lang, text));
+            reply(res, known ? error.status : 500, views.message(lang, text), key === 'busy' ? { 'Retry-After': '5' } : {});
+        } finally {
+            leave();
         }
     }
 
     async function maintain() {
+        writer.writeCounts?.();
         logins.logMails();
         logins.clean();
         db.prepare('DELETE FROM reports WHERE handled_at <= ?').run(now() - REPORT_KEEP_MS);

@@ -303,8 +303,9 @@ function createApi({ config, billing, safety, accounts, logins, ways, identities
         ['GET', /^\/codes\/(?<id>\d+)\/scans$/, member(scans)]
     ];
 
-    async function handle(req, res, url, lang) {
+    async function handle(req, res, url, lang, enter) {
         try {
+            await enter();
             const path = /^\/api\/v1(\/.*)$/.exec(url.pathname)?.[1];
             const wrongHost = redirectHost !== accountHost && req.headers.host === redirectHost;
             for (const [verb, pattern, handler] of path && !wrongHost ? routes : []) {
@@ -320,7 +321,7 @@ function createApi({ config, billing, safety, accounts, logins, ways, identities
             // With this one the app asks for a code to that address, and sends link along.
             const more = key === 'useMail' ? { email: values.email, link: values.link } : {};
             json(res, status, { error: { code: codeOf(key), message: textOf(req.accountLang || lang, key, values), ...more } },
-                status === 401 ? { 'WWW-Authenticate': 'Bearer' } : {});
+                { ...(status === 401 && { 'WWW-Authenticate': 'Bearer' }), ...(key === 'busy' && { 'Retry-After': '5' }) });
         }
     }
 

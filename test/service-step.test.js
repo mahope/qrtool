@@ -17,7 +17,7 @@ require('./helpers/clock');
 const { ENV, startService } = require('./helpers/service');
 const { run } = require('../service/admin');
 const { MIGRATIONS, openDatabase } = require('../service/db');
-const { NEXT: MIGRATION_9, rehearse, rehearseNext } = require('../service/next-migration');
+const { NEXT: MIGRATION_9, rehearseNext } = require('../service/next-migration');
 const { createSafety } = require('../service/safety');
 
 const DAY = 86400 * 1000;
@@ -271,7 +271,7 @@ function inUse(t, codes = 300) {
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
     const file = path.join(dir, 'qrtool.db');
     const db = openDatabase(file);
-    t.after(() => db.close());
+    t.after(() => { if (db.isOpen) db.close(); });
     db.exec("INSERT INTO accounts (id, email, lang, created_at, app_user_id) VALUES (1, 'a@example.com', 'da', 1, 'x'); BEGIN");
     const add = db.prepare("INSERT INTO codes (slug, account_id, name, target, created_at, updated_at, state, state_by, state_reason) VALUES (?, 1, 'x', 'https://example.com/', 1, 1, 'flagged', 'admin', ?)");
     for (let i = 0; i < codes; i++) add.run(`s${i}`, 'x'.repeat(200));
@@ -336,7 +336,7 @@ test('rehearsal: an index that does not fit its table is found, though the trial
     assert.deepEqual(s.others(), []);
 });
 
-test('rehearsal: it asks for the room the migration asks for, and for its own copy', t => {
+test('rehearsal: it asks for the room the migration asks for, and for its own copy', async t => {
     const s = inUse(t);
     s.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
     const { size } = fs.statSync(s.file);
@@ -344,8 +344,10 @@ test('rehearsal: it asks for the room the migration asks for, and for its own co
     t.after(() => { fs.statfsSync = statfsSync; });
     // One byte too few. Three times the size and 16 MB is what copyDatabase() in the next edition needs.
     fs.statfsSync = () => ({ bavail: 4 * size + 16 * 1024 * 1024 - 1, bsize: 1 });
-    assert.throws(() => rehearse(s.file, () => {}), /^Error: the disk has \d+ bytes free and \d+ are needed/);
-    assert.deepEqual(s.others(), [], 'and nothing is copied first');
+    assert.equal(await s.rehearse(), false);
+    assert.match(s.lines.join('\n'), /refused: the disk has \d+ bytes free and \d+ are needed\n.*NOT PASSED/);
+    assert.ok(!s.lines.join().includes('version 8 to 9'), 'and nothing is copied first');
+    assert.deepEqual(s.others(), []);
 });
 
 test('rehearsal: none at night, when its copy could end in the backup', async t => {
@@ -387,6 +389,7 @@ test('rehearsal: none at version 9, where there is nothing more to come', async 
 test('the service itself: it answers, rehearses and is still at version 8', { timeout: 60_000 }, async t => {
     const s = inUse(t);
     s.db.exec("INSERT INTO codes (slug, account_id, name, target, created_at, updated_at) VALUES ('aaaaaaa', 1, 'x', 'https://example.com/a', 1, 1)");
+    s.db.close(); // the service must have it alone
     const child = spawn(process.execPath, ['-r', './test/helpers/clock.js', 'service/server.js'], { cwd: path.join(__dirname, '..'), env: { PATH: process.env.PATH, ...ENV, WEB_RISK_API_KEY: '', DATABASE_PATH: s.file, PORT: '39418' } });
     t.after(() => child.kill('SIGKILL'));
     let text = '';
@@ -397,5 +400,7 @@ test('the service itself: it answers, rehearses and is still at version 8', { ti
     assert.match(text, /rehearsal of version 9: PASSED/);
     child.kill('SIGTERM');
     assert.deepEqual(await once(child, 'close'), [0, null]);
-    assert.equal(s.db.prepare('PRAGMA user_version').get().user_version, 8);
+    const db = new DatabaseSync(s.file, { readOnly: true });
+    t.after(() => db.close());
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 8);
 });

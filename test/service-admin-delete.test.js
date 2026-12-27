@@ -12,7 +12,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { DatabaseSync, backup } = require('node:sqlite');
 const { ENV, STORE_ENV, startService, storeSubscription } = require('./helpers/service');
-const { run } = require('../service/admin');
+const { run, serve } = require('../service/admin');
+const { createBilling } = require('../service/billing');
 
 const ON = { ...STORE_ENV, REVENUECAT_DELETE_KEY: 'sk_delete' };
 const OWNER = 'owner@example.com';
@@ -167,7 +168,7 @@ test('admin delete-account: refused while a store subscription renews, and Reven
     assert.equal(idOf(s), undefined);
 });
 
-// Runs the command in its own process, as in production. before is code that runs first.
+// Runs the command in its own process, as in production, where the service does the work.
 async function startOnDisk(t, env = {}) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qrtool-'));
     const file = path.join(dir, 'service.db');
@@ -176,10 +177,17 @@ async function startOnDisk(t, env = {}) {
         s.db.close();
         fs.rmSync(dir, { recursive: true, force: true });
     });
-    const start = async (options, before = '') => {
-        const preload = path.join(dir, 'preload.js');
-        fs.writeFileSync(preload, before);
-        const child = spawn(process.execPath, ['-r', preload, 'service/admin.js', 'delete-account', ...options],
+    s.lent = [];
+    const writer = { enter: async () => () => {}, lend: async parent => { s.lent.push(parent); } };
+    s.sendFromCommand = s.send;
+    const services = (db, config, log) => {
+        const send = s.sendFromCommand;
+        return { config, send, store: s.store, log, billing: createBilling({ db, config, send, log, now: s.now, store: s.store, stripe: null }) };
+    };
+    const admin = serve({ db: s.db, config: s.config, writer, log: line => s.logs.push(line), now: s.now, services });
+    t.after(() => admin.close());
+    const start = async options => {
+        const child = spawn(process.execPath, ['service/admin.js', 'delete-account', ...options],
             { cwd: path.join(__dirname, '..'), env: { PATH: process.env.PATH, ...ENV, ...env, DATABASE_PATH: file }, timeout: 20000 });
         let out = '';
         for (const stream of [child.stdout, child.stderr]) stream.on('data', data => { out += data; });
@@ -213,10 +221,9 @@ test('admin delete-account: an answer from the mail server that repeats the addr
     await s.setStore(appUser, { auto_renewal_status: 'will_not_renew' });
     await s.api('POST', '/codes', { token, body: { name: 'x', target: 'https://example.com/a' } });
     // It has ended since, so a mail about that is tried on the way.
-    const answer = { items: [storeSubscription(s.time, { status: 'expired', gives_access: false, auto_renewal_status: 'will_not_renew' })], next_page: null };
-    const { code, out } = await start(['--delete', String(idOf(s))], `
-        globalThis.fetch = async () => Response.json(${JSON.stringify(answer)});
-        require(${JSON.stringify(path.join(__dirname, '../service/mailer.js'))}).createMailer = () => async to => { throw new Error('SMTP RCPT: 550 <' + to.toUpperCase() + '> unknown'); };`);
+    s.customers.set(appUser, [storeSubscription(s.time, { status: 'expired', gives_access: false, auto_renewal_status: 'will_not_renew' })]);
+    s.sendFromCommand = async to => { throw new Error(`SMTP RCPT: 550 <${to.toUpperCase()}> unknown`); };
+    const { code, out } = await start(['--delete', String(idOf(s))]);
     assert.match(out, /SMTP RCPT: 550 <\[address\]> unknown/);
     assert.equal(code, 0);
     assert.equal(idOf(s), undefined);
@@ -388,6 +395,7 @@ test('admin compact: removes what an older version left behind, while the servic
     child.stdout.on('data', data => { out += data; });
     assert.deepEqual(await once(child, 'close'), [0, null]);
     assert.equal(out, 'Nothing deleted is left in the database or its log\n');
+    assert.deepEqual(s.lent, [process.pid], 'the backup in the same line can read it now');
     await backup(s.db, path.join(dir, 'backup.db')); // over the old one, as every night
     assert.deepEqual(holds(OWNER), []);
     assert.equal(await statusOf(s, code.slug), 302);

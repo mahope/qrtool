@@ -1,6 +1,5 @@
 'use strict';
 
-const { DatabaseSync } = require('node:sqlite');
 const { transaction } = require('./db');
 const mails = require('./mails');
 
@@ -509,16 +508,11 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
 
 // Writes one number in the log: the accounts that have more than one running subscription, as in changeAccess.
 // It has a connection of its own that can only read, and an error is not told, because its text can hold data.
-function countDoubles({ file, store, now, log, Database = DatabaseSync }) {
+function countDoubles({ db, store, now, log }) {
     let count = 'could not be counted';
     try {
-        const db = new Database(file, { readOnly: true });
-        try {
-            count = db.prepare(`SELECT COUNT(*) AS accounts FROM (SELECT 1 FROM subscriptions
-                WHERE ${RUNNING} AND ${currentAt('?', store)} GROUP BY account_id HAVING COUNT(*) > 1)`).get(...(store ? [] : [now()])).accounts;
-        } finally {
-            db.close();
-        }
+        count = db.prepare(`SELECT COUNT(*) AS accounts FROM (SELECT 1 FROM subscriptions
+            WHERE ${RUNNING} AND ${currentAt('?', store)} GROUP BY account_id HAVING COUNT(*) > 1)`).get(...(store ? [] : [now()])).accounts;
     } catch {
         // Said below.
     }
