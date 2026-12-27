@@ -185,7 +185,7 @@ Slukket, til variablerne er sat på `dynamisk`. Hver af de tre tændes for sig, 
 **Tilbagerulning:**
 
 1. Fjern alle `LOGIN_TEST_…`, og udrul. Kontrollér, at `/api/v1/logins` siger `false` tre gange. Det lukker testen og er som regel nok.
-2. Skal koden også tilbage, så peg appens gren på `rollback/dynamisk-77099fd8`, og udrul. Den udgave kender ikke `LOGIN_TEST_ACCOUNT`, så testen er lukket i den. Er databasen på version 9, så følg også "Fra version 9 til 8" under Tilbagerulning, ellers nægter den at starte. Gå ikke længere tilbage: ældre udgaver kan lave to abonnementer til samme konto.
+2. Skal koden også tilbage, så peg appens gren på `rollback/dynamisk-77099fd8`, og udrul. Den udgave kender ikke `LOGIN_TEST_ACCOUNT`, så testen er lukket i den. Er databasen på version 9 (udgivelsen med advarsler pr. adresse), nægter den at starte: brug så `rollback/dynamisk-44c11656-v9` i stedet, se Tilbagerulning. Testen er lukket dér, når variablerne er fjernet. Gå ikke længere tilbage: ældre udgaver kan lave to abonnementer til samme konto.
 
 ### Cloudflares adresser
 
@@ -205,11 +205,18 @@ Sundhedstjek uden om Cloudflare virker som før.
 
 ### Tilbagerulning
 
-Er der ingen ny migration i udgaven, så udrul det forrige image. Er der en, så **ret helst fremad** med en ny udgave: ældre kode nægter at starte på en nyere database, og så virker ingen af de trykte koder. Tag altid en backup (punkt 7) før en udrulning med en ny migration.
+Er der ingen ny migration i udgaven, så udrul det forrige image. Er der en, så **ret helst fremad** med en ny udgave, eller brug en gren, der er lavet til at køre på den nye database: ældre kode nægter at starte på en nyere database, og så virker ingen af de trykte koder. Tag altid en backup (punkt 7) før en udrulning med en ny migration.
+
+**Vejen tilbage fra version 9** (advarsler pr. adresse): peg appens gren på `rollback/dynamisk-44c11656-v9`, og udrul. Der skal ikke røres ved databasen. Udgaven er `44c11656` med den samme migration 9, så den tager databasen, som den er, og den nye udgave kan starte på den igen bagefter: peg grenen på `master`, og udrul. Tjek `/health` og en trykt kode begge gange. Hele turen fra version 8 til den nye udgave, til grenen og til den nye udgave igen er prøvet på samme databasefil uden tab. Peg ikke på `44c11656` selv: den nægter at starte på version 9, og så virker ingen af de trykte koder.
+
+- `web` skal ikke rulles tilbage: adresserne gemmes stadig, så privatlivspolitikken skal stadig nævne dem.
+- Advarsler gælder stadig: skifter ejeren tilbage til en adresse, koden har fået en advarsel for, kommer advarslen igen. `release` glemmer advarslen for adressen, og den slettes også med koden og kontoen.
+- Imens siger advarselssiden igen, at siden bag koden er markeret, også når ejeren er skiftet til en anden adresse siden. `show` viser ikke tidligere advarsler. Svarer Web Risk ikke, kan en gammel advarsel fra Google komme igen på en adresse, der er fundet ren ved en ændring; den forsvinder, når Web Risk svarer ved næste scanning eller daglige tjek.
+- Grenen må ikke flettes til `master`, og den passer kun til version 9. Kommer der en migration 10, skal der laves en ny.
+
+**Nødvej, kræver Mads' ja hver gang:** resten af afsnittet sætter versionsnummeret i driftens database med hånden. Det kræver adgang til containeren, og en fejl kan stoppe alle trykte koder. Brug det kun, hvis grenen ovenfor ikke kan bruges.
 
 Migration 3 (appen og RevenueCat), 4 (fortrydelser), 5 (ønsket om straksstart) og 6 (sletning hos RevenueCat) tilføjer kun kolonner og tabeller, så den gamle kode kan køre på databasen, når versionsnummeret sættes tilbage. Prøvet fra 5 til 3 og fra 6 til 5 og frem igen uden datatab. Gendan ikke en backup i stedet: så mangler de koder, køb og fortrydelser, der er kommet til siden, og en kode, der er trykt i mellemtiden, dør.
-
-**Fra version 9 til 8** (hvilke adresser en kode har fået advarsler for): følg punkt 3-5 herunder med `= 8` i punkt 4. Før den nye udgave udrulles igen, skal versionen ikke sættes: migration 9 kan køres to gange. Kører `admin.js`, eller genstarter den nye udgave, efter at versionen er sat, bliver den 9 igen, og så nægter den gamle udgave at starte. Sæt den i så fald til 8 igen, aldrig til 5. `web` skal ikke rulles tilbage: tabellen bliver liggende, så privatlivspolitikken skal stadig nævne den. Prøvet med udgaven `44c11656`. Den skriver stadig nye advarsler i tabellen `warnings` (databasen gør det selv), og de bliver slettet med koden og kontoen, men den læser dem ikke, så en frigivet kode kan imens skiftes tilbage til en markeret adresse uden advarsel. En frigivelse i den gamle udgave fjerner ikke rækken i tabellen, så advarslen kan komme igen, når ejeren senere skifter væk fra adressen og tilbage. Kør så `release` igen.
 
 **Fra version 8 til 7** (fri adgang): følg punkt 3-5 herunder med `= 7` i punkt 4. Før den nye udgave udrulles igen, skal versionen ikke sættes: migration 8 kan køres to gange. Advarslen i punkt 4 er anderledes her: kører `admin.js`, eller genstarter den nye udgave, efter at versionen er sat, fejler intet, men versionen bliver 9 igen, og så nægter den gamle udgave at starte. Sæt den i så fald til 7 igen, aldrig til 5. `web` skal ikke rulles tilbage. Imens er en konto med fri adgang en almindelig konto uden abonnement: de trykte koder virker, men de kan ikke ændres, og siden tilbyder et køb. Køb ikke noget. Adgangen er der igen, når den nye udgave kører.
 
@@ -236,7 +243,7 @@ Migration 3 (appen og RevenueCat), 4 (fortrydelser), 5 (ønsket om straksstart) 
 5. Tjek `/health` og en trykt kode.
 6. Før den nye udgave udrulles igen: samme kommando med `= 5`, umiddelbart før. Ellers fejler den med "table withdrawals already exists".
 
-En automatisk løsning, hvor gammel kode accepterer en nyere database, er fravalgt: den ville ikke hjælpe den udgave, der allerede kører, og den kan ikke selv vide, om en senere migration kun tilføjer.
+En automatisk løsning, hvor enhver gammel kode accepterer en nyere database, er fravalgt: den ville ikke hjælpe den udgave, der allerede kører, og den kan ikke selv vide, om en senere migration kun tilføjer.
 
 ### Udgivelsen med advarsler pr. adresse
 
@@ -246,7 +253,7 @@ Databasen går fra version 8 til 9. Tjenesten begynder at gemme de adresser, en 
 2. Udrul `web`, og kontrollér, at `https://qrtool.dk/privatlivspolitik` og `https://qrtool.dk/en/privacy-policy` er opdateret 27. december 2026.
 3. Udrul `dynamisk`. Tjek `/health` på `konto.qrtool.dk` og en trykt kode.
 
-Vejen tilbage står under "Fra version 9 til 8" ovenfor.
+Vejen tilbage er grenen `rollback/dynamisk-44c11656-v9`, se "Vejen tilbage fra version 9" ovenfor. Den skal ligge på Forgejo, før `dynamisk` udrulles.
 
 ### Udgivelsen med fortrydelse og appens sider
 
