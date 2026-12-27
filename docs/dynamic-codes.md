@@ -124,9 +124,18 @@ has nothing to ask about.
 - When a subscription becomes known, from Stripe or from the app, pages left open are closed in the background. If that fails, the log
   says `payment pages left open beside a running subscription`; they can be paid until they are 31 minutes old.
 - If two run anyway, the log says `one account has 2 running subscriptions: sub_..., sub_...` once, when the second one becomes
-  known here. Two that were already known when this was deployed are not reported. The account page
+  known here. The account page
   shows only one of them. One of the two can be another product's (look its price up first: at Stripe for `sub_...`, at RevenueCat or in the store for `rc:...`). Nothing is cancelled or refunded by itself: do it by hand, for all but one.
-- At every start the log says `one subscription per account: open payment pages are closed ...`.
+- At every start the log says `one subscription per account: open payment pages are closed ...`, and just after
+  `listening on ...` one number: `accounts with more than one running subscription: 0`.
+  - Running means the same as in the line about 2 running subscriptions: from Stripe or from the app, in any state but `canceled`,
+    `incomplete_expired` and `incomplete`. So one whose card was refused (`past_due`, `unpaid`) counts. While purchases in
+    the app are switched off, one from the app only counts until its end date.
+  - The number is only what our database knows. It does not prove that anybody has paid twice, and 0 does not prove that nobody has: a
+    subscription we have not been told about is not in it. When it is not 0, look the accounts up and compare with Stripe
+    and RevenueCat before anything is cancelled or refunded.
+  - It is one `SELECT` on a connection that can only read, after the service has begun to answer. If it fails, the line ends
+    with `could not be counted`, and nothing else happens. It is in the log only, at no health address.
 
 Before an account is deleted, its open Checkout sessions are closed and Stripe is asked for
 subscriptions; if one can still charge, or Stripe does not answer, the account is kept. If an active

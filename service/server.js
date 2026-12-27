@@ -4,7 +4,7 @@ const http = require('node:http');
 
 const { createApp } = require('./app');
 const { createApple } = require('./apple');
-const { createBilling } = require('./billing');
+const { countDoubles, createBilling } = require('./billing');
 const { loadConfig } = require('./config');
 const { openDatabase } = require('./db');
 const { createGoogle } = require('./google');
@@ -66,7 +66,11 @@ async function maintain() {
 }
 
 const server = http.createServer(app.handle);
-server.listen(config.port, () => log(`listening on ${config.port}, Stripe ${config.stripe.live ? 'live' : 'test'} mode, purchases in the app ${store ? `on${config.revenuecat.sandbox ? ' with sandbox' : ''}` : 'off'}`));
+server.listen(config.port, () => {
+    log(`listening on ${config.port}, Stripe ${config.stripe.live ? 'live' : 'test'} mode, purchases in the app ${store ? `on${config.revenuecat.sandbox ? ' with sandbox' : ''}` : 'off'}`);
+    // Once the service answers, so that nothing waits for it.
+    setImmediate(() => countDoubles({ file: config.databasePath, store: Boolean(store), now, log }));
+});
 const timer = setInterval(maintain, MAINTENANCE_MS);
 maintain();
 

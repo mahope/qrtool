@@ -68,6 +68,8 @@ En egen Dokploy-app ved siden af sitet: `dynamisk` i samme projekt, på samme se
 
 En genstart sletter begge alarmer uden at rette noget. En manglende rettighed melder sig igen ved næste kald, der bruger den; tallet begynder forfra.
 
+Ved hver start står der også ét tal i loggen, lige efter `listening on`: `accounts with more than one running subscription: 0`. Er det ikke 0, kender databasen konti med to løbende abonnementer. Slå dem op hos Stripe og RevenueCat, før noget opsiges eller betales tilbage; tallet beviser ikke, at nogen har betalt dobbelt. Se [Subscriptions](docs/dynamic-codes.md#subscriptions).
+
 ### Fri adgang til en konto
 
 En konto kan få varig adgang uden abonnement, udløb og loft over antal koder. Reglerne står i [Free access for one account](docs/dynamic-codes.md#free-access-for-one-account). Det gøres i Dokploy uden ssh eller docker på serveren. Mailadressen skrives kun i en variabel, så den ikke står i en kommando, en procesliste eller en log.

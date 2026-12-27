@@ -1,5 +1,6 @@
 'use strict';
 
+const { DatabaseSync } = require('node:sqlite');
 const { transaction } = require('./db');
 const mails = require('./mails');
 
@@ -8,6 +9,12 @@ const mails = require('./mails');
 const LIVE = "('active', 'trialing', 'past_due')";
 const FINISHED = ['canceled', 'incomplete_expired'];
 const UNFINISHED = `status NOT IN ('${FINISHED.join("', '")}')`;
+// Those that run or can charge. An incomplete one has never been paid: the customer may be trying another card
+// on its page right now.
+const RUNNING = `${UNFINISHED} AND status <> 'incomplete'`;
+// With a store connection the state is the last one read, which also covers a grace
+// period after ends_at. Without one, nothing would ever end it, so ends_at does.
+const currentAt = (time, store) => (store ? 'TRUE' : `(source = 'stripe' OR ends_at > ${time})`);
 const HOUR = 60 * 60 * 1000;
 // So many payment pages not opened in a day are more than one customer's bad moment.
 const MANY_REFUSALS = 3;
@@ -16,13 +23,13 @@ const STARTED = ['INITIAL_PURCHASE', 'RENEWAL', 'UNCANCELLATION'];
 // store is the RevenueCat client, or null when purchases in the app are switched off.
 // checkMs is for everything Stripe is asked before a new payment page, together: others wait in the queue.
 function createBilling({ db, stripe, store = null, config, send, log, now, checkMs = 10 * 1000 }) {
-    // With a store connection the state is the last one read, which also covers a grace
-    // period after ends_at. Without one, nothing would ever end it, so ends_at does.
-    const CURRENT = store ? 'TRUE' : "(source = 'stripe' OR ends_at > ?2)";
+    const CURRENT = currentAt('?2', store);
     const live = db.prepare(`SELECT * FROM subscriptions WHERE account_id = ?1 AND status IN ${LIVE}
         AND ${CURRENT} AND (?3 IS NULL OR source = ?3) ORDER BY ends_at DESC LIMIT 1`);
-    const unfinished = db.prepare(`SELECT * FROM subscriptions WHERE account_id = ?1 AND source = ?3 AND ${UNFINISHED} AND ${CURRENT}
+    const inSource = which => db.prepare(`SELECT * FROM subscriptions WHERE account_id = ?1 AND source = ?3 AND ${which} AND ${CURRENT}
         ORDER BY status IN ${LIVE} DESC, cancels, ends_at DESC`);
+    const unfinished = inSource(UNFINISHED);
+    const runs = inSource(RUNNING);
     const byCustomer = db.prepare('SELECT * FROM accounts WHERE stripe_customer_id = ?');
     const byId = db.prepare('SELECT * FROM accounts WHERE id = ?');
     const accountUrl = `${config.baseUrl}/konto`;
@@ -32,9 +39,7 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
     // One that can still charge, or is still running, also when it gives no access.
     const unfinishedIn = (accountId, source) => unfinished.get(accountId, now(), source) || null;
 
-    // Those that run or can charge, from both sources. An incomplete one has never been paid: the customer may be
-    // trying another card on its page right now.
-    const running = accountId => ['stripe', 'store'].flatMap(source => unfinished.all(accountId, now(), source)).filter(row => row.status !== 'incomplete');
+    const running = accountId => ['stripe', 'store'].flatMap(source => runs.all(accountId, now(), source));
 
     // Set by hand for one account at a time (admin.js free-access). It is not a subscription: nothing is
     // charged or sold, it has no end, and a real subscription on the same account works as ever beside it.
@@ -493,4 +498,22 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
     };
 }
 
-module.exports = { createBilling };
+// Writes one number in the log: the accounts that have more than one running subscription, as in changeAccess.
+// It has a connection of its own that can only read, and an error is not told, because its text can hold data.
+function countDoubles({ file, store, now, log, Database = DatabaseSync }) {
+    let count = 'could not be counted';
+    try {
+        const db = new Database(file, { readOnly: true });
+        try {
+            count = db.prepare(`SELECT COUNT(*) AS accounts FROM (SELECT 1 FROM subscriptions
+                WHERE ${RUNNING} AND ${currentAt('?', store)} GROUP BY account_id HAVING COUNT(*) > 1)`).get(...(store ? [] : [now()])).accounts;
+        } finally {
+            db.close();
+        }
+    } catch {
+        // Said below.
+    }
+    log(`accounts with more than one running subscription: ${count}`);
+}
+
+module.exports = { countDoubles, createBilling };
