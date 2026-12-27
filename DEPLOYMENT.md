@@ -178,7 +178,7 @@ Slukket, til variablerne er sat på `dynamisk`. Hver af de tre tændes for sig, 
 
 **Sluk kun Google:** fjern de to `LOGIN_TEST_GOOGLE_…`, og udrul. **Sluk alt:** fjern alle `LOGIN_TEST_…`, udrul, og kontrollér, at `/api/v1/logins` siger `false` tre gange. Slukkes kontoens fri adgang, eller slettes kontoen, er testen også lukket fra næste kald, men fjern variablerne alligevel. Login, der er begyndt, kan ikke gøres færdige. Koder på mail virker stadig, men tilføjer ingen loginmåde.
 
-**Det bliver gemt efter slukning:** kontoens adgangskode (kun som scrypt-hash) og forbindelsen til Google. De åbner intet, så længe loginmåderne er slukket.
+**Det bliver gemt efter slukning:** kontoens adgangskode (kun som scrypt-hash) og forbindelsen til Google. De åbner intet, så længe loginmåderne er slukket. Telefoner, der er logget ind, bliver det i op til 90 dage uden brug. Halvfærdige login ryddes efter højst 15 minutter plus næste oprydning, og tællerne i hukommelsen efter højst 24 timer. Fri adgang bliver, til den slukkes for sig.
 
 **Ryd op:** testeren fjerner adgangskode og Google under kontoen i appen, også efter at testen er slukket. Gør det, før loginnet tændes for alle, hvis de ikke skal virke dér. Telefoner, der er logget ind, bliver det, til der logges ud. Tilladelsen hos Google fjernes på Google-kontoen under "Tredjepartsapps og -tjenester". Slettede rækker er ude af sikkerhedskopierne efter 30 dage.
 
