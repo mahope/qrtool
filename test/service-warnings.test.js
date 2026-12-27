@@ -18,7 +18,7 @@ const BAD = 'https://shop.example.net/';
 const CLEAN = 'https://example.com/ren';
 const OURS = { da: /Siden bag koden er markeret/, en: /The page behind the code is marked/ };
 
-const admin = (s, ...args) => run(s.db, args, { config: s.config, send: s.send, now: s.now, print: () => {} });
+const admin = (s, ...args) => run(s.db, args[0] === 'release' ? [...args, s.releaseMark(args[1])] : args, { config: s.config, send: s.send, now: s.now, print: () => {} });
 
 async function start(t, env) {
     const s = await startService(t, env);
@@ -80,7 +80,8 @@ test('an earlier warning is forgotten when the code comes back to an address tha
 });
 
 // The same page, written in other ways.
-const SAME = ['https://shop.example.net/#a', 'https://shop.example.net/?', 'https://shop.example.net./', 'http://shop.example.net/'];
+const SAME = ['https://shop.example.net/#a', 'https://shop.example.net/?', 'https://shop.example.net./', 'http://shop.example.net/',
+    'https://SHOP.example.net:443/', 'http://shop.example.net:443/', 'https://sho%70.example.net/'];
 
 test('after a release the address with the warning gets it back in whatever way it is written', async t => {
     for (const warn of [warnedByGoogle, warnedByPerson]) {
@@ -94,8 +95,27 @@ test('after a release the address with the warning gets it back in whatever way 
         }
         for (const target of ['https://shop.example.net/?1', 'https://shop.example.net/andet', 'https://www.shop.example.net/', 'https://shop.example.net:8443/']) {
             assert.equal(await save(target), 303);
-            assert.equal(row().state, 'active', `${target} is another page`);
+            assert.equal(row().state, warn === warnedByPerson ? 'flagged' : 'active', `${target} is another page on the host`);
+            await save(CLEAN);
+            await admin(s, 'release', slug);
         }
+        assert.equal(await save('https://other.example.net/'), 303);
+        assert.equal(row().state, 'active', 'another host');
+    }
+});
+
+test('the same page written with codes for letters is the same page, and other codes are not', async t => {
+    const { s, slug, save, row } = await start(t);
+    await save('https://shop.example.net/login%2fa?b=%26');
+    s.threats.set('https://shop.example.net/login%2fa?b=%26', 'MALWARE');
+    s.time += DAY + 1;
+    await s.app.maintain();
+    s.webRiskDown = true;
+    for (const [target, state] of [['https://shop.example.net/%6Cogi%6e%2Fa?b=%26', 'flagged'], ['https://shop.example.net/login/a?b=%26', 'active'], ['https://shop.example.net/login%2fa?b=&', 'active']]) {
+        await save(CLEAN);
+        await admin(s, 'release', slug);
+        assert.equal(await save(target), 303);
+        assert.equal(row().state, state, target);
     }
 });
 
@@ -235,6 +255,15 @@ test('warning page: a warning from a person is not said to be about an address t
         assert.doesNotMatch(text, OURS[lang]);
         assert.match(text, /example\.com/);
     }
+    for (const target of ['https://shop.example.net/?1', 'https://shop.example.net/login/', 'https://www.shop.example.net/']) {
+        await save(target);
+        for (const [lang, host] of [['da', /på grund af en anden side på samme domæne/], ['en', /because of another page on the same domain/]]) {
+            const { text } = await scan(lang);
+            assert.match(text, host);
+            assert.doesNotMatch(text, /ikke vurderet|not assessed/, 'the owner cannot make the warning milder');
+        }
+    }
+    await save(CLEAN);
     await admin(s, 'flag', slug, 'Også den nye');
     assert.match((await scan()).text, OURS.da, 'now a person has judged the new one');
     await save(BAD);
@@ -315,4 +344,73 @@ test('privacy: the addresses with a warning go with the code and with the accoun
         ['privatlivspolitik.html', /<li>de adresser, en kode har fået en advarsel for, og grunden/, /husker vi den adresse, advarslen gjaldt[^<]*når koden eller kontoen bliver slettet/],
         ['en/privacy-policy.html', /<li>the addresses a code has had a warning for, and the reason/, /remember the address the warning was about[^<]*when the code or the account is deleted/]
     ]) for (const text of texts) assert.match(page(file), text, file);
+});
+
+test('warning page: a warning from Google comes with the notice its terms ask for, and ours does not', async t => {
+    const code = await start(t);
+    await warnedByGoogle(code);
+    for (const [lang, limits] of [['da', /kan ikke garantere, at oplysningerne er fuldstændige og fejlfri/], ['en', /cannot guarantee that its information is comprehensive and error-free: some risky sites may not be identified, and some safe sites may be identified in error/]]) {
+        const { text } = await code.scan(lang);
+        assert.match(text, limits);
+        assert.match(text, /Advisory provided by Google/);
+    }
+    await warnedByPerson(code);
+    assert.doesNotMatch((await code.scan()).text, /Google/);
+});
+
+test('the owner is told the same about the address as a visitor', async t => {
+    const { s, slug, save, scan } = await start(t);
+    const id = s.db.prepare('SELECT id FROM codes WHERE slug = ?').get(slug).id;
+    const cookie = await s.login('owner@example.com');
+    const page = async () => (await s.request(`/konto/koder/${id}`, { cookie })).text;
+    await admin(s, 'flag', slug, 'x');
+    assert.match(await page(), /Destinationen er markeret/);
+    for (const target of ['https://shop.example.net/?1', CLEAN]) {
+        await save(target);
+        const text = await page();
+        assert.match(text, /på grund af en anden adresse, den har ført til\. Den, der scanner, ser først en advarsel\. Advarslen bliver stående/);
+        assert.doesNotMatch(text, /Destinationen er markeret/);
+    }
+    assert.match((await scan()).text, /vi har ikke vurderet den nye/);
+});
+
+test('admin: release says which address it releases, and refuses when it is not the one that was shown', async t => {
+    const { s, slug, save, row } = await start(t);
+    const lines = [];
+    const command = (...args) => run(s.db, args, { config: s.config, send: s.send, now: s.now, print: line => lines.push(line) });
+    await command('flag', slug, 'x');
+    await save(CLEAN);
+    await command('show', slug);
+    const [, mark] = lines.join('\n').match(new RegExp(`release ${slug} ([0-9a-f]{8})`));
+    await save(BAD);
+    for (const args of [[], [mark]]) await assert.rejects(command('release', slug, ...args), /Nothing is released[^]*https:\/\/shop\.example\.net\//);
+    assert.equal(row().state, 'flagged');
+    await save(CLEAN);
+    await command('release', slug, mark);
+    assert.equal(lines.at(-1), `${slug} redirects again to\n${CLEAN}`);
+    assert.equal(row().state, 'active');
+});
+
+test('an address a person has marked cannot be used in another code', async t => {
+    const code = await start(t, { MAX_CODES: '9' });
+    const { s, slug } = code;
+    await admin(s, 'flag', slug, 'x');
+    const cookie = await s.login('owner@example.com');
+    const make = target => s.request('/konto/koder', { cookie, data: { name: 'ny', target } });
+    for (const target of [BAD, SAME[0], SAME[5]]) assert.equal((await make(target)).status, 400, target);
+    assert.equal((await make('https://shop.example.net/andet')).status, 303, 'other people may share the host');
+    await admin(s, 'release', slug);
+    assert.equal((await make(BAD)).status, 303);
+    await warnedByGoogle(code);
+    s.threats.clear();
+    s.time += 60 * 60 * 1000;
+    assert.equal((await make(BAD)).status, 303, 'what Google said before does not count when it now finds the address clean');
+});
+
+test('the mail about an automatic warning does not hold the address', async t => {
+    const code = await start(t);
+    await warnedByGoogle(code);
+    const mail = JSON.stringify(code.s.mails.at(-1));
+    assert.match(mail, new RegExp(code.slug));
+    assert.doesNotMatch(mail, /example\.net/);
 });

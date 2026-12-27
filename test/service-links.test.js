@@ -275,6 +275,11 @@ test('our own code: a refused domain says nothing about the address the owner ch
     s.db.prepare("UPDATE codes SET state = 'flagged', state_by = 'auto', state_reason = 'BLOCKLIST' WHERE id = ?").run(id);
     s.db.prepare("UPDATE codes SET target = 'https://example.com/ren' WHERE id = ?").run(id);
     assert.deepEqual(await answer(s, `${s.origin}/k/${slug}`), { ...NONE, redirect: { pointsTo: 'https://example.com/ren' } });
+    // Marked by a person at an address it has left: the warning is about the code, not about the new address.
+    s.db.prepare("UPDATE codes SET state = 'flagged', state_by = 'admin', state_reason = 'x' WHERE slug = ?").run(slug);
+    s.db.prepare("UPDATE codes SET target = 'https://example.org/' WHERE slug = ?").run(slug);
+    const { result, warning, redirect } = await answer(s, `${s.origin}/k/${slug}`);
+    assert.deepEqual([result, warning.source, redirect.pointsTo], ['warning', 'qrtool', null]);
 });
 
 test('link check: a domain we refuse is our own warning and does not cost a lookup', async t => {

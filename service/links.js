@@ -190,7 +190,9 @@ function createLinks({ db, config, safety, webRisk, log, now, resolve = resolve4
                 if (code ? code.state === 'blocked' : retired.get(slug)?.blocked) return { verdict: OURS };
                 url = code ? clean(code.target) : null;
                 // A warning from Google is not repeated from here: only a fresh answer may be shown.
-                if (code?.state === 'flagged' && (code.state_by === 'admin' || (code.state_reason === 'BLOCKLIST' && safety.isAboutTarget(code)))) return { url, verdict: OURS };
+                const ours = code?.state === 'flagged' && safety.ourWarning(code);
+                // Marked at another host: the warning is about the code, and nobody has judged the address.
+                if (ours) return ours === 'moved' ? { verdict: OURS } : { url, verdict: OURS };
             } else {
                 url = await nextOf(url, signal).catch(() => null);
             }

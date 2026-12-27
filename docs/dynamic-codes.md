@@ -749,8 +749,8 @@ one address. That is our own reading (24 December 2026) and not an answer from G
 - Targets must be public http(s) addresses: no IP addresses, no link shorteners, no other dynamic codes.
 - Each target is checked with Google Web Risk and the local blocklist when it is saved, and again daily.
   (Google's Safe Browsing API is for non-commercial use only; Web Risk is the paid counterpart.)
-- A target that turns bad gets the warning page, and `ABUSE_EMAIL` is notified when the round
-  ends, unless the owner has deleted or corrected the code by then. The warning is
+- A target that turns bad gets the warning page, and `ABUSE_EMAIL` is notified with the slug and the reason when the round
+  ends (not with the address, because the mail outlives the code; `show` has it), unless the owner has deleted or corrected the code by then. The warning is
   lifted when the owner saves the code and its target, new or unchanged, was checked and is clean, or when
   the daily check finds the same target clean again. If Web Risk does not answer, the warning stays.
   If its key is missing, a warning from Web Risk stays, also when the owner changes the target. A code moved to a
@@ -759,23 +759,31 @@ one address. That is our own reading (24 December 2026) and not an answer from G
   unless its domain is refused with `block-domain`.
 - A code remembers each target it got a warning for (the table `warnings`: the target, who gave the warning and why, without a time), until the code or the account is deleted. The privacy policy says so in both languages. Nothing about a person who scans is in it. If the owner
   changes back to one, also after a `release` at another target, the code gets that warning again, without a new mail.
-  `http` or `https`, a dot after the host, an empty `?` and what comes after `#` make no difference. Any other change,
-  such as `?1`, another path or another subdomain, is a new target that only the check at the save and the daily check judge.
+  `http` or `https` with their usual ports, capitals and a dot after the host, `%6C` for `l`, an empty `?` and what comes after `#` make no
+  difference. For a warning from Web Risk any other change, such as `?1` or another path, is a new target that only the check at the save
+  and the daily check judge. A warning set with `flag` comes back on the whole host, with or without `www.`, because a person cannot be asked again at
+  each save. It only concerns that code, so others who share the host are not affected. Another subdomain is another host.
   `show` lists the warnings a code has at other addresses than its current one.
   A warning from Web Risk is forgotten when Web Risk finds that target clean. One set with `flag` is only forgotten
-  when you run `release` while the code leads to that target. A target that only the blocklist refused is not kept
+  when you run `release` while the code leads to that target. Released at another page on the same host, only that page is free. A target that only the blocklist refused is not kept
   back once its domain is allowed again.
+- The exact page a person has marked is refused in other codes too, on any account, until it is released or the marked code is deleted.
+  Codes that already lead there keep redirecting. After a deletion the owner can make a new code to it, unless the domain is refused with `block-domain`.
+- A warning from before version 9 is remembered for the address the code had at the upgrade, which may be a later one than the address that was judged.
 - A warning set with `flag` needs `release`. The owner is only told that a save can lift the warning when it can.
 - The warning page only shows Google's answer while it may be shown: until its expiry, or 30 minutes when it has none. Then the next scan asks Google again
   about the current target. Clean lifts the warning at once, as the daily check does. When there is no answer, or no key, the visitor sees "We cannot check the address
   right now" with the address, no mention of Google and a link to continue, and is not sent on. That is also shown first after a restart if Google does not answer.
   A code that got its warning from the blocklist and now leads to another domain is treated in the same way.
 - When a person set the warning and the owner has changed the target since, the warning page says that the code is marked because of
-  an earlier address and that this is not an assessment of the current one.
+  another page on the same domain, or, on another host, because of an earlier address and that we have not assessed the new one. The owner's
+  page and the app say the same. The link check answers `warning` with `pointsTo` null in the last case, because the warning is about the code.
+- A warning from Google is shown with its name and the notice its [terms](https://cloud.google.com/terms/service-terms) ask for ("Web Risk", points a
+  and b, read 27 December 2026). The English text is Google's own.
 - If Web Risk gives another reason for a target that already has an automatic warning, the reason is updated
   without a new mail, also when the owner has changed the target since the warning was set. The blocklist never
   replaces a reason from Web Risk.
-- `release` is remembered for the current target, so the daily check does not undo it. It says nothing about the
+- `release` needs the mark that `show` prints for the address, so an address the owner has put in since is not released. It is remembered for the current target, so the daily check does not undo it. It says nothing about the
   code's other targets. It ends when the code is released at another target or gets a new `flag`, when Web Risk
   has found the target clean once, or when its domain is refused with `block-domain`.
 - `block-domain` also covers a save or a daily check that is in progress at that moment. The blocklist is read again
@@ -801,7 +809,7 @@ one address. That is our own reading (24 December 2026) and not an answer from G
 docker exec <container> node service/admin.js reports
 docker exec <container> node service/admin.js show <slug>             # also the reporter's email, if given
 docker exec <container> node service/admin.js block <slug> <reason>   # the owner is mailed the reason
-docker exec <container> node service/admin.js release <slug>          # only for the address the code has now
+docker exec <container> node service/admin.js release <slug> <mark>   # only for the address that show printed the mark for
 docker exec <container> node service/admin.js block-domain example.com   # together with block, never for a host many people share
 ```
 

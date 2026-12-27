@@ -70,21 +70,27 @@ function createWebRisk({ key, fetch = globalThis.fetch }) {
     };
 }
 
-// The same page written in another way: http or https, a dot after the host, an empty query and
-// what comes after "#" make no difference. Everything else in the address does.
+// The same page written in another way: http or https with their usual ports, a dot after the host,
+// "%6C" for "l", an empty query and what comes after "#" make no difference. new URL() has already
+// made the host lower case. Everything else in the address makes it another page.
 function pageOf(target) {
-    const { host, pathname, search } = new URL(target);
-    return host.replace(/\.(?=:|$)/, '') + pathname + search;
+    const { hostname, port, pathname, search } = new URL(target);
+    const path = (pathname + search).replace(/%[0-9a-f]{2}/gi, code => {
+        const char = String.fromCharCode(parseInt(code.slice(1), 16));
+        return /[\w.~-]/.test(char) ? char : code.toUpperCase();
+    });
+    return `${hostname.replace(/\.$/, '')}:${['80', '443'].includes(port) ? '' : port}${path}`;
 }
 const samePage = (a, b) => a === b || pageOf(a) === pageOf(b);
+const hostOf = target => new URL(target).hostname.replace(/\.$/, '').replace(/^www\./, '');
+const sameHost = (a, b) => hostOf(a) === hostOf(b);
 
-// The warnings a code has got for this page, a person's first.
-const warningsAt = (db, id, target) => db.prepare('SELECT * FROM warnings WHERE code_id = ? ORDER BY state_by').all(id)
-    .filter(row => samePage(row.target, target));
+// The warnings a code has got, a person's first.
+const warningsOf = (db, id) => db.prepare('SELECT * FROM warnings WHERE code_id = ? ORDER BY state_by').all(id);
 
 function forgetWarnings(db, id, target, by = ['admin', 'auto']) {
-    for (const row of warningsAt(db, id, target)) {
-        if (by.includes(row.state_by)) db.prepare('DELETE FROM warnings WHERE code_id = ? AND target = ?').run(id, row.target);
+    for (const row of warningsOf(db, id)) {
+        if (by.includes(row.state_by) && samePage(row.target, target)) db.prepare('DELETE FROM warnings WHERE code_id = ? AND target = ?').run(id, row.target);
     }
 }
 
@@ -142,21 +148,42 @@ function createSafety({ db, webRisk, log, now }) {
     // Whether the owner can lift the warning by saving a clean target, the same or a new one.
     const canClear = code => code.state === 'flagged' && code.state_by === 'auto' && (Boolean(webRisk) || code.state_reason === 'BLOCKLIST');
 
-    // Whether our own warning (a person's, or the blocklist's) was given for the address the code
-    // has now, and not for one it had before.
-    function isAboutTarget(code) {
-        return refused(code.target) || warningsAt(db, code.id, code.target).some(given => given.state_by === code.state_by
-            && (code.state_by === 'admin' || given.state_reason === code.state_reason));
+    // What our own warning (a person's, or the blocklist's) on a code is about: its address now
+    // ('warning'), another page on the same host ('sameHost') or an address it had before ('moved').
+    // null when it is for Google to say.
+    function ourWarning(code) {
+        if (refused(code.target)) return 'warning';
+        const given = warningsOf(db, code.id).filter(row => row.state_by === code.state_by);
+        const here = row => samePage(row.target, code.target);
+        if (code.state_by !== 'admin') return given.some(row => row.state_reason === 'BLOCKLIST' && code.state_reason === 'BLOCKLIST' && here(row)) ? 'warning' : null;
+        if (given.some(here)) return 'warning';
+        return given.some(row => sameHost(row.target, code.target)) ? 'sameHost' : 'moved';
+    }
+
+    // The keys in strings.js for what the owner of a flagged code is told. It says the same about
+    // the address as the page a visitor sees.
+    function ownerNotice(code, open) {
+        const clears = canClear(code);
+        const about = ourWarning(code) ?? (warningsOf(db, code.id).some(row => samePage(row.target, code.target)) ? 'warning' : 'moved');
+        if (about !== 'warning') return ['flaggedEarlier', ...(!clears ? ['flaggedUntilUs'] : open ? ['flaggedRecheck'] : [])];
+        if (!clears) return ['flaggedStays'];
+        return open ? ['flaggedNotice', 'flaggedRecheck'] : ['flaggedEnded'];
     }
 
     // Only a clean answer from Web Risk ends what Web Risk said.
     const foundClean = (id, target) => { if (webRisk) forgetWarnings(db, id, target, ['auto']); };
 
     // The warning a code must have again when it comes back to this target, or null.
-    // Not the blocklist's: that list is always at hand.
+    // Not the blocklist's: that list is always at hand. A person's holds for the whole host, or a
+    // "?1" would be enough to get rid of it. Only this code is affected, also where many share a host.
     function earlierWarning(id, target) {
-        return warningsAt(db, id, target).find(given => given.state_by === 'admin' || given.state_reason !== 'BLOCKLIST') ?? null;
+        return warningsOf(db, id).find(given => (given.state_by === 'admin' ? sameHost(given.target, target)
+            : given.state_reason !== 'BLOCKLIST' && samePage(given.target, target))) ?? null;
     }
+
+    // Whether a person has marked this page in another code than this one.
+    const markedElsewhere = (target, id) => db.prepare("SELECT target FROM warnings WHERE state_by = 'admin' AND code_id IS NOT ?").all(id)
+        .some(row => samePage(row.target, target));
 
     // Returns whether the code was flagged.
     function record(code, result) {
@@ -226,7 +253,7 @@ function createSafety({ db, webRisk, log, now }) {
         return flagged;
     }
 
-    return { check, recheck, refused, canClear, isAboutTarget, earlierWarning, foundClean, sweep, renew, remember, known, forget };
+    return { check, recheck, refused, canClear, ourWarning, ownerNotice, earlierWarning, markedElsewhere, foundClean, sweep, renew, remember, known, forget };
 }
 
 module.exports = { SHORTENERS, createSafety, createWebRisk, forgetWarnings, parseTarget, samePage, within };

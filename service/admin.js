@@ -2,6 +2,7 @@
 'use strict';
 
 // Run inside the container: node service/admin.js <command>
+const crypto = require('node:crypto');
 const readline = require('node:readline');
 
 const { createAccounts } = require('./accounts');
@@ -23,7 +24,7 @@ const USAGE = `Commands:
   show <slug>                    one code with its reports and who to answer
   flag <slug> <reason>           show visitors a warning first
   block <slug> <reason>          stop the code and mail the owner the reason
-  release <slug>                 lift a warning or a block for the current target
+  release <slug> <mark>          lift a warning or a block for the address that show printed the mark for
   handled <report id>            close a report without action
   withdrawals                    withdrawals from the contract that are not handled
   withdrawal <id>                who sent it and when
@@ -132,6 +133,10 @@ async function freeAccess(db, options, { config, billing, print, input, now }) {
     if (flag === '--off' && !billing.hasAccess(account.id)) print('The printed codes still work, but the owner cannot edit them or see scans. No mail is sent about it');
 }
 
+// Stands for the address a person has looked at. The address itself is the owner's own text and does
+// not belong on a command line.
+const markOf = target => crypto.createHash('sha256').update(target).digest('hex').slice(0, 8);
+
 async function run(db, [command, subject, ...rest], { config, send, print, now = Date.now, ...services }) {
     const reason = rest.join(' ').trim();
     const closeReports = slug => db.prepare('UPDATE reports SET handled_at = ? WHERE slug = ? AND handled_at IS NULL').run(now(), slug);
@@ -162,6 +167,7 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
             const code = retired || find(subject);
             if (retired) print(`${code.slug} deleted${code.blocked ? ', was blocked' : ''}`);
             else print(`${code.slug} ${code.state}${code.state_reason ? ` (${code.state_by}: ${code.state_reason})` : ''}\n${code.target}`);
+            if (!retired && code.state !== 'active') print(`To release this address: release ${code.slug} ${markOf(code.target)}`);
             for (const w of retired ? [] : db.prepare('SELECT * FROM warnings WHERE code_id = ? AND target <> ?').all(code.id, code.target)) {
                 print(`Earlier warning (${w.state_by}: ${w.state_reason}) at ${w.target}`);
             }
@@ -189,13 +195,17 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
             return;
         }
         case 'release': {
-            const code = find(subject);
-            transaction(db, () => {
-                setState(code, 'active', null);
-                forgetWarnings(db, code.id, code.target);
+            // The owner can change the address between show and release.
+            const code = transaction(db, () => {
+                const found = find(subject);
+                const mark = markOf(found.target);
+                if (reason !== mark) throw new Error(`Nothing is released. ${found.slug} leads to\n${found.target}\nTo release this address: release ${found.slug} ${mark}`);
+                setState(found, 'active', null);
+                forgetWarnings(db, found.id, found.target);
+                return found;
             });
             closeReports(code.slug);
-            print(`${code.slug} redirects again`);
+            print(`${code.slug} redirects again to\n${code.target}`);
             return;
         }
         case 'handled': {
