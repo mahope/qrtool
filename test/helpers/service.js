@@ -36,7 +36,7 @@ const storeSubscription = (time, changes = {}) => ({
     management_url: 'https://apps.apple.com/account/subscriptions', ...changes
 });
 
-async function startService(t, env = {}, { linkDeadlineMs = 30000, checkMs, maxKeys, fetchGoogle, fetchApple } = {}) {
+async function startService(t, env = {}, { linkDeadlineMs = 30000, checkMs, answerMs, maxKeys, fetchGoogle, fetchApple } = {}) {
     const server = http.createServer((req, res) => app.handle(req, res));
     // Never close an idle connection: on a busy machine the process can stand still for longer than Node's 5 seconds, and
     // the server then closes the connection that fetch is sending the next request on (ECONNRESET, "fetch failed").
@@ -170,7 +170,7 @@ async function startService(t, env = {}, { linkDeadlineMs = 30000, checkMs, maxK
     const log = line => s.logs.push(line);
     const { db } = s;
     const store = config.revenuecat && createRevenueCat({ ...config.revenuecat, now, fetch: fetchRevenueCat });
-    const billing = createBilling({ db, config, send, log, now, store, checkMs, stripe: createStripe({ secretKey: 'sk_test_x', fetch: fetchStripe }) });
+    const billing = createBilling({ db, config, send, log, now, store, checkMs, answerMs, stripe: createStripe({ secretKey: 'sk_test_x', fetch: fetchStripe }) });
     const webRisk = createWebRisk({ key: config.webRiskKey, fetch: fetchWebRisk });
     const safety = createSafety({ db, log, now, webRisk });
     const answerOf = value => (typeof value === 'function' ? value() : value);
