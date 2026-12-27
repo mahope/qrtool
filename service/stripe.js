@@ -19,13 +19,21 @@ function encodeForm(value, prefix = '', out = new URLSearchParams()) {
 }
 
 function createStripe({ secretKey, fetch = globalThis.fetch }) {
-    async function call(method, path, params, { idempotencyKey, signal } = {}) {
+    // The calls Stripe answered 403, a key without the permission, and that have not worked since.
+    const forbidden = new Set();
+    let rejected = false; // 401, the key itself, and no call has worked since
+    // name is what a monitor is told. The calls without one are only for the clean-up after a deletion.
+    async function call(method, path, params, { idempotencyKey, signal, name } = {}) {
         const headers = { Authorization: `Bearer ${secretKey}`, 'Stripe-Version': API_VERSION };
         if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
         const timeout = AbortSignal.timeout(15000);
         const response = await fetch(`https://api.stripe.com/v1/${path}`, {
             method, headers, body: params && encodeForm(params), signal: signal ? AbortSignal.any([signal, timeout]) : timeout
         });
+        if (name && response.status === 403) forbidden.add(name);
+        else if (response.ok) forbidden.delete(name);
+        if (response.status === 401) rejected = true;
+        else if (response.ok) rejected = false;
         const body = await response.json();
         if (!response.ok) {
             // Stripe's message can repeat what was sent; type and code cannot.
@@ -48,18 +56,20 @@ function createStripe({ secretKey, fetch = globalThis.fetch }) {
         throw new Error(`Stripe GET ${path}: too many pages`);
     }
     return {
-        createCustomer: (params, idempotencyKey) => call('POST', 'customers', params, { idempotencyKey }),
+        createCustomer: (params, idempotencyKey) => call('POST', 'customers', params, { idempotencyKey, name: 'making a customer' }),
         deleteCustomer: id => call('DELETE', `customers/${encodeURIComponent(id)}`),
         // One is enough to know that there are any.
         invoicesOf: customer => call('GET', `invoices?${new URLSearchParams({ customer, limit: 1 })}`),
         paymentsOf: customer => call('GET', `payment_intents?${new URLSearchParams({ customer, limit: 1 })}`),
-        createCheckout: params => call('POST', 'checkout/sessions', params),
-        openCheckouts: (customer, options) => listAll('checkout/sessions', { customer, status: 'open' }, options),
-        finishedCheckouts: (customer, since, options) => listAll('checkout/sessions', { customer, status: 'complete', 'created[gte]': since }, options),
-        expireCheckout: (id, options) => call('POST', `checkout/sessions/${encodeURIComponent(id)}/expire`, null, options),
-        createPortal: params => call('POST', 'billing_portal/sessions', params),
-        subscriptionsOf: (customer, options) => listAll('subscriptions', { customer, status: 'all' }, options),
-        getSubscription: id => call('GET', `subscriptions/${encodeURIComponent(id)}`)
+        createCheckout: params => call('POST', 'checkout/sessions', params, { name: 'making a page' }),
+        openCheckouts: (customer, options) => listAll('checkout/sessions', { customer, status: 'open' }, { ...options, name: 'listing open pages' }),
+        finishedCheckouts: (customer, since, options) => listAll('checkout/sessions', { customer, status: 'complete', 'created[gte]': since }, { ...options, name: 'listing finished pages' }),
+        expireCheckout: (id, options) => call('POST', `checkout/sessions/${encodeURIComponent(id)}/expire`, null, { ...options, name: 'closing pages' }),
+        createPortal: params => call('POST', 'billing_portal/sessions', params, { name: 'opening the portal' }),
+        subscriptionsOf: (customer, options) => listAll('subscriptions', { customer, status: 'all' }, { ...options, name: 'listing subscriptions' }),
+        getSubscription: id => call('GET', `subscriptions/${encodeURIComponent(id)}`, null, { name: 'reading a subscription' }),
+        forbidden: () => [...forbidden].sort(),
+        rejected: () => rejected
     };
 }
 

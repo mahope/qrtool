@@ -124,9 +124,18 @@ has nothing to ask about.
 - When a subscription becomes known, from Stripe or from the app, pages left open are closed in the background. If that fails, the log
   says `payment pages left open beside a running subscription`; they can be paid until they are 31 minutes old.
 - If two run anyway, the log says `one account has 2 running subscriptions: sub_..., sub_...` once, when the second one becomes
-  known here. Two that were already known when this was deployed are not reported. The account page
+  known here. The account page
   shows only one of them. One of the two can be another product's (look its price up first: at Stripe for `sub_...`, at RevenueCat or in the store for `rc:...`). Nothing is cancelled or refunded by itself: do it by hand, for all but one.
-- At every start the log says `one subscription per account: open payment pages are closed ...`.
+- At every start the log says `one subscription per account: open payment pages are closed ...`, and just after
+  `listening on ...` one number: `accounts with more than one running subscription: 0`.
+  - Running means the same as in the line about 2 running subscriptions: from Stripe or from the app, in any state but `canceled`,
+    `incomplete_expired` and `incomplete`. So one whose card was refused (`past_due`, `unpaid`) counts. While purchases in
+    the app are switched off, one from the app only counts until its end date.
+  - The number is only what our database knows. It does not prove that anybody has paid twice, and 0 does not prove that nobody has: a
+    subscription we have not been told about is not in it. When it is not 0, look the accounts up and compare with Stripe
+    and RevenueCat before anything is cancelled or refunded.
+  - It is one `SELECT` on a connection that can only read, after the service has begun to answer. If it fails, the line ends
+    with `could not be counted`, and nothing else happens. It is in the log only, at no health address.
 
 Before an account is deleted, its open Checkout sessions are closed and Stripe is asked for
 subscriptions; if one can still charge, or Stripe does not answer, the account is kept. If an active
@@ -134,6 +143,38 @@ subscription on our prices has no account anyway, the log says `subscription sub
 no account`. Cancel and refund it in Stripe; the service does not do it by itself.
 
 The code accepts test keys only, unless `STRIPE_LIVE_MODE=1` is set together with a live key.
+
+#### When the shop has a problem
+
+`GET /health/withdrawals` answers 503 for these too. It is the address that is already watched, and they all need a person because
+of a purchase or a subscription. Reasons that begin with `payments:` are about the shop, the others about withdrawals, and several are
+separated by `;`. A monitor that is already down says nothing new when one more reason comes, so read the whole answer
+again when one is mended. Anybody can read it, so it holds only what fails and a number.
+
+- `payments: Stripe refuses the key (403) for closing pages, listing subscriptions`: the key lacks a permission. It counts wherever it
+  happens: before a sale, in the background, at a deletion or for an event from Stripe. It stands until the same call has
+  worked again, however long that takes. `making a customer` or `making a page` means that nobody new, or nobody at all, can
+  buy, `reading a subscription` that a purchase gives no access, `opening the portal` that nobody can cancel or change the card
+  there. The others mean that a customer can come to pay twice. The permissions that only the clean-up after a deletion uses are
+  not in it. When the key is mended, restart the service: some calls are rare (`closing pages` needs a page left open), so
+  the reason can stand for weeks after that and hide a new one, also about a withdrawal. It is not ended by another call that
+  works, because that does not prove this permission.
+- `payments: Stripe does not accept the key (401)`: the key is wrong, revoked or expired. Nobody can buy, and purchases give no
+  access. It comes at the first call, also for an event from Stripe, and ends when any call has worked.
+- `payments: no payment page could be opened for an hour or more`: at least two attempts have failed, with an hour or more from the first to
+  the last, and none has worked in between, whatever the error is, for example a price that has been closed. It is for
+  few customers, where a lasting error does not give three in a day. It ends when a payment page is opened,
+  or a week after the last failure, so that it does not hide a new reason for good. Failures more than a week apart are not counted
+  together. One failure alone is never an alarm, and the portal is not in it. One customer whose own old page cannot be closed
+  can give it too, while others can buy.
+- `payments: payment pages not opened in the last 24 hours: 3`: customers pressed the button to buy and got the error page. Those
+  who already had a subscription, and were to be sent to the portal instead, are in the number too; the account page's own button to the portal is not. It begins at three
+  (`MANY_REFUSALS`), and each customer counts once for each hour of the clock. So one customer in an outage of up to an hour is
+  never more than two, while three customers, or one who is refused in three different hours, is an alarm. It stands until
+  fewer than three are from the last 24 hours, also after a sale that worked: customers Stripe knows can be refused while new ones can buy.
+
+All four are only in memory. A restart or a deployment ends the alarm without mending anything: a missing permission or a dead key is told again
+at the next call that needs it, and the refusals begin at zero, also for the hour. `admin.js` is a process of its own, so what fails there is not counted.
 
 ### Free access for one account
 
@@ -197,7 +238,8 @@ Directive 2011/83/EU). It is at `/fortryd` on `BASE_URL`. The words on the links
   to `RCPT TO`) is not tried again and gives no alarm; `admin.js` shows it, and the customer must be answered another way. After a day every attempt writes `withdrawal <id>: has waited …` in
   the log.
 - `GET /health/withdrawals` answers 503 when a mail has waited for over an hour or a case has been open for over 10 days, and
-  says which of the two. Let a monitor watch it: when the mail is down, a mail cannot tell you. It holds no personal data
+  says which of the two. The same address tells about the shop, in reasons that begin with `payments:`, see
+  [When the shop has a problem](#when-the-shop-has-a-problem). Let a monitor watch it: when the mail is down, a mail cannot tell you. It holds no personal data
   and is not the container's health check, so it never restarts the service. `/health` still answers 200.
 - The receipt goes to an address nobody has proved is theirs, so it must not be of use for spam. The name cannot hold a link, more
   than 4 digits or more than 80 characters, the addresses cannot hold `/ ? = & % #`, and an address that is not the
