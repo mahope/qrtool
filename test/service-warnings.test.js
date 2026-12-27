@@ -188,6 +188,26 @@ test('a warning from a person comes back with its address, also when Google find
     assert.equal(row().state, 'active', 'released at the address itself');
 });
 
+test('a warning from Google at an earlier address does not take the place of a person\'s at the present one', async t => {
+    const { s, slug, save, row } = await movedAndReleased(t, warnedByGoogle);
+    await admin(s, 'flag', slug, 'Under vurdering');
+    assert.equal(await save(BAD), 303);
+    assert.deepEqual(row(), { state: 'flagged', state_by: 'admin', state_reason: 'Under vurdering' }, 'or the owner could lift it');
+});
+
+test('an address that only the blocklist refused is free when its domain is allowed again', async t => {
+    const { s, slug, save, scan, row } = await start(t);
+    await admin(s, 'block-domain', 'example.net');
+    await s.app.maintain();
+    assert.equal(row().state_reason, 'BLOCKLIST');
+    s.webRiskDown = true;
+    await save(CLEAN);
+    await admin(s, 'release', slug);
+    await admin(s, 'unblock-domain', 'example.net');
+    assert.equal(await save(BAD), 303);
+    assert.equal((await scan()).location, BAD);
+});
+
 test('a code blocked while it is being moved back to an address with a warning stays blocked', async t => {
     const { s, slug, save, row } = await movedAndReleased(t, warnedByGoogle);
     s.duringLookup = async () => {
@@ -265,4 +285,34 @@ test('database: older warnings are kept for their address, also after the versio
     assert.deepEqual(openAnd("PRAGMA user_version = 8; UPDATE codes SET target = 'https://d.example/' WHERE id = 2"), kept);
     assert.deepEqual(openAnd('DELETE FROM codes WHERE id = 1'), kept, 'the new address did not get the warning');
     assert.deepEqual(openAnd(''), kept.slice(1), 'gone with the code');
+});
+
+test('privacy: the addresses with a warning go with the code and with the account, and the policy tells about them', async t => {
+    const everywhere = s => s.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()
+        .filter(({ name }) => JSON.stringify(s.db.prepare(`SELECT * FROM "${name}"`).all()).includes('shop.example.net')).map(({ name }) => name);
+    for (const remove of [
+        ({ s, id, cookie }) => s.request(`/konto/koder/${id}/slet`, { cookie, data: { confirm: '1' } }),
+        async ({ s, cookie }) => {
+            await s.setSubscription('canceled');
+            return s.request('/konto/slet', { cookie, data: { confirm: '1' } });
+        }
+    ]) {
+        const s = await startService(t);
+        const cookie = await s.subscriber();
+        const { id, slug } = await s.createCode(cookie, BAD);
+        await admin(s, 'flag', slug, 'Under vurdering');
+        await s.request(`/konto/koder/${id}`, { cookie, data: { name: 'x', target: CLEAN } });
+        await s.request(`/k/${slug}`);
+        assert.deepEqual(everywhere(s), ['warnings']);
+        // Everything that is kept, so nothing about who scanned.
+        assert.deepEqual({ ...s.db.prepare('SELECT * FROM warnings').get() }, { code_id: id, target: BAD, state_by: 'admin', state_reason: 'Under vurdering' });
+        assert.equal((await remove({ s, id, cookie })).status, 303);
+        assert.equal(s.db.prepare('SELECT count(*) AS n FROM codes').get().n, 0);
+        assert.deepEqual(everywhere(s), []);
+    }
+    const page = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+    for (const [file, ...texts] of [
+        ['privatlivspolitik.html', /<li>de adresser, en kode har fået en advarsel for, og grunden/, /husker vi den adresse, advarslen gjaldt[^<]*når koden eller kontoen bliver slettet/],
+        ['en/privacy-policy.html', /<li>the addresses a code has had a warning for, and the reason/, /remember the address the warning was about[^<]*when the code or the account is deleted/]
+    ]) for (const text of texts) assert.match(page(file), text, file);
 });

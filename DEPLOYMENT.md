@@ -238,6 +238,16 @@ Migration 3 (appen og RevenueCat), 4 (fortrydelser), 5 (ønsket om straksstart) 
 
 En automatisk løsning, hvor gammel kode accepterer en nyere database, er fravalgt: den ville ikke hjælpe den udgave, der allerede kører, og den kan ikke selv vide, om en senere migration kun tilføjer.
 
+### Udgivelsen med advarsler pr. adresse
+
+Databasen går fra version 8 til 9. Tjenesten begynder at gemme de adresser, en kode har fået advarsler for, så teksten om det skal være ude først.
+
+1. Tag en backup (punkt 7).
+2. Udrul `web`, og kontrollér, at `https://qrtool.dk/privatlivspolitik` og `https://qrtool.dk/en/privacy-policy` er opdateret 27. december 2026.
+3. Udrul `dynamisk`. Tjek `/health` på `konto.qrtool.dk` og en trykt kode.
+
+Vejen tilbage står under "Fra version 9 til 8" ovenfor.
+
 ### Udgivelsen med fortrydelse og appens sider
 
 Én udgivelse med begge apps lige efter hinanden. Databasen går fra version 3 til 5.

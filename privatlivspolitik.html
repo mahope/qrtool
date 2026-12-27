@@ -47,7 +47,7 @@
         <div class="page-head">
             <h1>Privatlivspolitik</h1>
         </div>
-        <p>Opdateret 25. december 2026.</p>
+        <p>Opdateret 27. december 2026.</p>
         <p>Vi tager dit privatliv alvorligt. Denne side beskriver, hvilke oplysninger der behandles, og hvilke valg du har. Tjenesten er designet til at virke uden at indsamle persondata ud over det, der er nødvendigt for at levere tjenesten.</p>
         <!-- web:only -->
         <h2>Hvad gemmes lokalt</h2>
@@ -86,11 +86,13 @@
         <ul>
         <li>din e-mail og dit sprog</li>
         <li>dine koder med navn, destination og antal scanninger pr. dag</li>
+        <li>de adresser, en kode har fået en advarsel for, og grunden til advarslen, også når du har skiftet destination</li>
         <li>abonnementets status, hvor det er købt, og dit kundenummer hos Stripe</li>
         <li>hvornår du bad om, at abonnementet begyndte med det samme, hvad du satte kryds ved, og hvilken betaling du valgte</li>
         <li>et tilfældigt nummer til din konto, som bruges ved køb i appen</li>
         </ul><p>Når nogen scanner en dynamisk kode, sender vi dem videre og lægger én til dagens antal. Tjenesten gemmer ikke IP-adresse, placering, telefon eller andet om den, der scanner. Cloudflare får dog IP-adressen, fordi trafikken går den vej.</p>
         <p>Stripe behandler betalingen og får dine betalings- og fakturaoplysninger. Vi ser ikke dit kortnummer. For at opdage svindel sender vi kodens destination til Google Web Risk, uden oplysninger om dig eller den, der scanner. Køber du abonnementet i QR Tool-appen, betaler du til Apple (App Store) eller Google (Google Play), som behandler dine betalingsoplysninger efter deres egne vilkår. RevenueCat, Inc. i USA holder styr på købet for os. De får kontoens tilfældige nummer, oplysninger om købet og tekniske oplysninger fra appen, men ikke din e-mail, dine koder eller tal for scanninger. <!-- app:only De får nummeret, telefonens model, system, sprog og land, når du åbner siden, hvor abonnementet kan købes, også hvis du ikke køber. --> Vi får at vide, om abonnementet er aktivt, og hvornår det udløber, men ikke dit kortnummer.</p>
+        <p>Får en kode en advarsel om svindel eller skadelige programmer, husker vi den adresse, advarslen gjaldt. Ellers kunne en advarsel omgås ved at skifte destination frem og tilbage. Vi sletter adressen senest, når koden eller kontoen bliver slettet. Den forsvinder fra sikkerhedskopierne op til 30 dage senere.</p>
         <p>Anmelder du en kode, gemmer vi anmeldelsen og din e-mail, hvis du skriver den, i op til 12 måneder, efter at sagen er lukket.</p>
         <p>Fortryder du aftalen på konto.qrtool.dk, gemmer vi dit navn, e-mailen på kontoen, den e-mail, kvitteringen sendes til, dit sprog og tidspunktet. Vi bruger det til at behandle fortrydelsen og dokumentere den, og vi sletter det efter 12 måneder, også hvis du sletter kontoen forinden. Det forsvinder fra sikkerhedskopierne op til 30 dage senere.</p>
         <p>For at begrænse antallet af loginmails og gæt på koder husker serveren din IP-adresse i hukommelsen i cirka en time, når du logger ind. Den husker også IP-adressen sammen med mailadressen: i cirka et kvarter, når du får en loginmail, og i cirka et døgn, når du taster en forkert kode. Af en IPv6-adresse husker den kun den første del. Det bliver ikke gemt i en database eller en log.</p>

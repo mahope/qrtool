@@ -757,7 +757,7 @@ one address. That is our own reading (24 December 2026) and not an answer from G
   harmless target therefore keeps the warning until the key is back and the daily check finds the target clean, or
   until you run `release`. Without the key, nothing stops the owner from making a new code with the bad target,
   unless its domain is refused with `block-domain`.
-- A code remembers each target it got a warning for (the table `warnings`), until the code is deleted. If the owner
+- A code remembers each target it got a warning for (the table `warnings`: the target, who gave the warning and why, without a time), until the code or the account is deleted. The privacy policy says so in both languages. Nothing about a person who scans is in it. If the owner
   changes back to one, also after a `release` at another target, the code gets that warning again, without a new mail.
   `http` or `https`, a dot after the host, an empty `?` and what comes after `#` make no difference. Any other change,
   such as `?1`, another path or another subdomain, is a new target that only the check at the save and the daily check judge.
