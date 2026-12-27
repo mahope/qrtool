@@ -608,8 +608,10 @@ test('one writer: 44c11656 beside this edition, before, during and after the cha
     const late = [await run(t, dir, root, 'gammel'), await run(t, dir, root, 'gammel2')];
     for (const one of late) {
         assert.equal((await one.closed)[0], 1);
-        assert.match(one.log, /Database is at version 1008, newer than this code/);
+        // The first one to open it can hold the log for a moment, and the other one stops at that.
+        assert.match(one.log, /Database is at version 1008, newer than this code|database is locked/);
     }
+    assert.ok(late.some(({ log }) => /at version 1008/.test(log)));
     // The next of this edition can, and the mark can be taken off on purpose. It is there again at the next start.
     const third = await run(t, dir, ROOT, 'ny3');
     await third.writes();
