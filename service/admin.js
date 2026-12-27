@@ -14,7 +14,7 @@ const { createMailer } = require('./mailer');
 const mails = require('./mails');
 const { createRevenueCat } = require('./revenuecat');
 const { withoutReviewMail } = require('./review');
-const { forgetWarnings, within } = require('./safety');
+const { forgetWarnings, samePage, within } = require('./safety');
 const { createStoreDeletions } = require('./store-deletions');
 const { strings } = require('./strings');
 const { createStripe } = require('./stripe');
@@ -22,9 +22,9 @@ const { createStripe } = require('./stripe');
 const USAGE = `Commands:
   reports                        open reports
   show <slug>                    one code with its reports and who to answer
-  flag <slug> <reason>           show visitors a warning first
+  flag <slug> <mark> <reason>    show visitors a warning first; show prints the mark of the address
   block <slug> <reason>          stop the code and mail the owner the reason
-  release <slug> <mark>          lift a warning or a block for the address that show printed the mark for
+  release <slug> <mark>          lift a warning or a block; the mark can also be that of an earlier warning
   handled <report id>            close a report without action
   withdrawals                    withdrawals from the contract that are not handled
   withdrawal <id>                who sent it and when
@@ -135,7 +135,7 @@ async function freeAccess(db, options, { config, billing, print, input, now }) {
 
 // Stands for the address a person has looked at. The address itself is the owner's own text and does
 // not belong on a command line.
-const markOf = target => crypto.createHash('sha256').update(target).digest('hex').slice(0, 8);
+const markOf = target => crypto.createHash('sha256').update(target).digest('hex').slice(0, 16);
 
 async function run(db, [command, subject, ...rest], { config, send, print, now = Date.now, ...services }) {
     const reason = rest.join(' ').trim();
@@ -167,9 +167,9 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
             const code = retired || find(subject);
             if (retired) print(`${code.slug} deleted${code.blocked ? ', was blocked' : ''}`);
             else print(`${code.slug} ${code.state}${code.state_reason ? ` (${code.state_by}: ${code.state_reason})` : ''}\n${code.target}`);
-            if (!retired && code.state !== 'active') print(`To release this address: release ${code.slug} ${markOf(code.target)}`);
+            if (!retired) print(`Mark of this address: ${markOf(code.target)}`);
             for (const w of retired ? [] : db.prepare('SELECT * FROM warnings WHERE code_id = ? AND target <> ?').all(code.id, code.target)) {
-                print(`Earlier warning (${w.state_by}: ${w.state_reason}) at ${w.target}`);
+                print(`Earlier warning (${w.state_by}: ${w.state_reason}) at ${w.target}\nMark of that address: ${markOf(w.target)}`);
             }
             for (const r of db.prepare('SELECT * FROM reports WHERE slug = ? ORDER BY id').all(code.slug)) {
                 print(`#${r.id} ${r.reason}${r.handled_at ? ' (handled)' : ''}: ${r.details || '-'}${r.contact ? ` (reply to ${r.contact})` : ''}`);
@@ -177,11 +177,18 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
             return;
         }
         case 'flag': {
-            if (!reason) throw new Error('Give a reason');
-            const code = find(subject);
-            setState(code, 'flagged', reason);
+            const [mark, ...words] = rest;
+            const why = words.join(' ').trim();
+            // The owner can change the address between show and flag.
+            const code = transaction(db, () => {
+                const found = find(subject);
+                if (mark !== markOf(found.target)) throw new Error(`Nothing is flagged. ${found.slug} leads to\n${found.target}\nMark of this address: ${markOf(found.target)}`);
+                if (!why) throw new Error('Give a reason after the mark');
+                setState(found, 'flagged', why);
+                return found;
+            });
             closeReports(code.slug);
-            print(`${code.slug} now shows a warning`);
+            print(`${code.slug} now shows a warning about\n${code.target}`);
             return;
         }
         case 'block': {
@@ -195,15 +202,22 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
             return;
         }
         case 'release': {
-            // The owner can change the address between show and release.
-            const code = transaction(db, () => {
-                const found = find(subject);
-                const mark = markOf(found.target);
-                if (reason !== mark) throw new Error(`Nothing is released. ${found.slug} leads to\n${found.target}\nTo release this address: release ${found.slug} ${mark}`);
-                setState(found, 'active', null);
-                forgetWarnings(db, found.id, found.target);
-                return found;
+            // The owner can change the address between show and release. A page marked by mistake can
+            // also be released after the code has left it: until then no other code can use it.
+            const { code, target } = transaction(db, () => {
+                const code = find(subject);
+                const targets = [code.target, ...db.prepare('SELECT target FROM warnings WHERE code_id = ?').all(code.id).map(row => row.target)];
+                const target = targets.find(one => markOf(one) === reason);
+                if (!target) throw new Error(`Nothing is released. ${code.slug} leads to\n${code.target}\nMark of this address: ${markOf(code.target)}`);
+                const here = samePage(target, code.target);
+                if (here) setState(code, 'active', null);
+                forgetWarnings(db, code.id, target);
+                return { code, target: here ? null : target };
             });
+            if (target) {
+                print(`The warning is forgotten for\n${target}\n${code.slug} is still ${code.state} and leads to\n${code.target}`);
+                return;
+            }
             closeReports(code.slug);
             print(`${code.slug} redirects again to\n${code.target}`);
             return;

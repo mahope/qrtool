@@ -4,6 +4,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -18,7 +19,8 @@ const BAD = 'https://shop.example.net/';
 const CLEAN = 'https://example.com/ren';
 const OURS = { da: /Siden bag koden er markeret/, en: /The page behind the code is marked/ };
 
-const admin = (s, ...args) => run(s.db, args[0] === 'release' ? [...args, s.releaseMark(args[1])] : args, { config: s.config, send: s.send, now: s.now, print: () => {} });
+const markOf = target => crypto.createHash('sha256').update(target).digest('hex').slice(0, 16);
+const admin = (s, ...args) => run(s.db, ['flag', 'release'].includes(args[0]) ? args.toSpliced(2, 0, s.markOf(args[1])) : args, { config: s.config, send: s.send, now: s.now, print: () => {} });
 
 async function start(t, env) {
     const s = await startService(t, env);
@@ -179,7 +181,7 @@ test('admin: show lists the warnings a code has at other addresses', async t => 
     const { s, slug } = await movedAndReleased(t, warnedByPerson);
     const lines = [];
     await run(s.db, ['show', slug], { config: s.config, send: s.send, now: s.now, print: line => lines.push(line) });
-    assert.deepEqual(lines, [`${slug} active\n${CLEAN}`, `Earlier warning (admin: Under vurdering) at ${BAD}`]);
+    assert.deepEqual(lines, [`${slug} active\n${CLEAN}`, `Mark of this address: ${markOf(CLEAN)}`, `Earlier warning (admin: Under vurdering) at ${BAD}\nMark of that address: ${markOf(BAD)}`]);
 });
 
 test('without a Web Risk key a release does not open the way back to an address with a warning', async t => {
@@ -260,7 +262,7 @@ test('warning page: a warning from a person is not said to be about an address t
         for (const [lang, host] of [['da', /på grund af en anden side på samme domæne/], ['en', /because of another page on the same domain/]]) {
             const { text } = await scan(lang);
             assert.match(text, host);
-            assert.doesNotMatch(text, /ikke vurderet|not assessed/, 'the owner cannot make the warning milder');
+            assert.doesNotMatch(text, /om den nye er sikker|new one is safe/, 'the owner cannot make the warning milder');
         }
     }
     await save(CLEAN);
@@ -371,20 +373,25 @@ test('the owner is told the same about the address as a visitor', async t => {
         assert.match(text, /på grund af en anden adresse, den har ført til\. Den, der scanner, ser først en advarsel\. Advarslen bliver stående/);
         assert.doesNotMatch(text, /Destinationen er markeret/);
     }
-    assert.match((await scan()).text, /vi har ikke vurderet den nye/);
+    assert.match((await scan()).text, /Vi kan ikke sige, om den nye er sikker/);
 });
 
 test('admin: release says which address it releases, and refuses when it is not the one that was shown', async t => {
     const { s, slug, save, row } = await start(t);
     const lines = [];
     const command = (...args) => run(s.db, args, { config: s.config, send: s.send, now: s.now, print: line => lines.push(line) });
-    await command('flag', slug, 'x');
+    await admin(s, 'flag', slug, 'x');
     await save(CLEAN);
     await command('show', slug);
-    const [, mark] = lines.join('\n').match(new RegExp(`release ${slug} ([0-9a-f]{8})`));
+    const [, mark] = lines.join('\n').match(/Mark of this address: ([0-9a-f]{16})$/m);
     await save(BAD);
-    for (const args of [[], [mark]]) await assert.rejects(command('release', slug, ...args), /Nothing is released[^]*https:\/\/shop\.example\.net\//);
-    assert.equal(row().state, 'flagged');
+    await admin(s, 'release', slug);
+    // The owner has changed the address since: neither command may judge the one nobody has seen.
+    for (const args of [[], [mark], [mark.slice(0, 8)]]) await assert.rejects(command('release', slug, ...args), /Nothing is released[^]*https:\/\/shop\.example\.net\//);
+    for (const args of [[], ['x'], [mark, 'x']]) await assert.rejects(command('flag', slug, ...args), /Nothing is flagged[^]*https:\/\/shop\.example\.net\//);
+    await assert.rejects(command('flag', slug, s.markOf(slug)), /reason/);
+    assert.equal(row().state, 'active');
+    await admin(s, 'flag', slug, 'x');
     await save(CLEAN);
     await command('release', slug, mark);
     assert.equal(lines.at(-1), `${slug} redirects again to\n${CLEAN}`);
@@ -413,4 +420,61 @@ test('the mail about an automatic warning does not hold the address', async t =>
     const mail = JSON.stringify(code.s.mails.at(-1));
     assert.match(mail, new RegExp(code.slug));
     assert.doesNotMatch(mail, /example\.net/);
+});
+
+test('a page marked by mistake can be released after the code has left it, and is free when the code is gone', async t => {
+    const { s, slug, save, scan, row } = await start(t, { MAX_CODES: '9' });
+    const cookie = await s.login('owner@example.com');
+    const make = target => s.request('/konto/koder', { cookie, data: { name: 'ny', target } });
+    const lines = [];
+    const command = (...args) => run(s.db, args, { config: s.config, send: s.send, now: s.now, print: line => lines.push(line) });
+    const other = await s.createCode(cookie, BAD);
+    await admin(s, 'flag', slug, 'fejl');
+    await save(CLEAN);
+    assert.equal((await make(BAD)).status, 400);
+    // Somebody else's printed code to the page works, and its owner can rename it but not move another one there.
+    assert.equal((await s.request(`/k/${other.slug}`)).location, BAD);
+    assert.equal((await s.request(`/konto/koder/${other.id}`, { cookie, data: { name: 'nyt navn', target: BAD } })).status, 303);
+
+    await command('show', slug);
+    const mark = lines.join('\n').match(/Earlier warning \(admin: fejl\) at https:\/\/shop\.example\.net\/\nMark of that address: ([0-9a-f]{16})$/m)[1];
+    await command('release', slug, mark);
+    assert.match(lines.at(-1), /forgotten for\nhttps:\/\/shop\.example\.net\/\n.* is still flagged and leads to\nhttps:\/\/example\.com\/ren/);
+    assert.equal((await make(BAD)).status, 303);
+    assert.equal(row().state, 'flagged', 'the code itself is judged for its own address');
+    assert.equal((await scan()).location, null);
+    await assert.rejects(command('release', slug, mark), /Nothing is released/, 'only once');
+
+    await admin(s, 'release', slug);
+    await admin(s, 'flag', slug, 'igen');
+    assert.equal((await make(CLEAN)).status, 400);
+    const { id } = s.db.prepare('SELECT id FROM codes WHERE slug = ?').get(slug);
+    assert.equal((await s.request(`/konto/koder/${id}/slet`, { cookie, data: { confirm: '1' } })).status, 303);
+    assert.equal((await make(CLEAN)).status, 303, 'the warning went with the code');
+
+    const theirs = await s.login('other@example.com');
+    s.billing.setFree(s.db.prepare("SELECT id FROM accounts WHERE email = 'other@example.com'").get().id, true);
+    await admin(s, 'flag', (await s.createCode(theirs, 'https://example.org/')).slug, 'x');
+    assert.equal((await make('https://example.org/')).status, 400);
+    assert.equal((await s.request('/konto/slet', { cookie: theirs, data: { confirm: '1' } })).status, 303);
+    assert.equal((await make('https://example.org/')).status, 303, 'the warning went with the account');
+});
+
+test('admin: the mark of the same page written in another way releases the code itself', async t => {
+    const { s, slug, save, scan } = await start(t);
+    await admin(s, 'flag', slug, 'x');
+    const mark = s.markOf(slug);
+    await save(SAME[0]);
+    await run(s.db, ['release', slug, mark], { config: s.config, send: s.send, now: s.now, print: () => {} });
+    assert.equal((await scan()).location, SAME[0]);
+});
+
+test('an address a person has released for a code can still be saved there when it is marked in another one', async t => {
+    const { s, slug, save } = await start(t);
+    const cookie = await s.login('owner@example.com');
+    await admin(s, 'flag', slug, 'x');
+    await admin(s, 'release', slug);
+    const other = await s.createCode(cookie, BAD);
+    await admin(s, 'flag', other.slug, 'x');
+    for (const target of [CLEAN, BAD]) assert.equal(await save(target), 303);
 });

@@ -55,9 +55,11 @@ function createAccounts({ db, config, billing, safety, storeDeletions, identitie
     // block-domain may have refused the domain and ended the release since the lookup.
     function judge({ target, result }, id = null) {
         const { threat, checked } = safety.recheck(target, result);
-        const released = db.prepare('SELECT released_target FROM codes WHERE id = ?').get(id)?.released_target;
+        const { released_target: released, target: current } = db.prepare('SELECT released_target, target FROM codes WHERE id = ?').get(id) ?? {};
         const blocked = db.prepare("SELECT 1 FROM codes WHERE target = ? AND state = 'blocked'").get(target);
-        if (target !== released && (threat || blocked || safety.markedElsewhere(target, id))) return { error: 'targetThreat' };
+        // A code that already leads to a page marked in another code keeps doing so, and can get a new name.
+        const marked = target !== current && safety.markedElsewhere(target, id);
+        if (target !== released && (threat || blocked || marked)) return { error: 'targetThreat' };
         return { checkedAt: checked ? now() : null };
     }
 

@@ -260,8 +260,8 @@ async function startService(t, env = {}, { linkDeadlineMs = 30000, checkMs, maxK
         return { answer, id, slug: s.db.prepare('SELECT slug FROM codes WHERE id = ?').get(id).slug };
     };
 
-    // What `admin.js show` prints to release the address the code has now.
-    s.releaseMark = slug => crypto.createHash('sha256').update(s.db.prepare('SELECT target FROM codes WHERE slug = ?').get(slug).target).digest('hex').slice(0, 8);
+    // What `admin.js show` prints for the address the code has now, and flag and release ask for.
+    s.markOf = slug => crypto.createHash('sha256').update(s.db.prepare('SELECT target FROM codes WHERE slug = ?').get(slug).target).digest('hex').slice(0, 16);
 
     // The app: a JSON request with a token.
     s.api = async (method, path, { token, body, headers = {} } = {}) => {
