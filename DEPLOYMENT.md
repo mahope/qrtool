@@ -302,6 +302,7 @@ Databasen går fra version 8 til 9. Tjenesten begynder at gemme de adresser, en 
 - Den nye udgave kører videre på version 8 (`not migrated between 02:00 and 06:00`) og migrerer først, når den startes igen efter kl. 06. Alarmen går imens.
 - Fortrinnet holder ingen generalprøve (`NOT HELD`). Genstart det efter kl. 06.
 - En gendannelse afvises (`nothing is restored between 02:00 and 06:00`). Kopien slettes alligevel kl. 02:30, så en gendannelse skal være i gang inden kl. 02.
+- **Kan databasen slet ikke læses i det tidsrum, er de trykte koder nede til kl. 06.** Det kan ikke omgås i Dokploy. Er tjenesten helt nede, bliver kopien liggende, for det er tjenesten, der sletter den. Gendan så efter kl. 06 med en ny tid i variablen.
 
 Vinduet dækker oprydningen kl. 02:30, `compact` kl. 03:20 og backuppen kl. 03:35. Det er langt nok til, at det også holder, hvis de sidste to er sat i UTC, som er kl. 04:20 og 04:35 om vinteren og en time senere om sommeren.
 
