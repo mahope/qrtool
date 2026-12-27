@@ -563,7 +563,11 @@ test('one writer: the schedule of the night works, and the lock is there after e
     alone();
     // Half a request does not keep it from stopping in the 10 seconds Docker gives it.
     halfRequest(t, BASE_URL, '/stripe/webhook');
-    await wait(100);
+    // Nor does a command that waits for somebody to type an address.
+    const typing = spawn(process.execPath, ['service/admin.js', 'free-access'], { cwd: ROOT, env: one.env, stdio: ['pipe', 'ignore', 'ignore'] });
+    t.after(() => typing.kill());
+    await wait(500);
+    assert.equal(typing.exitCode, null);
     const stopped = performance.now();
     assert.equal(await one.stop(), 0);
     assert.ok(performance.now() - stopped < 9500);
