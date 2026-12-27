@@ -22,6 +22,9 @@
     <meta property="og:title" content="Free QR Code Generator: No Login, No Expiry | QRTool.dk">
     <meta property="og:description" content="Make a free QR code in 10 seconds. No login, no subscription, and the code never expires. Add a logo, pick colors and download as PNG, SVG or PDF.">
     <meta property="og:image" content="https://qrtool.dk/og-image-en.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:site_name" content="QR Tool">
     <meta property="og:locale" content="en_US">
 
     <!-- Twitter -->
@@ -135,12 +138,14 @@
     {
       "prerender": [
         {
-          "urls": ["/en/wifi-qr-code", "/en/vcard-qr-code", "/en/guides/"]
+          "urls": ["/en/wifi-qr-code", "/en/vcard-qr-code", "/en/guides/"],
+          "eagerness": "conservative"
         }
       ],
       "prefetch": [
         {
-          "urls": ["/en/email-qr-code", "/en/sms-qr-code", "/en/calendar-qr-code", "/en/text-qr-code", "/en/about"]
+          "urls": ["/en/email-qr-code", "/en/sms-qr-code", "/en/calendar-qr-code", "/en/text-qr-code", "/en/about"],
+          "eagerness": "conservative"
         }
       ]
     }
@@ -248,38 +253,38 @@
                     <div class="tab-content fields" data-content="vcard">
                         <div class="form-group half">
                             <label for="vcardFirstName">First name</label>
-                            <input id="vcardFirstName" type="text" placeholder="John" enterkeyhint="next">
+                            <input id="vcardFirstName" type="text" placeholder="John" autocomplete="given-name" enterkeyhint="next">
                             <span class="field-error" id="vcardFirstNameError"></span>
                         </div>
                         <div class="form-group half">
                             <label for="vcardLastName">Last name</label>
-                            <input id="vcardLastName" type="text" placeholder="Smith" enterkeyhint="next">
+                            <input id="vcardLastName" type="text" placeholder="Smith" autocomplete="family-name" enterkeyhint="next">
                         </div>
                         <div class="form-group half">
                             <label for="vcardOrg">Company</label>
-                            <input id="vcardOrg" type="text" placeholder="Company Inc." enterkeyhint="next">
+                            <input id="vcardOrg" type="text" placeholder="Company Inc." autocomplete="organization" enterkeyhint="next">
                         </div>
                         <div class="form-group half">
                             <label for="vcardTitle">Job title</label>
-                            <input id="vcardTitle" type="text" placeholder="Marketing manager" enterkeyhint="next">
+                            <input id="vcardTitle" type="text" placeholder="Marketing manager" autocomplete="organization-title" enterkeyhint="next">
                         </div>
                         <div class="form-group half">
                             <label for="vcardPhone">Phone</label>
-                            <input id="vcardPhone" type="tel" placeholder="+1 555 123 4567" inputmode="tel" enterkeyhint="next">
+                            <input id="vcardPhone" type="tel" placeholder="+1 555 123 4567" autocomplete="tel" inputmode="tel" enterkeyhint="next">
                         </div>
                         <div class="form-group half">
                             <label for="vcardEmail">Email</label>
-                            <input id="vcardEmail" type="email" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" placeholder="john@company.com" enterkeyhint="next">
+                            <input id="vcardEmail" type="email" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" placeholder="john@company.com" autocomplete="email" enterkeyhint="next">
                             <span class="field-error" id="vcardEmailError"></span>
                         </div>
                         <div class="form-group half">
                             <label for="vcardWebsite">Website</label>
-                            <input id="vcardWebsite" type="url" placeholder="https://company.com" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="url" enterkeyhint="next">
+                            <input id="vcardWebsite" type="url" placeholder="https://company.com" autocomplete="url" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="url" enterkeyhint="next">
                             <span class="field-error" id="vcardWebsiteError"></span>
                         </div>
                         <div class="form-group half">
                             <label for="vcardAddress">Address</label>
-                            <input id="vcardAddress" type="text" placeholder="123 Main Street, New York" enterkeyhint="done">
+                            <input id="vcardAddress" type="text" placeholder="123 Main Street, New York" autocomplete="address-line1" enterkeyhint="done">
                         </div>
                     </div>
                     <div class="tab-content fields" data-content="email">
@@ -960,6 +965,7 @@
             <div><dt><kbd>1–9</kbd></dt><dd>Change type</dd></div>
             <div><dt><kbd>Esc</kbd></dt><dd>Close the window</dd></div>
         </dl>
+        <label class="check"><input type="checkbox" id="shortcutsEnabled" autocomplete="off" checked> <span>Use single-key shortcuts</span></label>
     </dialog>
     <!-- /shell:overlays -->
 

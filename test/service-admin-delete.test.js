@@ -141,7 +141,7 @@ test('admin delete-account: refused while a subscription at Stripe runs, also on
     // Withdrawn from: a person cancelled it at Stripe, and the paid period is not over.
     s.stripeDown = false;
     await s.setSubscription('canceled');
-    s.checkouts.push({ id: 'cs_open', status: 'open' });
+    s.checkouts.push({ id: 'cs_open', status: 'open', customer: 'cus_1', expires_at: s.time / 1000 + 60 });
     assert.equal((await command(s, OWNER, '--delete', id)).error, null);
     assert.equal(idOf(s), undefined);
     assert.equal(s.checkouts.at(-1).status, 'expired', 'an old tab cannot start a subscription');

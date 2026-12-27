@@ -176,6 +176,12 @@ CREATE TABLE IF NOT EXISTS apple_revocations (
     next_at INTEGER NOT NULL
 ) STRICT;
 `, `
+-- Accounts with lasting access and no subscription, set by hand with admin.js free-access.
+CREATE TABLE IF NOT EXISTS free_access (
+    account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL
+) STRICT;
+`, `
 -- Which addresses a code got its warnings for: the warning can outlive a change of address, and an
 -- address can come back after a release. The trigger holds for everybody who sets a warning.
 -- Can run twice, like the one above.

@@ -246,8 +246,8 @@ test('database: older warnings are kept for their address, also after the versio
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
     const file = path.join(dir, 'old.db');
     const old = new DatabaseSync(file);
-    for (const sql of MIGRATIONS.slice(0, 7)) old.exec(sql);
-    old.exec(`PRAGMA user_version = 7;
+    for (const sql of MIGRATIONS.slice(0, 8)) old.exec(sql);
+    old.exec(`PRAGMA user_version = 8;
         INSERT INTO accounts (id, email, lang, created_at, app_user_id) VALUES (1, 'a@example.com', 'da', 0, 'x');
         INSERT INTO codes (id, slug, account_id, name, target, state, state_by, state_reason, created_at, updated_at) VALUES
             (1, 'auto', 1, 'x', 'https://a.example/', 'flagged', 'auto', 'MALWARE', 0, 0),
@@ -262,7 +262,7 @@ test('database: older warnings are kept for their address, also after the versio
         return rows;
     };
     const kept = [[1, 'https://a.example/', 'auto', 'MALWARE'], [2, 'https://b.example/', 'admin', 'fraud']];
-    assert.deepEqual(openAnd("PRAGMA user_version = 7; UPDATE codes SET target = 'https://d.example/' WHERE id = 2"), kept);
+    assert.deepEqual(openAnd("PRAGMA user_version = 8; UPDATE codes SET target = 'https://d.example/' WHERE id = 2"), kept);
     assert.deepEqual(openAnd('DELETE FROM codes WHERE id = 1'), kept, 'the new address did not get the warning');
     assert.deepEqual(openAnd(''), kept.slice(1), 'gone with the code');
 });

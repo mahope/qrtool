@@ -12,7 +12,7 @@ const iso = ms => (ms === null ? null : new Date(ms).toISOString());
 // The app's API under /api/v1. It reads the token from Authorization and never a
 // cookie, so no website can act for a visitor, and it sends no CORS headers.
 // The rules are in accounts.js, logins.js and billing.js, shared with the pages.
-function createApi({ config, billing, safety, accounts, logins, identities, networks, limiter, links, clientIp, reply, log }) {
+function createApi({ config, billing, safety, accounts, logins, ways, identities, networks, limiter, links, clientIp, reply, log }) {
     const accountHost = new URL(config.baseUrl).host;
     const redirectHost = new URL(config.redirectUrl).host;
 
@@ -58,15 +58,18 @@ function createApi({ config, billing, safety, accounts, logins, identities, netw
     function accountJson(account) {
         const t = translator(account.lang);
         const sub = billing.subscriptionOf(account.id) || billing.unfinishedIn(account.id, 'stripe') || billing.unfinishedIn(account.id, 'store');
+        const free = billing.isFree(account.id);
         const blocker = billing.deleteBlocker(account.id);
         const lost = blocker ? null : billing.paidPeriodLost(account.id);
         return {
             email: account.email,
             lang: account.lang,
             appUserId: account.app_user_id,
-            maxCodes: config.maxCodes,
-            subscription: sub && {
-                active: Boolean(billing.subscriptionOf(account.id)),
+            // Always a number: the app cannot read the account without one.
+            maxCodes: free ? Number.MAX_SAFE_INTEGER : config.maxCodes,
+            // A real one comes first, because it can still charge and must be managed.
+            subscription: sub ? {
+                active: billing.hasAccess(account.id),
                 source: sub.source,
                 store: sub.store,
                 status: sub.status,
@@ -74,12 +77,12 @@ function createApi({ config, billing, safety, accounts, logins, identities, netw
                 endsAt: iso(sub.ends_at),
                 renews: !sub.cancels,
                 manageUrl: sub.source === 'store' ? sub.manage_url : `${config.baseUrl}/konto`
-            },
+            } : free ? { active: true, source: 'free', store: null, status: 'active', plan: null, endsAt: null, renews: false, manageUrl: null } : null,
             // Also after the subscription has ended: the invoices are still there.
             canManagePayment: Boolean(account.stripe_customer_id),
             logins: logins.waysIn(account.id),
             // False also when a purchase could not be registered here.
-            canSubscribe: Boolean(config.revenuecat) && !sub,
+            canSubscribe: Boolean(config.revenuecat) && !sub && !free,
             deletion: {
                 allowed: !blocker, code: blocker && codeOf(blocker),
                 message: lost ? t('deleteStoreLeft', { store: storeName(lost), date: dateText(lost.ends_at, account.lang) }) : blocker && t(blocker)
@@ -94,9 +97,9 @@ function createApi({ config, billing, safety, accounts, logins, identities, netw
         return open ? `${t('flaggedNotice')} ${t('flaggedRecheck')}` : t('flaggedEndedApi');
     }
 
-    // Without a subscription the owner does not see numbers, as on the pages.
+    // Without access the owner does not see numbers, as on the pages.
     function codeJson(account, code, total) {
-        const open = Boolean(billing.subscriptionOf(account.id));
+        const open = billing.hasAccess(account.id);
         return {
             id: code.id,
             url: `${config.redirectUrl}/k/${code.slug}`,
@@ -125,7 +128,7 @@ function createApi({ config, billing, safety, accounts, logins, identities, netw
         const chosen = languageIn(body, lang);
         if (password !== undefined) {
             // Not ignored: the customer would believe that they had a password.
-            if (!config.passwordLogin) throw new HttpError(404, 'notFound');
+            if (!ways.mayChoose(config.loginTest && logins.tokenAccount(tokenOf(req)), email)) throw new HttpError(404, 'notFound');
             const problem = passwordProblem(password, email);
             if (problem) throw new HttpError(400, problem, { min: MIN, max: MAX });
         }
@@ -134,7 +137,7 @@ function createApi({ config, billing, safety, accounts, logins, identities, netw
     }
 
     async function passwordLogin(req, res) {
-        if (!config.passwordLogin) throw new HttpError(404, 'notFound');
+        if (!ways.on('password')) throw new HttpError(404, 'notFound');
         const { email: given, password = '' } = texts(await readJson(req), 'email', 'password');
         const email = parseEmail(given);
         if (!email) throw new HttpError(400, 'emailInvalid');
@@ -151,14 +154,14 @@ function createApi({ config, billing, safety, accounts, logins, identities, netw
 
     // The app has been to Google and back: it trades what it got for a token.
     async function useHandoff(req, res) {
-        if (!identities.on('google')) throw new HttpError(404, 'notFound');
+        if (!ways.on('google')) throw new HttpError(404, 'notFound');
         if (!networks.take('handoff', clientIp(req), 100)) throw new HttpError(429, 'tooMany');
         const { code = '', verifier = '' } = texts(await readJson(req), 'code', 'verifier');
         return json(res, 200, { token: logins.useHandoff(code, verifier) });
     }
 
     async function appleLogin(req, res, params, url, lang) {
-        if (!identities.on('apple')) throw new HttpError(404, 'notFound');
+        if (!ways.on('apple')) throw new HttpError(404, 'notFound');
         if (!networks.take('apple', clientIp(req), 100)) throw new HttpError(429, 'tooMany');
         const body = await readJson(req);
         const { authorizationCode = '', identityToken = '', nonce = '' } = texts(body, 'authorizationCode', 'identityToken', 'nonce');
@@ -206,7 +209,7 @@ function createApi({ config, billing, safety, accounts, logins, identities, netw
 
     function scans(account, req, res, { id }) {
         const code = accounts.ownCode(account, id);
-        if (!billing.subscriptionOf(account.id)) return refuse('needSubscription');
+        if (!billing.hasAccess(account.id)) return refuse('needSubscription');
         return json(res, 200, accounts.scansOf(code));
     }
 
@@ -270,7 +273,7 @@ function createApi({ config, billing, safety, accounts, logins, identities, netw
         ['POST', /^\/login\/handoff$/, useHandoff],
         ['POST', /^\/login\/apple$/, appleLogin],
         // So that the app only shows the buttons that work.
-        ['GET', /^\/logins$/, (req, res) => json(res, 200, { password: config.passwordLogin, google: identities.on('google'), apple: identities.on('apple') })],
+        ['GET', /^\/logins$/, (req, res) => json(res, 200, { password: ways.on('password'), google: ways.on('google'), apple: ways.on('apple') })],
         // Also while it is switched off here: it is the customer's. A code by mail always works.
         ['DELETE', /^\/account\/logins\/(?<way>password|google|apple)$/, member((account, req, res, { way }) => {
             limitLogouts(req);

@@ -143,6 +143,41 @@ test('password: many wrong ones close for passwords and never for the code', asy
     assert.equal((await enter(s, SECRET)).status, 200);
 });
 
+test('password: no more than 20 wrong ones in any 24 hours, also around the end of the first one', async t => {
+    const s = await startService(t, ON);
+    await choose(s);
+    const begun = s.time;
+    const wrong = async i => (await enter(s, OTHER, OWNER, `198.51.100.${i}`)).status;
+    assert.equal(await wrong(0), 400);
+    s.time = begun + DAY - 60 * 1000;
+    for (let i = 1; i < 20; i += 1) assert.equal(await wrong(i), 400);
+    s.time = begun + DAY + 60 * 1000;
+    assert.deepEqual([await wrong(20), await wrong(21)], [400, 429], 'the first one no longer counts, the others do');
+});
+
+test('login: a refusal never says that a link works after the others were logged out or the password was changed', async t => {
+    for (const [body, more] of [[{}, { logoutOthers: true }], [{ password: SECRET }, {}]]) {
+        const s = await startService(t, ON);
+        let asked;
+        for (let i = 0; i < 3; i += 1) asked = await ask(s, body);
+        const links = s.mails.map(mail => /\/login\/[\w-]+/.exec(mail.text)[0]);
+        assert.equal((await s.api('POST', '/login/verify', { body: { loginId: asked.json.loginId, code: s.codeIn(s.mails.at(-1)), ...more } })).status, 200);
+        for (const link of links) assert.equal((await s.request(link, { data: {} })).status, 410);
+        for (const [lang, claims, advice] of [
+            ['da', /Brug et af|Hvert link virker/, /Virker det ikke længere, så vent et kvarter, og bed om et nyt/],
+            ['en', /Use one of|Each link works/, /If it no longer works, wait 15 minutes and ask for a new one/]
+        ]) {
+            const app = await s.api('POST', '/login', { body: { email: OWNER }, headers: { ...from('192.0.2.1'), 'Accept-Language': lang } });
+            const page = await s.request('/login', { data: { email: OWNER, lang }, headers: from('192.0.2.1') });
+            assert.deepEqual([app.status, app.json.error.code, page.status], [429, 'already_sent', 429]);
+            for (const text of [app.json.error.message, page.text]) {
+                assert.doesNotMatch(text, claims);
+                assert.match(text, advice);
+            }
+        }
+    }
+});
+
 test('password: one network gets 30 wrong ones an hour, and right ones do not count', async t => {
     const s = await startService(t, ON);
     await choose(s);

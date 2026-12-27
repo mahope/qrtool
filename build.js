@@ -54,7 +54,7 @@ require('./app-pages').writeAppPages(ROOT, DIST);
 
 // Minify the first-party CSS/JS in place (jszip and jsQR are already minified).
 // One in-process esbuild call: starting `npx esbuild` per file took most of the build.
-const minifyItems = ['style.css', 'app.js', 'sw.js', 'lib/qrcode.js', 'lib/site.js', 'lib/qr-scan.js'];
+const minifyItems = ['style.css', 'app.js', 'sw.js', 'lib/qrcode.js', 'lib/site.js', 'lib/qr-scan.js', 'lib/qr-check.js'];
 console.log(`Minifying ${minifyItems.join(', ')}...`);
 buildSync({
     entryPoints: minifyItems.map((item) => path.join(DIST, item)),

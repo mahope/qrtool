@@ -32,6 +32,7 @@ they were last changed: move the date in both languages when the meaning changes
 | `passwords.js`, `identities.js` | Passwords in the app; who an account is at Google and Apple, and the end of Apple's access |
 | `google.js`, `apple.js`, `identity-token.js` | Plain calls to Google and Apple, and the checks of what they answer |
 | `billing.js` | Subscriptions from both sources, checkout, portal, webhooks |
+| `login-ways.js` | Which of a password, Google and Apple is on, and for whom; the closed login test |
 | `review.js` | Access for the stores' reviewers; off without its settings |
 | `stripe.js`, `revenuecat.js` | Plain calls to Stripe's and RevenueCat's API |
 | `store-deletions.js` | Deletes the customer at RevenueCat after the account is deleted |
@@ -42,7 +43,7 @@ they were last changed: move the date in both languages when the meaning changes
 | `views.js`, `strings.js`, `static/` | Pages, texts in Danish and English, styles |
 | `shell.js` | Top menu and footer, the same as the site's. Change both when the site's menu changes |
 | `db.js` | Schema. Append to `MIGRATIONS`, never edit an entry |
-| `admin.js` | Command line tool for abuse, withdrawals and deleting an account for a customer |
+| `admin.js` | Command line tool for abuse, withdrawals, deleting an account for a customer and giving one free access |
 
 ## What a scan does
 
@@ -69,7 +70,8 @@ the disk.
 An email address can get 5 login links per 15 minutes, at most 3 of them asked for by one network, and one IP address can ask for 20 per hour. The first
 window is as long as a link lives, and mails that could not be sent do not count. Someone who asks for links
 to a customer's address therefore cannot lock the customer out: whenever a new link is refused, the ones
-already in the inbox still work. The price is deliberate: an address can get 20 login mails an hour and 480 a day,
+already in the inbox still work, unless they have been used, or the customer has just logged everybody else out, chosen a new password with a
+code or deleted the account. That ends them, so the refusal does not promise that they work. The places are not given back then: the limit is on mails sent. The price is deliberate: an address can get 20 login mails an hour and 480 a day,
 where a one-hour window would allow 5 per window but could keep the customer out. From one network it is 12 an hour and 288 a day. Windows are fixed and start
 with the first request, so 60 minutes that begin late in one window can hold a few more than 20, and with a
 one-hour window nearly twice 5. A mail counts from the moment sending starts and is given back if it fails, so
@@ -100,12 +102,106 @@ do no harm. If a mail cannot be sent, the webhook answers 500 and Stripe's retry
 The mail about an ended subscription is sent when the last source of access ends. If it fails, maintenance
 sends it within 10 minutes.
 
+**One subscription per account.** The database only learns of a purchase from the webhook, and a payment page can be
+paid for 31 minutes. So before a new page is opened for a customer Stripe already has, the service closes the open
+pages whose `success_url` is on our account page, and then asks Stripe for the pages finished within a day and for the
+customer's subscriptions, in that order: a page paid a moment ago cannot be closed, but is then found in one of the two lists. An
+unfinished subscription on our two prices, or one we know, is stored, and the customer goes to the portal. Another product's pages and prices are left alone and stop nothing. A first purchase
+has nothing to ask about.
+
+- An error, a timeout or a page that cannot be closed never counts as "no subscription". No page is opened, the
+  customer is told that no new subscription was started, and the log says `payment page not opened: ...`. Pressing again later is safe.
+- One error is passed over: 403, which is a key without the permission. It lasts until a person mends the key, so it must not
+  close the shop. Only that question is skipped, the other answers still count, and each time the log says
+  `STRIPE KEY LACKS A PERMISSION (checkout sessions): a second subscription cannot be prevented`. The key needs Checkout Sessions: write and
+  Subscriptions: read. A 403 when the customer or the page is made is still an error, and one while an account is deleted keeps the account.
+- Stripe makes the subscription [after the payment](https://docs.stripe.com/changelog/basil/2025-03-31/checkout-legacy-subscription-upgrade).
+  A finished page of ours whose subscription is not in the list is a payment on its way: no page is opened, the customer is told not to pay again,
+  the account is not deleted, and the log says `payment page cs_... is finished but its subscription is not there yet`. It counts for a day, so nobody waits longer for one that never comes.
+- All these questions together have 10 seconds, because other purchases and events wait in the same queue.
+- A refused card leaves nothing behind in our API version. Should there be an `incomplete` subscription on an open page anyway, closing the page
+  [ends it](https://docs.stripe.com/billing/subscriptions/overview), so the customer gets a new page. One that is still there sends the customer to the portal.
+- When a subscription becomes known, from Stripe or from the app, pages left open are closed in the background. If that fails, the log
+  says `payment pages left open beside a running subscription`; they can be paid until they are 31 minutes old.
+- If two run anyway, the log says `one account has 2 running subscriptions: sub_..., sub_...` once, when the second one becomes
+  known here. The account page
+  shows only one of them. One of the two can be another product's (look its price up first: at Stripe for `sub_...`, at RevenueCat or in the store for `rc:...`). Nothing is cancelled or refunded by itself: do it by hand, for all but one.
+- At every start the log says `one subscription per account: open payment pages are closed ...`, and just after
+  `listening on ...` one number: `accounts with more than one running subscription: 0`.
+  - Running means the same as in the line about 2 running subscriptions: from Stripe or from the app, in any state but `canceled`,
+    `incomplete_expired` and `incomplete`. So one whose card was refused (`past_due`, `unpaid`) counts. While purchases in
+    the app are switched off, one from the app only counts until its end date.
+  - The number is only what our database knows. It does not prove that anybody has paid twice, and 0 does not prove that nobody has: a
+    subscription we have not been told about is not in it. When it is not 0, look the accounts up and compare with Stripe
+    and RevenueCat before anything is cancelled or refunded.
+  - It is one `SELECT` on a connection that can only read, after the service has begun to answer. If it fails, the line ends
+    with `could not be counted`, and nothing else happens. It is in the log only, at no health address.
+
 Before an account is deleted, its open Checkout sessions are closed and Stripe is asked for
 subscriptions; if one can still charge, or Stripe does not answer, the account is kept. If an active
 subscription on our prices has no account anyway, the log says `subscription sub_... is active but has
 no account`. Cancel and refund it in Stripe; the service does not do it by itself.
 
 The code accepts test keys only, unless `STRIPE_LIVE_MODE=1` is set together with a live key.
+
+#### When the shop has a problem
+
+`GET /health/withdrawals` answers 503 for these too. It is the address that is already watched, and they all need a person because
+of a purchase or a subscription. Reasons that begin with `payments:` are about the shop, the others about withdrawals, and several are
+separated by `;`. A monitor that is already down says nothing new when one more reason comes, so read the whole answer
+again when one is mended. Anybody can read it, so it holds only what fails and a number.
+
+- `payments: Stripe refuses the key (403) for closing pages, listing subscriptions`: the key lacks a permission. It counts wherever it
+  happens: before a sale, in the background, at a deletion or for an event from Stripe. It stands until the same call has
+  worked again, however long that takes. `making a customer` or `making a page` means that nobody new, or nobody at all, can
+  buy, `reading a subscription` that a purchase gives no access, `opening the portal` that nobody can cancel or change the card
+  there. The others mean that a customer can come to pay twice. The permissions that only the clean-up after a deletion uses are
+  not in it. When the key is mended, restart the service: some calls are rare (`closing pages` needs a page left open), so
+  the reason can stand for weeks after that and hide a new one, also about a withdrawal. It is not ended by another call that
+  works, because that does not prove this permission.
+- `payments: Stripe does not accept the key (401)`: the key is wrong, revoked or expired. Nobody can buy, and purchases give no
+  access. It comes at the first call, also for an event from Stripe, and ends when any call has worked.
+- `payments: no payment page could be opened for an hour or more`: at least two attempts have failed, with an hour or more from the first to
+  the last, and none has worked in between, whatever the error is, for example a price that has been closed. It is for
+  few customers, where a lasting error does not give three in a day. It ends when a payment page is opened,
+  or a week after the last failure, so that it does not hide a new reason for good. Failures more than a week apart are not counted
+  together. One failure alone is never an alarm, and the portal is not in it. One customer whose own old page cannot be closed
+  can give it too, while others can buy.
+- `payments: payment pages not opened in the last 24 hours: 3`: customers pressed the button to buy and got the error page. Those
+  who already had a subscription, and were to be sent to the portal instead, are in the number too; the account page's own button to the portal is not. It begins at three
+  (`MANY_REFUSALS`), and each customer counts once for each hour of the clock. So one customer in an outage of up to an hour is
+  never more than two, while three customers, or one who is refused in three different hours, is an alarm. It stands until
+  fewer than three are from the last 24 hours, also after a sale that worked: customers Stripe knows can be refused while new ones can buy.
+
+All four are only in memory. A restart or a deployment ends the alarm without mending anything: a missing permission or a dead key is told again
+at the next call that needs it, and the refusals begin at zero, also for the hour. `admin.js` is a process of its own, so what fails there is not counted.
+
+### Free access for one account
+
+One account can have lasting access without a subscription: a row in `free_access`, set by hand. There is no list of
+addresses in the code or the environment. `billing.hasAccess` answers for both kinds, so the pages, the API, the scan
+numbers and maintenance treat it like a running subscription. It has no end and no maximum of codes, and nothing is sold to
+it. It gives no rights over other accounts, and login, limits, checks of targets and blocks are the same as for everybody.
+
+```bash
+docker exec -i <container> node service/admin.js free-access            # is the account there, and is it on
+docker exec -i <container> node service/admin.js free-access --on       # an account that is there
+docker exec -i <container> node service/admin.js free-access --create   # the same, and makes the account first if there is none
+docker exec -i <container> node service/admin.js free-access --off
+```
+
+Type the address on the next line, as with `delete-account`. It is never shown. DEPLOYMENT.md says how to do it from Dokploy
+without a shell on the server.
+
+- An account made with `--create` has no way in. It opens when somebody logs in with a mail to the address, like any other, so
+  check the address first: whoever has that mailbox gets the access. An account whose address nobody has proven (made with
+  Google or Apple) is refused until its owner logs in by mail.
+- A real subscription on the same account goes on and **still charges**. The command says so, and the pages and the app show it
+  as ever, so it can be cancelled. When it ends, no mail is sent, because access has not ended. A payment page that was open
+  when the access was given can still be paid for up to 31 minutes.
+- Switched off, the printed codes still work, also those above the maximum, but they cannot be edited without a subscription.
+  No mail is sent: tell the owner.
+- It is deleted with the account. A new account with the same address does not have it.
 
 ## What the customer is told before and after a purchase
 
@@ -142,7 +238,8 @@ Directive 2011/83/EU). It is at `/fortryd` on `BASE_URL`. The words on the links
   to `RCPT TO`) is not tried again and gives no alarm; `admin.js` shows it, and the customer must be answered another way. After a day every attempt writes `withdrawal <id>: has waited …` in
   the log.
 - `GET /health/withdrawals` answers 503 when a mail has waited for over an hour or a case has been open for over 10 days, and
-  says which of the two. Let a monitor watch it: when the mail is down, a mail cannot tell you. It holds no personal data
+  says which of the two. The same address tells about the shop, in reasons that begin with `payments:`, see
+  [When the shop has a problem](#when-the-shop-has-a-problem). Let a monitor watch it: when the mail is down, a mail cannot tell you. It holds no personal data
   and is not the container's health check, so it never restarts the service. `/health` still answers 200.
 - The receipt goes to an address nobody has proved is theirs, so it must not be of use for spam. The name cannot hold a link, more
   than 4 digits or more than 80 characters, the addresses cannot hold `/ ? = & % #`, and an address that is not the
@@ -287,7 +384,9 @@ behavior it can tie a purchase to the wrong id for good. `DEPLOYMENT.md` has the
   newer than the last event. Only accounts that have used the app are asked about, so an outage at RevenueCat
   does not stop other customers from buying. Purchases and Stripe's events wait in the same queue though, so
   when RevenueCat does not answer at all, each question can delay them by up to 15 seconds. In the
-  other direction, the API answers `canSubscribe: false`.
+  other direction, the API answers `canSubscribe: false`, but the service cannot stop a purchase in a store. The app
+  must therefore call `POST /account/refresh` right before it opens the store's purchase, and only go on when that answers `canSubscribe: true`,
+  and call it again right after the purchase: that closes a payment page left open on the site.
 - **Lost events.** RevenueCat stops trying after about 80 minutes. Every 10 minutes the service therefore reads
   accounts whose event failed and subscriptions whose period has ended, and every running subscription once a
   day. A mail about an ended subscription that could not be sent is logged and tried again then too. During an
@@ -356,7 +455,10 @@ the RevenueCat settings, but then `canSubscribe` is false and `/account/refresh`
 | `POST /links/check` | `{url}` | `{result, warning, redirect}`, without a token; see [Checking scanned links](#checking-scanned-links) |
 
 `subscription` is null or `{active, source, store, status, plan, endsAt, renews, manageUrl}`: `source` is `stripe`
-or `store`, `store` is `app_store`, `play_store` or null, and `plan` is only known for Stripe. It is also shown
+`store` or `free`, `store` is `app_store`, `play_store` or null, and `plan` is only known for Stripe. `free` is [lasting access
+without a subscription](#free-access-for-one-account): always active, with `plan`, `endsAt` and `manageUrl` null and `renews` false, and
+`maxCodes` is 9007199254740991, which means no maximum. Say nothing about payment for it. A real subscription on such an account is
+shown instead, with `active: true` also while it is paused. The subscription is also shown
 with `active: false` while it gives no access but can still charge. Sell only when `canSubscribe` is true.
 `logins` is `{password, google, apple}`: what this account has.
 For Stripe, `manageUrl` is the account page, which also sells and needs a login in the browser; it is kept for
@@ -373,7 +475,7 @@ before login. The codes:
 | 401 | `unauthorized`: the token is missing, expired or logged out |
 | 403 | `need_subscription`, `blocked_notice`, `delete_blocked` |
 | 404 | `not_found`, also for another account's code, and for `/links/check` or a way to log in when it is off |
-| 409 | `use_mail`: the error also has `email` and `link`, see [Password, Google and Apple](#password-google-and-apple); `max_reached`, `delete_account_first`, `delete_store_first`, `nothing_to_manage` |
+| 409 | `use_mail`: the error also has `email` and `link`, see [Password, Google and Apple](#password-google-and-apple); `max_reached`, `delete_account_first`, `delete_store_first`, `delete_payment_pending`, `nothing_to_manage` |
 | 410 | `code_expired`, `handoff_expired` |
 | 413, 500 | `error` |
 | 429 | `too_many`, `too_many_codes`, `too_many_passwords`, `already_sent`, `still_sending` |
@@ -405,6 +507,7 @@ text there when the app changes what it keeps:
 |---|---|---|
 | Help | `/app/guides/` | `/app/en/guides/` |
 | QR codes and safety | `/app/guides/sikre-qr-koder` | `/app/en/guides/qr-code-safety` |
+| Do QR codes expire? | `/app/guides/kan-en-qr-kode-udloebe` | `/app/en/guides/do-qr-codes-expire` |
 | About and contact | `/app/om-qr-tool` | `/app/en/about` |
 | Privacy policy | `/app/privatlivspolitik` | `/app/en/privacy-policy` |
 | Terms | `/app/vilkaar` | `/app/en/terms` |
@@ -431,8 +534,10 @@ That takes at least 8 mails a day to the owner. Without the 40 it would be up to
 The two numbers belong together: 10 and 40 mean that it takes four networks to close for the owner. 20 and 60 would take three and be 1.5 times as risky, and 20 and 40 only two.
 
 The sum is for one address. Somebody who tries 1,000 addresses every day hits one of them on 3.9 % of the days, with 8,000 mails a day. No limit on one address or one
-network sees that, so the monitor counts the mails: `GET /health/logins` answers with the number in the last 24 hours, and 503 from 1,000, where the chance is about 0.5 % a day. Nothing is
-closed by it, or a stranger could close the login for everybody. The number is in memory and starts over with the service.
+network sees that, so the monitor counts the mails: `GET /health/logins` answers 503 with the number from 1,000 in the last 24 hours, where the chance is about 0.5 % a day.
+Somebody who stays just below that every day has a chance of about 84 % of hitting one of the many addresses within a year. The answer is otherwise `ok`, because anybody can read it. Nothing is
+closed by it, or a stranger could close the login for everybody. The number is in memory and starts over with the service. It is
+written to the log once a day, just after midnight in Denmark, so it can be seen what is normal before the alarm. Only the number, and for how many hours it was counted when the service started less than a day ago.
 
 Two things are left. Somebody with at least four networks can use up all 40 and keep the owner from logging in to the app with a code for as long as they go on. And
 somebody with at least two networks can use up the 5 mails per 15 minutes. Those have a link that logs in on the site, but the app needs a code of its own.
@@ -461,6 +566,8 @@ because the printed codes matter more.
 32 random bytes in base64url (`verifier`). Google returns to `BASE_URL/app/login/google/callback`, and the service opens `dk.mahoje.qrtool:/login?code=…`, or
 `?error=cancelled` or `?error=failed`. The app trades `code` and `verifier` for a token within 2 minutes. Only that app can, so another app that
 catches the link has nothing. What the service needs when Google returns is in a cookie for 10 minutes, which also ties the answer to the browser that began. The only scope is `openid email`, and no token from Google is kept.
+
+The token's signature, sender, receiver, age and nonce are checked, although it comes straight from Google.
 
 **Apple.** The app uses Apple's own button. It gives Apple the SHA-256 in hex of a random `nonce` of at least 32 characters, and sends `nonce` itself with what Apple answers. The
 service checks the token's signature, sender, receiver, age and nonce, then exchanges the code, which works once, and compares the person in the two answers.
@@ -509,6 +616,49 @@ Read on 25 December 2026:
 [the mail relay](https://developer.apple.com/documentation/signinwithapple/communicating-using-the-private-email-relay-service),
 [App Store 4.8 and 5.1.1(v)](https://developer.apple.com/app-store/review/guidelines/) and
 [OWASP on passwords](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html).
+
+### The closed login test
+
+Lets one named account try a password and Google in production while both are off for everybody else (`service/login-ways.js`). It has settings of its own,
+`LOGIN_TEST_ACCOUNT`, `LOGIN_TEST_EMAIL_SHA256` and `LOGIN_TEST_GOOGLE_…`. An empty one, a forgotten one or an older version of the service therefore closes the test, and never opens the login for everybody.
+
+- **One account**, and three things must be true of it at the same time: it has the number in `LOGIN_TEST_ACCOUNT`, the SHA-256 of its address as the service keeps it (trimmed, small letters) is
+  `LOGIN_TEST_EMAIL_SHA256`, and it has [free access](#free-access-for-one-account) now. A subscription is not enough. They are looked up again at every request, so the test closes for everybody in the middle of a login when one of them ends.
+  The number alone is not the account: SQLite uses it again when the newest account is deleted. Somebody who gets it has another address, so the test stays closed, also if they are given free access. Only the same
+  address on the same number with free access given again would open it, and that is the same mailbox.
+- **Closed, and the log says why** in fixed words at the start, never with the address, the hash or the value of a setting: a setting that is missing, empty, more than one or not in the right form (a hash with capital letters
+  is refused too), `no such account`, `not the original account` or `no free access`. So does `LOGIN_TEST_USERS`, the setting from before, when it is there at all. The stores' reviewers cannot be the one.
+- **The public settings win.** Is any of `PASSWORD_LOGIN`, `GOOGLE_CLIENT_…` or `APPLE_LOGIN_…` set, also to something wrong, the test is closed and they do what they do without it. Only `PASSWORD_LOGIN=0` counts as not set.
+- **Google** needs both `LOGIN_TEST_GOOGLE_…`. Without them only the password is in the test. Apple never is.
+- **Asked at every step**, also about what began earlier and waits in the database: the start, the return from Google, `/login/handoff`, `/login` with `password` or `link`, `/login/verify` and
+  `/login/password`. After the test is closed, a code in the inbox still logs in, but adds no password and no Google.
+- **Google's person** must have `email_verified`, and either be on the account already or have its address while no Google is on it. Everybody else gets `?error=failed`, and nothing is stored about them. A code that waits connects nobody when another Google has been connected meanwhile. The code by mail
+  (`use_mail`) is only for a verified address in a mailbox that Google does not run. An address that is not verified never gets that far, not the tester's either.
+- **A password is chosen by the tester only, logged in:** `POST /login` with `password` needs `Authorization: Bearer` with a token for the account, and its own `email`. Everybody else, also somebody who
+  writes the tester's address, gets the 404 of a service with everything off: no mail, no row, no calculation and nothing that counts against the codes by mail. So nothing is done for an address alone that could be seen or measured. The
+  token only gives leave to ask. The password is still the account's only when the mailed code is used.
+- **A forgotten password** cannot be replaced while logged out: it is not part of the test. Log in with a code by mail and choose a new one in the app.
+- **`POST /login/password`** makes the same calculation and asks the database the same for every address. Its 20 wrong ones in 24 hours count for each address, whoever has it. So somebody who gets fewer tries knows that others have tried that address,
+  and not whether it has a password.
+- **A new password ends the account's other codes** as always, but in the test they answer `code_wrong` and not `code_expired`, or somebody who had asked for one would see that it happened.
+
+A stranger can see that a test is open, but not whose it is. This is what differs from a service with everything off:
+
+| Request | Everything off | Test open, everybody else |
+|---|---|---|
+| `GET /logins` | all `false` | `password` and, with a client, `google` are `true`, for everybody |
+| `POST /login` with `password` | 404, no mail | The same |
+| `POST /login` with a `link` | 410 | 410 |
+| `POST /login/password` | 404 | 400 `login_wrong`, 429 or 503 `busy` |
+| `GET /app/login/google` and its return | 404 | To Google, and back to the app with `error=failed` |
+| `POST /login/handoff` | 404 | 410 `handoff_expired` |
+
+An app that asks `/logins` therefore shows the buttons to everybody who has it, so it must only be out in internal testing. Version 0.1.3 does not ask, and the pages have no such buttons.
+
+**What is left** when the test is closed: the account's row in `passwords` and in `identities`, which open nothing while the logins are off, but work again if they are switched on for everybody. A phone that logged in stays logged in for
+up to 90 days, like after a mailed code. Half-finished logins (`login_codes`, `login_additions`, `login_handoffs`) last at most
+15 minutes and are deleted at the next maintenance. Nothing about anybody else is in the database. Deleted rows leave the file at night and the backups after 30 days. Counters with the address and the network are in memory for up to 24 hours or until the service restarts, as they are for codes by mail.
+The tester removes the password and Google in the app under the account, also after the test is closed: `DELETE /account/logins/{way}` does not ask whether the way is on.
 
 ## Access for the stores' reviewers
 
@@ -675,6 +825,8 @@ docker exec <container> node service/admin.js block-domain example.com   # toget
 | `REVENUECAT_SANDBOX_USERS` | App user ids with commas between them: only their sandbox purchases give access. Not together with `REVENUECAT_SANDBOX` |
 | `REVIEW_LOGIN_EMAIL`, `REVIEW_LOGIN_CODE_HASH`, `REVIEW_LOGIN_APP_USER_ID` | The one account that logs in to the app with a fixed code. All three or none; made by `service/review.js` |
 | `PASSWORD_LOGIN` | `1` lets the app log in with a password. Anything else is off, and the log says so |
+| `LOGIN_TEST_ACCOUNT`, `LOGIN_TEST_EMAIL_SHA256` | The number of the one account in [the closed login test](#the-closed-login-test), and the SHA-256 of its address. Both, and free access. Closed when anything is wrong, and the log says why |
+| `LOGIN_TEST_GOOGLE_CLIENT_ID`, `LOGIN_TEST_GOOGLE_CLIENT_SECRET` | Google in that test. Both, or it is the password only |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | A client of the type "Web application". Both, or login with Google is off |
 | `APPLE_LOGIN_TEAM_ID`, `APPLE_LOGIN_KEY_ID`, `APPLE_LOGIN_BUNDLE_ID`, `APPLE_LOGIN_PRIVATE_KEY` | The team, the key for Sign in with Apple, the app's bundle id and the contents of the `.p8` file (as it is, with `\n` for the line breaks, or in base64). All four, or login with Apple is off |
 | `SMTP_URL` | `smtps://user:password@host:465`, URL-encoded |

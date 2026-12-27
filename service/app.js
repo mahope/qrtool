@@ -12,6 +12,7 @@ const { emptyLog, withoutSync } = require('./db');
 const { html } = require('./html');
 const { createIdentities } = require('./identities');
 const { HttpError, createLimiter, createNetworkLimiter, readBody } = require('./http');
+const { createLoginWays } = require('./login-ways');
 const { SESSION_MS, createLogins, parseEmail } = require('./logins');
 const mails = require('./mails');
 const { sameSecret } = require('./revenuecat');
@@ -50,7 +51,9 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
         receipts: createLimiter(now, memory('email addresses for receipts')),
         accounts: createLimiter(now, memory('accounts in the app'))
     };
-    const logins = createLogins({ db, config, send, networks: limits.loginNetworks, emails: limits.loginEmails, codeGuesses: limits.loginGuesses, passwordGuesses: limits.passwords, identities, log, now });
+    const ways = createLoginWays({ db, config, identities, isFree: billing.isFree });
+    if (config.loginTest) log(ways.note());
+    const logins = createLogins({ db, config, ways, send, networks: limits.loginNetworks, emails: limits.loginEmails, codeGuesses: limits.loginGuesses, passwordGuesses: limits.passwords, identities, log, now });
     const storeDeletions = createStoreDeletions({ db, config, store, log, now });
     const accounts = createAccounts({ db, config, billing, safety, storeDeletions, identities, now });
     const withdrawals = createWithdrawals({ db, config, send, log, now });
@@ -100,7 +103,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
     }
 
     const clientIp = createClientIp({ header: config.clientIpHeader, log, now });
-    const api = createApi({ config, billing, safety, accounts, logins, identities, networks: limits.loginNetworks, limiter: limits.accounts, links, clientIp, reply, log });
+    const api = createApi({ config, billing, safety, accounts, logins, ways, identities, networks: limits.loginNetworks, limiter: limits.accounts, links, clientIp, reply, log });
 
     async function form(req) {
         const { origin } = req.headers;
@@ -205,7 +208,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
     function checkGoogle(req) {
         const redirectHost = new URL(config.redirectUrl).host;
         const wrongHost = redirectHost !== new URL(config.baseUrl).host && req.headers.host === redirectHost;
-        if (!identities.on('google') || wrongHost) throw new HttpError(404, 'notFound');
+        if (!ways.on('google') || wrongHost) throw new HttpError(404, 'notFound');
         if (!limits.loginNetworks.take('google', clientIp(req), 100)) throw new HttpError(429, 'tooMany');
     }
 
@@ -229,6 +232,8 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
         if (!code) return back({ error: url.searchParams.get('error') === 'access_denied' ? 'cancelled' : 'failed' });
         try {
             const identity = await identities.identify('google', { code, verifier, nonce });
+            // Nothing is kept about somebody who may not go on.
+            if (!ways.admits(identity)) return back({ error: 'failed' });
             return back({ code: logins.handOff(identity, appChallenge, lang === 'en' ? 'en' : 'da') });
         } catch (error) {
             if (!(error instanceof HttpError)) log(`login with Google not finished: ${error.message}`);
@@ -249,15 +254,15 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
     function accountPage(res, account, extra = {}, status = 200) {
         return reply(res, status, views.account(account, {
             codes: accounts.listCodes(account), subscription: billing.liveIn(account.id, 'stripe'), store: billing.unfinishedIn(account.id, 'store'),
-            storeOpen: Boolean(billing.liveIn(account.id, 'store')), open: Boolean(billing.subscriptionOf(account.id)), deleteBlocker: billing.deleteBlocker(account.id), lost: billing.paidPeriodLost(account.id), ...extra
+            storeOpen: Boolean(billing.liveIn(account.id, 'store')), open: billing.hasAccess(account.id), free: billing.isFree(account.id), maxCodes: billing.maxCodesOf(account.id), deleteBlocker: billing.deleteBlocker(account.id), lost: billing.paidPeriodLost(account.id), ...extra
         }));
     }
 
     function codePage(res, account, code, extra = {}, status = 200) {
-        const subscription = billing.subscriptionOf(account.id);
+        const open = billing.hasAccess(account.id);
         const canClear = safety.canClear(code);
-        if (!subscription) return reply(res, status, views.code(account, { code, subscription, canClear, ...extra }));
-        return reply(res, status, views.code(account, { code, subscription, canClear, ...accounts.scansOf(code), ...extra }));
+        if (!open) return reply(res, status, views.code(account, { code, open, canClear, ...extra }));
+        return reply(res, status, views.code(account, { code, open, canClear, ...accounts.scansOf(code), ...extra }));
     }
 
     async function createCode(account, data, res) {
@@ -293,15 +298,52 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
 
     async function subscribe(account, data, res) {
         // A second subscription would charge twice, so an active one goes to the portal,
-        // and one bought in the app goes to the page that says where it is managed.
-        if (billing.unfinishedIn(account.id, 'stripe')) return redirect(res, await billing.portalUrl(account));
-        if (billing.unfinishedIn(account.id, 'store')) return redirect(res, '/konto');
+        // and one bought in the app goes to the page that says where it is managed. An incomplete one was
+        // never paid: the portal cannot mend that, but closing its page and opening a new one can.
+        const known = billing.unfinishedIn(account.id, 'stripe');
+        if (known && known.status !== 'incomplete') return toPortal(account, res);
+        if (billing.unfinishedIn(account.id, 'store') || billing.isFree(account.id)) return redirect(res, '/konto');
         const plan = data.get('plan');
         if (plan !== 'month' && plan !== 'year') throw new HttpError(400, 'error');
         // Section 13, part 3: the customer must ask for it to begin within the 14 days.
         if (data.get('start') !== '1') return accountPage(res, account, { startMissing: true }, 400);
+        let checkout;
+        try {
+            checkout = await billing.checkout(account.id, plan);
+        } catch (error) {
+            return checkoutDown(account, res, error);
+        }
+        if (!checkout) return redirect(res, '/');
+        if (checkout.found === 'existing') return toPortal({ ...account, stripe_customer_id: checkout.customer }, res);
+        if (checkout.found === 'pending') return paymentPage(account, res, 409, 'paymentPending');
+        // Only now: without a page there is no purchase that this request belongs to.
         db.prepare('UPDATE accounts SET start_requested_at = ?, start_request = ?, start_plan = ? WHERE id = ?').run(now(), START_REQUEST[account.lang], plan, account.id);
-        return redirect(res, await billing.checkoutUrl(account.id, plan) || '/');
+        return redirect(res, checkout.url);
+    }
+
+    async function toPortal(account, res) {
+        let url;
+        try {
+            url = await billing.portalUrl(account);
+        } catch (error) {
+            return checkoutDown(account, res, error, { portal: true });
+        }
+        return redirect(res, url);
+    }
+
+    // Says what happened, not only that something failed: the customer must know if a payment was begun.
+    // 503 and not 502, because Cloudflare can put its own page in place of a 502.
+    function checkoutDown(account, res, error, page) {
+        log(`payment page not opened: ${error.message}`);
+        billing.noteRefusal(account.id, page);
+        return paymentPage(account, res, 503, 'checkoutDown');
+    }
+
+    function paymentPage(account, res, status, key) {
+        const t = translator(account.lang);
+        return reply(res, status, views.message(account.lang, {
+            title: t(`${key}Title`), text: t(`${key}Text`), extra: html`<p><a class="btn btn-primary" href="/konto">${t('seeAccount')}</a></p>`
+        }));
     }
 
     async function managePayment(account, data, res) {
@@ -410,7 +452,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
     // Apart from /health, which restarts the container when it fails: these are for a person to look at.
     const healthOf = part => (req, res) => {
         const problem = part.problem();
-        return reply(res, problem ? 503 : 200, problem || ['ok', part.figures?.()].filter(Boolean).join('\n'), { 'Content-Type': 'text/plain' });
+        return reply(res, problem ? 503 : 200, problem || 'ok', { 'Content-Type': 'text/plain' });
     };
 
     function staticFile(req, res, { file }) {
@@ -452,10 +494,11 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
         ['POST', /^\/stripe\/webhook$/, webhook],
         ['POST', /^\/revenuecat\/webhook$/, storeWebhook],
         ['GET', /^\/health$/, health],
-        ['GET', /^\/health\/withdrawals$/, healthOf(withdrawals)],
+        // The shop's problems are here too, because this one is watched: a new address would need a new monitor.
+        ['GET', /^\/health\/withdrawals$/, healthOf({ problem: () => [withdrawals.problem(), billing.problem()].filter(Boolean).join('; ') || null })],
         ['GET', /^\/health\/store-deletions$/, healthOf(storeDeletions)],
         ['GET', /^\/health\/limits$/, healthOf({ problem: () => Object.values(limits).map(limiter => limiter.problem()).find(Boolean) || null })],
-        ['GET', /^\/health\/logins$/, healthOf({ problem: () => identities.problem() || logins.problem(), figures: logins.figures })],
+        ['GET', /^\/health\/logins$/, healthOf({ problem: () => identities.problem() || logins.problem() })],
         ['GET', /^\/health\/link-check$/, healthOf(links || { problem: () => null })],
         ['GET', /^\/robots\.txt$/, (req, res) => reply(res, 200, 'User-agent: *\nDisallow: /\n', { 'Content-Type': 'text/plain' })],
         ['GET', /^\/static\/(?<file>[\w.-]+)$/, staticFile]
@@ -488,6 +531,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
     }
 
     async function maintain() {
+        logins.logMails();
         logins.clean();
         db.prepare('DELETE FROM reports WHERE handled_at <= ?').run(now() - REPORT_KEEP_MS);
         db.prepare('DELETE FROM stripe_events WHERE received_at <= ?').run(now() - 90 * DAY);

@@ -3,59 +3,15 @@
 // Login in the app with Google (service/google.js, identities.js, logins.js) against a stand-in for Google.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const crypto = require('node:crypto');
 const { loadConfig } = require('../service/config');
 const { codeHash } = require('../service/review');
+const { GMAIL, ID, back, fetchToken, open, resultOf, s256, settled, startWithGoogle, strangers } = require('./helpers/google');
 const { ENV, STORE_ENV, startService } = require('./helpers/service');
 
-const ID = '1234-abc.apps.googleusercontent.com';
 const ON = { GOOGLE_CLIENT_ID: ID, GOOGLE_CLIENT_SECRET: 'GOCSPX-test', PASSWORD_LOGIN: '1' };
-const GMAIL = 'ida@gmail.com';
 const MINUTE = 60 * 1000;
-const s256 = text => crypto.createHash('sha256').update(text).digest('base64url');
-const token = claims => ['{"alg":"RS256"}', JSON.stringify(claims), 'signature'].map(part => Buffer.from(part).toString('base64url')).join('.');
 const refusal = ({ status, json }) => [status, json.error.code];
-const settled = () => new Promise(resolve => setImmediate(resolve));
-
-// g.claims is what Google says about the person, g.answer replaces the whole answer.
-async function start(t, env = {}, options = {}) {
-    const g = { claims: {}, calls: [], answer: null };
-    const s = await startService(t, { ...ON, ...env }, {
-        ...options,
-        fetchGoogle: async (url, { body }) => {
-            const sent = Object.fromEntries(new URLSearchParams(body));
-            g.calls.push({ url, sent });
-            if (g.answer) return g.answer();
-            const flow = g.codes.get(sent.code);
-            g.codes.delete(sent.code);
-            if (!flow || s256(sent.code_verifier) !== flow.code_challenge) return Response.json({ error: 'invalid_grant' }, { status: 400 });
-            return Response.json({
-                access_token: 'ya29.secret', id_token: token({
-                    iss: 'https://accounts.google.com', aud: ID, exp: s.time / 1000 + 3600, nonce: flow.nonce, sub: '1001', email: GMAIL, email_verified: true, ...g.claims
-                })
-            });
-        }
-    });
-    g.codes = new Map();
-    return { s, g };
-}
-
-// The phone's login window: opens our address, and Google sends it back with a code.
-async function open(s, g, { verifier = 'v'.repeat(43), lang = 'da' } = {}) {
-    const began = await s.request(`/app/login/google?challenge=${s256(verifier)}&lang=${lang}`);
-    assert.equal(began.status, 303);
-    const asked = Object.fromEntries(new URL(began.location).searchParams);
-    const code = crypto.randomUUID();
-    g.codes.set(code, asked);
-    return { cookie: began.headers.get('set-cookie').split(';')[0], asked, code, began };
-}
-const back = (s, { cookie, asked, code }, query = { state: asked.state, code }) => s.request(`/app/login/google/callback?${new URLSearchParams(query)}`, { cookie });
-const resultOf = ({ status, location }) => {
-    assert.equal(status, 303);
-    assert.match(location, /^dk\.mahoje\.qrtool:\/login\?/);
-    return Object.fromEntries(new URLSearchParams(location.split('?')[1]));
-};
-const fetchToken = (s, code, verifier = 'v'.repeat(43)) => s.api('POST', '/login/handoff', { body: { code, verifier } });
+const start = (t, env = {}, options = {}) => startWithGoogle(t, { ...ON, ...env }, options);
 async function enter(s, g, claims = {}) {
     g.claims = claims;
     const answer = await fetchToken(s, resultOf(await back(s, await open(s, g))).code);
@@ -133,6 +89,17 @@ test('google: a token for somebody else, another app, too old or without the rig
         assert.deepEqual(rows(s, 'accounts'), []);
         assert.deepEqual(rows(s, 'login_handoffs'), []);
     }
+});
+
+test('google: a token that Google did not sign is refused', async t => {
+    const { s, g } = await start(t);
+    for (const signing of [{ key: strangers.privateKey }, { kid: 'unknown' }, { alg: 'none' }, { alg: 'HS256' }]) {
+        g.signing = signing;
+        assert.deepEqual(resultOf(await back(s, await open(s, g))), { error: 'failed' }, Object.keys(signing)[0]);
+    }
+    assert.deepEqual([rows(s, 'accounts'), rows(s, 'login_handoffs')], [[], []]);
+    g.signing = undefined;
+    assert.equal((await enter(s, g)).status, 200);
 });
 
 test('google: the result only opens with the text the app kept, once and within two minutes', async t => {
@@ -256,7 +223,7 @@ test('google: when it does not answer, the monitor hears it, visitors cannot cau
     const { s, g } = await start(t);
     const cookie = await s.subscriber();
     const { slug } = await s.createCode(cookie);
-    const health = async () => (({ status, text }) => [status, text.split('\n')[0]])(await s.request('/health/logins'));
+    const health = async () => (({ status, text }) => [status, text])(await s.request('/health/logins'));
     for (let i = 0; i < 5; i += 1) resultOf(await back(s, { ...await open(s, g), code: 'made-up' }));
     assert.deepEqual(await health(), [200, 'ok']);
     const failures = [

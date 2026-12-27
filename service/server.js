@@ -4,7 +4,7 @@ const http = require('node:http');
 
 const { createApp } = require('./app');
 const { createApple } = require('./apple');
-const { createBilling } = require('./billing');
+const { countDoubles, createBilling } = require('./billing');
 const { loadConfig } = require('./config');
 const { openDatabase } = require('./db');
 const { createGoogle } = require('./google');
@@ -28,8 +28,9 @@ const billing = createBilling({ db, config, send, log, now, store, stripe: creat
 const webRisk = createWebRisk({ key: config.webRiskKey });
 const safety = createSafety({ db, log, now, webRisk });
 const links = config.linkCheck && createLinks({ db, config, safety, webRisk, log, now });
+const googleClient = config.google || config.loginTest?.google;
 const identities = createIdentities({
-    db, google: config.google && createGoogle({ ...config.google, now }), apple: config.apple && createApple({ ...config.apple, now }), log, now
+    db, google: googleClient && createGoogle({ ...googleClient, now }), apple: config.apple && createApple({ ...config.apple, now }), log, now
 });
 const app = createApp({ db, config, billing, safety, links, identities, store, send, log, now });
 
@@ -41,6 +42,9 @@ log(links ? `the app's link check is on, at most ${config.linkCheck.daily} looku
 for (const line of config.off) log(line);
 const ways = [config.passwordLogin && 'password', config.google && 'Google', config.apple && 'Apple'].filter(Boolean);
 log(`login in the app: mailed code${ways.map(way => `, ${way}`).join('')}`);
+
+// So that a deployment can be checked without buying anything.
+log('one subscription per account: open payment pages are closed and Stripe is asked before a new page is opened');
 
 if (store && !store.canDelete) log('REVENUECAT_DELETE_KEY is not set: customers of deleted accounts stay at RevenueCat until it is');
 
@@ -62,7 +66,11 @@ async function maintain() {
 }
 
 const server = http.createServer(app.handle);
-server.listen(config.port, () => log(`listening on ${config.port}, Stripe ${config.stripe.live ? 'live' : 'test'} mode, purchases in the app ${store ? `on${config.revenuecat.sandbox ? ' with sandbox' : ''}` : 'off'}`));
+server.listen(config.port, () => {
+    log(`listening on ${config.port}, Stripe ${config.stripe.live ? 'live' : 'test'} mode, purchases in the app ${store ? `on${config.revenuecat.sandbox ? ' with sandbox' : ''}` : 'off'}`);
+    // Once the service answers, so that nothing waits for it.
+    setImmediate(() => countDoubles({ file: config.databasePath, store: Boolean(store), now, log }));
+});
 const timer = setInterval(maintain, MAINTENANCE_MS);
 maintain();
 

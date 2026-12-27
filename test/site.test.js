@@ -172,6 +172,17 @@ test('seo: every page has da, en and x-default alternates that exist', () => {
     assert.deepEqual(problems, []);
 });
 
+test('sitemap: the alternates of every URL are the ones on the page', () => {
+    const wrong = [];
+    const pairs = (text, re) => [...text.matchAll(re)].map(m => `${m[1]} ${m[2]}`).sort().join('\n');
+    for (const [, entry] of read('sitemap.xml').matchAll(/<url>([\s\S]*?)<\/url>/g)) {
+        const loc = entry.match(/<loc>([^<]+)<\/loc>/)[1].trim();
+        const re = /rel="alternate"\s+hreflang="([^"]+)"\s+href="([^"]+)"/g;
+        if (pairs(entry, re) !== pairs(read(urlToFile(loc)), re)) wrong.push(loc);
+    }
+    assert.deepEqual(wrong, []);
+});
+
 // ------------------------------------------------------------ grundlæggende filer
 
 test('assets: robots.txt, manifest and icon are present', () => {
@@ -196,6 +207,27 @@ test('social: every og:image a page declares exists and lands in dist/', () => {
     }
     assert.deepEqual(missing, [], 'og:image files missing from the repo');
     assert.deepEqual(unbuilt, [], 'og:image files missing from dist/');
+});
+
+test('social: every page carries the full set of Open Graph and Twitter tags', () => {
+    const wanted = ['og:type', 'og:url', 'og:title', 'og:description', 'og:image', 'og:image:width', 'og:image:height',
+        'og:site_name', 'og:locale', 'twitter:card', 'twitter:title', 'twitter:description', 'twitter:image'];
+    const missing = [];
+    for (const rel of htmlFiles()) {
+        const html = read(rel);
+        for (const name of wanted) {
+            if (!new RegExp(`<meta (?:property|name)="${name}" content="[^"]+"`).test(html)) missing.push(`${rel}: ${name}`);
+        }
+    }
+    assert.deepEqual(missing, []);
+});
+
+// nginx serves 404.html at whatever address was asked for, so a relative stylesheet is
+// looked up under /en/ or /guides/ and the page comes out without styling.
+test('assets: 404.html only uses root-relative or absolute addresses', () => {
+    const relative = [...read('404.html').matchAll(/\b(?:href|src)="([^"]+)"/g)]
+        .map(m => m[1]).filter(url => !/^(\/|https:|#|data:)/.test(url));
+    assert.deepEqual(relative, []);
 });
 
 test('assets: robots.txt links the sitemap', () => {

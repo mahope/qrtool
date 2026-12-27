@@ -75,7 +75,7 @@ async function enter(s, a, changes = {}, { proof = {}, signing } = {}) {
 }
 const account = async (s, { json }) => (await s.api('GET', '/account', { token: json.token })).json;
 const rows = (s, table) => s.db.prepare(`SELECT * FROM ${table}`).all();
-const health = async s => (({ status, text }) => [status, text.split('\n')[0]])(await s.request('/health/logins'));
+const health = async s => (({ status, text }) => [status, text])(await s.request('/health/logins'));
 
 test('apple: off without all four settings, and a mistake in them never stops the service or shows them', async t => {
     const good = env => loadConfig({ ...ENV, ...ON, ...env }).apple;

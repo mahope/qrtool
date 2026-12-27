@@ -63,7 +63,8 @@ test('cache-busting: the service worker precaches the same versioned URLs', () =
     const expected = computeVersion(DIST);
     const sw = fs.readFileSync(path.join(DIST, 'sw.js'), 'utf8');
     assert.match(sw, new RegExp(`CACHE_NAME\\s*=\\s*["']qrtool-${expected}["']`), 'SW cache name is not the content hash');
-    for (const asset of VERSIONED) {
+    // lib/qr-check.js is only used by one guide, so it is cached on use and is not in the app shell.
+    for (const asset of VERSIONED.filter(rel => rel !== 'lib/qr-check.js')) {
         const name = asset.split('/').pop();
         assert.ok(
             sw.includes(`${name}?v=${expected}`),

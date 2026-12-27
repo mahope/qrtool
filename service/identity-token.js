@@ -2,6 +2,9 @@
 
 const crypto = require('node:crypto');
 
+const KEYS_MS = 24 * 60 * 60 * 1000;
+const RETRY_MS = 60 * 1000;
+
 // `visitor` marks what a visitor can cause, such as a code that was used before. Everything else
 // is ours or theirs to fix, and counts for the monitor. A message never holds what was sent or answered.
 const problem = (message, visitor = false) => Object.assign(new Error(message), { visitor });
@@ -25,6 +28,28 @@ function checkSignature({ header, signed, signature }, key) {
     if (!right) throw problem('wrong signature', true);
 }
 
+// Finds the provider's public key for a token. They change now and then, so an unknown one is looked up, but not
+// again and again for a stranger who makes them up.
+function createKeys({ url, now, fetch }) {
+    let keys = new Map();
+    let keysAt = -Infinity;
+    return async function keyOf({ kid }) {
+        const age = now() - keysAt;
+        if (age > KEYS_MS || (!keys.has(kid) && age > RETRY_MS)) {
+            let found;
+            try {
+                const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(10000) });
+                found = (await response.json()).keys.map(key => [key.kid, key]);
+            } catch {
+                throw problem('no keys');
+            }
+            keys = new Map(found);
+            keysAt = now();
+        }
+        return keys.get(kid);
+    };
+}
+
 function checkClaims({ iss, aud, exp }, { issuers, audience, now }, fromVisitor = false) {
     if (!issuers.includes(iss)) throw problem('wrong iss', fromVisitor);
     if (aud !== audience) throw Object.assign(problem('wrong aud', fromVisitor), { otherApp: true });
@@ -44,4 +69,4 @@ async function post(fetch, url, fields) {
     }
 }
 
-module.exports = { checkClaims, checkSignature, post, problem, read };
+module.exports = { checkClaims, checkSignature, createKeys, post, problem, read };

@@ -2,6 +2,7 @@
 
 const crypto = require('node:crypto');
 
+const { dayOf } = require('./accounts');
 const { transaction } = require('./db');
 const { parseEmail } = require('./email');
 const { HttpError, widerThan } = require('./http');
@@ -28,13 +29,24 @@ const MANY_MAILS = 1000; // in a day, from the whole service: far more than the 
 const sha256 = text => crypto.createHash('sha256').update(text).digest('hex');
 const randomToken = () => crypto.randomBytes(32).toString('base64url');
 
+// The account with the address, made if there is none. One made by the previous version
+// during a deploy has no app_user_id yet. It opens nothing: only a login does.
+function openAccount(db, { email, lang }, review, now) {
+    db.prepare(`INSERT INTO accounts (email, lang, app_user_id, created_at) VALUES (?, ?, ?, ?)
+        ON CONFLICT (email) DO UPDATE SET app_user_id = excluded.app_user_id WHERE app_user_id IS NULL`)
+        .run(email, lang, email === review?.email ? review.appUserId : crypto.randomUUID(), now());
+    return db.prepare('SELECT * FROM accounts WHERE email = ?').get(email);
+}
+
 // Login by mail, for the pages (link and cookie) and the app (code and token).
 // The two kinds of keys are in separate tables, so neither opens the other's door.
 // networks, emails, codeGuesses and passwordGuesses are limiters (http.js), one for each kind of key.
-function createLogins({ db, config, send, networks, emails, codeGuesses, passwordGuesses, identities, log, now, passwords = createPasswords() }) {
+function createLogins({ db, config, ways, send, networks, emails, codeGuesses, passwordGuesses, identities, log, now, passwords = createPasswords() }) {
     const { review } = config; // null, unless the stores are reviewing the app (review.js)
     const sending = new Map(); // address -> login mails the mail server has not answered for
-    const mailsSent = new Map(); // hour -> login mails sent in it, for the monitor
+    const mailsSent = new Map(); // hour -> login mails sent in it, for the monitor and the log
+    const startedAt = now();
+    let loggedDay = dayOf(startedAt);
     // What one network does at one address. A whole /48 counts as one: a rented server can have that many.
     const shareOf = (email, ip) => `${email} ${widerThan(ip)}`;
     const noGuessLeft = (email, ip) => codeGuesses.full(shareOf(email, ip), WRONG_CODES_FROM_ONE) || codeGuesses.full(email, WRONG_CODES_PER_DAY);
@@ -62,7 +74,9 @@ function createLogins({ db, config, send, networks, emails, codeGuesses, passwor
     async function sendMail(email, ip, build) {
         // Anyone can ask for links to someone else's address. The window is as long
         // as a link lives, so an owner who is refused still has working links in the
-        // inbox. The slot is taken before sending, or parallel requests would pass
+        // inbox, unless they have used them, ended them with a code since (endMails)
+        // or deleted the account.
+        // The refusal must therefore not promise that they work. The slot is taken before sending, or parallel requests would pass
         // the limit, and given back if the mail fails. Until then nothing may have
         // arrived, so the refusal must not say that links were sent. One network cannot
         // have them all, or it could keep the owner from ever getting a code in the app.
@@ -94,9 +108,22 @@ function createLogins({ db, config, send, networks, emails, codeGuesses, passwor
     }
 
     // For a monitor outside the service: never an address. Guessing at many addresses at once keeps
-    // within the limits for each, but every five guesses need a mail.
-    const figures = () => `login mails in the last 24 hours: ${mailsInADay()}`;
-    const problem = () => (mailsInADay() >= MANY_MAILS ? `${figures()}, which is more than customers need` : null);
+    // within the limits for each, but every five guesses need a mail. Anybody can read the answer, so it
+    // only has the number when it is far too high.
+    function problem() {
+        const sent = mailsInADay();
+        return sent >= MANY_MAILS ? `login mails in the last 24 hours: ${sent}, which is more than customers need` : null;
+    }
+
+    // Once a day, just after midnight in Denmark: what is normal, so MANY_MAILS can be chosen from it. The same
+    // number as the monitor's, which counts whole hours, so the last 23 to 24 of them. Never an address.
+    function logMails() {
+        const today = dayOf(now());
+        if (today === loggedDay) return;
+        loggedDay = today;
+        const hours = Math.floor((now() - startedAt) / HOUR);
+        log(`login mails in the last 24 hours: ${mailsInADay()}${hours < 24 ? `, counted for ${hours} hours since the service started` : ''}`);
+    }
 
     function newLink(email, lang) {
         const token = randomToken();
@@ -112,13 +139,13 @@ function createLogins({ db, config, send, networks, emails, codeGuesses, passwor
     // Returns the id the app must send back with the code. The code's hash includes
     // it, so the few possible codes cannot be tried against a copy of the database,
     // and a stranger's guesses never use up the owner's code. The mail has a link for
-    // the browser too: these mails share the limit, and a refusal promises a working link.
+    // the browser too: these mails share the limit, and a refusal points to the links that were sent.
     // A new password is only stored beside the code, and is the account's when the code is used:
     // nobody can choose one for an address they cannot read.
     // The same goes for a person at Google or Apple whose address must be shown to be theirs (`link`).
     async function sendCode(email, lang, ip, { password, link } = {}) {
         const identity = link === undefined ? null : db.prepare('SELECT * FROM login_handoffs WHERE hash = ? AND challenge IS NULL AND email = ? AND expires_at > ?').get(sha256(link), email, now());
-        if (link !== undefined && !identity) throw new HttpError(410, 'handoffExpired');
+        if (link !== undefined && !(identity && ways.admits(identity))) throw new HttpError(410, 'handoffExpired');
         countRequest(ip);
         if (noGuessLeft(email, ip)) throw new HttpError(429, 'tooManyCodes'); // the code could not be used
         const loginId = randomToken();
@@ -154,19 +181,13 @@ function createLogins({ db, config, send, networks, emails, codeGuesses, passwor
         for (const provider of identities.providersOf(id)) identities.remove(id, provider);
     }
 
+    // The account is created on first login, not when the mail is asked for.
+    const open = row => openAccount(db, row, review, now);
+
     function openProven(row) {
-        const account = openAccount(row);
+        const account = open(row);
         prove(account);
         return account;
-    }
-
-    // The account is created on first login, not when the mail is asked for.
-    // One made by the previous version during a deploy has no app_user_id yet.
-    function openAccount({ email, lang }) {
-        db.prepare(`INSERT INTO accounts (email, lang, app_user_id, created_at) VALUES (?, ?, ?, ?)
-            ON CONFLICT (email) DO UPDATE SET app_user_id = excluded.app_user_id WHERE app_user_id IS NULL`)
-            .run(email, lang, email === review?.email ? review.appUserId : crypto.randomUUID(), now());
-        return db.prepare('SELECT * FROM accounts WHERE email = ?').get(email);
     }
 
     const linkLanguage = token => db.prepare('SELECT lang FROM login_tokens WHERE hash = ? AND expires_at > ?').get(sha256(token), now())?.lang;
@@ -217,9 +238,12 @@ function createLogins({ db, config, send, networks, emails, codeGuesses, passwor
                 shutOut(opened.id);
                 endMails(opened.email);
             }
-            if (additions?.password) setPassword(opened, additions.password);
-            if (additions?.provider) identities.add(opened.id, additions);
-            return { token: newToken(opened.id), account: opened, added: known ? [additions?.password && 'password', additions?.provider].filter(Boolean) : [] };
+            // Asked again: it may have been switched off since the code was sent, or somebody else at Google connected.
+            const password = additions?.password && ways.allows('password', opened.id);
+            const provider = additions?.provider && ways.admits({ ...additions, email: opened.email, trust: 'verified' }) && additions.provider;
+            if (password) setPassword(opened, additions.password);
+            if (provider) identities.add(opened.id, additions);
+            return { token: newToken(opened.id), account: opened, added: known ? [password && 'password', provider].filter(Boolean) : [] };
         });
         identities.revokeSoon();
         for (const way of added) tell(account, way);
@@ -254,6 +278,7 @@ function createLogins({ db, config, send, networks, emails, codeGuesses, passwor
     function enter(identity, lang) {
         const { email, provider, trust } = identity;
         const { token, account, link, tellOwner } = transaction(db, () => {
+            if (!ways.admits(identity)) return {};
             const mine = identities.find(identity);
             if (mine) {
                 identities.renew(identity);
@@ -266,7 +291,7 @@ function createLogins({ db, config, send, networks, emails, codeGuesses, passwor
                 keep(ticket, identity, null, lang, LOGIN_MS);
                 return { link: ticket };
             }
-            const opened = trust === 'owner' ? openProven({ email, lang }) : openAccount({ email, lang });
+            const opened = trust === 'owner' ? openProven({ email, lang }) : open({ email, lang });
             if (trust !== 'owner') db.prepare('INSERT INTO unproven_emails (account_id) VALUES (?)').run(opened.id);
             identities.add(opened.id, identity);
             return { token: newToken(opened.id), account: opened, tellOwner: Boolean(known) };
@@ -296,14 +321,15 @@ function createLogins({ db, config, send, networks, emails, codeGuesses, passwor
 
     // Ends the links and codes on their way. Only for somebody who has just used one: they are in the owner's
     // inbox, and a stranger with a token could otherwise go on ending them and keep the owner out.
-    function endMails(email) {
+    // quietly: the codes only stop being right, so whoever asked for one cannot see that they ended.
+    function endMails(email, { quietly = false } = {}) {
         db.prepare('DELETE FROM login_tokens WHERE email = ?').run(email);
-        db.prepare('DELETE FROM login_codes WHERE email = ?').run(email);
+        db.prepare(quietly ? "UPDATE login_codes SET code_hash = '' WHERE email = ?" : 'DELETE FROM login_codes WHERE email = ?').run(email);
     }
 
     function setPassword(account, hash) {
         endAccess(account.id);
-        endMails(account.email);
+        endMails(account.email, { quietly: Boolean(config.loginTest) }); // in the closed test only the tester gets here
         db.prepare('INSERT OR REPLACE INTO passwords (account_id, hash, created_at) VALUES (?, ?, ?)').run(account.id, hash, now());
     }
 
@@ -321,7 +347,10 @@ function createLogins({ db, config, send, networks, emails, codeGuesses, passwor
         if (!networkSlot) throw new HttpError(429, 'tooMany');
         const slot = passwordGuesses.take(email, WRONG_PASSWORDS_PER_DAY, DAY);
         if (!slot) throw new HttpError(429, 'tooManyPasswords');
-        const stored = () => db.prepare('SELECT account_id AS id, hash FROM passwords JOIN accounts ON accounts.id = account_id WHERE email = ?').get(email);
+        const stored = () => {
+            const row = db.prepare('SELECT account_id AS id, hash FROM passwords JOIN accounts ON accounts.id = account_id WHERE email = ?').get(email);
+            return ways.allows('password', row?.id) ? row : null; // asked for every address, so it takes equally long
+        };
         const before = stored();
         let right;
         try {
@@ -372,11 +401,11 @@ function createLogins({ db, config, send, networks, emails, codeGuesses, passwor
     }
 
     return {
-        clean, endOthers: (account, token) => transaction(db, () => endAccess(account.id, token)), enter, figures, handOff, linkLanguage, problem, removeWay, sendCode, sendLink, tokenAccount, useCode, useHandoff, useLink, usePassword, waysIn,
+        clean, endOthers: (account, token) => transaction(db, () => endAccess(account.id, token)), enter, handOff, linkLanguage, logMails, problem, removeWay, sendCode, sendLink, tokenAccount, useCode, useHandoff, useLink, usePassword, waysIn,
         sessionAccount: value => session.get(sha256(value), now()),
         endSession: value => db.prepare('DELETE FROM sessions WHERE hash = ?').run(sha256(value)),
         endToken: token => db.prepare('DELETE FROM api_tokens WHERE hash = ?').run(sha256(token))
     };
 }
 
-module.exports = { SESSION_MS, createLogins, parseEmail };
+module.exports = { SESSION_MS, createLogins, openAccount, parseEmail };

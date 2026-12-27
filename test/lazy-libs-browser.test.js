@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
-const { pathToFileURL } = require('url');
+const { launchForTest } = require('./helpers/browser');
 
 // Behavioural check of the lazy loading in a real browser: no request to the
 // heavy libs on load, JSZip only on the first batch download, and a retry after
@@ -28,21 +28,10 @@ function serve() {
     return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
 
-async function launch(t) {
-    try {
-        const { launchBrowser } = await import(pathToFileURL(path.join(__dirname, '..', 'scripts', 'quality', 'browser.mjs')));
-        return await launchBrowser();
-    } catch (err) {
-        if (process.env.CI) throw err;
-        t.skip(`no usable browser: ${err.message.split('\n')[0]}`);
-        return null;
-    }
-}
-
 const LIB = /\/lib\/(jsQR|jszip)\.min\.js/;
 
 test('lazy libs in a browser: not requested on load, JSZip fetched on first ZIP, failure retried', async (t) => {
-    const browser = await launch(t);
+    const browser = await launchForTest(t);
     if (!browser) return;
     const server = await serve();
     try {
@@ -80,7 +69,7 @@ test('lazy libs in a browser: not requested on load, JSZip fetched on first ZIP,
 });
 
 test('lazy libs in a browser: generator page does not request jsQR before use', async (t) => {
-    const browser = await launch(t);
+    const browser = await launchForTest(t);
     if (!browser) return;
     const server = await serve();
     try {

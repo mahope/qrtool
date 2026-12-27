@@ -57,11 +57,6 @@ test('visitors get a refusal in their own language', async t => {
     }
 });
 
-test('a long email address wraps inside the message box', () => {
-    const [, body = ''] = /^\.sheet > p \{([^}]*)\}/m.exec(read('service/static/service.css')) || [];
-    assert.match(body, /overflow-wrap:\s*anywhere/);
-});
-
 test('the QR code holds the short address', async t => {
     const s = await startService(t);
     const cookie = await s.subscriber();

@@ -161,7 +161,7 @@ function loginAdded({ lang, added, config }) {
         note: [
             da ? 'Var det ikke dig, så har nogen måske adgang til din mail. Skift først koden til din mailkonto. Log derefter ind i appen med en kode på mail, og slå "Log alle andre ud" til, før du bruger koden. Så bliver alle andre logget ud, og de gamle måder at logge ind på bliver fjernet.'
                 : 'If it was not you, somebody may have access to your email. First change the password of your email account. Then log in to the app with a code by email, and turn on "Log everybody else out" before you use the code. Everybody else is then logged out, and the old ways to log in are removed.',
-            config.passwordLogin && (da ? 'Vælg også en ny adgangskode til QR Tool.' : 'Choose a new password for QR Tool too.'),
+            (config.passwordLogin || config.loginTest) && (da ? 'Vælg også en ny adgangskode til QR Tool.' : 'Choose a new password for QR Tool too.'),
             da ? 'Skriv til kontakt@mahope.dk, hvis du ikke kan komme ind.' : 'Write to kontakt@mahope.dk if you cannot get in.'
         ].filter(Boolean).join(' ')
     });

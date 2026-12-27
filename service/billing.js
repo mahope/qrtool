@@ -1,5 +1,6 @@
 'use strict';
 
+const { DatabaseSync } = require('node:sqlite');
 const { transaction } = require('./db');
 const mails = require('./mails');
 
@@ -8,18 +9,27 @@ const mails = require('./mails');
 const LIVE = "('active', 'trialing', 'past_due')";
 const FINISHED = ['canceled', 'incomplete_expired'];
 const UNFINISHED = `status NOT IN ('${FINISHED.join("', '")}')`;
+// Those that run or can charge. An incomplete one has never been paid: the customer may be trying another card
+// on its page right now.
+const RUNNING = `${UNFINISHED} AND status <> 'incomplete'`;
+// With a store connection the state is the last one read, which also covers a grace
+// period after ends_at. Without one, nothing would ever end it, so ends_at does.
+const currentAt = (time, store) => (store ? 'TRUE' : `(source = 'stripe' OR ends_at > ${time})`);
 const HOUR = 60 * 60 * 1000;
+// So many payment pages not opened in a day are more than one customer's bad moment.
+const MANY_REFUSALS = 3;
 const STARTED = ['INITIAL_PURCHASE', 'RENEWAL', 'UNCANCELLATION'];
 
 // store is the RevenueCat client, or null when purchases in the app are switched off.
-function createBilling({ db, stripe, store = null, config, send, log, now }) {
-    // With a store connection the state is the last one read, which also covers a grace
-    // period after ends_at. Without one, nothing would ever end it, so ends_at does.
-    const CURRENT = store ? 'TRUE' : "(source = 'stripe' OR ends_at > ?2)";
+// checkMs is for everything Stripe is asked before a new payment page, together: others wait in the queue.
+function createBilling({ db, stripe, store = null, config, send, log, now, checkMs = 10 * 1000 }) {
+    const CURRENT = currentAt('?2', store);
     const live = db.prepare(`SELECT * FROM subscriptions WHERE account_id = ?1 AND status IN ${LIVE}
         AND ${CURRENT} AND (?3 IS NULL OR source = ?3) ORDER BY ends_at DESC LIMIT 1`);
-    const unfinished = db.prepare(`SELECT * FROM subscriptions WHERE account_id = ?1 AND source = ?3 AND ${UNFINISHED} AND ${CURRENT}
+    const inSource = which => db.prepare(`SELECT * FROM subscriptions WHERE account_id = ?1 AND source = ?3 AND ${which} AND ${CURRENT}
         ORDER BY status IN ${LIVE} DESC, cancels, ends_at DESC`);
+    const unfinished = inSource(UNFINISHED);
+    const runs = inSource(RUNNING);
     const byCustomer = db.prepare('SELECT * FROM accounts WHERE stripe_customer_id = ?');
     const byId = db.prepare('SELECT * FROM accounts WHERE id = ?');
     const accountUrl = `${config.baseUrl}/konto`;
@@ -28,6 +38,24 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
     const subscriptionOf = accountId => liveIn(accountId, null);
     // One that can still charge, or is still running, also when it gives no access.
     const unfinishedIn = (accountId, source) => unfinished.get(accountId, now(), source) || null;
+
+    const running = accountId => ['stripe', 'store'].flatMap(source => runs.all(accountId, now(), source));
+
+    // Set by hand for one account at a time (admin.js free-access). It is not a subscription: nothing is
+    // charged or sold, it has no end, and a real subscription on the same account works as ever beside it.
+    const free = db.prepare('SELECT 1 FROM free_access WHERE account_id = ?');
+    const isFree = accountId => Boolean(free.get(accountId));
+    // Whether the owner can make and edit codes and see their scans, and how many codes they can have.
+    const hasAccess = accountId => isFree(accountId) || Boolean(subscriptionOf(accountId));
+    const maxCodesOf = accountId => (isFree(accountId) ? Infinity : config.maxCodes);
+
+    // No mail about an ended subscription is due while access is free, and none when it is switched off:
+    // there may never have been a subscription.
+    const setFree = (accountId, on) => transaction(db, () => {
+        if (!on) return db.prepare('DELETE FROM free_access WHERE account_id = ?').run(accountId);
+        db.prepare('UPDATE accounts SET pause_mail_due = 0 WHERE id = ?').run(accountId);
+        return db.prepare('INSERT OR IGNORE INTO free_access (account_id, created_at) VALUES (?, ?)').run(accountId, now());
+    });
 
     // Why the account must be kept, as a key in strings.js, or null. Only the customer can
     // cancel in a store; once that is done nothing is charged, so the account can go.
@@ -46,22 +74,123 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
     // One at a time: Stripe can deliver two events, or the same one twice, at
     // once, and a checkout must not start while its account is being deleted.
     let queue = Promise.resolve();
+    const background = new Set();
+    function inBackground(promise) {
+        const work = promise.finally(() => background.delete(work));
+        background.add(work);
+    }
     function inTurn(work) {
         const result = queue.then(work);
         queue = result.catch(() => {});
         return result;
     }
 
-    // Null when the account was deleted while this waited its turn, or has a store subscription.
+    const isOurs = page => Boolean(page.success_url?.startsWith(accountUrl));
+
+    // Closes the customer's open payment pages: ours, or every one. One that fails does not leave the others open.
+    async function closeCheckouts(customer, { every = false, signal, ask = (name, call) => call() } = {}) {
+        let failure = null;
+        for (const page of await ask('checkout sessions', () => stripe.openCheckouts(customer, { signal })) || []) {
+            if (!every && !isOurs(page)) continue;
+            try {
+                await ask('checkout sessions', () => stripe.expireCheckout(page.id, { signal }));
+            } catch (error) {
+                failure ||= error;
+            }
+        }
+        if (failure) throw failure;
+    }
+
+    // When a subscription becomes known, from Stripe or from the app, no page may be left that can start another: one
+    // opened before the purchase, or by another process during a deployment. It begins when the queue has done what
+    // it holds now, and nobody waits for it. An error only leaves the page open until it is too old.
+    const closing = new Set();
+    function closeLeftPages(accountId) {
+        if (closing.has(accountId)) return;
+        closing.add(accountId);
+        inBackground(queue.then(async () => {
+            closing.delete(accountId);
+            const customer = byId.get(accountId)?.stripe_customer_id;
+            if (!customer || !running(accountId).length) return;
+            await closeCheckouts(customer, { signal: AbortSignal.timeout(checkMs) });
+        }).catch(error => log(`payment pages left open beside a running subscription: ${error.message}`)));
+    }
+
+    // What Stripe knows about the customer, once no open page can start a subscription. The order matters: a page paid
+    // a moment ago cannot be closed, but is then among the finished ones or its subscription is in the list.
+    // pending: the id of a finished page of ours whose subscription is not in the list yet, or null (Stripe makes it
+    // after the payment). One that has ended is in the list. Only from the last day, so nobody waits for one that never comes. unclosed: the error, if a page
+    // could not be closed. Any other error is thrown: it never means that there is nothing.
+    // Before a sale (selling) a 403 is passed over, and only that: the key lacks a permission until a person mends
+    // it, and that must not close the shop. The other errors pass by themselves, or stop the new page too.
+    async function lookUp(customer, { every = false, selling = false } = {}) {
+        const signal = AbortSignal.timeout(checkMs);
+        const lacking = new Set();
+        const ask = async (name, call) => {
+            try {
+                return await call();
+            } catch (error) {
+                if (!selling || error.status !== 403) throw error;
+                lacking.add(name);
+                return null;
+            }
+        };
+        try {
+            let unclosed = null;
+            try {
+                await closeCheckouts(customer, { every, signal, ask });
+            } catch (error) {
+                unclosed = error;
+            }
+            const since = Math.floor((now() - 24 * HOUR) / 1000);
+            const finished = await ask('checkout sessions', () => stripe.finishedCheckouts(customer, since, { signal })) || [];
+            const subs = await ask('subscriptions', () => stripe.subscriptionsOf(customer, { signal }));
+            // Without the list, only a page that has no subscription at all is known to wait for one.
+            const waits = page => (subs ? !subs.some(sub => sub.id === page.subscription) : !page.subscription);
+            const pending = finished.find(page => isOurs(page) && waits(page))?.id || null;
+            return { subs: subs || [], pending, unclosed };
+        } finally {
+            if (lacking.size) log(`STRIPE KEY LACKS A PERMISSION (${[...lacking].join(', ')}): a second subscription cannot be prevented`);
+        }
+    }
+
+    const notePending = page => log(`payment page ${page} is finished but its subscription is not there yet: the customer was asked to wait`);
+
+    // 'existing' when the customer has a subscription, 'pending' when one is on its way, else null.
+    async function purchaseOf(accountId, customer) {
+        const { subs, pending, unclosed } = await lookUp(customer, { selling: true });
+        let found = false;
+        for (const sub of subs) {
+            const known = isKnown.get(sub.id, accountId);
+            // One we know counts on any price: ours can have been replaced since it was bought.
+            const unfinished = !FINISHED.includes(sub.status) && (known || sub.items.data.some(item => planOf(item.price.id)));
+            // Also one that we knew and that has ended.
+            if (unfinished || known) saveSubscription(accountId, sub);
+            found ||= Boolean(unfinished);
+        }
+        if (found) return 'existing';
+        if (pending) {
+            notePending(pending);
+            return 'pending';
+        }
+        if (unclosed) throw unclosed;
+        return null;
+    }
+
+    // The url of the new page. Or found, 'existing' or 'pending', and the customer: then there is no new page. Null when the account was deleted or
+    // given free access while this waited its turn, or has a store subscription.
     async function startCheckout(accountId, plan) {
         const account = byId.get(accountId);
         if (!account) return null;
         // A purchase in the app can be newer than the last event. When RevenueCat does not
         // answer, only customers who use the app have to wait.
         await syncStore(accountId);
-        if (unfinishedIn(accountId, 'store')) return null;
+        if (unfinishedIn(accountId, 'store') || isFree(accountId)) return null;
         let customer = account.stripe_customer_id;
-        if (!customer) {
+        if (customer) {
+            const found = await purchaseOf(accountId, customer);
+            if (found) return { found, customer };
+        } else {
             // The key makes two quick clicks end up with the same customer.
             const created = await stripe.createCustomer({
                 email: account.email,
@@ -82,12 +211,13 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
             customer_update: { address: 'auto', name: 'auto' },
             tax_id_collection: { enabled: true },
             locale: account.lang,
-            // The shortest Stripe allows, so an old tab cannot start a second subscription.
+            // The shortest Stripe allows. Until then an open page can be paid, so the next one closes it.
             expires_at: Math.floor(now() / 1000) + 31 * 60,
             success_url: `${accountUrl}?betaling=modtaget`,
             cancel_url: accountUrl
         });
-        return session.url;
+        shut = null;
+        return { url: session.url };
     }
 
     // Runs remove() only when nothing can be charged afterwards; otherwise returns the
@@ -95,33 +225,28 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
     // because a webhook may still be on its way. An error from either keeps the account.
     // An id is used again when the newest account is deleted, so while this waits it can
     // become somebody else's: only the id and the email together are the account.
-    const cleaning = new Set();
     async function closeAccount({ id: accountId, email }, remove) {
         const exists = () => byId.get(accountId)?.email === email;
         if (!exists()) return null;
         const customer = byId.get(accountId).stripe_customer_id;
         let unused = false;
+        let pending = null;
         if (customer) {
-            let page;
-            do {
-                page = await stripe.openCheckouts(customer);
-                for (const session of page.data) await stripe.expireCheckout(session.id);
-            } while (page.has_more);
-            const { data } = await stripe.subscriptionsOf(customer);
-            unused = data.length === 0;
-            for (const sub of data.filter(({ status }) => !FINISHED.includes(status))) await syncSubscription(sub.id);
+            const found = await lookUp(customer, { every: true });
+            if (found.unclosed) throw found.unclosed;
+            ({ pending } = found);
+            unused = found.subs.length === 0;
+            for (const sub of found.subs.filter(({ status }) => !FINISHED.includes(status))) await syncSubscription(sub.id);
         }
         await syncStore(accountId);
-        const blocker = exists() ? deleteBlocker(accountId) : null;
+        const blocker = exists() ? deleteBlocker(accountId) || (pending && 'deletePaymentPending') : null;
+        if (blocker === 'deletePaymentPending') notePending(pending);
         if (blocker) return blocker;
         const mine = exists();
         remove();
         // After the account: if that fails, it still has a customer it can pay with.
         // Nobody waits for it: the account is gone, and Stripe may be slow.
-        if (unused && mine && !byCustomer.get(customer)) {
-            const work = deleteUnusedCustomer(customer).finally(() => cleaning.delete(work));
-            cleaning.add(work);
-        }
+        if (unused && mine && !byCustomer.get(customer)) inBackground(deleteUnusedCustomer(customer));
         return null;
     }
 
@@ -162,39 +287,54 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
         return plan && amount > 0 ? { plan, amount } : null;
     }
 
+    const isKnown = db.prepare('SELECT 1 FROM subscriptions WHERE id = ? AND account_id = ?');
+
+    function saveSubscription(accountId, sub) {
+        const item = sub.items.data[0];
+        const endsAt = sub.cancel_at || item?.current_period_end || null;
+        changeAccess([accountId], () => db.prepare(`INSERT INTO subscriptions (id, account_id, status, plan, ends_at, cancels) VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT (id) DO UPDATE SET status = excluded.status, plan = excluded.plan,
+                ends_at = excluded.ends_at, cancels = excluded.cancels`)
+            .run(sub.id, accountId, sub.status, planOf(item?.price.id), endsAt && endsAt * 1000, sub.cancel_at_period_end || sub.cancel_at ? 1 : 0));
+    }
+
     // Events can arrive late or in the wrong order, so the event only says which
     // subscription changed and the current state is read from Stripe.
     async function syncSubscription(id) {
         const sub = await stripe.getSubscription(id);
         const customer = typeof sub.customer === 'string' ? sub.customer : sub.customer.id;
         const found = byCustomer.get(customer);
-        const item = sub.items.data[0];
-        const plan = planOf(item?.price.id);
         if (!found) {
             // Not cancelled here: a person decides. Other products can share the
             // Stripe account, so only our own prices are mentioned.
-            if (plan && !FINISHED.includes(sub.status)) log(`subscription ${sub.id} is ${sub.status} but has no account: cancel it in Stripe`);
+            if (planOf(sub.items.data[0]?.price.id) && !FINISHED.includes(sub.status)) log(`subscription ${sub.id} is ${sub.status} but has no account: cancel it in Stripe`);
             return;
         }
-        const endsAt = sub.cancel_at || item?.current_period_end || null;
-        changeAccess([found.id], () => db.prepare(`INSERT INTO subscriptions (id, account_id, status, plan, ends_at, cancels) VALUES (?, ?, ?, ?, ?, ?)
-            ON CONFLICT (id) DO UPDATE SET status = excluded.status, plan = excluded.plan,
-                ends_at = excluded.ends_at, cancels = excluded.cancels`)
-            .run(sub.id, found.id, sub.status, plan, endsAt && endsAt * 1000, sub.cancel_at_period_end || sub.cancel_at ? 1 : 0));
+        saveSubscription(found.id, sub);
         await sendEnded(found.id);
     }
 
     // pause_mail_due marks the "subscription ended" mail: it is due when the last source
     // of access ends. Kept as a flag so the mail is still sent later when it fails now.
     function changeAccess(accountIds, write) {
+        // For each account: a purchase moved from one of them to another is new there.
+        const known = accountIds.map(id => running(id).map(row => row.id));
         transaction(db, () => {
-            const before = accountIds.map(subscriptionOf);
+            const before = accountIds.map(hasAccess);
             write();
             accountIds.forEach((id, i) => {
-                if (subscriptionOf(id)) db.prepare('UPDATE accounts SET pause_mail_due = 0 WHERE id = ?').run(id);
+                if (hasAccess(id)) db.prepare('UPDATE accounts SET pause_mail_due = 0 WHERE id = ?').run(id);
                 else if (before[i]) db.prepare('UPDATE accounts SET pause_mail_due = 1 WHERE id = ?').run(id);
             });
         });
+        for (const [i, id] of accountIds.entries()) {
+            const rows = running(id);
+            if (rows.length) closeLeftPages(id);
+            // Said once, when the second one becomes known. A person decides which of them to cancel and refund.
+            if (rows.length > 1 && rows.some(row => !known[i].includes(row.id))) {
+                log(`one account has ${rows.length} running subscriptions: ${rows.map(row => `${row.id} (${row.status})`).join(', ')}. Cancel and refund all but one by hand`);
+            }
+        }
     }
 
     async function sendEnded(accountId) {
@@ -303,6 +443,35 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
         }
     }
 
+    // The customers who pressed the button and got the error page in the last day. Each counts once for each hour of the clock:
+    // one who presses again and again during a short outage says no more than the first press did, and at most two of the three.
+    // Only in memory: the numbers begin again when the service starts.
+    const refusals = new Map(); // account and hour -> when
+    const refusalsInADay = () => [...refusals.values()].filter(at => at > now() - 24 * HOUR).length;
+    // The first and the last page that could not be opened since one was, or null. An hour between them is no short outage,
+    // and with few customers it can be days before there are three. More than a week apart they are two outages, not one.
+    let shut = null;
+    const stillShut = () => shut && shut.last > now() - 7 * 24 * HOUR;
+    // portal: the page was the portal, for somebody who has a subscription. That says nothing about whether others can buy.
+    function noteRefusal(accountId, { portal = false } = {}) {
+        if (!portal) shut = { first: stillShut() ? shut.first : now(), last: now() };
+        for (const [key, at] of refusals) if (at <= now() - 24 * HOUR) refusals.delete(key);
+        const key = `${accountId} ${Math.floor(now() / HOUR)}`;
+        if (!refusals.has(key)) refusals.set(key, now());
+    }
+
+    // What a monitor outside the service needs to hear, or null. Anybody can read it: only what fails and how often.
+    function problem() {
+        const forbidden = stripe.forbidden();
+        const refused = refusalsInADay();
+        return [
+            forbidden.length && `payments: Stripe refuses the key (403) for ${forbidden.join(', ')}`,
+            stripe.rejected() && 'payments: Stripe does not accept the key (401)',
+            stillShut() && shut.last - shut.first >= HOUR && 'payments: no payment page could be opened for an hour or more',
+            refused >= MANY_REFUSALS && `payments: payment pages not opened in the last 24 hours: ${refused}`
+        ].filter(Boolean).join('; ') || null;
+    }
+
     async function process(event) {
         if (event.livemode !== config.stripe.live) return;
         const object = event.data.object;
@@ -329,13 +498,31 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
     }
 
     return {
-        settled: () => Promise.all(cleaning), // when customers at Stripe are deleted or kept
-        deleteBlocker, handleStoreEvent, liveIn, paidPeriodLost, portalUrl, refreshStores, subscriptionOf, unfinishedIn,
+        settled: () => Promise.all(background), // when customers at Stripe are deleted or kept, and left pages closed
+        deleteBlocker, handleStoreEvent, hasAccess, isFree, liveIn, maxCodesOf, noteRefusal, paidPeriodLost, portalUrl, problem, refreshStores, setFree, subscriptionOf, unfinishedIn,
         refreshStore: accountId => inTurn(() => syncStore(accountId)),
-        checkoutUrl: (accountId, plan) => inTurn(() => startCheckout(accountId, plan)),
+        checkout: (accountId, plan) => inTurn(() => startCheckout(accountId, plan)),
         closeAccount: (account, remove) => inTurn(() => closeAccount(account, remove)),
         handleEvent: event => inTurn(() => process(event))
     };
 }
 
-module.exports = { createBilling };
+// Writes one number in the log: the accounts that have more than one running subscription, as in changeAccess.
+// It has a connection of its own that can only read, and an error is not told, because its text can hold data.
+function countDoubles({ file, store, now, log, Database = DatabaseSync }) {
+    let count = 'could not be counted';
+    try {
+        const db = new Database(file, { readOnly: true });
+        try {
+            count = db.prepare(`SELECT COUNT(*) AS accounts FROM (SELECT 1 FROM subscriptions
+                WHERE ${RUNNING} AND ${currentAt('?', store)} GROUP BY account_id HAVING COUNT(*) > 1)`).get(...(store ? [] : [now()])).accounts;
+        } finally {
+            db.close();
+        }
+    } catch {
+        // Said below.
+    }
+    log(`accounts with more than one running subscription: ${count}`);
+}
+
+module.exports = { countDoubles, createBilling };

@@ -1,11 +1,12 @@
 'use strict';
 
 const { parseEmail } = require('./email');
-const { checkClaims, post, problem, read } = require('./identity-token');
+const { checkClaims, checkSignature, createKeys, post, problem, read } = require('./identity-token');
 
 // https://accounts.google.com/.well-known/openid-configuration
 const AUTHORIZE = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN = 'https://oauth2.googleapis.com/token';
+const KEYS = 'https://www.googleapis.com/oauth2/v3/certs';
 const ISSUERS = ['https://accounts.google.com', 'accounts.google.com'];
 
 // Whether the address is this person's now. Google only vouches for its own: a Gmail address, or
@@ -21,6 +22,8 @@ function trustOf({ email_verified: verified, hd }, email) {
 // Login with Google by the web server flow. Only the address and Google's id for the person are
 // asked for, and no token from Google is kept.
 function createGoogle({ clientId, clientSecret, redirectUri, now, fetch = globalThis.fetch }) {
+    const keyOf = createKeys({ url: KEYS, now, fetch });
+
     // challenge is for Google's code (PKCE), and nothing to do with the app's.
     function authorizeUrl({ state, nonce, challenge, lang }) {
         const query = new URLSearchParams({
@@ -32,14 +35,16 @@ function createGoogle({ clientId, clientSecret, redirectUri, now, fetch = global
         return `${AUTHORIZE}?${query}`;
     }
 
-    // The token comes straight from Google over TLS, so its signature need not be checked:
+    // The token comes straight from Google over TLS, and its signature is checked as well:
     // https://developers.google.com/identity/openid-connect/openid-connect#validatinganidtoken
     async function identify({ code, verifier, nonce }) {
         const { status, body } = await post(fetch, TOKEN, {
             grant_type: 'authorization_code', code, code_verifier: verifier, redirect_uri: redirectUri, client_id: clientId, client_secret: clientSecret
         });
         if (status !== 200) throw problem(`token endpoint: ${status}`, body?.error === 'invalid_grant');
-        const { claims } = read(body?.id_token);
+        const token = read(body?.id_token);
+        checkSignature(token, await keyOf(token.header));
+        const { claims } = token;
         checkClaims(claims, { issuers: ISSUERS, audience: clientId, now: now() });
         if (claims.nonce !== nonce) throw problem('wrong nonce', true);
         const email = parseEmail(claims.email);
