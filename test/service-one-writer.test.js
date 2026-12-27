@@ -477,6 +477,16 @@ test('one writer: the mark that keeps older editions from starting', t => {
     db.exec('PRAGMA user_version = 1008');
 });
 
+test('one writer: a migration keeps the mark', t => {
+    const file = path.join(folder(t), 'db');
+    const db = openDatabase(file);
+    db.exec('DROP TABLE free_access; PRAGMA user_version = 1007'); // as the version before, with the mark
+    db.close();
+    const next = openDatabase(file);
+    t.after(() => next.close());
+    assert.equal(version(next), 1008);
+});
+
 test('one writer: a process that has the database for a moment, as after a crash, does not stop this one from starting', async t => {
     const file = path.join(folder(t), 'db');
     openDatabase(file).close();
