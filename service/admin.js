@@ -23,7 +23,7 @@ const USAGE = `Commands:
   reports                        open reports
   show <slug>                    one code with its reports and who to answer
   flag <slug> <mark> <reason>    show visitors a warning first; show prints the mark of the address
-  block <slug> <reason>          stop the code and mail the owner the reason
+  block <slug> <mark> <reason>   stop the code and mail the owner the reason
   release <slug> <mark>          lift a warning or a block; the mark can also be that of an earlier warning
   handled <report id>            close a report without action
   withdrawals                    withdrawals from the contract that are not handled
@@ -149,6 +149,18 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
     const setState = (code, state, why) => db.prepare('UPDATE codes SET state = ?, state_by = ?, state_reason = ?, released_target = ? WHERE id = ?')
         .run(state, state === 'active' ? null : 'admin', why, state === 'active' ? code.target : null, code.id);
     const receiptProblem = w => ({ 0: 'receipt not sent', 2: 'receipt refused by the mail server' })[w.receipt_sent];
+    // Flags or blocks the address the mark was printed for. The owner can change it after show.
+    const judge = (state, done) => transaction(db, () => {
+        const code = find(subject);
+        const [mark, ...words] = rest;
+        const why = words.join(' ').trim();
+        if (mark !== markOf(code.target)) throw new Error(`Nothing is ${state}. ${code.slug} leads to\n${code.target}\nMark of this address: ${markOf(code.target)}`);
+        if (!why) throw new Error('Give a reason after the mark');
+        setState(code, state, why);
+        closeReports(code.slug);
+        print(`${code.slug} ${done}\n${code.target}`);
+        return { code, reason: why };
+    });
     const domain = () => {
         const value = String(subject || '').toLowerCase();
         if (!/^([a-z0-9-]+\.)+[a-z0-9-]{2,}$/.test(value)) throw new Error('Give a domain such as example.com');
@@ -176,28 +188,12 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
             }
             return;
         }
-        case 'flag': {
-            const [mark, ...words] = rest;
-            const why = words.join(' ').trim();
-            // The owner can change the address between show and flag.
-            const code = transaction(db, () => {
-                const found = find(subject);
-                if (mark !== markOf(found.target)) throw new Error(`Nothing is flagged. ${found.slug} leads to\n${found.target}\nMark of this address: ${markOf(found.target)}`);
-                if (!why) throw new Error('Give a reason after the mark');
-                setState(found, 'flagged', why);
-                return found;
-            });
-            closeReports(code.slug);
-            print(`${code.slug} now shows a warning about\n${code.target}`);
+        case 'flag':
+            judge('flagged', 'now shows a warning about');
             return;
-        }
         case 'block': {
-            if (!reason) throw new Error('Give a reason: the owner receives it');
-            const code = find(subject);
-            setState(code, 'blocked', reason);
-            closeReports(code.slug);
-            print(`${code.slug} is blocked`);
-            await send(code.email, mails.codeBlocked({ lang: code.lang, code, reason, url: `${config.baseUrl}/konto`, config }));
+            const { code, reason: why } = judge('blocked', 'is blocked. It led to');
+            await send(code.email, mails.codeBlocked({ lang: code.lang, code, reason: why, url: `${config.baseUrl}/konto`, config }));
             print('The owner has been mailed');
             return;
         }

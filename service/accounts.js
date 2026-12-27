@@ -57,9 +57,9 @@ function createAccounts({ db, config, billing, safety, storeDeletions, identitie
         const { threat, checked } = safety.recheck(target, result);
         const { released_target: released, target: current } = db.prepare('SELECT released_target, target FROM codes WHERE id = ?').get(id) ?? {};
         const blocked = db.prepare("SELECT 1 FROM codes WHERE target = ? AND state = 'blocked'").get(target);
-        // A code that already leads to a page marked in another code keeps doing so, and can get a new name.
-        const marked = target !== current && safety.markedElsewhere(target, id);
-        if (target !== released && (threat || blocked || marked)) return { error: 'targetThreat' };
+        // A code that already leads to a page judged in another code keeps doing so, and can get a new name.
+        const judged = target !== current && (blocked || safety.markedElsewhere(target, id));
+        if (target !== released && (threat || judged)) return { error: 'targetThreat' };
         return { checkedAt: checked ? now() : null };
     }
 

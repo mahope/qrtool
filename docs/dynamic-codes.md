@@ -765,7 +765,7 @@ one address. That is our own reading (24 December 2026) and not an answer from G
   each save. It only concerns that code, so others who share the host are not affected. Another subdomain is another host.
   `show` lists the warnings a code has at other addresses than its current one.
   A warning from Web Risk is forgotten when Web Risk finds that target clean. One set with `flag` is only forgotten
-  when you run `release` while the code leads to that target. Released at another page on the same host, only that page is free. A target that only the blocklist refused is not kept
+  when you run `release` with the mark `show` prints for that target, also after the code has left it. Released at another page on the same host, only that page is free. A target that only the blocklist refused is not kept
   back once its domain is allowed again.
 - The exact page a person has marked is refused in other codes too, on any account, until it is released or the marked code is deleted. Released
   means with the mark `show` prints for that address, also when the code has left it.
@@ -784,7 +784,8 @@ one address. That is our own reading (24 December 2026) and not an answer from G
 - If Web Risk gives another reason for a target that already has an automatic warning, the reason is updated
   without a new mail, also when the owner has changed the target since the warning was set. The blocklist never
   replaces a reason from Web Risk.
-- `flag` and `release` need the mark that `show` prints for the address, so an address the owner has put in since is not judged by mistake.
+- `flag`, `block` and `release` need the mark that `show` prints for the address, so an address the owner has put in since is not judged by mistake.
+  A blocked code cannot be moved, so `release` with its mark also undoes a block of the wrong address.
   With the mark of an earlier warning, `release` only forgets that warning: the code itself keeps its state.
 - A release is remembered for the current target, so the daily check does not undo it. It says nothing about the
   code's other targets. It ends when the code is released at another target or gets a new `flag`, when Web Risk
@@ -812,7 +813,7 @@ one address. That is our own reading (24 December 2026) and not an answer from G
 docker exec <container> node service/admin.js reports
 docker exec <container> node service/admin.js show <slug>             # also the reporter's email, if given, and the marks
 docker exec <container> node service/admin.js flag <slug> <mark> <reason>
-docker exec <container> node service/admin.js block <slug> <reason>   # the owner is mailed the reason
+docker exec <container> node service/admin.js block <slug> <mark> <reason>   # the owner is mailed the reason
 docker exec <container> node service/admin.js release <slug> <mark>   # the mark show printed for the address, now or earlier
 docker exec <container> node service/admin.js block-domain example.com   # together with block, never for a host many people share
 ```

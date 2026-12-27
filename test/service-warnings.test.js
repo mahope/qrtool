@@ -20,7 +20,7 @@ const CLEAN = 'https://example.com/ren';
 const OURS = { da: /Siden bag koden er markeret/, en: /The page behind the code is marked/ };
 
 const markOf = target => crypto.createHash('sha256').update(target).digest('hex').slice(0, 16);
-const admin = (s, ...args) => run(s.db, ['flag', 'release'].includes(args[0]) ? args.toSpliced(2, 0, s.markOf(args[1])) : args, { config: s.config, send: s.send, now: s.now, print: () => {} });
+const admin = (s, ...args) => run(s.db, ['flag', 'block', 'release'].includes(args[0]) ? args.toSpliced(2, 0, s.markOf(args[1])) : args, { config: s.config, send: s.send, now: s.now, print: () => {} });
 
 async function start(t, env) {
     const s = await startService(t, env);
@@ -388,8 +388,10 @@ test('admin: release says which address it releases, and refuses when it is not 
     await admin(s, 'release', slug);
     // The owner has changed the address since: neither command may judge the one nobody has seen.
     for (const args of [[], [mark], [mark.slice(0, 8)]]) await assert.rejects(command('release', slug, ...args), /Nothing is released[^]*https:\/\/shop\.example\.net\//);
-    for (const args of [[], ['x'], [mark, 'x']]) await assert.rejects(command('flag', slug, ...args), /Nothing is flagged[^]*https:\/\/shop\.example\.net\//);
-    await assert.rejects(command('flag', slug, s.markOf(slug)), /reason/);
+    for (const [name, refused] of [['flag', /Nothing is flagged[^]*https:\/\/shop\.example\.net\//], ['block', /Nothing is blocked[^]*https:\/\/shop\.example\.net\//]]) {
+        for (const args of [[], ['x'], [mark, 'x']]) await assert.rejects(command(name, slug, ...args), refused);
+        await assert.rejects(command(name, slug, s.markOf(slug)), /reason/);
+    }
     assert.equal(row().state, 'active');
     await admin(s, 'flag', slug, 'x');
     await save(CLEAN);
@@ -432,9 +434,13 @@ test('a page marked by mistake can be released after the code has left it, and i
     await admin(s, 'flag', slug, 'fejl');
     await save(CLEAN);
     assert.equal((await make(BAD)).status, 400);
-    // Somebody else's printed code to the page works, and its owner can rename it but not move another one there.
+    // A code that leads there already works and can be renamed, but no other one can be moved there.
     assert.equal((await s.request(`/k/${other.slug}`)).location, BAD);
     assert.equal((await s.request(`/konto/koder/${other.id}`, { cookie, data: { name: 'nyt navn', target: BAD } })).status, 303);
+
+    const third = await s.createCode(cookie, 'https://example.org/');
+    for (const target of [BAD, SAME[0]]) assert.equal((await s.request(`/konto/koder/${third.id}`, { cookie, data: { name: 'x', target } })).status, 400);
+    assert.equal((await s.request(`/k/${third.slug}`)).location, 'https://example.org/');
 
     await command('show', slug);
     const mark = lines.join('\n').match(/Earlier warning \(admin: fejl\) at https:\/\/shop\.example\.net\/\nMark of that address: ([0-9a-f]{16})$/m)[1];
@@ -477,4 +483,20 @@ test('an address a person has released for a code can still be saved there when 
     const other = await s.createCode(cookie, BAD);
     await admin(s, 'flag', other.slug, 'x');
     for (const target of [CLEAN, BAD]) assert.equal(await save(target), 303);
+});
+
+test('a block of the wrong address can be undone, and does not lock other codes that lead there', async t => {
+    const { s, slug, save, row } = await start(t);
+    const cookie = await s.login('owner@example.com');
+    const other = await s.createCode(cookie, BAD);
+    const change = (code, target) => s.request(`/konto/koder/${code.id}`, { cookie, data: { name: 'nyt navn', target } });
+    await admin(s, 'block', slug, 'fejl');
+    assert.notEqual(await save(CLEAN), 303, 'a blocked code cannot leave its address, so its mark is always at hand');
+    assert.equal(s.db.prepare('SELECT target FROM codes WHERE slug = ?').get(slug).target, BAD);
+    assert.equal((await change(other, BAD)).status, 303);
+    assert.equal((await change(other, CLEAN)).status, 303);
+    assert.equal((await change(other, BAD)).status, 400);
+    await admin(s, 'release', slug);
+    assert.equal(row().state, 'active');
+    assert.equal((await change(other, BAD)).status, 303);
 });
