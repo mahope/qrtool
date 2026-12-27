@@ -1,7 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
-const { HttpError, readBody } = require('./http');
+const { HttpError, headersFor } = require('./http');
 const { parseEmail } = require('./logins');
 const { MAX, MIN, passwordProblem } = require('./passwords');
 const { strings, translator } = require('./strings');
@@ -29,12 +29,12 @@ function createApi({ config, billing, safety, accounts, logins, ways, identities
         return translator(lang)(name, values);
     }
 
-    async function readJson(req) {
+    function readJson(req) {
         let body;
         try {
-            body = JSON.parse((await readBody(req, 32 * 1024)).toString('utf8'));
-        } catch (error) {
-            if (error instanceof HttpError) throw error;
+            body = JSON.parse(req.body.toString('utf8'));
+        } catch {
+            // Refused below.
         }
         if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'badRequest');
         return body;
@@ -121,7 +121,7 @@ function createApi({ config, billing, safety, accounts, logins, ways, identities
     // -------------------------------------------------------------- requests
 
     async function requestLogin(req, res, params, url, lang) {
-        const body = await readJson(req);
+        const body = readJson(req);
         const { password, ...rest } = texts(body, 'email', 'password', 'link');
         const email = parseEmail(rest.email);
         if (!email) throw new HttpError(400, 'emailInvalid');
@@ -138,14 +138,14 @@ function createApi({ config, billing, safety, accounts, logins, ways, identities
 
     async function passwordLogin(req, res) {
         if (!ways.on('password')) throw new HttpError(404, 'notFound');
-        const { email: given, password = '' } = texts(await readJson(req), 'email', 'password');
+        const { email: given, password = '' } = texts(readJson(req), 'email', 'password');
         const email = parseEmail(given);
         if (!email) throw new HttpError(400, 'emailInvalid');
         return json(res, 200, { token: await logins.usePassword(email, password, clientIp(req)) });
     }
 
     async function verifyLogin(req, res) {
-        const body = await readJson(req);
+        const body = readJson(req);
         const { loginId = '', code = '' } = texts(body, 'loginId', 'code');
         const { logoutOthers = false } = body;
         if (typeof logoutOthers !== 'boolean') throw new HttpError(400, 'badRequest');
@@ -156,14 +156,14 @@ function createApi({ config, billing, safety, accounts, logins, ways, identities
     async function useHandoff(req, res) {
         if (!ways.on('google')) throw new HttpError(404, 'notFound');
         if (!networks.take('handoff', clientIp(req), 100)) throw new HttpError(429, 'tooMany');
-        const { code = '', verifier = '' } = texts(await readJson(req), 'code', 'verifier');
+        const { code = '', verifier = '' } = texts(readJson(req), 'code', 'verifier');
         return json(res, 200, { token: logins.useHandoff(code, verifier) });
     }
 
     async function appleLogin(req, res, params, url, lang) {
         if (!ways.on('apple')) throw new HttpError(404, 'notFound');
         if (!networks.take('apple', clientIp(req), 100)) throw new HttpError(429, 'tooMany');
-        const body = await readJson(req);
+        const body = readJson(req);
         const { authorizationCode = '', identityToken = '', nonce = '' } = texts(body, 'authorizationCode', 'identityToken', 'nonce');
         const chosen = languageIn(body, lang);
         return json(res, 200, { token: logins.enter(await identities.identify('apple', { authorizationCode, identityToken, nonce }), chosen) });
@@ -190,13 +190,13 @@ function createApi({ config, billing, safety, accounts, logins, ways, identities
     }
 
     async function createCode(account, req, res) {
-        const { id, error } = await accounts.createCode(account, texts(await readJson(req), 'name', 'target'));
+        const { id, error } = await accounts.createCode(account, texts(readJson(req), 'name', 'target'));
         return error ? refuse(error) : json(res, 201, oneCode(account, id));
     }
 
     // A field that is left out keeps its value.
     async function updateCode(account, req, res, { id }) {
-        const changes = texts(await readJson(req), 'name', 'target');
+        const changes = texts(readJson(req), 'name', 'target');
         const code = accounts.ownCode(account, id);
         const { error } = await accounts.updateCode(account, code, { name: code.name, target: code.target, ...changes });
         return error ? refuse(error) : json(res, 200, oneCode(account, id));
@@ -214,7 +214,7 @@ function createApi({ config, billing, safety, accounts, logins, ways, identities
     }
 
     async function setLanguage(account, req, res) {
-        const lang = languageIn(await readJson(req), account.lang);
+        const lang = languageIn(readJson(req), account.lang);
         accounts.setLanguage(account, lang);
         return json(res, 200, accountJson({ ...account, lang }));
     }
@@ -260,7 +260,7 @@ function createApi({ config, billing, safety, accounts, logins, ways, identities
         if (!/^application\/json\s*(;|$)/i.test(req.headers['content-type'] || '')) throw new HttpError(400, 'badRequest');
         const network = clientIp(req);
         if (!links.allow(network)) throw new HttpError(429, 'tooMany');
-        const answer = await links.check(texts(await readJson(req), 'url').url, network);
+        const answer = await links.check(texts(readJson(req), 'url').url, network);
         if (!answer) throw new HttpError(400, 'badRequest');
         return json(res, 200, answer);
     }
@@ -321,7 +321,7 @@ function createApi({ config, billing, safety, accounts, logins, ways, identities
             // With this one the app asks for a code to that address, and sends link along.
             const more = key === 'useMail' ? { email: values.email, link: values.link } : {};
             json(res, status, { error: { code: codeOf(key), message: textOf(req.accountLang || lang, key, values), ...more } },
-                { ...(status === 401 && { 'WWW-Authenticate': 'Bearer' }), ...(key === 'waitedTooLong' && { 'Retry-After': '5' }) });
+                { ...(status === 401 && { 'WWW-Authenticate': 'Bearer' }), ...headersFor(key) });
         }
     }
 

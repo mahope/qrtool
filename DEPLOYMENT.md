@@ -98,7 +98,7 @@ Fra og med udgaven med `secure_delete` skriver tjenesten nuller over det, der sl
 1. Tag en backup (punkt 7), og se, at den skriver `ok`.
 2. Skriv databasen om. Det må gerne ske, mens tjenesten kører:
    `docker exec <container> node service/admin.js compact`
-   Den skal skrive `Nothing deleted is left in the database or its log`. Skriver den, at loggen var i brug, eller `database is locked`, så kør den igen. Går den galt, er databasen uændret.
+   Uden `sh` foran giver den ikke plads til en backup bagefter, så ingen kunder venter. Den skal skrive `Nothing deleted is left in the database or its log`. Skriver den, at loggen var i brug, eller `database is locked`, så kør den igen. Går den galt, er databasen uændret.
 3. Tjek `/health` og en trykt kode.
 4. Tag en ny backup med kommandoen i punkt 7. Den overskriver `/data/backup.db`, som ellers stadig har det slettede.
 5. De gamle kopier i Object Storage forsvinder af sig selv efter 30 dage. Slet kopier, der er taget i hånden, også `foer-tilbagerulning.db` med `-shm` og `-wal`, senest 30 dage efter, at de er taget.
@@ -111,7 +111,7 @@ node service/admin.js compact; c=$?; node -e "const s=require('node:sqlite');s.b
 
 Schedulen ligger på selve appen i Dokploy med `sh` som shell, så skriv linjen præcis sådan: Dokploy sætter selv `docker exec` og `sh -c` foran. Står `ok` i loggen, er backuppen taget, også når kørslen er rød. Så er det `compact`, der fejlede; kør den igen i hånden.
 
-Mellem de to kommandoer giver tjenesten plads til backuppen. Imens virker de trykte koder, og alt andet venter, normalt under et sekund. Er et køb i gang, venter backuppen på det i op til 15 sekunder. Når det ikke er slut, fejler begge kommandoer med `A request took too long to end`, og linjen skal køres igen, helst før volumet kopieres kl. 03:35.
+Mellem de to kommandoer giver tjenesten plads til backuppen. Imens virker de trykte koder, og alt andet venter, normalt under et sekund. Er et køb i gang, venter backuppen på det i op til 15 sekunder. Når det ikke er slut, fejler begge kommandoer med `A request took too long to end`, og linjen skal køres igen, helst før volumet kopieres kl. 03:35. En forespørgsel tæller først, når alt dens indhold er modtaget, så en langsom forbindelse holder ikke backuppen tilbage.
 
 ### Skift af udgave uden udfald
 
@@ -119,6 +119,8 @@ Med rækkefølgen `stop-first` svarer hverken konto, køb eller trykte koder, me
 
 - Udrul aldrig `44c11656`, `fef4a465` eller en anden udgave uden `one-writer.js` med `start-first`, når der allerede kører en af dem. Begge ville skrive.
 - Kører udgaven med `one-writer.js`, starter ingen anden udgave ved siden af den. Udrulningen fejler, og den kørende fortsætter. Næste udrulning kræver altså `stop-first`.
+- Byg heller ikke `44c11656` eller `fef4a465`, mens en container af den slags kører, og mens udrulningen står på pause. Images hedder `<app>:latest`, så en container, som Swarm genstarter, får det, der sidst blev bygget.
+- Ryd aldrig `updateConfigSwarm`. Er feltet tomt, bruger Dokploy `start-first` med `rollback`.
 - `FailureAction` skal være `pause`, mens rækkefølgen er `start-first`. Med `rollback` kan Swarm starte en ny container med den gamle udgave, mens den gamle container er ved at lukke, og så er der to skrivere i op til 10 sekunder.
 
 Felterne er `Order` og `FailureAction` i `updateConfigSwarm` (Update Config under appens Swarm-indstillinger). Dokploy bruger dem ved næste udrulning.
@@ -129,7 +131,13 @@ Felterne er `Order` og `FailureAction` i `updateConfigSwarm` (Update Config unde
 4. Se, at der igen kører præcis én container, og tjek `/health`, `/health/withdrawals`, en trykt kode og login.
 5. Sæt straks `Order` tilbage til `stop-first`. Lad `FailureAction` blive på `pause`, til næste udrulning er overstået.
 
-**Går det galt:** står udrulningen på pause, så se, hvilke containere der kører. Kører både den gamle og den nye, virker de trykte koder, men omkring halvdelen af alt andet får besked om at prøve igen. Udrul da den nye igen med `stop-first`. Den gamle må først udrulles, når appen er stoppet helt, og ingen container kører.
+**Går det galt:** står udrulningen på pause, så se, hvilke containere der kører. Kører både den gamle og den nye, virker de trykte koder, men omkring halvdelen af alt andet får besked om at prøve igen. Udrul da den nye igen med `stop-first`. Den gamle må først bygges og udrulles, når appen er stoppet helt, og ingen container kører.
+
+**Kommandoer, der selv åbner databasen**, fejler med `database is locked`, når en udgave med `one-writer.js` kører, for den har databasen alene. `docker exec` virker heller ikke i en app, der er stoppet. Skriv dem derfor efter `compact` i samme `sh`. Så giver tjenesten plads, til `sh` er færdig, dog højst 20 sekunder:
+
+`docker exec <container> sh -c "node service/admin.js compact && node -e \"…\""`
+
+Kommandoer med `node service/admin.js` skal ikke have noget foran: dem udfører tjenesten selv.
 
 ### Køb i appen (RevenueCat)
 
@@ -239,7 +247,7 @@ Migration 3 (appen og RevenueCat), 4 (fortrydelser), 5 (ønsket om straksstart) 
 **Fra version 6 til 5:** følg punkt 3-6 herunder med `= 5` i punkt 4 og `= 6`, før den nye udgave udrulles igen. `web` behøver ikke at blive rullet tilbage. Den gamle udgave sletter ikke kunder hos RevenueCat. De, der venter, bliver slettet, når den nye kører igen, men id'erne på konti, der bliver slettet imens, gemmes ingen steder og kan ikke findes i databasen bagefter. Gør derfor sådan, hvis appen sælger:
 
 - Gem backuppen fra punkt 3. Den har id'erne på de konti, der fandtes ved tilbagerulningen. Når den nye udgave kører igen, viser denne kommando dem, der er slettet siden:
-  `docker exec <container> node -e "const d=new (require('node:sqlite').DatabaseSync)('/data/qrtool.db',{readOnly:true});d.exec('ATTACH \'/data/foer-tilbagerulning.db\' AS f');for(const r of d.prepare('SELECT app_user_id FROM f.accounts WHERE app_used = 1 EXCEPT SELECT app_user_id FROM accounts').all())console.log(r.app_user_id)"`
+  `docker exec <container> sh -c "node service/admin.js compact && node -e \"const d=new (require('node:sqlite').DatabaseSync)('/data/qrtool.db',{readOnly:true});d.exec('ATTACH \'/data/foer-tilbagerulning.db\' AS f');for(const r of d.prepare('SELECT app_user_id FROM f.accounts WHERE app_used = 1 EXCEPT SELECT app_user_id FROM accounts').all())console.log(r.app_user_id)\""`
 - Slet de kunder i RevenueCat (nederst på kundens side), undtagen anmeldernes id, og slet så backuppen: `foer-tilbagerulning.db` og, hvis de findes, `foer-tilbagerulning.db-shm` og `foer-tilbagerulning.db-wal`.
 - En konto, der er både oprettet og slettet under tilbagerulningen, er ikke i backuppen. Find den i RevenueCat blandt de kunder, der er oprettet i perioden: det er dem, hvis id ikke findes i tabellen `accounts`.
 
@@ -248,11 +256,11 @@ Migration 3 (appen og RevenueCat), 4 (fortrydelser), 5 (ønsket om straksstart) 
 1. Rul `web` tilbage først, ellers fører "Fortryd aftale" til en 404-side.
 2. Skriv åbne fortrydelser ned: `docker exec <container> node service/admin.js withdrawals`. Den gamle udgave viser dem ikke og sender ikke det, der venter. Fortrydelser skal imens komme på mail.
 3. Tag en backup under et andet navn, så den fra før udgivelsen ikke bliver overskrevet: kommandoen i punkt 7 med `/data/foer-tilbagerulning.db` i stedet for `/data/backup.db`.
-4. Hav det forrige image klar til udrulning. Sæt så versionen, og udrul straks. Kører en udgave med `service/one-writer.js`, så stop appen først, for ingen anden proces kan åbne databasen imens:
-   `docker exec <container> node -e "new (require('node:sqlite').DatabaseSync)('/data/qrtool.db').exec('PRAGMA user_version = 3')"`
+4. Hav det forrige image klar til udrulning. Sæt så versionen, mens appen kører, og udrul straks med `stop-first`:
+   `docker exec <container> sh -c "node service/admin.js compact && node -e \"new (require('node:sqlite').DatabaseSync)('/data/qrtool.db').exec('PRAGMA user_version = 3')\""`
    Den nye udgave kører videre, for den læser kun versionen ved start. Kør ikke `admin.js` efter dette punkt, og genstart ikke den nye udgave: begge vil lave migrationerne igen og fejle på tabeller, der findes. Sker det, så sæt versionen til 5 igen.
 5. Tjek `/health` og en trykt kode.
-6. Før den nye udgave udrulles igen: samme kommando med `= 5`, umiddelbart før. Ellers fejler den med "table withdrawals already exists".
+6. Før den nye udgave udrulles igen: samme kommando med `= 5`, umiddelbart før. Den gamle udgave har ikke altid `compact`; så er det nok med `docker exec <container> node -e "…"`, for den låser ikke databasen. Ellers fejler den med "table withdrawals already exists".
 
 En automatisk løsning, hvor gammel kode accepterer en nyere database, er fravalgt: den ville ikke hjælpe den udgave, der allerede kører, og den kan ikke selv vide, om en senere migration kun tilføjer.
 

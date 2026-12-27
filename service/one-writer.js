@@ -46,7 +46,7 @@ function lockOut(file) {
 }
 
 // Shuts every other process out of the database. Returns false, and leaves this connection unable to write, when
-// another has it open. That is also how it is until this has been called.
+// another has it open. Until the first call SQLite would let it write, so this is called before the service answers.
 function take(db) {
     const { timeout } = db.prepare('PRAGMA busy_timeout').get();
     try {
@@ -83,6 +83,7 @@ function createWriter({ db, log, onTake = () => {}, waitMs = WAIT_MS, drainMs = 
     const counted = new Map(); // `${slug} ${day}` -> scans that are not in the database yet
     const waiting = new Set(); // functions that take an error or nothing
     let state = 'reads'; // or 'writes', 'drains', 'lent', 'stopped'
+    let holds = false; // whether this process has the database alone. It keeps it while requests end, also after a stop
     let since = performance.now(); // when this process last could write
     let active = 0; // requests and work under way that may write
     let drained = () => {};
@@ -92,7 +93,7 @@ function createWriter({ db, log, onTake = () => {}, waitMs = WAIT_MS, drainMs = 
 
     // Slugs, not ids: the owner may have deleted the code meanwhile, and an id is used again.
     function writeCounts() {
-        if (!counted.size || state !== 'writes') return;
+        if (!counted.size || !holds) return;
         const add = db.prepare('INSERT INTO scans (code_id, day, count) SELECT id, ?, ? FROM codes WHERE slug = ? ON CONFLICT DO UPDATE SET count = count + excluded.count');
         try {
             transaction(db, () => {
@@ -108,6 +109,7 @@ function createWriter({ db, log, onTake = () => {}, waitMs = WAIT_MS, drainMs = 
 
     function begin() {
         state = 'writes';
+        holds = true;
         log('database: this process has it alone and writes');
         writeCounts();
         onTake();
@@ -177,6 +179,8 @@ function createWriter({ db, log, onTake = () => {}, waitMs = WAIT_MS, drainMs = 
     // Lets the nightly backup read, which is a process of its own that begins right after `compact`. Resolves when it
     // can. until: the process that runs both; when it has ended, so has the backup.
     async function lend(until) {
+        // Given directly to `docker exec` the command has no shell, and its parent is 0. No backup comes after it then.
+        if (!Number.isInteger(until) || until <= 1 || !isAlive(until)) return;
         if (lending || state !== 'writes') throw new Error('The database cannot be read by the backup now. Run this again');
         lending = true;
         try {
@@ -202,6 +206,7 @@ function createWriter({ db, log, onTake = () => {}, waitMs = WAIT_MS, drainMs = 
             throw new Error('A request took too long to end, so the database is not free to be read. A backup now fails. Run this again');
         }
         letIn(db);
+        holds = false;
         state = 'lent';
         const lentAt = performance.now();
         log('database: free to be read by the backup');
@@ -223,18 +228,30 @@ function createWriter({ db, log, onTake = () => {}, waitMs = WAIT_MS, drainMs = 
         counted.set(key, (counted.get(key) || 0) + 1);
     }
 
+    // From here only the printed codes are opened, until the requests under way have ended.
     function stop() {
         state = 'stopped';
         clearTimeout(timer);
         for (const go of waiting) go(new HttpError(503, 'waitedTooLong'));
+        saveScans();
+    }
+
+    // Right before the database is closed, when nobody is answered any more.
+    function end() {
+        saveScans();
         if (counted.size) log(`database: ${total()} scans are not saved, because this process never got to write`);
+    }
+
+    function saveScans() {
+        holds ||= take(db); // the other one may have gone since we last looked
+        writeCounts();
     }
 
     // What a monitor outside the service needs to hear, or null.
     const problem = () => (state === 'reads' && performance.now() - since > problemMs
         ? 'database: another process has it, so nobody can log in, buy or change anything. The printed codes work' : null);
 
-    return { count, enter, lend, problem, start, stop, work, writeCounts, writes: () => state === 'writes' };
+    return { count, end, enter, lend, problem, start, stop, work, writeCounts, writes: () => holds };
 }
 
 // For a database that no other process uses, as in the tests.

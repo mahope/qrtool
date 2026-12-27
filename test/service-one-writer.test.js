@@ -157,14 +157,12 @@ test('one writer: when it never gets the database, a monitor hears it, and a sto
     const alarm = await s.request('/health/withdrawals');
     assert.deepEqual([alarm.status, alarm.text], [503, 'database: another process has it, so nobody can log in, buy or change anything. The printed codes work']);
     assert.equal((await s.request('/health')).status, 200, 'or Docker would stop the printed codes too');
-    writer.count('aaaaaaa', '2027-01-15');
     const waiting = s.request('/');
     await wait(50);
     const stopped = performance.now();
     writer.stop();
     assert.equal((await waiting).status, 503);
     assert.ok(performance.now() - stopped < 3000, 'at once, not when its time is up');
-    assert.match(s.logs.at(-1), /1 scans are not saved/);
 });
 
 test('one writer: scans that cannot be saved at once are saved by the next maintenance', async t => {
@@ -226,6 +224,176 @@ test('one writer: the backup is let in when everything under way has ended, and 
     await assert.rejects(writer.lend(process.pid), /A backup now fails/);
     assert.equal(writer.writes(), true);
     leave();
+});
+
+// Sends the head of a request and what is given of the body, and never the rest. answer: all that came, when the
+// connection is closed.
+function halfRequest(t, origin, url, { method = 'POST', body = '', length = 100, headers = [] } = {}) {
+    const socket = net.connect(new URL(origin).port, '127.0.0.1');
+    t.after(() => socket.destroy());
+    let text = '';
+    socket.on('data', data => { text += data; }).on('error', () => {});
+    socket.write([`${method} ${url} HTTP/1.1`, 'Host: localhost', `Origin: ${origin}`, `Content-Length: ${length}`, ...headers, '', body].join('\r\n'));
+    return { socket, answer: new Promise(resolve => { socket.on('close', () => resolve(text)); }) };
+}
+const BODIES = ['/stripe/webhook', '/revenuecat/webhook', '/login', '/anmeld', '/fortryd', '/konto/abonnement', '/findes-ikke', '/api/v1/login', '/api/v1/links/check', '/api/findes-ikke'];
+
+test('one writer: a request whose body does not come holds neither the backup nor anybody else', async t => {
+    const { s, other, writer } = await besideAnother(t, { drainMs: 1500, lendMs: 300 }, { ...STORE_ENV, LINK_CHECK: '1' });
+    other.close();
+    writer.start();
+    for (const url of [...BODIES, ...Array(100).fill('/stripe/webhook')]) halfRequest(t, s.origin, url);
+    halfRequest(t, s.origin, '/api/v1/account', { method: 'DELETE' });
+    halfRequest(t, s.origin, '/', { method: 'PUT' });
+    // A little at a time is no better than nothing.
+    const slow = halfRequest(t, s.origin, '/stripe/webhook', { length: 1000 });
+    const drip = setInterval(() => slow.socket.write('x'), 50);
+    t.after(() => clearInterval(drip));
+    await wait(300);
+    const at = performance.now();
+    await writer.lend(process.pid);
+    assert.ok(performance.now() - at < 500, 'nobody is waited for');
+    assert.equal((await s.request('/')).status, 200);
+    assert.equal(writer.writes(), true);
+});
+
+test('one writer: a body that takes too long is refused before anything has happened, and the answer says so', async t => {
+    const { s, other, writer } = await besideAnother(t, {}, { ...STORE_ENV, LINK_CHECK: '1' });
+    other.close();
+    writer.start();
+    const began = performance.now();
+    const pages = ['/stripe/webhook', '/login', '/fortryd'].map(url => halfRequest(t, s.origin, url, { headers: ['Accept-Language: da'] }).answer);
+    const english = halfRequest(t, s.origin, '/login?lang=en').answer;
+    const app = halfRequest(t, s.origin, '/api/v1/login', { body: '{"email":"a@example.com"', headers: ['Accept-Language: da'] }).answer;
+    const slow = halfRequest(t, s.origin, '/login', { length: 1000, headers: ['Accept-Language: da'] });
+    const drip = setInterval(() => slow.socket.write('x'), 200);
+    t.after(() => clearInterval(drip));
+    // One that is whole in the end is carried out, however slowly it came.
+    const whole = 'email=ny%40example.com&lang=da';
+    const late = halfRequest(t, s.origin, '/login', { length: whole.length, body: whole.slice(0, 10), headers: ['Connection: close'] });
+    // One that hangs up is nobody's error.
+    halfRequest(t, s.origin, '/login', { body: whole }).socket.destroySoon();
+    await wait(2000);
+    late.socket.write(whole.slice(10));
+    assert.match(await late.answer, /^HTTP\/1\.1 200 /);
+    assert.equal(s.mails.length, 1);
+    for (const text of await Promise.all([...pages, slow.answer])) {
+        assert.match(text, /^HTTP\/1\.1 408 /);
+        assert.match(text, /\r\nConnection: close\r\n/i);
+        assert.match(text, /er ikke sket, og intet er gemt/);
+    }
+    assert.match(await english, /has not been done, and nothing was saved/);
+    assert.match(await app, /^HTTP\/1\.1 408 [^]*"code":"too_slow","message":"[^"]*er ikke sket/);
+    const took = performance.now() - began;
+    assert.ok(took > 7000 && took < 11000, `${took} ms`);
+    assert.equal(s.mails.length, 1);
+    assert.equal(s.stripeCalls.length + s.revenueCatCalls.length, 0);
+    assert.ok(!s.logs.some(line => /abort|undefined|login:/.test(line)), s.logs.join('\n'));
+});
+
+test('one writer: the backup still waits for an event that has been received, and a purchase after it is made', async t => {
+    const { s, other, writer } = await besideAnother(t, { drainMs: 5000, lendMs: 300 });
+    other.close();
+    writer.start();
+    const cookie = await s.login('koeber@example.com');
+    let go;
+    const held = new Promise(resolve => { go = resolve; });
+    s.beforeStripe = () => held;
+    const buying = s.request('/konto/abonnement', { cookie, data: YEAR });
+    await until(() => s.stripeCalls.length === 1);
+    let lent = false;
+    const lending = writer.lend(process.pid).then(() => { lent = true; });
+    await wait(300);
+    assert.equal(lent, false);
+    const event = s.event('customer.subscription.created', { id: 'sub_1' }); // waits until the backup is done
+    s.subscriptions.set('sub_1', { id: 'sub_1', customer: 'cus_1', status: 'active', cancel_at: null, cancel_at_period_end: false, items: { data: [{ price: { id: 'price_year' }, current_period_end: s.time / 1000 + 86400 }] } });
+    go();
+    assert.equal((await buying).location, 'https://checkout.stripe.com/c/test');
+    await lending;
+    assert.equal((await event).status, 200);
+    assert.equal(s.db.prepare("SELECT count(*) AS n FROM subscriptions WHERE status = 'active'").get().n, 1);
+});
+
+test('one writer: compact without a shell around it shuts nobody out', async t => {
+    const { s, other, writer } = await besideAnother(t);
+    other.close();
+    writer.start();
+    const ended = spawn('true');
+    await once(ended, 'close');
+    // Seen from a container, the parent of a command given directly to `docker exec` is 0. 1 is the service itself.
+    for (const parent of [0, 1, -1, undefined, null, '5', ended.pid]) {
+        await writer.lend(parent);
+        assert.equal(writer.writes(), true, String(parent));
+        assert.equal((await s.request('/')).status, 200);
+    }
+});
+
+test('one writer: scans are saved for as long as the service answers, also after it has been told to stop', async t => {
+    const scansIn = s => s.db.prepare('SELECT coalesce(sum(count), 0) AS n FROM scans').get().n;
+    const started = async () => {
+        const all = await besideAnother(t, { drainMs: 300, lendMs: 60_000 });
+        withCode(all.other);
+        return all;
+    };
+    const one = await started();
+    one.other.close();
+    one.writer.start();
+    one.writer.stop();
+    assert.equal((await one.s.request('/k/aaaaaaa')).status, 302);
+    assert.equal(scansIn(one.s), 1);
+    assert.equal((await one.s.request('/')).status, 503, 'the rest is refused');
+
+    // Told to stop in the middle of a loan.
+    const two = await started();
+    two.other.close();
+    two.writer.start();
+    await two.writer.lend(process.pid);
+    await two.s.request('/k/aaaaaaa');
+    two.writer.stop();
+    await two.s.request('/k/aaaaaaa');
+    assert.equal(scansIn(two.s), 2);
+
+    // Told to stop while another still has it. That one has gone before this one ends.
+    const three = await started();
+    three.writer.start();
+    await three.s.request('/k/aaaaaaa');
+    three.writer.stop();
+    await three.s.request('/k/aaaaaaa');
+    assert.throws(() => three.s.db.exec('DELETE FROM codes'), /readonly/);
+    three.other.close();
+    three.writer.end();
+    assert.equal(scansIn(three.s), 2);
+    assert.ok(!three.s.logs.some(line => /not saved/.test(line)));
+
+    // And when it has not, the log says how many were lost.
+    const four = await started();
+    four.writer.start();
+    await four.s.request('/k/aaaaaaa');
+    four.writer.stop();
+    four.writer.end();
+    assert.match(four.s.logs.at(-1), /1 scans are not saved/);
+});
+
+test('one writer: a code that Google warns about shows the warning also while this one only reads', async t => {
+    const { s, other, writer, go } = await besideAnother(t);
+    withCode(other);
+    other.exec("UPDATE codes SET state = 'flagged', state_by = 'auto', state_reason = 'MALWARE'");
+    s.threats.set('https://example.com/a', 'MALWARE');
+    writer.start();
+    const page = async () => (await s.request('/k/aaaaaaa')).text;
+    const seen = await page();
+    assert.match(seen, /Stop, før du går videre/);
+    assert.equal(await page(), seen);
+    // What Google no longer says is not shown, and the code is opened when that can be saved.
+    for (let i = 0; i < 2; i++) {
+        const clean = await s.request('/k/bbbbbbb');
+        assert.equal(clean.status, 200);
+        assert.doesNotMatch(clean.text, /Stop, før du går videre/);
+    }
+    assert.deepEqual(s.webRiskCalls, ['https://example.com/a', 'https://example.com/b'], 'Google is asked once');
+    await go();
+    assert.equal(await page(), seen);
+    assert.equal((await s.request('/k/bbbbbbb')).location, 'https://example.com/b');
 });
 
 test('one writer: only one process of this edition has the database open', t => {
@@ -364,6 +532,10 @@ test('one writer: the schedule of the night works, and the lock is there after e
     alone();
     assert.match(one.log, /accounts with more than one running subscription: 0/);
     const command = /```sh\n(node service\/admin\.js compact;.*)\n```/.exec(fs.readFileSync(path.join(ROOT, 'DEPLOYMENT.md'), 'utf8'))[1].replaceAll('/data/', `${dir}/`);
+    // Strangers have sent half a request each.
+    const { BASE_URL } = one.env;
+    for (const url of [...BODIES, ...Array(50).fill('/stripe/webhook')]) halfRequest(t, BASE_URL, url);
+    await wait(100);
     const night = one.shell(command);
     assert.equal(night.status, 0, night.stdout + night.stderr);
     assert.equal(night.stdout, 'Nothing deleted is left in the database or its log\nok\n');
@@ -376,10 +548,25 @@ test('one writer: the schedule of the night works, and the lock is there after e
     // The other commands go the same way, with what they say and whether it went well.
     const flag = one.shell('node service/admin.js flag aaaaaaa Under vurdering');
     assert.deepEqual([flag.status, flag.stdout], [0, 'aaaaaaa now shows a warning\n']);
+    // The way to set the version, for an older edition, as it is written down.
+    const versionOf = () => Number(one.shell(`node service/admin.js compact > /dev/null && node -e "console.log(new (require('node:sqlite').DatabaseSync)('${file}').prepare('PRAGMA user_version').get().user_version)"`).stdout);
+    const [, set] = /`docker exec <container> (sh -c .*PRAGMA user_version = 3.*)`/.exec(fs.readFileSync(path.join(ROOT, 'DEPLOYMENT.md'), 'utf8'));
+    assert.equal(versionOf(), 8);
+    for (const version of [7, 8]) {
+        const changed = one.shell(set.replace('/data/', `${dir}/`).replace('= 3', `= ${version}`));
+        assert.equal(changed.status, 0, changed.stderr);
+        assert.equal(versionOf(), version);
+    }
+    await one.writes(6);
     const wrong = one.shell("echo ingen@example.com | node service/admin.js delete-account");
     assert.deepEqual([wrong.status, wrong.stdout, wrong.stderr], [1, '', 'No account with that address\n']);
     alone();
+    // Half a request does not keep it from stopping in the 10 seconds Docker gives it.
+    halfRequest(t, BASE_URL, '/stripe/webhook');
+    await wait(100);
+    const stopped = performance.now();
     assert.equal(await one.stop(), 0);
+    assert.ok(performance.now() - stopped < 9500);
     // Without a service the command has the database to itself.
     assert.equal(one.shell('node service/admin.js show aaaaaaa').stdout.split('\n')[0], 'aaaaaaa flagged (admin: Under vurdering)');
     const reader = new DatabaseSync(file, { readOnly: true });

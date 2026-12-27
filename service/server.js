@@ -92,6 +92,7 @@ function start(lock) {
         writer.stop();
         admin.close();
         server.close(() => {
+            writer.end();
             db.close();
             claim?.close();
             lock.close();

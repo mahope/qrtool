@@ -82,16 +82,22 @@ not know that. So the database itself keeps others out:
 - It tries to get the database 10 times a second. When it does, it first saves the scans it has counted, and then answers whoever waits.
   Nothing has happened to a request that was refused, so it can be sent again: Stripe and RevenueCat do that by themselves. A request
   whose sender has left is not carried out. At most 500 can wait.
+- **The body comes first.** A request counts as under way when all of its body is here, on every path, and only then. The sender decides how fast it comes and
+  whether it ever ends, so a stranger could otherwise keep the nightly backup out with half a request. A body that has not come within 8
+  seconds in all gets 408 `too_slow`, and nothing has happened.
 - `/health` is 200 when the printed codes can be opened, also in the state **reads**. Otherwise Swarm would never stop the old container.
   If that lasts for more than a minute, `/health/withdrawals` answers 503 `database: another process has it, …`: nobody can log in or buy.
 - The system lets go of the locks when a process ends, however it ends. **But they are also gone if the process opens and closes the
   database file with `fs`**, so nothing in `service/` may do that while the database is open. `test/service-one-writer.test.js` looks for it.
 - `admin.js` sends its command to the service over a socket in the container's folder for temporary files, and the service carries it out.
   With no service running it needs the database to itself.
-- After `compact` the service lets the nightly backup read, until the shell that runs both has ended, for at most 20 seconds. Maintenance and requests
+- After `compact` the service lets the nightly backup read, until the shell that runs both has ended, for at most 20 seconds. Without a shell, as
+  in `docker exec <container> node service/admin.js compact`, no backup follows, and it lets nobody in. Maintenance and requests
   under way end first. Meanwhile it is in the state **reads**. A backup taken by hand without `compact` before it fails with `database is locked`.
 - The rehearsal of the next migration gets a copy that the service has made itself.
-- The scans in memory are lost if the process ends before it gets the database.
+- A process that has been told to stop keeps the lock and saves scans until its last request has ended. If it never got the database, it tries once more
+  at the end. The scans in memory are lost if it is still not free, which the log says, or if the process is killed.
+- A code that Google warns about shows the warning also in the state **reads**, although the new answer cannot be saved yet.
 
 Two limits. A database older than version 8, or a new one, is migrated before the exclusive lock is taken, under the ordinary write lock. And
 **two containers of an older edition can still write beside each other**: nothing in this edition can prevent that. `DEPLOYMENT.md`
@@ -377,6 +383,7 @@ So somebody has to clean up by hand, once a year after the financial year has en
    Customers from before `product` was added at the end of December 2026 only have an `account_id`. Look at each by hand: the request that made it, in the log in Stripe's
    Dashboard, has an idempotency key that begins with `qrtool-customer-`. If you cannot see that it is ours, leave it.
 2. Skip those who still have an account here. The id is the one in the metadata, and this prints 1 for an account that exists:
+   (with `node service/admin.js compact &&` before it in the same `sh -c`, or it says `database is locked`:)
    `docker exec <container> node -e "console.log(new (require('node:sqlite').DatabaseSync)('/data/qrtool.db',{readOnly:true}).prepare('SELECT count(*) AS n FROM accounts WHERE id = ? AND stripe_customer_id = ?').get(process.argv[1],process.argv[2]).n)" <account id> <cus_...>`
 3. **Without any invoice or payment:** delete them now.
 4. **With invoices or payments:** wait until the last one belongs to a financial year that ended more than five years ago.
@@ -508,6 +515,7 @@ before login. The codes:
 | 403 | `need_subscription`, `blocked_notice`, `delete_blocked` |
 | 404 | `not_found`, also for another account's code, and for `/links/check` or a way to log in when it is off |
 | 409 | `use_mail`: the error also has `email` and `link`, see [Password, Google and Apple](#password-google-and-apple); `max_reached`, `delete_account_first`, `delete_store_first`, `delete_payment_pending`, `nothing_to_manage` |
+| 408 | `too_slow`: the body did not come within 8 seconds. Nothing has happened, and the same request can be sent again |
 | 410 | `code_expired`, `handoff_expired` |
 | 413, 500 | `error` |
 | 429 | `too_many`, `too_many_codes`, `too_many_passwords`, `already_sent`, `still_sending` |
