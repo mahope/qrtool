@@ -102,6 +102,32 @@ do no harm. If a mail cannot be sent, the webhook answers 500 and Stripe's retry
 The mail about an ended subscription is sent when the last source of access ends. If it fails, maintenance
 sends it within 10 minutes.
 
+**One subscription per account.** The database only learns of a purchase from the webhook, and a payment page can be
+paid for 31 minutes. So before a new page is opened for a customer Stripe already has, the service closes the open
+pages whose `success_url` is on our account page, and then asks Stripe for the pages finished within a day and for the
+customer's subscriptions, in that order: a page paid a moment ago cannot be closed, but is then found in one of the two lists. An
+unfinished subscription on our two prices, or one we know, is stored, and the customer goes to the portal. Another product's pages and prices are left alone and stop nothing. A first purchase
+has nothing to ask about.
+
+- An error, a timeout or a page that cannot be closed never counts as "no subscription". No page is opened, the
+  customer is told that no new subscription was started, and the log says `payment page not opened: ...`. Pressing again later is safe.
+- One error is passed over: 403, which is a key without the permission. It lasts until a person mends the key, so it must not
+  close the shop. Only that question is skipped, the other answers still count, and each time the log says
+  `STRIPE KEY LACKS A PERMISSION (checkout sessions): a second subscription cannot be prevented`. The key needs Checkout Sessions: write and
+  Subscriptions: read. A 403 when the customer or the page is made is still an error, and one while an account is deleted keeps the account.
+- Stripe makes the subscription [after the payment](https://docs.stripe.com/changelog/basil/2025-03-31/checkout-legacy-subscription-upgrade).
+  A finished page of ours whose subscription is not in the list is a payment on its way: no page is opened, the customer is told not to pay again,
+  the account is not deleted, and the log says `payment page cs_... is finished but its subscription is not there yet`. It counts for a day, so nobody waits longer for one that never comes.
+- All these questions together have 10 seconds, because other purchases and events wait in the same queue.
+- A refused card leaves nothing behind in our API version. Should there be an `incomplete` subscription on an open page anyway, closing the page
+  [ends it](https://docs.stripe.com/billing/subscriptions/overview), so the customer gets a new page. One that is still there sends the customer to the portal.
+- When a subscription becomes known, from Stripe or from the app, pages left open are closed in the background. If that fails, the log
+  says `payment pages left open beside a running subscription`; they can be paid until they are 31 minutes old.
+- If two run anyway, the log says `one account has 2 running subscriptions: sub_..., sub_...` once, when the second one becomes
+  known here. Two that were already known when this was deployed are not reported. The account page
+  shows only one of them. One of the two can be another product's (look its price up first: at Stripe for `sub_...`, at RevenueCat or in the store for `rc:...`). Nothing is cancelled or refunded by itself: do it by hand, for all but one.
+- At every start the log says `one subscription per account: open payment pages are closed ...`.
+
 Before an account is deleted, its open Checkout sessions are closed and Stripe is asked for
 subscriptions; if one can still charge, or Stripe does not answer, the account is kept. If an active
 subscription on our prices has no account anyway, the log says `subscription sub_... is active but has
@@ -316,7 +342,9 @@ behavior it can tie a purchase to the wrong id for good. `DEPLOYMENT.md` has the
   newer than the last event. Only accounts that have used the app are asked about, so an outage at RevenueCat
   does not stop other customers from buying. Purchases and Stripe's events wait in the same queue though, so
   when RevenueCat does not answer at all, each question can delay them by up to 15 seconds. In the
-  other direction, the API answers `canSubscribe: false`.
+  other direction, the API answers `canSubscribe: false`, but the service cannot stop a purchase in a store. The app
+  must therefore call `POST /account/refresh` right before it opens the store's purchase, and only go on when that answers `canSubscribe: true`,
+  and call it again right after the purchase: that closes a payment page left open on the site.
 - **Lost events.** RevenueCat stops trying after about 80 minutes. Every 10 minutes the service therefore reads
   accounts whose event failed and subscriptions whose period has ended, and every running subscription once a
   day. A mail about an ended subscription that could not be sent is logged and tried again then too. During an
@@ -405,7 +433,7 @@ before login. The codes:
 | 401 | `unauthorized`: the token is missing, expired or logged out |
 | 403 | `need_subscription`, `blocked_notice`, `delete_blocked` |
 | 404 | `not_found`, also for another account's code, and for `/links/check` or a way to log in when it is off |
-| 409 | `use_mail`: the error also has `email` and `link`, see [Password, Google and Apple](#password-google-and-apple); `max_reached`, `delete_account_first`, `delete_store_first`, `nothing_to_manage` |
+| 409 | `use_mail`: the error also has `email` and `link`, see [Password, Google and Apple](#password-google-and-apple); `max_reached`, `delete_account_first`, `delete_store_first`, `delete_payment_pending`, `nothing_to_manage` |
 | 410 | `code_expired`, `handoff_expired` |
 | 413, 500 | `error` |
 | 429 | `too_many`, `too_many_codes`, `too_many_passwords`, `already_sent`, `still_sending` |

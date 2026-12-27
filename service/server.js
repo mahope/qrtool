@@ -43,6 +43,9 @@ for (const line of config.off) log(line);
 const ways = [config.passwordLogin && 'password', config.google && 'Google', config.apple && 'Apple'].filter(Boolean);
 log(`login in the app: mailed code${ways.map(way => `, ${way}`).join('')}`);
 
+// So that a deployment can be checked without buying anything.
+log('one subscription per account: open payment pages are closed and Stripe is asked before a new page is opened');
+
 if (store && !store.canDelete) log('REVENUECAT_DELETE_KEY is not set: customers of deleted accounts stay at RevenueCat until it is');
 
 // A reminder: this is meant to be off again when the stores have approved the app.

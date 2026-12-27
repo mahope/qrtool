@@ -117,7 +117,7 @@ test('free access: nothing can be bought on the site, also when it is given on t
     assert.equal((await buy()).location, '/konto');
     assert.deepEqual([s.stripeCalls.length, s.checkouts.length], [0, 0]);
     assert.equal(s.db.prepare('SELECT start_requested_at AS at FROM accounts').get().at, null);
-    assert.equal(await s.billing.checkoutUrl(idOf(s), 'year'), null);
+    assert.equal(await s.billing.checkout(idOf(s), 'year'), null);
     assert.equal(s.stripeCalls.length, 0);
 });
 
