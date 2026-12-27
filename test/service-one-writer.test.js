@@ -468,8 +468,11 @@ test('one writer: the mark that keeps older editions from starting', t => {
     assert.equal(all(), before, 'nothing else has changed');
     older.exec("UPDATE codes SET name = 'y' WHERE id = 1");
     // This edition opens it as before, and the mark is still there.
+    const changes = () => db.prepare('PRAGMA data_version').get().data_version;
+    const now = changes();
     openDatabase(file).close();
     assert.equal(version(db), 1008);
+    assert.equal(changes(), now, 'and opening it writes nothing');
     // A version this edition does not know is refused with the mark too.
     db.exec('PRAGMA user_version = 1010');
     assert.throws(() => openDatabase(file), /at version 10, newer than this code/);
