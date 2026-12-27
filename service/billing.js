@@ -81,12 +81,12 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
     const isOurs = page => Boolean(page.success_url?.startsWith(accountUrl));
 
     // Closes the customer's open payment pages: ours, or every one. One that fails does not leave the others open.
-    async function closeCheckouts(customer, { every = false, signal } = {}) {
+    async function closeCheckouts(customer, { every = false, signal, ask = (name, call) => call() } = {}) {
         let failure = null;
-        for (const page of await stripe.openCheckouts(customer, { signal })) {
+        for (const page of await ask('checkout sessions', () => stripe.openCheckouts(customer, { signal })) || []) {
             if (!every && !isOurs(page)) continue;
             try {
-                await stripe.expireCheckout(page.id, { signal });
+                await ask('checkout sessions', () => stripe.expireCheckout(page.id, { signal }));
             } catch (error) {
                 failure ||= error;
             }
@@ -114,25 +114,44 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
     // pending: the id of a finished page of ours whose subscription is not in the list yet, or null (Stripe makes it
     // after the payment). One that has ended is in the list. Only from the last day, so nobody waits for one that never comes. unclosed: the error, if a page
     // could not be closed. Any other error is thrown: it never means that there is nothing.
-    async function lookUp(customer, { every = false } = {}) {
+    // Before a sale (selling) a 403 is passed over, and only that: the key lacks a permission until a person mends
+    // it, and that must not close the shop. The other errors pass by themselves, or stop the new page too.
+    async function lookUp(customer, { every = false, selling = false } = {}) {
         const signal = AbortSignal.timeout(checkMs);
-        let unclosed = null;
+        const lacking = new Set();
+        const ask = async (name, call) => {
+            try {
+                return await call();
+            } catch (error) {
+                if (!selling || error.status !== 403) throw error;
+                lacking.add(name);
+                return null;
+            }
+        };
         try {
-            await closeCheckouts(customer, { every, signal });
-        } catch (error) {
-            unclosed = error;
+            let unclosed = null;
+            try {
+                await closeCheckouts(customer, { every, signal, ask });
+            } catch (error) {
+                unclosed = error;
+            }
+            const since = Math.floor((now() - 24 * HOUR) / 1000);
+            const finished = await ask('checkout sessions', () => stripe.finishedCheckouts(customer, since, { signal })) || [];
+            const subs = await ask('subscriptions', () => stripe.subscriptionsOf(customer, { signal }));
+            // Without the list, only a page that has no subscription at all is known to wait for one.
+            const waits = page => (subs ? !subs.some(sub => sub.id === page.subscription) : !page.subscription);
+            const pending = finished.find(page => isOurs(page) && waits(page))?.id || null;
+            return { subs: subs || [], pending, unclosed };
+        } finally {
+            if (lacking.size) log(`STRIPE KEY LACKS A PERMISSION (${[...lacking].join(', ')}): a second subscription cannot be prevented`);
         }
-        const finished = await stripe.finishedCheckouts(customer, Math.floor((now() - 24 * HOUR) / 1000), { signal });
-        const subs = await stripe.subscriptionsOf(customer, { signal });
-        const pending = finished.find(page => isOurs(page) && !subs.some(sub => sub.id === page.subscription))?.id || null;
-        return { subs, pending, unclosed };
     }
 
     const notePending = page => log(`payment page ${page} is finished but its subscription is not there yet: the customer was asked to wait`);
 
     // 'existing' when the customer has a subscription, 'pending' when one is on its way, else null.
     async function purchaseOf(accountId, customer) {
-        const { subs, pending, unclosed } = await lookUp(customer);
+        const { subs, pending, unclosed } = await lookUp(customer, { selling: true });
         let found = false;
         for (const sub of subs) {
             const known = isKnown.get(sub.id, accountId);

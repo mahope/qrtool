@@ -29,7 +29,8 @@ function createStripe({ secretKey, fetch = globalThis.fetch }) {
         const body = await response.json();
         if (!response.ok) {
             // Stripe's message can repeat what was sent; type and code cannot.
-            throw new Error(`Stripe ${method} ${path.split(/[/?]/)[0]}: ${response.status} ${body.error?.type} ${body.error?.code || ''}`);
+            const text = `Stripe ${method} ${path.split(/[/?]/)[0]}: ${response.status} ${body.error?.type} ${body.error?.code || ''}`;
+            throw Object.assign(new Error(text), { status: response.status });
         }
         return body;
     }

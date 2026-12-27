@@ -289,7 +289,8 @@ test('an incomplete subscription on an open page does not keep the customer from
 
 // ---------------------------------------------------------------- Stripe does not answer
 
-const FAILURES = { 401: 401, 403: 403, 429: 429, 500: 500, 503: 503, timeout: new DOMException('timed out', 'TimeoutError'), network: new TypeError('fetch failed') };
+// Not 403, which has its own tests below.
+const FAILURES = { 401: 401, 429: 429, 500: 500, 503: 503, timeout: new DOMException('timed out', 'TimeoutError'), network: new TypeError('fetch failed') };
 const STEPS = {
     'listing the pages': (method, path) => path.includes('status=open'),
     'closing a page': (method, path) => path.endsWith('/expire'),
@@ -318,6 +319,78 @@ for (const [step, isStep] of Object.entries(STEPS)) {
         }
     });
 }
+
+const LACKS = /^STRIPE KEY LACKS A PERMISSION \(([a-z, ]+)\): a second subscription cannot be prevented$/;
+const lacking = s => s.logs.map(line => LACKS.exec(line)?.[1]).filter(Boolean);
+
+test('a key without a permission does not close the shop, and every sale says so in the log', async t => {
+    for (const [step, isStep] of Object.entries(STEPS)) {
+        const { s, cookie } = await buyer(t);
+        await buy(s, cookie);
+        s.stripeFails = (method, path) => isStep(method, path) && 403;
+        for (let i = 1; i <= 2; i++) {
+            assert.equal((await buy(s, cookie, 'month')).location, PAGE, step);
+            assert.deepEqual(lacking(s), Array(i).fill(step.includes('subscriptions') ? 'subscriptions' : 'checkout sessions'), step);
+        }
+        assert.doesNotMatch(s.logs.join('\n'), /owner@|cus_|cs_/);
+    }
+    const { s, cookie } = await buyer(t);
+    await buy(s, cookie);
+    s.stripeFails = (method, path) => Object.values(STEPS).some(isStep => isStep(method, path)) && 403;
+    assert.equal((await buy(s, cookie)).location, PAGE);
+    assert.deepEqual(lacking(s), ['checkout sessions, subscriptions'], 'one line for one press');
+});
+
+test('what the key may still read is used: a running subscription or a payment on its way opens no page', async t => {
+    for (const permission of ['listing the pages', 'listing the finished pages']) {
+        const { s, cookie } = await buyer(t);
+        await buy(s, cookie);
+        const paid = s.pay(s.checkouts[0]);
+        s.stripeFails = (method, path) => STEPS[permission](method, path) && 403;
+        assert.equal((await buy(s, cookie, 'month')).location, PORTAL, permission);
+        assert.equal(lacking(s).length, 1);
+        await finish(s, [paid]);
+    }
+    const { s, cookie } = await buyer(t);
+    await buy(s, cookie);
+    s.complete(s.checkouts[0]);
+    s.stripeFails = (method, path) => path.startsWith('subscriptions?') && 403;
+    assert.equal((await buy(s, cookie)).status, 409);
+    s.makeSubscription(s.checkouts[0]).status = 'canceled';
+    assert.equal((await buy(s, cookie)).location, PAGE, 'a page that has its subscription is not a payment on its way');
+});
+
+test('a missing permission does not hide another error, in either order', async t => {
+    for (const forbidden of ['cs_1', 'cs_newer']) {
+        const { s, cookie } = await buyer(t);
+        await buy(s, cookie);
+        s.checkouts.push({ ...s.checkouts[0], id: 'cs_newer' });
+        s.stripeFails = (method, path) => path.endsWith('/expire') && (path.includes(`${forbidden}/`) ? 403 : 500);
+        assert.equal((await buy(s, cookie)).status, 503);
+        assert.equal(newPages(s), 1);
+    }
+});
+
+test('a key that may not make the customer or the page is an error', async t => {
+    for (const forbidden of ['customers', 'checkout/sessions']) {
+        const { s, cookie } = await buyer(t);
+        s.stripeFails = (method, path) => method === 'POST' && path === forbidden && 403;
+        assert.equal((await buy(s, cookie)).status, 503, forbidden);
+        assert.deepEqual(lacking(s), []);
+    }
+});
+
+test('a key without a permission never costs an account that may have paid', async t => {
+    for (const [step, isStep] of Object.entries(STEPS)) {
+        for (const failure of [403, ...Object.values(FAILURES)]) {
+            const { s, cookie } = await buyer(t);
+            await buy(s, cookie);
+            s.stripeFails = (method, path) => isStep(method, path) && failure;
+            assert.equal((await s.request('/konto/slet', { cookie, data: { confirm: '1' } })).status, 500, `${step}: ${failure}`);
+            assert.equal(s.db.prepare('SELECT count(*) AS n FROM accounts').get().n, 1);
+        }
+    }
+});
 
 test('an answer without a list is not read as "no subscription"', async t => {
     const { s, cookie } = await buyer(t);
@@ -460,7 +533,7 @@ test('when Stripe tells about a subscription, a page left from before is closed'
 });
 
 test('a left page that cannot be closed costs neither the event nor the access, and nobody waits for it', async t => {
-    for (const failure of Object.values(FAILURES)) {
+    for (const failure of [403, ...Object.values(FAILURES)]) {
         const { s, cookie } = await buyer(t);
         await buy(s, cookie);
         const paid = s.pay(s.checkouts[0]);

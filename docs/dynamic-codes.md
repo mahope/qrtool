@@ -111,6 +111,10 @@ has nothing to ask about.
 
 - An error, a timeout or a page that cannot be closed never counts as "no subscription". No page is opened, the
   customer is told that no new subscription was started, and the log says `payment page not opened: ...`. Pressing again later is safe.
+- One error is passed over: 403, which is a key without the permission. It lasts until a person mends the key, so it must not
+  close the shop. Only that question is skipped, the other answers still count, and each time the log says
+  `STRIPE KEY LACKS A PERMISSION (checkout sessions): a second subscription cannot be prevented`. The key needs Checkout Sessions: write and
+  Subscriptions: read. A 403 when the customer or the page is made is still an error, and one while an account is deleted keeps the account.
 - Stripe makes the subscription [after the payment](https://docs.stripe.com/changelog/basil/2025-03-31/checkout-legacy-subscription-upgrade).
   A finished page of ours whose subscription is not in the list is a payment on its way: no page is opened, the customer is told not to pay again,
   the account is not deleted, and the log says `payment page cs_... is finished but its subscription is not there yet`. It counts for a day, so nobody waits longer for one that never comes.
@@ -121,7 +125,7 @@ has nothing to ask about.
   says `payment pages left open beside a running subscription`; they can be paid until they are 31 minutes old.
 - If two run anyway, the log says `one account has 2 running subscriptions: sub_..., sub_...` once, when the second one becomes
   known here. Two that were already known when this was deployed are not reported. The account page
-  shows only one of them. One of the two can be another product's (look its price up first). Nothing is cancelled or refunded by itself: do it by hand, for all but one.
+  shows only one of them. One of the two can be another product's (look its price up first: at Stripe for `sub_...`, at RevenueCat or in the store for `rc:...`). Nothing is cancelled or refunded by itself: do it by hand, for all but one.
 - At every start the log says `one subscription per account: open payment pages are closed ...`.
 
 Before an account is deleted, its open Checkout sessions are closed and Stripe is asked for
