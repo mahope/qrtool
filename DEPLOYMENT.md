@@ -117,9 +117,10 @@ Mellem de to kommandoer giver tjenesten plads til backuppen. Imens virker de try
 
 Med rækkefølgen `stop-first` svarer hverken konto, køb eller trykte koder, mens containeren skiftes. Med `start-first` kører to containere samtidig, og det er kun sikkert, når **den nye** er en udgave med `service/one-writer.js`: den læser kun, til den gamle er væk. Regler:
 
-- Udrul aldrig `44c11656`, `fef4a465` eller en anden udgave uden `one-writer.js` med `start-first`, når der allerede kører en af dem. Begge ville skrive.
-- Kører udgaven med `one-writer.js`, starter ingen anden udgave ved siden af den. Udrulningen fejler, og den kørende fortsætter. Næste udrulning kræver altså `stop-first`.
-- Byg heller ikke `44c11656` eller `fef4a465`, mens en container af den slags kører, og mens udrulningen står på pause. Images hedder `<app>:latest`, så en container, som Swarm genstarter, får det, der sidst blev bygget.
+- Udrul aldrig `44c11656`, `fef4a465` eller en anden udgave uden `one-writer.js` med `start-first`, **heller ikke når kun den nye kører**. Er det sket, så stop appen helt, og se, at ingen container kører, før du udruller igen.
+- Kører udgaven med `one-writer.js`, kan ingen anden udgave skrive ved siden af den. Udrulningen fejler, og den kørende fortsætter, men kun så længe den lever: Swarm prøver den afviste igen og erstatter også den kørende med den, hvis den stopper. Er den afviste en gammel udgave, kan to gamle så skrive samtidig, til nogen griber ind. Hver udrulning efter skiftet kræver derfor `stop-first`.
+- Gør kun én ting ad gangen, og vent, til præcis én container kører, før du gør det næste. Tryk aldrig på `Reload`, mens en udrulning er i gang, og aldrig på `Start` lige efter `Stop`. Begge dele kan give to containere i op til 10 sekunder.
+- Byg heller ikke `44c11656` eller `fef4a465`, mens en container af den slags kører, eller mens en udrulning står på pause. Images hedder `<app>:latest`, så en container, som Swarm genstarter, får det, der sidst blev bygget.
 - Ryd aldrig `updateConfigSwarm`. Er feltet tomt, bruger Dokploy `start-first` med `rollback`.
 - `FailureAction` skal være `pause`, mens rækkefølgen er `start-first`. Med `rollback` kan Swarm starte en ny container med den gamle udgave, mens den gamle container er ved at lukke, og så er der to skrivere i op til 10 sekunder.
 
@@ -135,7 +136,7 @@ Felterne er `Order` og `FailureAction` i `updateConfigSwarm` (Update Config unde
 
 **Tilbage til `44c11656`.** Databasen er stadig version 8, så intet skal gendannes. Se først, hvilke containere der kører:
 
-- **Præcis én, og det er den nye** (loggen siger `this process has it alone and writes`, og udrulningen står ikke på pause): lad den køre. Se, at `Order` er `stop-first` og `FailureAction` er `pause`, og byg og udrul så `44c11656`. Koderne virker, mens der bygges, og er kun nede, mens containeren skiftes. Den nye har databasen alene, så den gamle kan først starte, når den nye er væk.
+- **Præcis én, og det er den nye** (loggen siger `this process has it alone and writes`, og udrulningen står ikke på pause): lad den køre. Se, at `Order` er `stop-first` og `FailureAction` er `pause`, og byg og udrul så `44c11656`. Er `Order` ikke `stop-first`, må du ikke udrulle. Koderne virker, mens der bygges, og er kun nede, mens containeren skiftes. Den nye har databasen alene, så den gamle kan først starte, når den nye er væk.
 - **Alt andet** (en gammel container kører også, udrulningen står på pause, eller du er i tvivl): stop appen helt, og se, at ingen container kører. Byg og udrul først derefter `44c11656`. Koderne er nede under hele byggeriet. Ellers kan to gamle komme til at skrive samtidig.
 
 **Fejler en udrulning med `stop-first` og `pause`, går intet tilbage af sig selv.** Den gamle container er stoppet, før den nye starter. Swarm prøver kun den nye igen. Så længe er alt nede, **også de trykte koder**. Hav derfor den sidste udgave, der virkede, klar som en gren eller et commit, før du udruller, og bliv ved, til `/health` svarer `ok`. Svarer den ikke inden for to minutter:
