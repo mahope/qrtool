@@ -100,11 +100,13 @@ function start(lock) {
         server.closeIdleConnections();
     };
     writer.start();
-    if (!server.listening) listen(`Stripe ${config.stripe.live ? 'live' : 'test'} mode, purchases in the app ${store ? `on${config.revenuecat.sandbox ? ' with sandbox' : ''}` : 'off'}`);
+    listen(`Stripe ${config.stripe.live ? 'live' : 'test'} mode, purchases in the app ${store ? `on${config.revenuecat.sandbox ? ' with sandbox' : ''}` : 'off'}`);
 }
 
 function listen(about) {
-    server.listen(config.port, () => log(`listening on ${config.port}, ${about}`));
+    const said = () => log(`listening on ${config.port}, ${about}`);
+    if (server.listening) said();
+    else server.listen(config.port, said);
 }
 
 const LOOK_MS = 250;
