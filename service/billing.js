@@ -78,11 +78,13 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
         return result;
     }
 
+    const isOurs = page => Boolean(page.success_url?.startsWith(accountUrl));
+
     // Closes the customer's open payment pages: ours, or every one. One that fails does not leave the others open.
     async function closeCheckouts(customer, { every = false, signal } = {}) {
         let failure = null;
         for (const page of await stripe.openCheckouts(customer, { signal })) {
-            if (!every && !page.success_url?.startsWith(accountUrl)) continue;
+            if (!every && !isOurs(page)) continue;
             try {
                 await stripe.expireCheckout(page.id, { signal });
             } catch (error) {
@@ -107,29 +109,43 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
         }).catch(error => log(`payment pages left open beside a running subscription: ${error.message}`)));
     }
 
-    // Whether the customer already has a subscription, as Stripe knows it, once no open page can start one.
-    // The order matters: a page paid a moment ago cannot be closed, and its subscription is then found. An
-    // error is never "no": it is thrown, unless a subscription is found anyway.
-    async function hasSubscription(accountId, customer) {
+    // What Stripe knows about the customer, once no open page can start a subscription. The order matters: a page paid
+    // a moment ago cannot be closed, but is then among the finished ones or its subscription is in the list.
+    // pending: one of our pages is finished, and Stripe has not made its subscription yet (it does so after the
+    // payment). Only from the last day, so nobody waits for one that never comes. unclosed: the error, if a page
+    // could not be closed. Any other error is thrown: it never means that there is nothing.
+    async function lookUp(customer, { every = false } = {}) {
         const signal = AbortSignal.timeout(checkMs);
-        let failure = null;
+        let unclosed = null;
         try {
-            await closeCheckouts(customer, { signal });
+            await closeCheckouts(customer, { every, signal });
         } catch (error) {
-            failure = error;
+            unclosed = error;
         }
-        let found = false;
-        for (const sub of await stripe.subscriptionsOf(customer, { signal })) {
-            const unfinished = !FINISHED.includes(sub.status) && sub.items.data.some(item => planOf(item.price.id));
-            // Also one that we knew and that ended when its page was closed.
-            if (unfinished || isKnown.get(sub.id, accountId)) saveSubscription(accountId, sub);
-            found ||= unfinished;
-        }
-        if (failure && !found) throw failure;
-        return found;
+        const finished = await stripe.finishedCheckouts(customer, Math.floor((now() - 24 * HOUR) / 1000), { signal });
+        const pending = finished.some(page => isOurs(page) && !page.subscription);
+        return { subs: await stripe.subscriptionsOf(customer, { signal }), pending, unclosed };
     }
 
-    // The new page's url, or the customer whose subscription exists already. Null when the account was deleted or
+    // 'existing' when the customer has a subscription, 'pending' when one is on its way, else null.
+    async function purchaseOf(accountId, customer) {
+        const { subs, pending, unclosed } = await lookUp(customer);
+        let found = false;
+        for (const sub of subs) {
+            const known = isKnown.get(sub.id, accountId);
+            // One we know counts on any price: ours can have been replaced since it was bought.
+            const unfinished = !FINISHED.includes(sub.status) && (known || sub.items.data.some(item => planOf(item.price.id)));
+            // Also one that we knew and that has ended.
+            if (unfinished || known) saveSubscription(accountId, sub);
+            found ||= Boolean(unfinished);
+        }
+        if (found) return 'existing';
+        if (pending) return 'pending';
+        if (unclosed) throw unclosed;
+        return null;
+    }
+
+    // The url of the new page. Or found, 'existing' or 'pending', and the customer: then there is no new page. Null when the account was deleted or
     // given free access while this waited its turn, or has a store subscription.
     async function startCheckout(accountId, plan) {
         const account = byId.get(accountId);
@@ -140,7 +156,8 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
         if (unfinishedIn(accountId, 'store') || isFree(accountId)) return null;
         let customer = account.stripe_customer_id;
         if (customer) {
-            if (await hasSubscription(accountId, customer)) return { existing: customer };
+            const found = await purchaseOf(accountId, customer);
+            if (found) return { found, customer };
         } else {
             // The key makes two quick clicks end up with the same customer.
             const created = await stripe.createCustomer({
@@ -180,14 +197,16 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
         if (!exists()) return null;
         const customer = byId.get(accountId).stripe_customer_id;
         let unused = false;
+        let pending = false;
         if (customer) {
-            await closeCheckouts(customer, { every: true });
-            const subs = await stripe.subscriptionsOf(customer);
-            unused = subs.length === 0;
-            for (const sub of subs.filter(({ status }) => !FINISHED.includes(status))) await syncSubscription(sub.id);
+            const found = await lookUp(customer, { every: true });
+            if (found.unclosed) throw found.unclosed;
+            ({ pending } = found);
+            unused = found.subs.length === 0;
+            for (const sub of found.subs.filter(({ status }) => !FINISHED.includes(status))) await syncSubscription(sub.id);
         }
         await syncStore(accountId);
-        const blocker = exists() ? deleteBlocker(accountId) : null;
+        const blocker = exists() ? deleteBlocker(accountId) || (pending ? 'deletePaymentPending' : null) : null;
         if (blocker) return blocker;
         const mine = exists();
         remove();

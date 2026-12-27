@@ -124,7 +124,102 @@ test('every open page is closed, also when Stripe needs several answers to list 
     assert.deepEqual(statuses(s), ['expired', 'expired', 'open', 'expired', 'expired', 'open'], 'the other product\'s page and the new one are open');
 });
 
+test('paid, and Stripe has not made the subscription yet: no new page, and the customer is told not to pay again', async t => {
+    for (const [lang, told] of [['da', /Betal ikke igen\..*Der er ikke åbnet en ny betaling med dette tryk/], ['en', /Do not pay again\..*No new payment was opened when you pressed this time/]]) {
+        const s = await startService(t);
+        const cookie = await s.login('owner@example.com', lang);
+        await buy(s, cookie, 'year');
+        const [page] = s.checkouts;
+        s.complete(page);
+        const before = { ...s.db.prepare('SELECT start_requested_at, start_plan FROM accounts').get() };
+        s.time += MINUTE;
+        for (let i = 0; i < 2; i++) {
+            const answer = await buy(s, cookie, 'month');
+            assert.equal(answer.status, 409);
+            assert.match(answer.text, told);
+            assert.match(answer.text, /href="\/konto"/);
+        }
+        assert.equal(newPages(s), 1);
+        assert.deepEqual({ ...s.db.prepare('SELECT start_requested_at, start_plan FROM accounts').get() }, before);
+        const sub = s.makeSubscription(page);
+        assert.equal((await buy(s, cookie, 'month')).location, PORTAL, 'as soon as it is there');
+        await finish(s, [sub]);
+    }
+});
+
+test('a page paid while it is being closed, and no subscription yet: the same message', async t => {
+    const { s, cookie } = await buyer(t);
+    await buy(s, cookie);
+    s.beforeStripe = path => { if (path.endsWith('/expire')) s.complete(s.checkouts[0]); };
+    const answer = await buy(s, cookie, 'month');
+    assert.equal(answer.status, 409);
+    assert.match(answer.text, /Din betaling er ved at blive gjort færdig/);
+    s.beforeStripe = null;
+    await finish(s, [s.makeSubscription(s.checkouts[0])]);
+});
+
+test('an account is not deleted while a payment is on its way', async t => {
+    const { s, cookie } = await buyer(t);
+    await buy(s, cookie);
+    s.complete(s.checkouts[0]);
+    const remove = () => s.request('/konto/slet', { cookie, data: { confirm: '1' } });
+    const answer = await remove();
+    assert.equal(answer.status, 409);
+    assert.match(answer.text, /Kontoen er ikke slettet\. Du har gennemført en betaling/);
+    const token = await s.appLogin();
+    assert.equal((await s.api('DELETE', '/account?confirm=1', { token })).json.error.code, 'delete_payment_pending');
+    s.makeSubscription(s.checkouts[0]).status = 'canceled';
+    assert.equal((await remove()).status, 303);
+});
+
+test('an account is not deleted while a page of it cannot be closed', async t => {
+    const { s, cookie } = await buyer(t);
+    await buy(s, cookie);
+    const remove = () => s.request('/konto/slet', { cookie, data: { confirm: '1' } });
+    s.stripeFails = (method, path) => path.endsWith('/expire') && 500;
+    assert.equal((await remove()).status, 500);
+    s.stripeFails = null;
+    assert.equal((await remove()).status, 303);
+});
+
 // ---------------------------------------------------------------- the sale goes on
+
+test('a finished page stops nobody when it has its subscription, is not ours or is a day old', async t => {
+    const cases = {
+        'bought and cancelled the same day': s => { s.pay(s.checkouts[0]).status = 'canceled'; },
+        'another product': s => s.checkouts.push({ ...foreignPage(s), status: 'complete', subscription: null }),
+        'a day old': s => {
+            s.complete(s.checkouts[0]);
+            s.time += 24 * 60 * MINUTE + 1000;
+        }
+    };
+    for (const [name, prepare] of Object.entries(cases)) {
+        const { s, cookie } = await buyer(t);
+        await buy(s, cookie);
+        prepare(s);
+        assert.equal((await buy(s, cookie)).location, PAGE, name);
+    }
+});
+
+test('a subscription we know counts, also when its price is no longer one of ours', async t => {
+    const { s, cookie } = await buyer(t);
+    await buy(s, cookie);
+    const paid = s.pay(s.checkouts[0]);
+    paid.items.data[0].price.id = 'price_before';
+    // The press waits in the queue behind the event about its own purchase.
+    const held = Promise.withResolvers();
+    s.beforeStripe = path => path === `subscriptions/${paid.id}` && held.promise;
+    const event = announce(s, paid);
+    while (!s.stripeCalls.some(call => call.path === `subscriptions/${paid.id}`)) await new Promise(setImmediate);
+    const { checkout } = s.billing;
+    s.billing.checkout = (...args) => {
+        const answer = checkout(...args);
+        held.resolve();
+        return answer;
+    };
+    assert.equal((await buy(s, cookie, 'month')).location, PORTAL);
+    await event;
+});
 
 test('the first purchase asks Stripe for nothing more than before', async t => {
     const { s, cookie } = await buyer(t);
@@ -166,10 +261,10 @@ test('an unfinished subscription of any kind on our prices leads to the portal, 
     }
 });
 
-test('a refused card does not keep the customer from trying again on a new page', async t => {
+test('an incomplete subscription on an open page does not keep the customer from a new page', async t => {
     const { s, cookie } = await buyer(t);
     await buy(s, cookie);
-    await announce(s, s.refuseCard(s.checkouts[0]));
+    await announce(s, s.leaveIncomplete(s.checkouts[0]));
     await s.billing.settled();
     assert.deepEqual(statuses(s), ['open'], 'the customer may be typing another card');
     assert.equal((await buy(s, cookie, 'month')).location, PAGE);
@@ -182,8 +277,9 @@ test('a refused card does not keep the customer from trying again on a new page'
 
 const FAILURES = { 401: 401, 403: 403, 429: 429, 500: 500, 503: 503, timeout: new DOMException('timed out', 'TimeoutError'), network: new TypeError('fetch failed') };
 const STEPS = {
-    'listing the pages': (method, path) => method === 'GET' && path.startsWith('checkout/'),
+    'listing the pages': (method, path) => path.includes('status=open'),
     'closing a page': (method, path) => path.endsWith('/expire'),
+    'listing the finished pages': (method, path) => path.includes('status=complete'),
     'listing the subscriptions': (method, path) => path.startsWith('subscriptions?')
 };
 
@@ -217,10 +313,20 @@ test('an answer without a list is not read as "no subscription"', async t => {
     assert.equal(newPages(s), 1);
 });
 
+test('a list that never ends is an error, not the part of it that was read', async t => {
+    const { s, cookie } = await buyer(t);
+    await buy(s, cookie);
+    s.subscriptions.set('sub_x', subscription(s));
+    for (let i = 0; i < 12; i++) s.subscriptions.set(`sub_${i}`, subscription(s, { id: `sub_${i}`, status: 'canceled' }));
+    s.stripePageSize = 1;
+    assert.equal((await buy(s, cookie)).status, 503);
+    assert.equal(newPages(s), 1);
+});
+
 test('a page that Stripe will not close, because the payment is under way, opens no other', async t => {
     const { s, cookie } = await buyer(t);
     await buy(s, cookie);
-    s.checkouts[0].processing = true;
+    s.checkouts[0].processing = true; // Stripe says "open" and refuses to close it
     assert.equal((await buy(s, cookie)).status, 503);
     await finish(s);
 });
@@ -249,7 +355,7 @@ test('the message is in the customer\'s language, also when it is the payment pa
     assert.match((await s.request('/konto', { cookie })).text, /Yearly, DKK 199/, 'the subscription found on the way is kept');
 });
 
-test('a Stripe that hangs holds the queue for the time of the check, and no page is opened after it', async t => {
+test('a Stripe that hangs holds the queue for the time of the check, and no page is opened after it', { timeout: 5000 }, async t => {
     const { s, cookie } = await buyer(t, {}, { checkMs: 50 });
     await buy(s, cookie);
     s.beforeStripe = () => new Promise(() => {});
@@ -257,6 +363,18 @@ test('a Stripe that hangs holds the queue for the time of the check, and no page
     assert.equal((await buy(s, cookie)).status, 503);
     assert.equal(newPages(s), 1);
     assert.ok(s.stripeCalls.length - before <= 2, 'the second question has no time left');
+});
+
+test('the time of the check is for all the questions together', async t => {
+    for (const path of ['/konto/abonnement', '/konto/slet']) {
+        const { s, cookie } = await buyer(t, {}, { checkMs: 250 });
+        await buy(s, cookie);
+        s.beforeStripe = () => new Promise(resolve => { setTimeout(resolve, 70); }); // only the last question is too late
+        const answer = await s.request(path, { cookie, data: { plan: 'year', start: '1', confirm: '1' } });
+        assert.ok(answer.status >= 500, path);
+        assert.equal(newPages(s), 1);
+        assert.equal(s.db.prepare('SELECT count(*) AS n FROM accounts').get().n, 1);
+    }
 });
 
 // ---------------------------------------------------------------- purchases in the app, and pages that are left
@@ -369,10 +487,10 @@ test('two subscriptions at Stripe are reported when the second becomes known, by
     assert.equal(warnings(late.s).length, 1);
 });
 
-test('refused cards are not reported as subscriptions', async t => {
+test('an incomplete subscription is not reported as a running one', async t => {
     const { s, cookie } = await buyer(t);
     await buy(s, cookie);
-    await announce(s, s.refuseCard(s.checkouts[0]));
+    await announce(s, s.leaveIncomplete(s.checkouts[0]));
     s.subscriptions.set('sub_x', subscription(s));
     await announce(s, { id: 'sub_x' });
     assert.deepEqual(warnings(s), []);
@@ -387,6 +505,6 @@ test('deleting the account closes every page, and nothing is asked about it afte
     assert.equal((await s.request('/konto/slet', { cookie, data: { confirm: '1' } })).status, 303);
     await s.billing.settled();
     assert.deepEqual(statuses(s), ['expired', 'expired']);
-    assert.equal(callsOf(s).filter(call => call === 'GET checkout/sessions').length, 1);
+    assert.equal(callsOf(s).filter(call => call === 'GET checkout/sessions').length, 2, 'the open and the finished ones, once');
     assert.ok(!s.logs.some(line => /left open/.test(line)));
 });

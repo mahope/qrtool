@@ -54,6 +54,7 @@ function createStripe({ secretKey, fetch = globalThis.fetch }) {
         paymentsOf: customer => call('GET', `payment_intents?${new URLSearchParams({ customer, limit: 1 })}`),
         createCheckout: params => call('POST', 'checkout/sessions', params),
         openCheckouts: (customer, options) => listAll('checkout/sessions', { customer, status: 'open' }, options),
+        finishedCheckouts: (customer, since, options) => listAll('checkout/sessions', { customer, status: 'complete', 'created[gte]': since }, options),
         expireCheckout: (id, options) => call('POST', `checkout/sessions/${encodeURIComponent(id)}/expire`, null, options),
         createPortal: params => call('POST', 'billing_portal/sessions', params),
         subscriptionsOf: (customer, options) => listAll('subscriptions', { customer, status: 'all' }, options),

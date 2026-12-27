@@ -258,7 +258,7 @@ test('an account that has paid is kept although the webhook has not arrived', as
     const s = await startService(t);
     const cookie = await s.login('owner@example.com');
     await s.request('/konto/abonnement', { cookie, data: { plan: 'year', start: '1' } });
-    s.checkouts[0].status = 'complete';
+    Object.assign(s.checkouts[0], { status: 'complete', subscription: 'sub_1' });
     s.subscriptions.set('sub_1', {
         id: 'sub_1', customer: 'cus_1', status: 'active', cancel_at: null, cancel_at_period_end: false,
         items: { data: [{ price: { id: 'price_year' }, current_period_end: s.time / 1000 + 86400 }] }

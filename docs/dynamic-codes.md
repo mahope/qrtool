@@ -104,16 +104,19 @@ sends it within 10 minutes.
 
 **One subscription per account.** The database only learns of a purchase from the webhook, and a payment page can be
 paid for 31 minutes. So before a new page is opened for a customer Stripe already has, the service closes the open
-pages whose `success_url` is on our account page, and then asks Stripe for the customer's subscriptions, in that order: a page
-paid a moment ago cannot be closed, and its subscription is then in the list. An unfinished one on our two prices is stored,
-and the customer goes to the portal. Another product's pages and prices are left alone and stop nothing. A first purchase
+pages whose `success_url` is on our account page, and then asks Stripe for the pages finished within a day and for the
+customer's subscriptions, in that order: a page paid a moment ago cannot be closed, but is then found in one of the two lists. An
+unfinished subscription on our two prices, or one we know, is stored, and the customer goes to the portal. Another product's pages and prices are left alone and stop nothing. A first purchase
 has nothing to ask about.
 
 - An error, a timeout or a page that cannot be closed never counts as "no subscription". No page is opened, the
   customer is told that no new subscription was started, and the log says `payment page not opened: ...`. Pressing again later is safe.
+- Stripe makes the subscription [after the payment](https://docs.stripe.com/changelog/basil/2025-03-31/checkout-legacy-subscription-upgrade).
+  A finished page of ours without one is a payment on its way: no page is opened, the customer is told not to pay again,
+  and the account is not deleted. It counts for a day, so nobody waits longer for one that never comes.
 - All these questions together have 10 seconds, because other purchases and events wait in the same queue.
-- A refused card leaves an `incomplete` subscription at Stripe while its page stays open. Closing the page
-  [ends it](https://docs.stripe.com/billing/subscriptions/overview), so the customer gets a new page and not the portal.
+- A refused card leaves nothing behind in our API version. Should there be an `incomplete` subscription on an open page anyway, closing the page
+  [ends it](https://docs.stripe.com/billing/subscriptions/overview), so the customer gets a new page. One that is still there sends the customer to the portal.
 - When a subscription becomes known, from Stripe or from the app, pages left open are closed in the background. If that fails, the log
   says `payment pages left open beside a running subscription`; they can be paid until they are 31 minutes old.
 - If two run anyway, the log says `one account has 2 running subscriptions: sub_..., sub_...` once. The account page
@@ -425,7 +428,7 @@ before login. The codes:
 | 401 | `unauthorized`: the token is missing, expired or logged out |
 | 403 | `need_subscription`, `blocked_notice`, `delete_blocked` |
 | 404 | `not_found`, also for another account's code, and for `/links/check` or a way to log in when it is off |
-| 409 | `use_mail`: the error also has `email` and `link`, see [Password, Google and Apple](#password-google-and-apple); `max_reached`, `delete_account_first`, `delete_store_first`, `nothing_to_manage` |
+| 409 | `use_mail`: the error also has `email` and `link`, see [Password, Google and Apple](#password-google-and-apple); `max_reached`, `delete_account_first`, `delete_store_first`, `delete_payment_pending`, `nothing_to_manage` |
 | 410 | `code_expired`, `handoff_expired` |
 | 413, 500 | `error` |
 | 429 | `too_many`, `too_many_codes`, `too_many_passwords`, `already_sent`, `still_sending` |

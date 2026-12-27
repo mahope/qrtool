@@ -90,19 +90,20 @@ async function startService(t, env = {}, { linkDeadlineMs = 30000, checkMs, maxK
         if (pathname === '/billing_portal/sessions') return { url: 'https://billing.stripe.com/p/test' };
         if (pathname === '/checkout/sessions' && method === 'POST') {
             s.checkouts.push({
-                id: `cs_${s.checkouts.length + 1}`, status: 'open', customer: params.customer, success_url: params.success_url,
+                id: `cs_${s.checkouts.length + 1}`, status: 'open', customer: params.customer, success_url: params.success_url, created: Math.floor(s.time / 1000), subscription: null,
                 expires_at: Number(params.expires_at), price: params['line_items[0][price]']
             });
             return { url: 'https://checkout.stripe.com/c/test' };
         }
         if (pathname === '/checkout/sessions') {
-            return listOf(s.checkouts.filter(page => statusOf(page) === searchParams.get('status')), searchParams);
+            const since = Number(searchParams.get('created[gte]'));
+            return listOf(s.checkouts.filter(page => statusOf(page) === searchParams.get('status') && !(page.created < since)), searchParams);
         }
         const [, expiring] = /^\/checkout\/sessions\/(\w+)\/expire$/.exec(pathname) || [];
         if (expiring) {
             const page = s.checkouts.find(({ id }) => id === expiring);
             if (!page || statusOf(page) !== 'open' || page.processing) return null;
-            // Closing a page also ends the subscription that a refused card left on it.
+            // Closing a page also ends an incomplete subscription on it.
             if (page.attempt) page.attempt.status = 'incomplete_expired';
             return Object.assign(page, { status: 'expired' });
         }
@@ -220,23 +221,29 @@ async function startService(t, env = {}, { linkDeadlineMs = 30000, checkMs, maxK
         return s.event('customer.subscription.updated', { id: sub.id });
     };
 
-    // The customer pays on an open payment page. Null when Stripe would refuse it. The event is not sent.
-    s.pay = page => {
-        if (!page || statusOf(page) !== 'open') return null;
+    // The customer pays on an open payment page: false when Stripe would refuse it. In our API version the
+    // subscription is made after that, so there is a moment with a finished page and no subscription.
+    s.complete = page => {
+        if (!page || statusOf(page) !== 'open') return false;
+        page.status = 'complete';
+        return true;
+    };
+    s.makeSubscription = (page, status = 'active') => {
         const sub = page.attempt || {
             id: `sub_of_${page.id}`, customer: page.customer, cancel_at: null, cancel_at_period_end: false,
             items: { data: [{ price: { id: page.price }, current_period_end: s.time / 1000 + 365 * 86400 }] }
         };
-        sub.status = 'active';
-        page.status = 'complete';
+        sub.status = status;
+        page.subscription = sub.id;
         s.subscriptions.set(sub.id, sub);
         return sub;
     };
-    // The card is refused: the page stays open for another card, and Stripe keeps an unpaid subscription for it.
-    s.refuseCard = page => {
-        const sub = s.pay(page);
-        sub.status = 'incomplete';
-        return Object.assign(page, { status: 'open', attempt: sub }).attempt;
+    // Both at once. Null when the page cannot be paid. The event is not sent.
+    s.pay = page => (s.complete(page) ? s.makeSubscription(page) : null);
+    // A refused card leaves nothing at Stripe since API version 2025-03-31. Before that it left this on the open page.
+    s.leaveIncomplete = page => {
+        page.attempt = s.makeSubscription(page, 'incomplete');
+        return page.attempt;
     };
 
     s.subscriber = async (email = 'owner@example.com') => {
