@@ -160,8 +160,10 @@ test('one writer: when it never gets the database, a monitor hears it, and a sto
     writer.count('aaaaaaa', '2027-01-15');
     const waiting = s.request('/');
     await wait(50);
+    const stopped = performance.now();
     writer.stop();
     assert.equal((await waiting).status, 503);
+    assert.ok(performance.now() - stopped < 3000, 'at once, not when its time is up');
     assert.match(s.logs.at(-1), /1 scans are not saved/);
 });
 
@@ -180,7 +182,7 @@ test('one writer: scans that cannot be saved at once are saved by the next maint
 });
 
 test('one writer: the backup is let in when everything under way has ended, and only then', async t => {
-    const { s, other, writer, file } = await besideAnother(t, { drainMs: 400, lendMs: 400 });
+    const { s, other, writer, file } = await besideAnother(t, { drainMs: 400, lendMs: 1500 });
     other.close();
     writer.start();
     const canRead = () => {
@@ -195,7 +197,7 @@ test('one writer: the backup is let in when everything under way has ended, and 
     let end;
     let rounds = 0;
     const round = () => { rounds += 1; return new Promise(resolve => { end = resolve; }); };
-    writer.work(round);
+    writer.work(round).then(() => writer.work(round)); // the second in the moment the first ends
     await wait(10);
     const lent = writer.lend(parent.pid);
     await assert.rejects(writer.lend(parent.pid), /cannot be read by the backup now/);
@@ -208,10 +210,12 @@ test('one writer: the backup is let in when everything under way has ended, and 
     assert.equal(canRead(), true);
     assert.throws(() => s.db.exec('DELETE FROM accounts'), /readonly/);
     // It ends with the process that asked, long before the limit.
+    await wait(400);
+    assert.equal(canRead(), true, 'as long as the backup may need it');
     const at = performance.now();
     parent.kill();
     await until(() => writer.writes());
-    assert.ok(performance.now() - at < 350);
+    assert.ok(performance.now() - at < 800);
     assert.equal(canRead(), false);
 
     // With a limit, for somebody who types the command in a shell that stays open.
@@ -308,8 +312,14 @@ test('one writer: 44c11656 beside this edition, before, during and after the cha
     await next.healthy();
     assert.equal(await next.get('/k/aaaaaaa'), 302);
     if (hasLocks) assert.deepEqual(locksOn(file).write, []);
+    // A command given meanwhile waits like everything else.
+    const command = spawn('sh', ['-c', 'node service/admin.js flag bbbbbbb Under vurdering'], { cwd: ROOT, env: next.env, stdio: 'ignore' });
+    const ended = once(command, 'close');
+    await wait(1000);
+    assert.equal(command.exitCode, null);
     assert.equal(await old.stop(), 0);
     await next.writes();
+    assert.equal((await ended)[0], 0);
     assert.equal(await next.get('/k/aaaaaaa'), 302);
 
     // Back to the old one while the order is still start-first: it never becomes healthy.
@@ -352,6 +362,7 @@ test('one writer: the schedule of the night works, and the lock is there after e
     const alone = () => { if (hasLocks) assert.deepEqual(locksOn(file), { read: [], write: [one.child.pid] }); };
     await until(() => /rehearsal of version 9: (PASSED|NOT HELD)/.test(one.log), one.log);
     alone();
+    assert.match(one.log, /accounts with more than one running subscription: 0/);
     const command = /```sh\n(node service\/admin\.js compact;.*)\n```/.exec(fs.readFileSync(path.join(ROOT, 'DEPLOYMENT.md'), 'utf8'))[1].replaceAll('/data/', `${dir}/`);
     const night = one.shell(command);
     assert.equal(night.status, 0, night.stdout + night.stderr);
