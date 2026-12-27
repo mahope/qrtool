@@ -2,6 +2,7 @@
 'use strict';
 
 // Run inside the container: node service/admin.js <command>
+const crypto = require('node:crypto');
 const readline = require('node:readline');
 
 const { createAccounts } = require('./accounts');
@@ -13,7 +14,7 @@ const { createMailer } = require('./mailer');
 const mails = require('./mails');
 const { createRevenueCat } = require('./revenuecat');
 const { withoutReviewMail } = require('./review');
-const { within } = require('./safety');
+const { forgetWarnings, samePage, within } = require('./safety');
 const { createStoreDeletions } = require('./store-deletions');
 const { strings } = require('./strings');
 const { createStripe } = require('./stripe');
@@ -21,9 +22,9 @@ const { createStripe } = require('./stripe');
 const USAGE = `Commands:
   reports                        open reports
   show <slug>                    one code with its reports and who to answer
-  flag <slug> <reason>           show visitors a warning first
-  block <slug> <reason>          stop the code and mail the owner the reason
-  release <slug>                 lift a warning or a block for the current target
+  flag <slug> <mark> <reason>    show visitors a warning first; show prints the mark of the address
+  block <slug> <mark> <reason>   stop the code and mail the owner the reason
+  release <slug> <mark>          lift a warning or a block; the mark can also be that of an earlier warning
   handled <report id>            close a report without action
   withdrawals                    withdrawals from the contract that are not handled
   withdrawal <id>                who sent it and when
@@ -132,6 +133,10 @@ async function freeAccess(db, options, { config, billing, print, input, now }) {
     if (flag === '--off' && !billing.hasAccess(account.id)) print('The printed codes still work, but the owner cannot edit them or see scans. No mail is sent about it');
 }
 
+// Stands for the address a person has looked at. The address itself is the owner's own text and does
+// not belong on a command line.
+const markOf = target => crypto.createHash('sha256').update(target).digest('hex').slice(0, 16);
+
 async function run(db, [command, subject, ...rest], { config, send, print, now = Date.now, ...services }) {
     const reason = rest.join(' ').trim();
     const closeReports = slug => db.prepare('UPDATE reports SET handled_at = ? WHERE slug = ? AND handled_at IS NULL').run(now(), slug);
@@ -144,6 +149,18 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
     const setState = (code, state, why) => db.prepare('UPDATE codes SET state = ?, state_by = ?, state_reason = ?, released_target = ? WHERE id = ?')
         .run(state, state === 'active' ? null : 'admin', why, state === 'active' ? code.target : null, code.id);
     const receiptProblem = w => ({ 0: 'receipt not sent', 2: 'receipt refused by the mail server' })[w.receipt_sent];
+    // Flags or blocks the address the mark was printed for. The owner can change it after show.
+    const judge = (state, done) => transaction(db, () => {
+        const code = find(subject);
+        const [mark, ...words] = rest;
+        const why = words.join(' ').trim();
+        if (mark !== markOf(code.target)) throw new Error(`Nothing is ${state}. ${code.slug} leads to\n${code.target}\nMark of this address: ${markOf(code.target)}`);
+        if (!why) throw new Error('Give a reason after the mark');
+        setState(code, state, why);
+        closeReports(code.slug);
+        print(`${code.slug} ${done}\n${code.target}`);
+        return { code, reason: why };
+    });
     const domain = () => {
         const value = String(subject || '').toLowerCase();
         if (!/^([a-z0-9-]+\.)+[a-z0-9-]{2,}$/.test(value)) throw new Error('Give a domain such as example.com');
@@ -162,34 +179,43 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
             const code = retired || find(subject);
             if (retired) print(`${code.slug} deleted${code.blocked ? ', was blocked' : ''}`);
             else print(`${code.slug} ${code.state}${code.state_reason ? ` (${code.state_by}: ${code.state_reason})` : ''}\n${code.target}`);
+            if (!retired) print(`Mark of this address: ${markOf(code.target)}`);
+            for (const w of retired ? [] : db.prepare('SELECT * FROM warnings WHERE code_id = ? AND target <> ?').all(code.id, code.target)) {
+                print(`Earlier warning (${w.state_by}: ${w.state_reason}) at ${w.target}\nMark of that address: ${markOf(w.target)}`);
+            }
             for (const r of db.prepare('SELECT * FROM reports WHERE slug = ? ORDER BY id').all(code.slug)) {
                 print(`#${r.id} ${r.reason}${r.handled_at ? ' (handled)' : ''}: ${r.details || '-'}${r.contact ? ` (reply to ${r.contact})` : ''}`);
             }
             return;
         }
-        case 'flag': {
-            if (!reason) throw new Error('Give a reason');
-            const code = find(subject);
-            setState(code, 'flagged', reason);
-            closeReports(code.slug);
-            print(`${code.slug} now shows a warning`);
+        case 'flag':
+            judge('flagged', 'now shows a warning about');
             return;
-        }
         case 'block': {
-            if (!reason) throw new Error('Give a reason: the owner receives it');
-            const code = find(subject);
-            setState(code, 'blocked', reason);
-            closeReports(code.slug);
-            print(`${code.slug} is blocked`);
-            await send(code.email, mails.codeBlocked({ lang: code.lang, code, reason, url: `${config.baseUrl}/konto`, config }));
+            const { code, reason: why } = judge('blocked', 'is blocked. It led to');
+            await send(code.email, mails.codeBlocked({ lang: code.lang, code, reason: why, url: `${config.baseUrl}/konto`, config }));
             print('The owner has been mailed');
             return;
         }
         case 'release': {
-            const code = find(subject);
-            setState(code, 'active', null);
+            // The owner can change the address between show and release. A page marked by mistake can
+            // also be released after the code has left it: until then no other code can use it.
+            const { code, target } = transaction(db, () => {
+                const code = find(subject);
+                const targets = [code.target, ...db.prepare('SELECT target FROM warnings WHERE code_id = ?').all(code.id).map(row => row.target)];
+                const target = targets.find(one => markOf(one) === reason);
+                if (!target) throw new Error(`Nothing is released. ${code.slug} leads to\n${code.target}\nMark of this address: ${markOf(code.target)}`);
+                const here = samePage(target, code.target);
+                if (here) setState(code, 'active', null);
+                forgetWarnings(db, code.id, target);
+                return { code, target: here ? null : target };
+            });
+            if (target) {
+                print(`The warning is forgotten for\n${target}\n${code.slug} is still ${code.state} and leads to\n${code.target}`);
+                return;
+            }
             closeReports(code.slug);
-            print(`${code.slug} redirects again`);
+            print(`${code.slug} redirects again to\n${code.target}`);
             return;
         }
         case 'handled': {

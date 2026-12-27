@@ -144,7 +144,7 @@ Slukket, til `LINK_CHECK=1` er sat på `dynamisk`. Så længe svarer `/api/v1/li
 
 Slukket, til variablerne er sat på `dynamisk`. Hver af de tre tændes for sig, og appen viser kun knapper til det, der er tændt (`GET /api/v1/logins`). Siderne på konto.qrtool.dk er uændrede. Reglerne står i [Password, Google and Apple](docs/dynamic-codes.md#password-google-and-apple).
 
-1. **Først:** udrul `dynamisk` og derefter `web` (databasen går fra version 6 til 7, så tag en backup), og kontrollér en trykt kode. Den dag loginnet tændes: sæt datoerne i privatlivspolitikken, cookiepolitikken og vilkårene (dansk og engelsk) på grenen `feature/app-login-policies` til dagen, kør `node scripts/update-sitemap-lastmod.js` i et eget commit, merge, og udrul `web`. Teksterne skal være ude, før det første login virker.
+1. **Først:** udrul `dynamisk` og derefter `web` (databasen går til den nyeste version, så tag en backup), og kontrollér en trykt kode. Den dag loginnet tændes: sæt datoerne i privatlivspolitikken, cookiepolitikken og vilkårene (dansk og engelsk) på grenen `feature/app-login-policies` til dagen, kør `node scripts/update-sitemap-lastmod.js` i et eget commit, merge, og udrul `web`. Teksterne skal være ude, før det første login virker.
 2. **Google:** klienten er oprettet (25/12-2026): `659363754812-fo1b90tqk0n5btmps3au969hhonuhu8v.apps.googleusercontent.com`. Hemmeligheden ligger i Bitwarden. Den skal være af typen "Web application" med svaradressen `https://konto.qrtool.dk/app/login/google/callback` og ingen JavaScript-adresser. Samtykkeskærmen skal have navn, `https://qrtool.dk`, privatlivspolitikken og vilkårene, være sat til "In production" og kun bede om `openid` og `email`.
    Google skal også have bekræftet navn og logo ("brand verification"), før kunderne ser dem: `qrtool.dk` står under "Authorized domains", domænet er bekræftet i Google Search Console af en ejer af Cloud-projektet, og forsiden ligger på domænet og linker til den samme privatlivspolitik som samtykkeskærmen. Se [kravene](https://support.google.com/cloud/answer/13464321).
 3. **Apple:** nøglen er lavet (25/12-2026): team `P7698GU4AV`, nøgle `7GMGR3TWQT`. `.p8`-filen ligger i Bitwarden og kan ikke hentes igen hos Apple. "Sign in with Apple" skal være slået til på appens App ID `dk.mahoje.qrtool`. Ingen Services ID og ingen svaradresse. Afsenderen `no-reply@qrtool.dk` er registreret under "Sign in with Apple for Email Communication". `MAIL_FROM` skal være den adresse, og SPF skal passe, ellers får kunder med skjult adresse ingen mails. Tilbyder iPhone-appen Google, skal den også tilbyde Apple.
@@ -185,7 +185,7 @@ Slukket, til variablerne er sat på `dynamisk`. Hver af de tre tændes for sig, 
 **Tilbagerulning:**
 
 1. Fjern alle `LOGIN_TEST_…`, og udrul. Kontrollér, at `/api/v1/logins` siger `false` tre gange. Det lukker testen og er som regel nok.
-2. Skal koden også tilbage, så peg appens gren på `rollback/dynamisk-77099fd8`, og udrul. Den udgave kender ikke `LOGIN_TEST_ACCOUNT`, så testen er lukket i den, og databasen er den samme version. Gå ikke længere tilbage: ældre udgaver kan lave to abonnementer til samme konto.
+2. Skal koden også tilbage, så peg appens gren på `rollback/dynamisk-77099fd8`, og udrul. Den udgave kender ikke `LOGIN_TEST_ACCOUNT`, så testen er lukket i den. Er databasen på version 9 (udgivelsen med advarsler pr. adresse), nægter den at starte: brug så `rollback/dynamisk-44c11656-v9` i stedet, se Tilbagerulning. Testen er lukket dér, når variablerne er fjernet. Gå ikke længere tilbage: ældre udgaver kan lave to abonnementer til samme konto.
 
 ### Cloudflares adresser
 
@@ -205,13 +205,22 @@ Sundhedstjek uden om Cloudflare virker som før.
 
 ### Tilbagerulning
 
-Er der ingen ny migration i udgaven, så udrul det forrige image. Er der en, så **ret helst fremad** med en ny udgave: ældre kode nægter at starte på en nyere database, og så virker ingen af de trykte koder. Tag altid en backup (punkt 7) før en udrulning med en ny migration.
+Er der ingen ny migration i udgaven, så udrul det forrige image. Er der en, så **ret helst fremad** med en ny udgave, eller brug en gren, der er lavet til at køre på den nye database: ældre kode nægter at starte på en nyere database, og så virker ingen af de trykte koder. Tag altid en backup (punkt 7) før en udrulning med en ny migration.
+
+**Vejen tilbage fra version 9** (advarsler pr. adresse): peg appens gren på `rollback/dynamisk-44c11656-v9`, og udrul. Der skal ikke røres ved databasen. Udgaven er `44c11656` med den samme migration 9, så den tager databasen, som den er, og den nye udgave kan starte på den igen bagefter: peg grenen på `master`, og udrul. Tjek `/health` og en trykt kode begge gange. Hele turen fra version 8 til den nye udgave, til grenen og til den nye udgave igen er prøvet på samme databasefil uden tab. Peg ikke på `44c11656` selv: den nægter at starte på version 9, og så virker ingen af de trykte koder.
+
+- `web` skal ikke rulles tilbage: adresserne gemmes stadig, så privatlivspolitikken skal stadig nævne dem.
+- Advarsler gælder stadig: skifter ejeren tilbage til en adresse, koden har fået en advarsel for, kommer advarslen igen. `release` glemmer advarslen for adressen, og den slettes også med koden og kontoen.
+- Imens siger advarselssiden igen, at siden bag koden er markeret, også når ejeren er skiftet til en anden adresse siden, og Googles forbehold mangler. `show` viser ikke tidligere advarsler, og `flag <slug> <grund>`, `block <slug> <grund>` og `release <slug>` gælder den adresse, koden har i det øjeblik, uden mærke. En side, en person har markeret, kan imens bruges i andre koder, også nye. De bliver ved med at virke, når den nye udgave kører igen. Svarer Web Risk ikke, kan en gammel advarsel fra Google komme igen på en adresse, der er fundet ren ved en ændring; den forsvinder, når Web Risk svarer ved næste scanning eller daglige tjek.
+- Grenen må ikke flettes til `master`, og den passer kun til version 9. Kommer der en migration 10, skal der laves en ny.
+
+**Nødvej, kræver Mads' ja hver gang:** resten af afsnittet sætter versionsnummeret i driftens database med hånden. Det kræver adgang til containeren, og en fejl kan stoppe alle trykte koder. Brug det kun, hvis grenen ovenfor ikke kan bruges.
 
 Migration 3 (appen og RevenueCat), 4 (fortrydelser), 5 (ønsket om straksstart) og 6 (sletning hos RevenueCat) tilføjer kun kolonner og tabeller, så den gamle kode kan køre på databasen, når versionsnummeret sættes tilbage. Prøvet fra 5 til 3 og fra 6 til 5 og frem igen uden datatab. Gendan ikke en backup i stedet: så mangler de koder, køb og fortrydelser, der er kommet til siden, og en kode, der er trykt i mellemtiden, dør.
 
-**Fra version 8 til 7** (fri adgang): følg punkt 3-5 herunder med `= 7` i punkt 4. Før den nye udgave udrulles igen, skal versionen ikke sættes: migration 8 kan køres to gange. Advarslen i punkt 4 er anderledes her: kører `admin.js`, eller genstarter den nye udgave, efter at versionen er sat, fejler intet, men versionen bliver 8 igen, og så nægter den gamle udgave at starte. Sæt den i så fald til 7 igen, aldrig til 5. `web` skal ikke rulles tilbage. Imens er en konto med fri adgang en almindelig konto uden abonnement: de trykte koder virker, men de kan ikke ændres, og siden tilbyder et køb. Køb ikke noget. Adgangen er der igen, når den nye udgave kører.
+**Fra version 8 til 7** (fri adgang): følg punkt 3-5 herunder med `= 7` i punkt 4. Før den nye udgave udrulles igen, skal versionen ikke sættes: migration 8 kan køres to gange. Advarslen i punkt 4 er anderledes her: kører `admin.js`, eller genstarter den nye udgave, efter at versionen er sat, fejler intet, men versionen bliver 9 igen, og så nægter den gamle udgave at starte. Sæt den i så fald til 7 igen, aldrig til 5. `web` skal ikke rulles tilbage. Imens er en konto med fri adgang en almindelig konto uden abonnement: de trykte koder virker, men de kan ikke ændres, og siden tilbyder et køb. Køb ikke noget. Adgangen er der igen, når den nye udgave kører.
 
-**Fra version 7 til 6** (adgangskode, Google og Apple): følg punkt 3-5 herunder med `= 6` i punkt 4. Før den nye udgave udrulles igen, skal versionen ikke sættes: migration 7 kan køres to gange. Advarslen i punkt 4 er anderledes her: kører `admin.js`, eller genstarter den nye udgave, efter at versionen er sat, fejler intet, men versionen bliver 8 igen, og så nægter den gamle udgave at starte. Sæt den i så fald til 6 igen, aldrig til 5. `web` behøver kun at blive rullet tilbage, hvis politikkerne allerede fortæller om loginnet. Imens logger alle ind med en kode på mail, og de tre nye måder virker igen bagefter. To ting mangler, for den gamle udgave kender ikke tabellerne:
+**Fra version 7 til 6** (adgangskode, Google og Apple): følg punkt 3-5 herunder med `= 6` i punkt 4. Før den nye udgave udrulles igen, skal versionen ikke sættes: migration 7 kan køres to gange. Advarslen i punkt 4 er anderledes her: kører `admin.js`, eller genstarter den nye udgave, efter at versionen er sat, fejler intet, men versionen bliver 9 igen, og så nægter den gamle udgave at starte. Sæt den i så fald til 6 igen, aldrig til 5. `web` behøver kun at blive rullet tilbage, hvis politikkerne allerede fortæller om loginnet. Imens logger alle ind med en kode på mail, og de tre nye måder virker igen bagefter. To ting mangler, for den gamle udgave kender ikke tabellerne:
 
 - Slettes en konto imens, forsvinder adgangskode og forbindelser med den, men Apples adgang bliver ikke afsluttet. Kunden kan selv gøre det i telefonens indstillinger.
 - Beviser en ejer imens, at adressen er deres, mister den, der eventuelt lavede kontoen på forhånd, ikke sin adgang. Det sker, næste gang ejeren logger ind i den nye udgave.
@@ -234,7 +243,17 @@ Migration 3 (appen og RevenueCat), 4 (fortrydelser), 5 (ønsket om straksstart) 
 5. Tjek `/health` og en trykt kode.
 6. Før den nye udgave udrulles igen: samme kommando med `= 5`, umiddelbart før. Ellers fejler den med "table withdrawals already exists".
 
-En automatisk løsning, hvor gammel kode accepterer en nyere database, er fravalgt: den ville ikke hjælpe den udgave, der allerede kører, og den kan ikke selv vide, om en senere migration kun tilføjer.
+En automatisk løsning, hvor enhver gammel kode accepterer en nyere database, er fravalgt: den ville ikke hjælpe den udgave, der allerede kører, og den kan ikke selv vide, om en senere migration kun tilføjer.
+
+### Udgivelsen med advarsler pr. adresse
+
+Databasen går fra version 8 til 9. Tjenesten begynder at gemme de adresser, en kode har fået advarsler for, så teksten om det skal være ude først.
+
+1. Tag en backup (punkt 7).
+2. Udrul `web`, og kontrollér, at `https://qrtool.dk/privatlivspolitik` og `https://qrtool.dk/en/privacy-policy` er opdateret 27. december 2026.
+3. Udrul `dynamisk`. Tjek `/health` på `konto.qrtool.dk` og en trykt kode.
+
+Vejen tilbage er grenen `rollback/dynamisk-44c11656-v9`, se "Vejen tilbage fra version 9" ovenfor. Den skal ligge på Forgejo, før `dynamisk` udrulles.
 
 ### Udgivelsen med fortrydelse og appens sider
 

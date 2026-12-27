@@ -93,8 +93,7 @@ function createApi({ config, billing, safety, accounts, logins, ways, identities
     function noticeOf(t, code, open) {
         if (code.state === 'blocked') return t('blockedNotice');
         if (code.state !== 'flagged') return null;
-        if (!safety.canClear(code)) return t('flaggedStays');
-        return open ? `${t('flaggedNotice')} ${t('flaggedRecheck')}` : t('flaggedEndedApi');
+        return safety.ownerNotice(code, open).map(key => t(key === 'flaggedEnded' ? 'flaggedEndedApi' : key)).join(' ');
     }
 
     // Without access the owner does not see numbers, as on the pages.

@@ -184,7 +184,7 @@ ${days.length > 0 ? html`<table class="days"><thead><tr><th scope="col">${t('day
         : html`<p class="empty">${t('noScans')}</p>`}</section>`;
     }
 
-    function code(user, { code: item, open, canClear, days, total, recent, saved, error, form }) {
+    function code(user, { code: item, open, flagged, days, total, recent, saved, error, form }) {
         const { lang } = user;
         const t = translator(lang);
         const url = shortUrl(item.slug);
@@ -192,9 +192,9 @@ ${days.length > 0 ? html`<table class="days"><thead><tr><th scope="col">${t('day
         const opens = html`<div class="fact"><h2>${t('opens')}</h2><p class="url">${item.target}</p></div>`;
         let edit;
         if (item.state === 'blocked') edit = html`${notice('err', t('blockedNotice'))}${opens}`;
-        else if (!open) edit = html`${notice('warn', t(item.state !== 'flagged' ? 'endedNotice' : canClear ? 'flaggedEnded' : 'flaggedStays'))}${opens}<p><a class="btn btn-secondary" href="/konto">${t('restart')}</a></p>`;
+        else if (!open) edit = html`${notice('warn', (flagged || ['endedNotice']).map(key => t(key)).join(' '))}${opens}<p><a class="btn btn-secondary" href="/konto">${t('restart')}</a></p>`;
         else {
-            edit = html`${item.state === 'flagged' && notice('warn', canClear ? `${t('flaggedNotice')} ${t('flaggedRecheck')}` : t('flaggedStays'))}
+            edit = html`${flagged && notice('warn', flagged.map(key => t(key)).join(' '))}
 <form class="stack" method="post" action="/konto/koder/${item.id}">
 ${field({ name: 'target', label: t('target'), hint: t('targetHint'), value: values.target, invalid: error?.startsWith('target'), attrs: 'required inputmode="url" maxlength="2000"' })}
 ${field({ name: 'name', label: t('name'), value: values.name, invalid: error?.startsWith('name'), attrs: 'required maxlength="80"' })}
@@ -226,7 +226,11 @@ ${open && scansSection(t, lang, { days, total, recent })}
     };
 
     // The one place with a filled color: nobody may miss it.
-    // threat is what Google says now, or empty when the warning is ours.
+    // name is what the page says: 'warning' (the page is marked), 'sameHost' (another page on the host is),
+    // 'moved' (an address the code had before is) or 'unchecked' (Google's last answer has expired and
+    // there is no new one, so nothing is said about the page).
+    // threat is what Google says now, or empty when the warning is ours. Google's terms want its name and
+    // a clear notice in words like theirs: https://cloud.google.com/terms/service-terms, "Web Risk".
     function scanStop(lang, item, name, threat) {
         const t = translator(lang);
         const readMore = threat && Object.hasOwn(READ_MORE, threat) && READ_MORE[threat];
@@ -237,13 +241,9 @@ ${open && scansSection(t, lang, { days, total, recent })}
 <div class="actions"><a class="btn btn-secondary" href="${config.baseUrl}/anmeld?kode=${item.slug}&amp;lang=${lang}">${t('reportCode')}</a>
 <a class="continue" href="${item.target}" rel="noreferrer nofollow">${t('warningContinue')}</a></div>
 ${readMore && html`<p class="hint"><a href="${readMore}" rel="noreferrer">${t(`readMore_${threat}`)}</a></p>`}
-${threat && html`<p class="hint"><a href="https://cloud.google.com/web-risk/docs/advisory" rel="noreferrer">${t('googleAdvisory')}</a></p>`}</div>`
+${threat && html`<p>${t('googleNotice')}</p><p class="hint"><a href="https://cloud.google.com/web-risk/docs/advisory" rel="noreferrer">${t('googleAdvisory')}</a></p>`}</div>`
         });
     }
-
-    const scanWarning = (lang, item, threat) => scanStop(lang, item, 'warning', threat);
-    // Google's last answer has expired and there is no new one, so nothing is said about the page.
-    const scanUnchecked = (lang, item) => scanStop(lang, item, 'unchecked');
 
     function report(lang, { slug = '', error, form = {} } = {}) {
         const t = translator(lang);
@@ -300,7 +300,7 @@ ${field({ name: 'receipt', label: t('withdrawReceipt'), type: 'email', value: fo
         });
     }
 
-    return { account, code, confirmLogin, confirmWithdrawal, login, message, report, scanUnchecked, scanWarning, withdraw, withdrawn };
+    return { account, code, confirmLogin, confirmWithdrawal, login, message, report, scanStop, withdraw, withdrawn };
 }
 
 module.exports = { REASONS, createViews, dateText, qrSvg, storeName };

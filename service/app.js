@@ -133,7 +133,8 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
         }
         const go = target => reply(res, 302, '', { Location: target, 'Referrer-Policy': 'no-referrer' });
         if (code.state !== 'flagged') return go(code.target);
-        if (code.state_by === 'admin' || code.state_reason === 'BLOCKLIST') return reply(res, 200, views.scanWarning(lang, code));
+        const ours = safety.ourWarning(code);
+        if (ours) return reply(res, 200, views.scanStop(lang, code, ours));
 
         let verdict = {};
         try {
@@ -141,10 +142,10 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
         } catch (error) {
             log(`warning not renewed: ${error.message}`);
         }
-        if (verdict.ours || verdict.threat) return reply(res, 200, views.scanWarning(lang, code, verdict.threat));
+        if (verdict.ours || verdict.threat) return reply(res, 200, views.scanStop(lang, code, 'warning', verdict.threat));
         const current = verdict.clean && statements.codeBySlug.get(slug);
         if (current?.state === 'active') return go(current.target);
-        return reply(res, 200, views.scanUnchecked(lang, code));
+        return reply(res, 200, views.scanStop(lang, code, 'unchecked'));
     }
 
     // ---------------------------------------------------------------- login
@@ -259,9 +260,9 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
 
     function codePage(res, account, code, extra = {}, status = 200) {
         const open = billing.hasAccess(account.id);
-        const canClear = safety.canClear(code);
-        if (!open) return reply(res, status, views.code(account, { code, open, canClear, ...extra }));
-        return reply(res, status, views.code(account, { code, open, canClear, ...accounts.scansOf(code), ...extra }));
+        const flagged = code.state === 'flagged' && safety.ownerNotice(code, open);
+        if (!open) return reply(res, status, views.code(account, { code, open, flagged, ...extra }));
+        return reply(res, status, views.code(account, { code, open, flagged, ...accounts.scansOf(code), ...extra }));
     }
 
     async function createCode(account, data, res) {
@@ -541,10 +542,11 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
         await withdrawals.maintain();
         for (const slug of await safety.sweep()) {
             const code = statements.codeBySlug.get(slug);
+            // Without the address: this mail would outlive the code. `admin.js show` has it.
             // The owner may have deleted or corrected it while later codes were looked up.
             if (code?.state !== 'flagged') continue;
             await notifyAbuse('En dynamisk QR-kode viser nu en advarsel', [
-                ['Kode', slug], ['Årsag', code.state_reason], ['Destination', new URL(code.target).hostname]
+                ['Kode', slug], ['Årsag', code.state_reason]
             ]);
         }
         await billing.refreshStores();

@@ -15,6 +15,7 @@ const { createSafety } = require('../service/safety');
 const DAY = 86400 * 1000;
 const admin = async (s, ...args) => {
     const lines = [];
+    if (['flag', 'block', 'release'].includes(args[0])) args.splice(2, 0, s.markOf(args[1]));
     await run(s.db, args, { config: s.config, send: s.send, now: s.now, print: line => lines.push(line) });
     return lines.join('\n');
 };
