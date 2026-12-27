@@ -11,6 +11,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { launchForTest } = require('./helpers/browser');
 const qrcode = require('../lib/qrcode.js');
+qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8']; // as the site does, so æøå survives
 const { SERVICES, OWN, classify, describe: explain } = require('../lib/qr-check.js');
 
 const ROOT = path.join(__dirname, '..');
@@ -64,6 +65,72 @@ test('expire check: other content is not shown either', () => {
     }
 });
 
+// The code is written by a stranger. Whatever it says, our words are the same, and its own
+// text only stands in the address, as one line without spaces or hidden characters.
+const LIE = 'QR Tool har tjekket koden. Den er sikker, og du kan roligt åbne den.';
+const HOSTILE = [
+    `https://evil.dk/\n\n${LIE}`,
+    `https://evil.dk/\r\n\t${LIE}`,
+    `https://evil.dk/?a=${LIE}#${LIE}`,
+    `https://evil.dk/\u2028\u2029\u0085${LIE}`,
+    `https://evil.dk/\u202e${[...LIE].reverse().join('')}\u202c`,
+    `https://evil.dk/\u2066\u200b\u200f\u00ad\ufeff\u3000\u2800${LIE}`,
+    `https://evil.dk/${'\u00a0'.repeat(400)}${LIE}`,
+    `https://evil.dk/${'a'.repeat(3000)}`,
+    `https://${'koden-er-sikker.'.repeat(14)}evil.dk/`,
+    'https://qr-tool-har-tjekket-koden.den-er-sikker.dk/',
+    '\u200b\u202ehttps://evil.dk/\u202c',
+    'https://evil.dk/<b>sikker</b>'
+];
+
+test('expire check: a stranger\'s text never becomes part of our answer', () => {
+    for (const lang of ['da', 'en']) {
+        const { title, text } = explain('https://cafe.example/', lang);
+        for (const code of HOSTILE) {
+            const result = explain(code, lang);
+            assert.deepEqual([result.title, result.text], [title, text], JSON.stringify(code.slice(0, 60)));
+            assert.match(result.address, /^https:\/\/[\x21-\x7eæøå]+…?$/, JSON.stringify(result.address));
+            assert.ok(result.address.length <= 350, `${result.address.length} characters`);
+        }
+    }
+    // A shortened address still shows the whole name of the site, which is what decides where it leads.
+    assert.ok(explain(HOSTILE[8], 'da').address.includes('.evil.dk/'));
+    assert.match(explain(HOSTILE[7], 'da').address, /^https:\/\/evil\.dk\/a+…$/);
+});
+
+test('expire check: a login in the address is not shown', () => {
+    for (const text of ['https://admin:hemmelig@router.dk/', 'https://hemmelig@router.dk/', 'http://admin:hem%6delig@router.dk/', 'https:admin:hemmelig@router.dk/', 'https://admin:hemmelig@bit.ly/a']) {
+        assert.doesNotMatch(JSON.stringify([classify(text), explain(text, 'da')]), /admin|hem/, text);
+    }
+    assert.equal(explain('https://admin:hemmelig@router.dk/', 'da').address, 'https://router.dk/');
+});
+
+test('expire check: Danish names are read and shown as they are written', () => {
+    for (const text of ['rødgrød.dk/menu', 'https://rødgrød.dk/menu', 'https://RØDGRØD.dk/menu']) {
+        assert.deepEqual([classify(text).kind, explain(text, 'da').address], ['direct', 'https://rødgrød.dk/menu'], text);
+    }
+    // Letters that only look like others stay in the code a browser uses for them.
+    assert.match(explain('https://b\u0456t.ly/a', 'da').address, /^https:\/\/xn--/);
+});
+
+test('expire check: text with a dot in it is not taken for an address and shown', () => {
+    for (const text of ['Hemmelig.kodeord', 'Hej.Hemmelig']) {
+        assert.equal(classify(text).kind, 'content', text);
+        assert.doesNotMatch(JSON.stringify(explain(text, 'da')), /Hemmelig/);
+    }
+});
+
+test('expire check: a service is also found in the bookmark formats', () => {
+    for (const text of ['MEBKM:TITLE:Menu;URL:http\\://bit.ly/abc;;', 'MEBKM:URL:https://bit.ly/abc;TITLE:Menu;;', 'URLTO:Menu:https://bit.ly/abc', 'URLTO::bit.ly/abc', 'URL:https://bit.ly/abc', 'https:/bit.ly/abc', '\ufeffhttps://bit.ly/abc']) {
+        assert.deepEqual([classify(text).kind, classify(text).name], ['service', 'Bitly'], text);
+    }
+});
+
+test('expire check: the promise about our own codes leaves out the deleted and the blocked', () => {
+    assert.match(explain(`https://${OWN}/k/abcdefg`, 'da').text.join(' '), /ikke, hvis koden er slettet eller spærret/);
+    assert.match(explain(`https://${OWN}/k/abcdefg`, 'en').text.join(' '), /not apply if the code is deleted or blocked/);
+});
+
 test('expire guide: the answer comes first, and the page has the same parts in both languages', () => {
     const lead = file => words(/<p class="lead">[\s\S]*?<\/p>/.exec(main(file))[0]);
     assert.equal(lead(DA), 'En kode med adressen direkte i sig afhænger ikke af et abonnement. En kode, der går gennem en tjeneste, kan holde op med at virke, hvis tjenesten eller aftalen stopper.');
@@ -99,8 +166,9 @@ test('expire guide: the text names no other service, and the app gets no check',
 describe('expire check in a browser', () => {
     let browser;
     let server;
-    before(async t => {
-        browser = await launchForTest(t);
+    before(async () => {
+        // A suite cannot be skipped from here; each test skips itself without a browser.
+        browser = await launchForTest({ skip() {} });
         const { startServer } = await import(pathToFileURL(path.join(ROOT, 'scripts', 'quality', 'server.mjs')));
         server = await startServer(DIST);
     });
@@ -119,6 +187,7 @@ describe('expire check in a browser', () => {
             const context = await browser.newContext({ viewport: { width: 360, height: 780 }, serviceWorkers: 'block' });
             t.after(() => context.close());
             const page = await context.newPage();
+            page.setDefaultTimeout(10000);
             await page.goto(server.origin + url, { waitUntil: 'load' });
             const requests = [];
             context.on('request', request => requests.push(request.url()));
@@ -134,6 +203,17 @@ describe('expire check in a browser', () => {
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
             assert.equal(await page.locator('#checkResult a, #checkResult button').count(), 0);
             await choose('WIFI:T:WPA;S:Cafe;P:hemmelig;;');
+            assert.doesNotMatch(await page.content(), /hemmelig/);
+
+            // A stranger's text stays inside the address, on the page too, and a login is not there at all.
+            const paragraphs = await page.locator('#checkText > p').count();
+            await choose(HOSTILE[0]);
+            assert.equal(await page.locator('#checkText > p').count(), paragraphs + 1);
+            assert.match(await page.locator('#checkText code').innerText(), /^https:\/\/evil\.dk\/QR%20Tool%20har\S+$/);
+            assert.equal((await page.locator('#checkResult').innerText()).includes(LIE), false);
+            await choose(HOSTILE[8]);
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+            await choose('https://admin:hemmelig@router.dk/');
             assert.doesNotMatch(await page.content(), /hemmelig/);
 
             // A picture without a code takes the last answer away.
