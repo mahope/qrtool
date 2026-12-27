@@ -13,7 +13,7 @@ const { createMailer } = require('./mailer');
 const mails = require('./mails');
 const { createRevenueCat } = require('./revenuecat');
 const { withoutReviewMail } = require('./review');
-const { within } = require('./safety');
+const { forgetWarnings, within } = require('./safety');
 const { createStoreDeletions } = require('./store-deletions');
 const { strings } = require('./strings');
 const { createStripe } = require('./stripe');
@@ -187,7 +187,10 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
         }
         case 'release': {
             const code = find(subject);
-            setState(code, 'active', null);
+            transaction(db, () => {
+                setState(code, 'active', null);
+                forgetWarnings(db, code.id, code.target);
+            });
             closeReports(code.slug);
             print(`${code.slug} redirects again`);
             return;

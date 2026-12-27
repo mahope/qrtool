@@ -280,7 +280,7 @@ test('database: the version before can run on this one, and this one again after
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qrtool-free-'));
     t.after(() => fs.rmSync(dir, { recursive: true }));
     const file = path.join(dir, 'db');
-    assert.equal(MIGRATIONS.length, 8);
+    assert.equal(MIGRATIONS.length, 9);
     let db = openDatabase(file);
     db.exec(`INSERT INTO accounts (id, email, lang, created_at, app_user_id) VALUES (1, 'a@example.com', 'da', 1, 'x'), (2, 'b@example.com', 'da', 1, 'y');
         INSERT INTO free_access VALUES (1, 1), (2, 1); PRAGMA user_version = 7; DELETE FROM accounts WHERE id = 2;`);

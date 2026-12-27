@@ -70,6 +70,24 @@ function createWebRisk({ key, fetch = globalThis.fetch }) {
     };
 }
 
+// The same page written in another way: http or https, a dot after the host, an empty query and
+// what comes after "#" make no difference. Everything else in the address does.
+function pageOf(target) {
+    const { host, pathname, search } = new URL(target);
+    return host.replace(/\.(?=:|$)/, '') + pathname + search;
+}
+const samePage = (a, b) => a === b || pageOf(a) === pageOf(b);
+
+// The warnings a code has got for this page, a person's first.
+const warningsAt = (db, id, target) => db.prepare('SELECT * FROM warnings WHERE code_id = ? ORDER BY state_by').all(id)
+    .filter(row => samePage(row.target, target));
+
+function forgetWarnings(db, id, target, by = ['admin', 'auto']) {
+    for (const row of warningsAt(db, id, target)) {
+        if (by.includes(row.state_by)) db.prepare('DELETE FROM warnings WHERE code_id = ? AND target = ?').run(id, row.target);
+    }
+}
+
 function createSafety({ db, webRisk, log, now }) {
     const domains = db.prepare('SELECT domain FROM blocked_domains');
     const refused = target => {
@@ -140,7 +158,10 @@ function createSafety({ db, webRisk, log, now }) {
         } else if (checked) {
             touch.run(now(), code.id, code.target);
             lift.run(code.id, code.target, webRisk ? 1 : 0);
-            if (!threat && webRisk) db.prepare('UPDATE codes SET released_target = NULL WHERE id = ? AND target = ?').run(code.id, code.target);
+            if (!threat && webRisk) {
+                db.prepare('UPDATE codes SET released_target = NULL WHERE id = ? AND target = ?').run(code.id, code.target);
+                forgetWarnings(db, code.id, code.target, ['auto']);
+            }
         }
         return false;
     }
@@ -192,4 +213,4 @@ function createSafety({ db, webRisk, log, now }) {
     return { check, recheck, refused, canClear, sweep, renew, remember, known, forget };
 }
 
-module.exports = { SHORTENERS, createSafety, createWebRisk, parseTarget, within };
+module.exports = { SHORTENERS, createSafety, createWebRisk, forgetWarnings, parseTarget, samePage, warningsAt, within };
