@@ -4,6 +4,8 @@ Produktionen er `https://qrtool.dk` (`www.qrtool.dk` står også i `dokploy.json
 
 ## Udrulning
 
+Dette afsnit gælder kun sitet, appen `web`. Tjenesten til dynamiske koder udrulles aldrig efter det, se [Udgaver, der må udrulles](#udgaver-der-må-udrulles).
+
 Automatisk udrulning er slået fra i Dokploy (tjekket 23/12-2026). Efter en merge til `master` udrulles appen `web` manuelt, og Dokploy bygger da `Dockerfile`. En merge alene ændrer altså ikke produktionen.
 
 Bygger en PR på en branch, der ikke er merget endnu, skal den branch være PR'ens base. Med `master` som base kommer alt det, PR'en bygger på, også med i `master` og dermed i næste udrulning. Merge den underliggende branch først. `git fetch origin && git log --oneline origin/master..HEAD` viser, hvad der kommer med.
@@ -40,7 +42,7 @@ docker run --rm -p 127.0.0.1::80 qrtool   # find porten med `docker ps`
 
 ## Tjenesten til dynamiske koder
 
-En egen Dokploy-app ved siden af sitet: `dynamisk` i samme projekt, på samme server som sitet. Den har været i drift siden 22/12-2026 med Stripe i live-tilstand, og den udrulles manuelt fra `master`. Byggekonteksten skal være `.`, så `service/Dockerfile` kan se `lib/`, `fonts/` og `icon.svg`. Begge domæner går gennem Cloudflares proxy, derfor `CLIENT_IP_HEADER=cf-connecting-ip`, og Cloudflares e-mail-omskrivning er slået fra for de to værter. Ellers vises kundens egen adresse som "[email protected]".
+En egen Dokploy-app ved siden af sitet: `dynamisk` i samme projekt, på samme server som sitet. Den har været i drift siden 22/12-2026 med Stripe i live-tilstand, og den udrulles manuelt. **Se [Udgaver, der må udrulles](#udgaver-der-må-udrulles) først, og udrul den aldrig bare fra `master`.** Byggekonteksten skal være `.`, så `service/Dockerfile` kan se `lib/`, `fonts/` og `icon.svg`. Begge domæner går gennem Cloudflares proxy, derfor `CLIENT_IP_HEADER=cf-connecting-ip`, og Cloudflares e-mail-omskrivning er slået fra for de to værter. Ellers vises kundens egen adresse som "[email protected]".
 
 **Rækkefølge.** Sitet linker til `konto.qrtool.dk`. Får tjenesten nye sider, som sitet linker til, så udrul `dynamisk` først og `web` lige efter. En merge udruller ingen af dem.
 
@@ -116,40 +118,61 @@ Schedulen ligger på selve appen i Dokploy med `sh` som shell, så skriv linjen 
 
 Mellem de to kommandoer giver tjenesten plads til backuppen. Imens virker de trykte koder, og alt andet venter, normalt under et sekund. Er et køb i gang, venter backuppen på det i op til 15 sekunder. Når det ikke er slut, fejler begge kommandoer med `A request took too long to end`, og linjen skal køres igen, helst før volumet kopieres kl. 03:35. En forespørgsel tæller først, når alt dens indhold er modtaget, så en langsom forbindelse holder ikke backuppen tilbage.
 
+### Udgaver, der må udrulles
+
+Databasen til `dynamisk` er mærket, når en udgave med `service/one-writer.js` har kørt. **En udgave uden låsen og mærket kan ikke starte på den, og så er alt nede, også de trykte koder.** Peg derfor kun appens gren i Dokploy på en af disse:
+
+| Gren | Hvad det er | Kører på databasens version |
+|---|---|---|
+| `release/dynamisk-step1-guard` | Den nye udgave | 8 og 9 |
+| `release/dynamisk-step1-guard-413` | Den samme, og appen spørger også Stripe før et køb | 8 og 9 |
+| `rollback/dynamisk-44c11656-guard` | Vejen tilbage: koden i `44c11656` med låsen og mærket | Kun 8 |
+
+- **Aldrig `master`,** før låsen og mærket er flettet ind i den. Det samme gælder enhver anden gren og ethvert commit, også dem, der har kørt i drift før.
+- Se efter, før du udruller en gren, der ikke står her. Skriver kommandoen intet, må grenen aldrig udrulles på `dynamisk`: `git fetch origin && git grep -n "function shutOutOlder" origin/<gren> -- service/one-writer.js`
+- **Når appens gren skiftes, bliver den stående.** Peger den stadig på en gammel gren, tager næste udrulning den, også når du kun ville ændre en variabel. Læs grenen i Dokploy før hver udrulning.
+- Er databasen på version 9, kan `rollback/dynamisk-44c11656-guard` ikke starte. Vejen tilbage er da en af de to andre.
+
 ### Skift af udgave uden udfald
 
 Med rækkefølgen `stop-first` svarer hverken konto, køb eller trykte koder, mens containeren skiftes. Med `start-first` kører to containere samtidig, og det er kun sikkert, når **den nye** er en udgave med `service/one-writer.js`: den læser kun, til den gamle er væk. Regler:
 
-- **Databasen er mærket.** Når en udgave med `one-writer.js` er klar, skriver den versionen som 1008 i stedet for 8, før den bliver sund. Alle ældre udgaver stopper så ved start med `Database is at version 1008, newer than this code`. Det gælder, uanset hvad `Order` og `FailureAction` står på, og også når ingen anden container kører. 1008 er stadig version 8, og intet andet i databasen er ændret.
-- **Udrul derfor aldrig `44c11656` eller `fef4a465` igen.** Med `stop-first` er alt nede, også de trykte koder, til en anden udgave er udrullet. Vejen tilbage er `rollback/dynamisk-44c11656-guard`: det er `44c11656` med kun låsen lagt på.
+- **Databasen er mærket.** Lige før en udgave med `one-writer.js` første gang svarer `ok` på `/health`, skriver den versionen som 1008 i stedet for 8. Alle ældre udgaver stopper så ved start med `Database is at version 1008, newer than this code`. Det gælder, uanset hvad `Order` og `FailureAction` står på, og også når ingen anden container kører. 1008 er stadig version 8, og intet andet i databasen er ændret.
+- **Udrul derfor aldrig `44c11656`, `fef4a465` eller `master` igen,** før de har låsen. Med `stop-first` er alt nede, også de trykte koder, til en anden udgave er udrullet. Vejen tilbage er `rollback/dynamisk-44c11656-guard`: det er `44c11656` med kun låsen lagt på.
 - Kører udgaven med `one-writer.js`, kan ingen anden udgave skrive ved siden af den. Udrulningen fejler, og den kørende fortsætter, men kun så længe den lever: Swarm prøver den afviste igen og erstatter også den kørende med den, hvis den stopper. Hver udrulning efter skiftet kræver derfor `stop-first`.
 - Gør kun én ting ad gangen, og vent, til præcis én container kører, før du gør det næste. Tryk aldrig på `Reload`, mens en udrulning er i gang, og aldrig på `Start` lige efter `Stop`. Begge dele kan give to containere i op til 10 sekunder.
-- Images hedder `<app>:latest`, så en container, som Swarm genstarter, får det, der sidst blev bygget. Byg derfor heller ikke `44c11656` eller `fef4a465`.
+- Images hedder `<app>:latest`, så en container, som Swarm genstarter, får det, der sidst blev bygget. Byg derfor heller aldrig `44c11656`, `fef4a465` eller `master` på appen.
 - Ryd aldrig `updateConfigSwarm`. Er feltet tomt, bruger Dokploy `start-first` med `rollback`.
 - `FailureAction` skal være `pause`, mens rækkefølgen er `start-first`. Med `rollback` kan Swarm gå tilbage til den gamle udgave, efter at den nye er blevet sund. Den kan ikke starte på den mærkede database, så der bliver aldrig to skrivere, men dør den nye også, er alt nede.
 
 Felterne er `Order` og `FailureAction` i `updateConfigSwarm` (Update Config under appens Swarm-indstillinger). Dokploy bruger dem ved næste udrulning.
 
-1. Se, at `/health` og `/health/withdrawals` svarer `ok`, og at der kører præcis én container.
+1. Se, at `/health` og `/health/withdrawals` svarer `ok`, og at der kører **præcis én container**. Kører der to gamle, kan intet hindre dem i at skrive ved siden af hinanden, heller ikke den nye. Se også, at `rollback/dynamisk-44c11656-guard` er pushet og grøn i CI, og peg appens gren på den nye.
 2. Sæt `updateConfigSwarm` til `{"Parallelism": 1, "Order": "start-first", "FailureAction": "pause", "Monitor": 30000000000, "MaxFailureRatio": 0}`, og læs den igen.
-3. Udrul. Loggen fra den nye skal først sige `marked, so an edition without one-writer.js can no longer start on it` og `another process has it open` og efter nogle sekunder `this process has it alone and writes`.
+3. Udrul. Loggen fra den nye skal først sige `another process has it open`, så `marked, so an edition without one-writer.js can no longer start on it` og efter nogle sekunder `this process has it alone and writes`.
 4. Se, at der igen kører præcis én container, og tjek `/health`, `/health/withdrawals`, en trykt kode og login.
 5. Sæt straks `Order` tilbage til `stop-first`. Lad `FailureAction` blive på `pause`, til næste udrulning er overstået. Fejler den, er koderne nede, til du griber ind (se nedenfor).
 
 **Går det galt:** står udrulningen på pause, så se, hvilke containere der kører. Kører både den gamle og den nye, virker de trykte koder, men omkring halvdelen af alt andet får besked om at prøve igen. Udrul da den nye igen med `stop-first`.
 
-**Tilbage til koden i `44c11656`.** Udrul `rollback/dynamisk-44c11656-guard`, aldrig `44c11656` selv. Databasen er stadig version 8, så intet skal gendannes. Brug `stop-first` og `pause`. Koderne er kun nede, mens containeren skiftes. Den venter, til en anden container med låsen er væk, så det er sikkert, uanset hvilke containere der kører. Er en gammel `44c11656` stadig i gang, læser den kun, til den er væk.
+**Tilbage til koden fra før låsen.** Udrul `rollback/dynamisk-44c11656-guard`, aldrig `44c11656` selv. Den kører kun på version 8. Så længe databasen er det, skal intet gendannes. Er den blevet version 9, kan den ikke starte; brug da en af de to andre grene. Brug `stop-first` og `pause`. Koderne er kun nede, mens containeren skiftes. Den venter, til en anden container med låsen er væk, så det er sikkert, uanset hvilke containere der kører. Er en gammel `44c11656` stadig i gang, læser den kun, til den er væk.
 
-**Kun hvis `rollback/dynamisk-44c11656-guard` ikke kan bruges:** kør `docker exec <container> node service/admin.js allow-older`, og udrul så `44c11656` med `stop-first`. Kommandoen fjerner mærket, til en udgave med låsen starter igen. Derefter beskytter intet mod to `44c11656` på samme tid: gør kun én ting ad gangen.
+**Kun hvis `rollback/dynamisk-44c11656-guard` ikke kan bruges:** kør `docker exec <container> node service/admin.js allow-older`, og udrul så `44c11656` med `stop-first`. Kommandoen virker kun i den nye container, og kun når den har overtaget (`this process has it alone and writes`). Er den gamle der stadig, svarer den efter 30 sekunder `Another process has the database, so nothing was done`, og mærket er der endnu. Kommandoen fjerner mærket, til en udgave med låsen starter igen. Derefter beskytter intet mod to `44c11656` på samme tid: gør kun én ting ad gangen.
 
-**Stopper den gamle container, før den nye har overtaget, og den nye heller ikke kører,** kan den gamle ikke starte igen. Udrul den nye eller `rollback/dynamisk-44c11656-guard`. Indtil da er alt nede. Kører den gamle videre alene, virker alt undtagen `admin.js` i den: nattens linje bliver rød, men backuppen bliver taget.
+**Den nye døde, og den gamle kører alene videre.** Døde den, før den svarede `ok` på `/health`, er der intet mærke, og den gamle kan genstarte som før. Døde den lige efter, er databasen mærket. Alt virker, men **den gamle kan ikke starte igen, hvis den stopper, og så er alt nede.** Tegnene er `marked` i loggen fra den nye, en rød linje i nattens job og `Database is at version 1008` fra `admin.js` i den gamle. Vent ikke på dem, men gør ét af dette med det samme:
 
-**Fejler en udrulning med `stop-first` og `pause`, går intet tilbage af sig selv.** Den gamle container er stoppet, før den nye starter. Swarm prøver kun den nye igen. Så længe er alt nede, **også de trykte koder**. Hav derfor den sidste udgave, der virkede, klar som en gren eller et commit, før du udruller, og bliv ved, til `/health` svarer `ok`. Svarer den ikke inden for to minutter:
+- Udrul den nye igen, eller udrul `rollback/dynamisk-44c11656-guard`.
+- Eller fjern mærket fra den gamle container. Se først, at den nye er helt væk og ikke bliver startet igen, og at der kører præcis én gammel. Kør så, og kun da:
+  `docker exec <den gamle container> node -e "new (require('node:sqlite').DatabaseSync)('/data/qrtool.db').exec('PRAGMA user_version = 8')"`
+
+**Er begge væk,** er alt nede. Udrul den nye eller `rollback/dynamisk-44c11656-guard`. Den gamle kan ikke starte.
+
+**Fejler en udrulning med `stop-first` og `pause`, går intet tilbage af sig selv.** Den gamle container er stoppet, før den nye starter. Swarm prøver kun den nye igen. Så længe er alt nede, **også de trykte koder**. Vælg derfor på forhånd, hvilken gren i [Udgaver, der må udrulles](#udgaver-der-må-udrulles) du går tilbage til, og bliv ved, til `/health` svarer `ok`. Svarer den ikke inden for to minutter:
 
 1. Læs loggen fra den nye container.
 2. Er det en variabel, du lige har ændret, så sæt den tilbage, og udrul igen.
-3. Ellers peg appen på den sidste udgave, der virkede, og udrul den. Behold `stop-first` og `pause`. Vent ikke på en rettelse.
-4. Siger loggen, at databasen er nyere end udgaven, så vælg en udgave, der kender versionen. Den nye udgave kører på version 8 og 9 og `rollback/dynamisk-44c11656-guard` kun på 8. Står der 1008 eller 1009, er udgaven for gammel til at kende låsen. Sæt ikke versionen ned for at komme videre.
+3. Ellers peg appen på den gren, du valgte, og udrul den. Behold `stop-first` og `pause`. Vent ikke på en rettelse.
+4. Siger loggen, at databasen er nyere end udgaven, så vælg en udgave, der kender versionen. Den nye udgave kører på version 8 og 9 og `rollback/dynamisk-44c11656-guard` kun på 8. Står der 1008 eller 1009, er udgaven for gammel til at kende låsen. Peg så appen på en gren fra tabellen. Sæt aldrig versionen ned for at komme videre, undtagen som beskrevet ovenfor.
 5. Se, at præcis én container kører, og tjek `/health`, `/health/withdrawals`, en trykt kode og login. Find først årsagen bagefter.
 
 **Kommandoer, der selv åbner databasen**, fejler med `database is locked`, når en udgave med `one-writer.js` kører, for den har databasen alene. `docker exec` virker heller ikke i en app, der er stoppet. Skriv dem derfor efter `compact` i samme `sh`. Så giver tjenesten plads, til `sh` er færdig, dog højst 20 sekunder:
@@ -232,7 +255,7 @@ Slukket, til variablerne er sat på `dynamisk`. Hver af de tre tændes for sig, 
 **Tilbagerulning:**
 
 1. Fjern alle `LOGIN_TEST_…`, og udrul. Kontrollér, at `/api/v1/logins` siger `false` tre gange. Det lukker testen og er som regel nok.
-2. Skal koden også tilbage, så peg appens gren på `rollback/dynamisk-77099fd8`, og udrul. Den udgave kender ikke `LOGIN_TEST_ACCOUNT`, så testen er lukket i den, og databasen er den samme version. Gå ikke længere tilbage: ældre udgaver kan lave to abonnementer til samme konto.
+2. Skal koden også tilbage, så udrul `rollback/dynamisk-44c11656-guard`. Testen er slukket i den, når variablerne er væk, og databasen er den samme version. Gå aldrig længere tilbage: ældre udgaver kan ikke starte på databasen.
 
 ### Cloudflares adresser
 
@@ -244,7 +267,7 @@ Serveren kan nås uden om Cloudflare, og så kan hvem som helst skrive `cf-conne
 
 **Loggen** siger højst en gang i døgnet `cf-connecting-ip came from outside Cloudflare's addresses and was not used`. En enkelt gang er det en fremmed, der går uden om. Kommer den hver dag, så sammenlign listen med Cloudflares, og se i Traefiks log, hvilke adresser der forbinder, også over IPv6.
 
-**Ved hver udrulning af `dynamisk`:** log ind én gang gennem `https://konto.qrtool.dk/login`, og læs loggen for `came from outside Cloudflare's addresses`. Kommer linjen, mens der kun er almindelige besøg, ser Traefik ikke Cloudflares adresser, og alle kunder deler én grænse på 20 login i timen. Rul tilbage, og find årsagen.
+**Ved hver udrulning af `dynamisk`:** log ind én gang gennem `https://konto.qrtool.dk/login`, og læs loggen for `came from outside Cloudflare's addresses`. Kommer linjen, mens der kun er almindelige besøg, ser Traefik ikke Cloudflares adresser, og alle kunder deler én grænse på 20 login i timen. Gå tilbage til den gren i [Udgaver, der må udrulles](#udgaver-der-må-udrulles), der kørte før, og find årsagen.
 
 **Kun A-poster.** `konto.qrtool.dk` og `go.qrtool.dk` har kun A-poster til serveren bag Cloudflare. Cloudflare forbinder derfor over IPv4, hvor Traefik ser den rigtige modpart (målt 24/12-2026: 213 forbindelser fra Cloudflare, 1 direkte, ingen fra Dockers adresser). De må først få en AAAA-post, når det er bekræftet i Traefiks log, at den ser rigtige IPv6-modparter og ikke Dockers gateway. Læs loggen som ovenfor bagefter.
 
@@ -252,50 +275,9 @@ Sundhedstjek uden om Cloudflare virker som før.
 
 ### Tilbagerulning
 
-Versionen i filen er 1000 højere end i dette afsnit, når en udgave med `one-writer.js` har kørt (1008 er version 8). Kommandoerne herunder sætter den uden de 1000, så den ældre udgave kan starte.
+**Ret helst fremad** med en ny udgave. Skal du tilbage, så vælg en gren i [Udgaver, der må udrulles](#udgaver-der-må-udrulles), og følg [Skift af udgave uden udfald](#skift-af-udgave-uden-udfald). Tag altid en backup (punkt 7) før en udrulning med en ny migration. Gendan den aldrig bare for at komme tilbage: så mangler de koder, køb og fortrydelser, der er kommet til siden, og en kode, der er trykt i mellemtiden, dør.
 
-Er der ingen ny migration i udgaven, så udrul det forrige image. Er der en, så **ret helst fremad** med en ny udgave: ældre kode nægter at starte på en nyere database, og så virker ingen af de trykte koder. Tag altid en backup (punkt 7) før en udrulning med en ny migration.
-
-Migration 3 (appen og RevenueCat), 4 (fortrydelser), 5 (ønsket om straksstart) og 6 (sletning hos RevenueCat) tilføjer kun kolonner og tabeller, så den gamle kode kan køre på databasen, når versionsnummeret sættes tilbage. Prøvet fra 5 til 3 og fra 6 til 5 og frem igen uden datatab. Gendan ikke en backup i stedet: så mangler de koder, køb og fortrydelser, der er kommet til siden, og en kode, der er trykt i mellemtiden, dør.
-
-**Fra version 8 til 7** (fri adgang): følg punkt 3-5 herunder med `= 7` i punkt 4. Før den nye udgave udrulles igen, skal versionen ikke sættes: migration 8 kan køres to gange. Advarslen i punkt 4 er anderledes her: kører `admin.js`, eller genstarter den nye udgave, efter at versionen er sat, fejler intet, men versionen bliver 8 igen, og så nægter den gamle udgave at starte. Sæt den i så fald til 7 igen, aldrig til 5. `web` skal ikke rulles tilbage. Imens er en konto med fri adgang en almindelig konto uden abonnement: de trykte koder virker, men de kan ikke ændres, og siden tilbyder et køb. Køb ikke noget. Adgangen er der igen, når den nye udgave kører.
-
-**Fra version 7 til 6** (adgangskode, Google og Apple): følg punkt 3-5 herunder med `= 6` i punkt 4. Før den nye udgave udrulles igen, skal versionen ikke sættes: migration 7 kan køres to gange. Advarslen i punkt 4 er anderledes her: kører `admin.js`, eller genstarter den nye udgave, efter at versionen er sat, fejler intet, men versionen bliver 8 igen, og så nægter den gamle udgave at starte. Sæt den i så fald til 6 igen, aldrig til 5. `web` behøver kun at blive rullet tilbage, hvis politikkerne allerede fortæller om loginnet. Imens logger alle ind med en kode på mail, og de tre nye måder virker igen bagefter. To ting mangler, for den gamle udgave kender ikke tabellerne:
-
-- Slettes en konto imens, forsvinder adgangskode og forbindelser med den, men Apples adgang bliver ikke afsluttet. Kunden kan selv gøre det i telefonens indstillinger.
-- Beviser en ejer imens, at adressen er deres, mister den, der eventuelt lavede kontoen på forhånd, ikke sin adgang. Det sker, næste gang ejeren logger ind i den nye udgave.
-
-**Fra version 6 til 5:** følg punkt 3-6 herunder med `= 5` i punkt 4 og `= 6`, før den nye udgave udrulles igen. `web` behøver ikke at blive rullet tilbage. Den gamle udgave sletter ikke kunder hos RevenueCat. De, der venter, bliver slettet, når den nye kører igen, men id'erne på konti, der bliver slettet imens, gemmes ingen steder og kan ikke findes i databasen bagefter. Gør derfor sådan, hvis appen sælger:
-
-- Gem backuppen fra punkt 3. Den har id'erne på de konti, der fandtes ved tilbagerulningen. Når den nye udgave kører igen, viser denne kommando dem, der er slettet siden:
-  `docker exec <container> sh -c "node service/admin.js compact && node -e \"const d=new (require('node:sqlite').DatabaseSync)('/data/qrtool.db',{readOnly:true});d.exec('ATTACH \'/data/foer-tilbagerulning.db\' AS f');for(const r of d.prepare('SELECT app_user_id FROM f.accounts WHERE app_used = 1 EXCEPT SELECT app_user_id FROM accounts').all())console.log(r.app_user_id)\""`
-- Slet de kunder i RevenueCat (nederst på kundens side), undtagen anmeldernes id, og slet så backuppen: `foer-tilbagerulning.db` og, hvis de findes, `foer-tilbagerulning.db-shm` og `foer-tilbagerulning.db-wal`.
-- En konto, der er både oprettet og slettet under tilbagerulningen, er ikke i backuppen. Find den i RevenueCat blandt de kunder, der er oprettet i perioden: det er dem, hvis id ikke findes i tabellen `accounts`.
-
-**Fra version 5 til 3**, udgaven fra før fortrydelserne:
-
-1. Rul `web` tilbage først, ellers fører "Fortryd aftale" til en 404-side.
-2. Skriv åbne fortrydelser ned: `docker exec <container> node service/admin.js withdrawals`. Den gamle udgave viser dem ikke og sender ikke det, der venter. Fortrydelser skal imens komme på mail.
-3. Tag en backup under et andet navn, så den fra før udgivelsen ikke bliver overskrevet: kommandoen i punkt 7 med `/data/foer-tilbagerulning.db` i stedet for `/data/backup.db`.
-4. Hav det forrige image klar til udrulning. Sæt så versionen, mens appen kører, og udrul straks med `stop-first`:
-   `docker exec <container> sh -c "node service/admin.js compact && node -e \"new (require('node:sqlite').DatabaseSync)('/data/qrtool.db').exec('PRAGMA user_version = 3')\""`
-   Den nye udgave kører videre, for den læser kun versionen ved start. Kør ikke `admin.js` efter dette punkt, og genstart ikke den nye udgave: begge vil lave migrationerne igen og fejle på tabeller, der findes. Sker det, så sæt versionen til 5 igen.
-5. Tjek `/health` og en trykt kode.
-6. Før den nye udgave udrulles igen: samme kommando med `= 5`, umiddelbart før. Den gamle udgave har ikke altid `compact`; så er det nok med `docker exec <container> node -e "…"`, for den låser ikke databasen. Ellers fejler den med "table withdrawals already exists".
-
-En automatisk løsning, hvor gammel kode accepterer en nyere database, er fravalgt: den ville ikke hjælpe den udgave, der allerede kører, og den kan ikke selv vide, om en senere migration kun tilføjer.
-
-### Udgivelsen med fortrydelse og appens sider
-
-Én udgivelse med begge apps lige efter hinanden. Databasen går fra version 3 til 5.
-
-1. Sæt "Senest ændret" og "Last changed" i vilkårene til udrulningsdagen, kør sitemap-scriptet, og merge til `master`.
-2. Tag en backup (punkt 7), kopiér den ud af serveren, for den daglige backup kl. 03:20 overskriver den, og se, at databasen har version 3:
-   `docker exec <container> sh -c "node service/admin.js compact && node -e \"console.log(new (require('node:sqlite').DatabaseSync)('/data/qrtool.db',{readOnly:true}).prepare('PRAGMA user_version').get())\""`
-3. **Variabler:** ingen nye er nødvendige. Lad `STRIPE_PORTAL_CONFIGURATION_APP` være tom, til portalen findes, og de fire til anmelderne være tomme, til appen sendes til godkendelse. `REVENUECAT_SANDBOX` må aldrig sættes i produktion.
-4. Udrul `dynamisk`. Tjek `/health`, `/health/withdrawals`, `/fortryd?lang=da` og `/fortryd?lang=en` på `konto.qrtool.dk` (alle 200), en trykt kode, og at databasen har version 5.
-5. Udrul `web` straks efter. Indtil da giver tjenestens links til `/app/`-siderne 404. Tjek `/`, `/vilkaar`, `/en/terms`, `/app/vilkaar` og `/app/faerdig`.
-6. Sæt overvågning på `/health/withdrawals` (punkt 9).
+Udgaverne fra før version 8 har hverken låsen eller mærket og må aldrig udrulles igen. Sæt derfor aldrig versionen ned til 7 eller lavere. De gamle opskrifter til det står kun i historikken (`git show 44c11656:DEPLOYMENT.md`), og de gælder ikke længere.
 
 ## CI (Forgejo Actions)
 
