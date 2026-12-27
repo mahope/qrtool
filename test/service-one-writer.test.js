@@ -374,6 +374,48 @@ test('one writer: scans are saved for as long as the service answers, also after
     assert.match(four.s.logs.at(-1), /1 scans are not saved/);
 });
 
+test('one writer: a real process saves its scans at the very end, when the other one has gone meanwhile', async t => {
+    const dir = folder(t);
+    const other = openDatabase(path.join(dir, 'qrtool.db'));
+    t.after(() => { if (other.isOpen) other.close(); });
+    withCode(other);
+    const one = await run(t, dir);
+    await one.healthy();
+    for (let i = 0; i < 3; i++) assert.equal(await one.get('/k/aaaaaaa'), 302);
+    // Half a request keeps it from ending at once.
+    const { socket } = halfRequest(t, one.env.BASE_URL, '/login');
+    await wait(100);
+    one.child.kill('SIGTERM');
+    await wait(500);
+    assert.equal(one.child.exitCode, null);
+    assert.equal(other.prepare('SELECT count(*) AS n FROM scans').get().n, 0);
+    other.close();
+    socket.destroy();
+    assert.equal((await one.closed)[0], 0);
+    const after = new DatabaseSync(path.join(dir, 'qrtool.db'), { readOnly: true });
+    t.after(() => after.close());
+    assert.equal(after.prepare('SELECT sum(count) AS n FROM scans').get().n, 3, one.log);
+});
+
+test('one writer: an event of nearly 1 MB is read whole, and a form or an event that is too large is refused', async t => {
+    const s = await startService(t, STORE_ENV);
+    const token = await s.appLogin('app@example.com');
+    const user = await s.appUserId(token);
+    s.db.exec("UPDATE accounts SET stripe_customer_id = 'cus_1'");
+    const paid = id => ({ id, customer: 'cus_1', status: 'active', cancel_at: null, cancel_at_period_end: false, items: { data: [{ price: { id: 'price_year' }, current_period_end: s.time / 1000 + 86400 }] } });
+    s.subscriptions.set('sub_1', paid('sub_1'));
+    const large = 'æ'.repeat(500 * 1024); // two bytes each
+    assert.equal((await s.event('customer.subscription.created', { id: 'sub_1', metadata: { large } })).status, 200);
+    assert.equal(s.db.prepare("SELECT status FROM subscriptions WHERE id = 'sub_1'").get().status, 'active');
+    s.customers.set(user, [storeSubscription(s.time)]);
+    assert.equal((await s.storeEvent({ app_user_id: user, large })).status, 200);
+    assert.equal(s.db.prepare("SELECT count(*) AS n FROM subscriptions WHERE source = 'store'").get().n, 1);
+    s.subscriptions.set('sub_2', paid('sub_2'));
+    assert.equal((await s.event('customer.subscription.created', { id: 'sub_2', metadata: { large: `${large}${large}` } })).status, 413);
+    assert.equal(s.db.prepare("SELECT count(*) AS n FROM subscriptions WHERE id = 'sub_2'").get().n, 0);
+    assert.equal((await s.request('/login', { data: { email: 'a@example.com', lang: 'da', large: 'x'.repeat(33 * 1024) } })).status, 413);
+});
+
 test('one writer: a code that Google warns about shows the warning also while this one only reads', async t => {
     const { s, other, writer, go } = await besideAnother(t);
     withCode(other);
@@ -522,6 +564,7 @@ test('one writer: the schedule of the night works, and the lock is there after e
     const file = path.join(dir, 'qrtool.db');
     const made = openDatabase(file);
     withCode(made);
+    made.exec("UPDATE accounts SET stripe_customer_id = 'cus_1'");
     made.close();
     const one = await run(t, dir);
     await one.healthy();
@@ -548,16 +591,36 @@ test('one writer: the schedule of the night works, and the lock is there after e
     // The other commands go the same way, with what they say and whether it went well.
     const flag = one.shell('node service/admin.js flag aaaaaaa Under vurdering');
     assert.deepEqual([flag.status, flag.stdout], [0, 'aaaaaaa now shows a warning\n']);
+    // While the service still leaves room for the command before, the next one would work without asking for it.
+    const isShut = () => {
+        const db = new DatabaseSync(file, { readOnly: true, timeout: 0 });
+        try { return !db.prepare('SELECT count(*) AS n FROM accounts').get(); } catch (error) { return /locked/.test(error.message); } finally { db.close(); }
+    };
     // The way to set the version, for an older edition, as it is written down.
     const versionOf = () => Number(one.shell(`node service/admin.js compact > /dev/null && node -e "console.log(new (require('node:sqlite').DatabaseSync)('${file}').prepare('PRAGMA user_version').get().user_version)"`).stdout);
     const [, set] = /`docker exec <container> (sh -c .*PRAGMA user_version = 3.*)`/.exec(fs.readFileSync(path.join(ROOT, 'DEPLOYMENT.md'), 'utf8'));
     assert.equal(versionOf(), 8);
     for (const version of [7, 8]) {
+        await until(isShut);
         const changed = one.shell(set.replace('/data/', `${dir}/`).replace('= 3', `= ${version}`));
         assert.equal(changed.status, 0, changed.stderr);
         assert.equal(versionOf(), version);
     }
-    await one.writes(6);
+    // Every other command that opens the database itself, too: they say `database is locked` without `compact` before them.
+    const before = path.join(dir, 'foer-tilbagerulning.db');
+    fs.copyFileSync(path.join(dir, 'backup.db'), before);
+    const earlier = new DatabaseSync(before);
+    earlier.exec("INSERT INTO accounts (id, email, lang, created_at, app_user_id, app_used) VALUES (2, 'b@example.com', 'da', 1, 'deleted-since', 1)");
+    earlier.close();
+    const written = ['DEPLOYMENT.md', 'docs/dynamic-codes.md'].flatMap(name => [...fs.readFileSync(path.join(ROOT, name), 'utf8').matchAll(/`docker exec <container> ([^`]*DatabaseSync[^`]*)`/g)].map(([, text]) => text));
+    const said = [];
+    for (const text of written.filter(command => command !== set)) {
+        await until(isShut);
+        const { status, stdout, stderr } = one.shell(text.replaceAll('/data/', `${dir}/`).replace('<account id> <cus_...>', "1 'cus_1'"));
+        assert.equal(status, 0, `${text}\n${stderr}`);
+        said.push(stdout.trim().split('\n').at(-1));
+    }
+    assert.deepEqual(said, ['deleted-since', '[Object: null prototype] { user_version: 8 }', '1']);
     const wrong = one.shell("echo ingen@example.com | node service/admin.js delete-account");
     assert.deepEqual([wrong.status, wrong.stdout, wrong.stderr], [1, '', 'No account with that address\n']);
     alone();

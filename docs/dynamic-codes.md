@@ -382,9 +382,9 @@ So somebody has to clean up by hand, once a year after the financial year has en
    write an `account_id`. Keep those with a running subscription.
    Customers from before `product` was added at the end of December 2026 only have an `account_id`. Look at each by hand: the request that made it, in the log in Stripe's
    Dashboard, has an idempotency key that begins with `qrtool-customer-`. If you cannot see that it is ours, leave it.
-2. Skip those who still have an account here. The id is the one in the metadata, and this prints 1 for an account that exists:
-   (with `node service/admin.js compact &&` before it in the same `sh -c`, or it says `database is locked`:)
-   `docker exec <container> node -e "console.log(new (require('node:sqlite').DatabaseSync)('/data/qrtool.db',{readOnly:true}).prepare('SELECT count(*) AS n FROM accounts WHERE id = ? AND stripe_customer_id = ?').get(process.argv[1],process.argv[2]).n)" <account id> <cus_...>`
+2. Skip those who still have an account here. The id is the one in the metadata, and the last line this prints is 1 for an account that exists. `compact` comes
+   first because the service has the database alone (see [One process writes](#one-process-writes)):
+   `docker exec <container> sh -c "node service/admin.js compact && node -e \"console.log(new (require('node:sqlite').DatabaseSync)('/data/qrtool.db',{readOnly:true}).prepare('SELECT count(*) AS n FROM accounts WHERE id = ? AND stripe_customer_id = ?').get(process.argv[1],process.argv[2]).n)\" \"\$@\"" sh <account id> <cus_...>`
 3. **Without any invoice or payment:** delete them now.
 4. **With invoices or payments:** wait until the last one belongs to a financial year that ended more than five years ago.
 5. [Deleting the customer](https://docs.stripe.com/api/customers/delete) removes the card, but Stripe

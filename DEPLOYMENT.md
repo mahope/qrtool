@@ -129,9 +129,22 @@ Felterne er `Order` og `FailureAction` i `updateConfigSwarm` (Update Config unde
 2. Sæt `updateConfigSwarm` til `{"Parallelism": 1, "Order": "start-first", "FailureAction": "pause", "Monitor": 30000000000, "MaxFailureRatio": 0}`, og læs den igen.
 3. Udrul. Loggen fra den nye skal først sige `another process has it open` og efter nogle sekunder `this process has it alone and writes`.
 4. Se, at der igen kører præcis én container, og tjek `/health`, `/health/withdrawals`, en trykt kode og login.
-5. Sæt straks `Order` tilbage til `stop-first`. Lad `FailureAction` blive på `pause`, til næste udrulning er overstået.
+5. Sæt straks `Order` tilbage til `stop-first`. Lad `FailureAction` blive på `pause`, til næste udrulning er overstået. Fejler den, er koderne nede, til du griber ind (se nedenfor).
 
-**Går det galt:** står udrulningen på pause, så se, hvilke containere der kører. Kører både den gamle og den nye, virker de trykte koder, men omkring halvdelen af alt andet får besked om at prøve igen. Udrul da den nye igen med `stop-first`. Den gamle må først bygges og udrulles, når appen er stoppet helt, og ingen container kører.
+**Går det galt:** står udrulningen på pause, så se, hvilke containere der kører. Kører både den gamle og den nye, virker de trykte koder, men omkring halvdelen af alt andet får besked om at prøve igen. Udrul da den nye igen med `stop-first`.
+
+**Tilbage til `44c11656`.** Databasen er stadig version 8, så intet skal gendannes. Se først, hvilke containere der kører:
+
+- **Præcis én, og det er den nye** (loggen siger `this process has it alone and writes`, og udrulningen står ikke på pause): lad den køre. Se, at `Order` er `stop-first` og `FailureAction` er `pause`, og byg og udrul så `44c11656`. Koderne virker, mens der bygges, og er kun nede, mens containeren skiftes. Den nye har databasen alene, så den gamle kan først starte, når den nye er væk.
+- **Alt andet** (en gammel container kører også, udrulningen står på pause, eller du er i tvivl): stop appen helt, og se, at ingen container kører. Byg og udrul først derefter `44c11656`. Koderne er nede under hele byggeriet. Ellers kan to gamle komme til at skrive samtidig.
+
+**Fejler en udrulning med `stop-first` og `pause`, går intet tilbage af sig selv.** Den gamle container er stoppet, før den nye starter. Swarm prøver kun den nye igen. Så længe er alt nede, **også de trykte koder**. Hav derfor den sidste udgave, der virkede, klar som en gren eller et commit, før du udruller, og bliv ved, til `/health` svarer `ok`. Svarer den ikke inden for to minutter:
+
+1. Læs loggen fra den nye container.
+2. Er det en variabel, du lige har ændret, så sæt den tilbage, og udrul igen.
+3. Ellers peg appen på den sidste udgave, der virkede, og udrul den. Behold `stop-first` og `pause`. Vent ikke på en rettelse.
+4. Siger loggen, at databasen er nyere end udgaven, så vælg en udgave, der kender versionen. Udgaven med `one-writer.js` kører på version 8 og 9, `44c11656` kun på 8. Sæt ikke versionen ned for at komme videre.
+5. Se, at præcis én container kører, og tjek `/health`, `/health/withdrawals`, en trykt kode og login. Find først årsagen bagefter.
 
 **Kommandoer, der selv åbner databasen**, fejler med `database is locked`, når en udgave med `one-writer.js` kører, for den har databasen alene. `docker exec` virker heller ikke i en app, der er stoppet. Skriv dem derfor efter `compact` i samme `sh`. Så giver tjenesten plads, til `sh` er færdig, dog højst 20 sekunder:
 
@@ -270,7 +283,7 @@ En automatisk løsning, hvor gammel kode accepterer en nyere database, er fraval
 
 1. Sæt "Senest ændret" og "Last changed" i vilkårene til udrulningsdagen, kør sitemap-scriptet, og merge til `master`.
 2. Tag en backup (punkt 7), kopiér den ud af serveren, for den daglige backup kl. 03:20 overskriver den, og se, at databasen har version 3:
-   `docker exec <container> node -e "console.log(new (require('node:sqlite').DatabaseSync)('/data/qrtool.db').prepare('PRAGMA user_version').get())"`
+   `docker exec <container> sh -c "node service/admin.js compact && node -e \"console.log(new (require('node:sqlite').DatabaseSync)('/data/qrtool.db',{readOnly:true}).prepare('PRAGMA user_version').get())\""`
 3. **Variabler:** ingen nye er nødvendige. Lad `STRIPE_PORTAL_CONFIGURATION_APP` være tom, til portalen findes, og de fire til anmelderne være tomme, til appen sendes til godkendelse. `REVENUECAT_SANDBOX` må aldrig sættes i produktion.
 4. Udrul `dynamisk`. Tjek `/health`, `/health/withdrawals`, `/fortryd?lang=da` og `/fortryd?lang=en` på `konto.qrtool.dk` (alle 200), en trykt kode, og at databasen har version 5.
 5. Udrul `web` straks efter. Indtil da giver tjenestens links til `/app/`-siderne 404. Tjek `/`, `/vilkaar`, `/en/terms`, `/app/vilkaar` og `/app/faerdig`.
