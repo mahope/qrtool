@@ -70,13 +70,18 @@ function letIn(db) {
     db.prepare('SELECT count(*) FROM sqlite_schema').get(); // SQLite lets go of the lock at the next reading
 }
 
-// Keeps every edition that does not know the rule from starting, also when this process is gone. Called before the service
-// is healthy, and so before Swarm tells the older one to stop: from then on no new one can take its place. The older one
-// that already runs does not look at the version again, and goes on. Throws when the database is busy for too long: this
-// process then ends without having been healthy, and the older one stays.
+// Keeps every edition that does not know the rule from starting, also when this process is gone. The older one that already runs
+// does not look at the version again, and goes on. Throws when the database is busy for too long.
 function shutOutOlder(db, log) {
     if (isMarked(db)) return;
-    transaction(db, () => setVersion(db, versionOf(db), true));
+    // Beside the older one this connection only reads. This is the one thing it writes, and nothing else can come in between.
+    const reads = db.prepare('PRAGMA query_only').get().query_only;
+    db.exec('PRAGMA query_only = OFF');
+    try {
+        transaction(db, () => setVersion(db, versionOf(db), true));
+    } finally {
+        if (reads) db.exec('PRAGMA query_only = ON');
+    }
     log('database: marked, so an edition without one-writer.js can no longer start on it');
 }
 
@@ -100,6 +105,16 @@ function createWriter({ db, log, onTake = () => {}, waitMs = WAIT_MS, drainMs = 
     let timer = null;
     let working = null; // maintenance under way
     let lending = false;
+    let marked = false;
+
+    // Before the first /health that says ok, because Swarm tells the older one to stop at that: from then on no new one can
+    // take its place. Not sooner: if this process dies while it starts, the older one goes on, and has to be able to start again.
+    // Once, so that `admin.js allow-older` is not undone by the next /health.
+    function mark() {
+        if (marked) return;
+        shutOutOlder(db, log);
+        marked = true;
+    }
 
     // Slugs, not ids: the owner may have deleted the code meanwhile, and an id is used again.
     function writeCounts() {
@@ -118,6 +133,7 @@ function createWriter({ db, log, onTake = () => {}, waitMs = WAIT_MS, drainMs = 
     const total = () => [...counted.values()].reduce((sum, count) => sum + count, 0);
 
     function begin() {
+        mark(); // nobody may have asked for /health yet
         state = 'writes';
         holds = true;
         log('database: this process has it alone and writes');
@@ -261,11 +277,11 @@ function createWriter({ db, log, onTake = () => {}, waitMs = WAIT_MS, drainMs = 
     const problem = () => (state === 'reads' && performance.now() - since > problemMs
         ? 'database: another process has it, so nobody can log in, buy or change anything. The printed codes work' : null);
 
-    return { count, end, enter, lend, problem, start, stop, work, writeCounts, writes: () => holds };
+    return { count, end, enter, lend, mark, problem, start, stop, work, writeCounts, writes: () => holds };
 }
 
 // For a database that no other process uses, as in the tests.
-const alone = { count() {}, enter: async () => () => {}, problem: () => null, writes: () => true };
+const alone = { count() {}, enter: async () => () => {}, mark() {}, problem: () => null, writes: () => true };
 
 // Where the service listens for admin.js: in the container's own folder for temporary files.
 const socketOf = file => path.join(os.tmpdir(), `qrtool-${crypto.createHash('sha256').update(path.resolve(file)).digest('hex').slice(0, 16)}.sock`);

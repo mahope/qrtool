@@ -4,6 +4,8 @@ Produktionen er `https://qrtool.dk` (`www.qrtool.dk` står også i `dokploy.json
 
 ## Udrulning
 
+Dette afsnit gælder kun sitet, appen `web`. Tjenesten til dynamiske koder udrulles aldrig efter det, se [Udgaver, der må udrulles](#udgaver-der-må-udrulles).
+
 Automatisk udrulning er slået fra i Dokploy (tjekket 23/12-2026). Efter en merge til `master` udrulles appen `web` manuelt, og Dokploy bygger da `Dockerfile`. En merge alene ændrer altså ikke produktionen.
 
 Bygger en PR på en branch, der ikke er merget endnu, skal den branch være PR'ens base. Med `master` som base kommer alt det, PR'en bygger på, også med i `master` og dermed i næste udrulning. Merge den underliggende branch først. `git fetch origin && git log --oneline origin/master..HEAD` viser, hvad der kommer med.
@@ -42,7 +44,7 @@ docker run --rm -p 127.0.0.1::80 qrtool   # find porten med `docker ps`
 
 **Denne gren er vejen tilbage** fra udgaven med `service/one-writer.js`: `44c11656` med kun låsen og mærket (version 1008 i stedet for 8) lagt på, så højst én proces skriver. `44c11656` selv kan ikke starte på den mærkede database. Udrul den med `stop-first`. Flet den ikke til `master`. Kommandoer med `node service/admin.js` virker som før. Kommandoer, der selv åbner databasen, skal stå efter `node service/admin.js compact &&` i samme `sh -c`.
 
-En egen Dokploy-app ved siden af sitet: `dynamisk` i samme projekt, på samme server som sitet. Den har været i drift siden 22/12-2026 med Stripe i live-tilstand, og den udrulles manuelt fra `master`. Byggekonteksten skal være `.`, så `service/Dockerfile` kan se `lib/`, `fonts/` og `icon.svg`. Begge domæner går gennem Cloudflares proxy, derfor `CLIENT_IP_HEADER=cf-connecting-ip`, og Cloudflares e-mail-omskrivning er slået fra for de to værter. Ellers vises kundens egen adresse som "[email protected]".
+En egen Dokploy-app ved siden af sitet: `dynamisk` i samme projekt, på samme server som sitet. Den har været i drift siden 22/12-2026 med Stripe i live-tilstand, og den udrulles manuelt. **Se [Udgaver, der må udrulles](#udgaver-der-må-udrulles) først, og udrul den aldrig bare fra `master`.** Byggekonteksten skal være `.`, så `service/Dockerfile` kan se `lib/`, `fonts/` og `icon.svg`. Begge domæner går gennem Cloudflares proxy, derfor `CLIENT_IP_HEADER=cf-connecting-ip`, og Cloudflares e-mail-omskrivning er slået fra for de to værter. Ellers vises kundens egen adresse som "[email protected]".
 
 **Rækkefølge.** Sitet linker til `konto.qrtool.dk`. Får tjenesten nye sider, som sitet linker til, så udrul `dynamisk` først og `web` lige efter. En merge udruller ingen af dem.
 
@@ -112,6 +114,24 @@ node service/admin.js compact; c=$?; node -e "const s=require('node:sqlite');s.b
 ```
 
 Schedulen ligger på selve appen i Dokploy med `sh` som shell, så skriv linjen præcis sådan: Dokploy sætter selv `docker exec` og `sh -c` foran. Står `ok` i loggen, er backuppen taget, også når kørslen er rød. Så er det `compact`, der fejlede; kør den igen i hånden.
+
+### Udgaver, der må udrulles
+
+Databasen til `dynamisk` er mærket, når en udgave med `service/one-writer.js` har kørt. **En udgave uden låsen og mærket kan ikke starte på den, og så er alt nede, også de trykte koder.** Peg derfor kun appens gren i Dokploy på en af disse:
+
+| Gren | Hvad det er | Kører på databasens version |
+|---|---|---|
+| `release/dynamisk-step1-guard` | Den nye udgave | 8 og 9 |
+| `release/dynamisk-step1-guard-413` | Den samme, og appen spørger også Stripe før et køb | 8 og 9 |
+| `rollback/dynamisk-44c11656-guard` | Vejen tilbage: koden i `44c11656` med låsen og mærket | Kun 8 |
+
+- **Aldrig `master`,** før låsen og mærket er flettet ind i den. Det samme gælder enhver anden gren og ethvert commit, også dem, der har kørt i drift før.
+- Se efter, før du udruller en gren, der ikke står her. Skriver kommandoen intet, må grenen aldrig udrulles på `dynamisk`: `git fetch origin && git grep -n "function shutOutOlder" origin/<gren> -- service/one-writer.js`
+- **Når appens gren skiftes, bliver den stående.** Peger den stadig på en gammel gren, tager næste udrulning den, også når du kun ville ændre en variabel. Læs grenen i Dokploy før hver udrulning.
+- Er databasen på version 9, kan `rollback/dynamisk-44c11656-guard` ikke starte. Vejen tilbage er da en af de to andre.
+
+**Dør denne udgave lige efter sit første `ok`, mens en gammel `44c11656` kører alene videre,** er databasen mærket, og den gamle kan ikke starte igen, hvis den stopper. Udrul denne gren igen med det samme. Kan det ikke lade sig gøre, så se, at denne udgave er helt væk, og at der kører præcis én gammel, og fjern mærket derfra:
+`docker exec <den gamle container> node -e "new (require('node:sqlite').DatabaseSync)('/data/qrtool.db').exec('PRAGMA user_version = 8')"`
 
 ### Køb i appen (RevenueCat)
 
@@ -187,7 +207,7 @@ Slukket, til variablerne er sat på `dynamisk`. Hver af de tre tændes for sig, 
 **Tilbagerulning:**
 
 1. Fjern alle `LOGIN_TEST_…`, og udrul. Kontrollér, at `/api/v1/logins` siger `false` tre gange. Det lukker testen og er som regel nok.
-2. Skal koden også tilbage, så peg appens gren på `rollback/dynamisk-77099fd8`, og udrul. Den udgave kender ikke `LOGIN_TEST_ACCOUNT`, så testen er lukket i den, og databasen er den samme version. Gå ikke længere tilbage: ældre udgaver kan lave to abonnementer til samme konto.
+2. Skal koden også tilbage, så udrul `rollback/dynamisk-44c11656-guard`. Testen er slukket i den, når variablerne er væk, og databasen er den samme version. Gå aldrig længere tilbage: ældre udgaver kan ikke starte på databasen.
 
 ### Cloudflares adresser
 
@@ -199,7 +219,7 @@ Serveren kan nås uden om Cloudflare, og så kan hvem som helst skrive `cf-conne
 
 **Loggen** siger højst en gang i døgnet `cf-connecting-ip came from outside Cloudflare's addresses and was not used`. En enkelt gang er det en fremmed, der går uden om. Kommer den hver dag, så sammenlign listen med Cloudflares, og se i Traefiks log, hvilke adresser der forbinder, også over IPv6.
 
-**Ved hver udrulning af `dynamisk`:** log ind én gang gennem `https://konto.qrtool.dk/login`, og læs loggen for `came from outside Cloudflare's addresses`. Kommer linjen, mens der kun er almindelige besøg, ser Traefik ikke Cloudflares adresser, og alle kunder deler én grænse på 20 login i timen. Rul tilbage, og find årsagen.
+**Ved hver udrulning af `dynamisk`:** log ind én gang gennem `https://konto.qrtool.dk/login`, og læs loggen for `came from outside Cloudflare's addresses`. Kommer linjen, mens der kun er almindelige besøg, ser Traefik ikke Cloudflares adresser, og alle kunder deler én grænse på 20 login i timen. Gå tilbage til den gren i [Udgaver, der må udrulles](#udgaver-der-må-udrulles), der kørte før, og find årsagen.
 
 **Kun A-poster.** `konto.qrtool.dk` og `go.qrtool.dk` har kun A-poster til serveren bag Cloudflare. Cloudflare forbinder derfor over IPv4, hvor Traefik ser den rigtige modpart (målt 24/12-2026: 213 forbindelser fra Cloudflare, 1 direkte, ingen fra Dockers adresser). De må først få en AAAA-post, når det er bekræftet i Traefiks log, at den ser rigtige IPv6-modparter og ikke Dockers gateway. Læs loggen som ovenfor bagefter.
 
@@ -207,48 +227,9 @@ Sundhedstjek uden om Cloudflare virker som før.
 
 ### Tilbagerulning
 
-Er der ingen ny migration i udgaven, så udrul det forrige image. Er der en, så **ret helst fremad** med en ny udgave: ældre kode nægter at starte på en nyere database, og så virker ingen af de trykte koder. Tag altid en backup (punkt 7) før en udrulning med en ny migration.
+**Ret helst fremad** med en ny udgave. Skal du tilbage, så vælg en gren i [Udgaver, der må udrulles](#udgaver-der-må-udrulles), og brug `stop-first` og `pause`. Tag altid en backup (punkt 7) før en udrulning med en ny migration. Gendan den aldrig bare for at komme tilbage: så mangler de koder, køb og fortrydelser, der er kommet til siden, og en kode, der er trykt i mellemtiden, dør.
 
-Migration 3 (appen og RevenueCat), 4 (fortrydelser), 5 (ønsket om straksstart) og 6 (sletning hos RevenueCat) tilføjer kun kolonner og tabeller, så den gamle kode kan køre på databasen, når versionsnummeret sættes tilbage. Prøvet fra 5 til 3 og fra 6 til 5 og frem igen uden datatab. Gendan ikke en backup i stedet: så mangler de koder, køb og fortrydelser, der er kommet til siden, og en kode, der er trykt i mellemtiden, dør.
-
-**Fra version 8 til 7** (fri adgang): følg punkt 3-5 herunder med `= 7` i punkt 4. Før den nye udgave udrulles igen, skal versionen ikke sættes: migration 8 kan køres to gange. Advarslen i punkt 4 er anderledes her: kører `admin.js`, eller genstarter den nye udgave, efter at versionen er sat, fejler intet, men versionen bliver 8 igen, og så nægter den gamle udgave at starte. Sæt den i så fald til 7 igen, aldrig til 5. `web` skal ikke rulles tilbage. Imens er en konto med fri adgang en almindelig konto uden abonnement: de trykte koder virker, men de kan ikke ændres, og siden tilbyder et køb. Køb ikke noget. Adgangen er der igen, når den nye udgave kører.
-
-**Fra version 7 til 6** (adgangskode, Google og Apple): følg punkt 3-5 herunder med `= 6` i punkt 4. Før den nye udgave udrulles igen, skal versionen ikke sættes: migration 7 kan køres to gange. Advarslen i punkt 4 er anderledes her: kører `admin.js`, eller genstarter den nye udgave, efter at versionen er sat, fejler intet, men versionen bliver 8 igen, og så nægter den gamle udgave at starte. Sæt den i så fald til 6 igen, aldrig til 5. `web` behøver kun at blive rullet tilbage, hvis politikkerne allerede fortæller om loginnet. Imens logger alle ind med en kode på mail, og de tre nye måder virker igen bagefter. To ting mangler, for den gamle udgave kender ikke tabellerne:
-
-- Slettes en konto imens, forsvinder adgangskode og forbindelser med den, men Apples adgang bliver ikke afsluttet. Kunden kan selv gøre det i telefonens indstillinger.
-- Beviser en ejer imens, at adressen er deres, mister den, der eventuelt lavede kontoen på forhånd, ikke sin adgang. Det sker, næste gang ejeren logger ind i den nye udgave.
-
-**Fra version 6 til 5:** følg punkt 3-6 herunder med `= 5` i punkt 4 og `= 6`, før den nye udgave udrulles igen. `web` behøver ikke at blive rullet tilbage. Den gamle udgave sletter ikke kunder hos RevenueCat. De, der venter, bliver slettet, når den nye kører igen, men id'erne på konti, der bliver slettet imens, gemmes ingen steder og kan ikke findes i databasen bagefter. Gør derfor sådan, hvis appen sælger:
-
-- Gem backuppen fra punkt 3. Den har id'erne på de konti, der fandtes ved tilbagerulningen. Når den nye udgave kører igen, viser denne kommando dem, der er slettet siden:
-  `docker exec <container> node -e "const d=new (require('node:sqlite').DatabaseSync)('/data/qrtool.db',{readOnly:true});d.exec('ATTACH \'/data/foer-tilbagerulning.db\' AS f');for(const r of d.prepare('SELECT app_user_id FROM f.accounts WHERE app_used = 1 EXCEPT SELECT app_user_id FROM accounts').all())console.log(r.app_user_id)"`
-- Slet de kunder i RevenueCat (nederst på kundens side), undtagen anmeldernes id, og slet så backuppen: `foer-tilbagerulning.db` og, hvis de findes, `foer-tilbagerulning.db-shm` og `foer-tilbagerulning.db-wal`.
-- En konto, der er både oprettet og slettet under tilbagerulningen, er ikke i backuppen. Find den i RevenueCat blandt de kunder, der er oprettet i perioden: det er dem, hvis id ikke findes i tabellen `accounts`.
-
-**Fra version 5 til 3**, udgaven fra før fortrydelserne:
-
-1. Rul `web` tilbage først, ellers fører "Fortryd aftale" til en 404-side.
-2. Skriv åbne fortrydelser ned: `docker exec <container> node service/admin.js withdrawals`. Den gamle udgave viser dem ikke og sender ikke det, der venter. Fortrydelser skal imens komme på mail.
-3. Tag en backup under et andet navn, så den fra før udgivelsen ikke bliver overskrevet: kommandoen i punkt 7 med `/data/foer-tilbagerulning.db` i stedet for `/data/backup.db`.
-4. Hav det forrige image klar til udrulning. Sæt så versionen, og udrul straks:
-   `docker exec <container> node -e "new (require('node:sqlite').DatabaseSync)('/data/qrtool.db').exec('PRAGMA user_version = 3')"`
-   Den nye udgave kører videre, for den læser kun versionen ved start. Kør ikke `admin.js` efter dette punkt, og genstart ikke den nye udgave: begge vil lave migrationerne igen og fejle på tabeller, der findes. Sker det, så sæt versionen til 5 igen.
-5. Tjek `/health` og en trykt kode.
-6. Før den nye udgave udrulles igen: samme kommando med `= 5`, umiddelbart før. Ellers fejler den med "table withdrawals already exists".
-
-En automatisk løsning, hvor gammel kode accepterer en nyere database, er fravalgt: den ville ikke hjælpe den udgave, der allerede kører, og den kan ikke selv vide, om en senere migration kun tilføjer.
-
-### Udgivelsen med fortrydelse og appens sider
-
-Én udgivelse med begge apps lige efter hinanden. Databasen går fra version 3 til 5.
-
-1. Sæt "Senest ændret" og "Last changed" i vilkårene til udrulningsdagen, kør sitemap-scriptet, og merge til `master`.
-2. Tag en backup (punkt 7), kopiér den ud af serveren, for den daglige backup kl. 03:20 overskriver den, og se, at databasen har version 3:
-   `docker exec <container> node -e "console.log(new (require('node:sqlite').DatabaseSync)('/data/qrtool.db').prepare('PRAGMA user_version').get())"`
-3. **Variabler:** ingen nye er nødvendige. Lad `STRIPE_PORTAL_CONFIGURATION_APP` være tom, til portalen findes, og de fire til anmelderne være tomme, til appen sendes til godkendelse. `REVENUECAT_SANDBOX` må aldrig sættes i produktion.
-4. Udrul `dynamisk`. Tjek `/health`, `/health/withdrawals`, `/fortryd?lang=da` og `/fortryd?lang=en` på `konto.qrtool.dk` (alle 200), en trykt kode, og at databasen har version 5.
-5. Udrul `web` straks efter. Indtil da giver tjenestens links til `/app/`-siderne 404. Tjek `/`, `/vilkaar`, `/en/terms`, `/app/vilkaar` og `/app/faerdig`.
-6. Sæt overvågning på `/health/withdrawals` (punkt 9).
+Udgaverne fra før version 8 har hverken låsen eller mærket og må aldrig udrulles igen. Sæt derfor aldrig versionen ned til 7 eller lavere. De gamle opskrifter til det står kun i historikken (`git show 44c11656:DEPLOYMENT.md`), og de gælder ikke længere.
 
 ## CI (Forgejo Actions)
 

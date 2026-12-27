@@ -491,7 +491,7 @@ for the Stripe customer of the account the token belongs to. Whoever has the lin
 customer, so ask for it when the customer presses the button, open it at once in the browser and never store or log it. An
 account can ask 20 times an hour, and one that has never been to Checkout on the site gets `nothing_to_manage`. The portal returns to
 `/app/faerdig` or `/app/en/done` on `SITE_URL`, which says to go back to the app. Those pages are on the site, so
-deploy `web` right after `dynamisk` the first time (`DEPLOYMENT.md`, "Udgivelsen med fortrydelse og appens sider"). The ordinary portal
+deploy `web` right after `dynamisk` the first time (done 2026-12-24). The ordinary portal
 lets the customer switch between month and year and shows both prices, which the stores do not allow an app to lead to. So
 the app has a configuration of its own, `STRIPE_PORTAL_CONFIGURATION_APP`; `DEPLOYMENT.md` says how to make it.
 

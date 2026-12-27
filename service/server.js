@@ -12,7 +12,7 @@ const { createGoogle } = require('./google');
 const { createIdentities } = require('./identities');
 const { createLinks } = require('./links');
 const { createMailer } = require('./mailer');
-const { createWriter, lockOut, shutOutOlder } = require('./one-writer');
+const { createWriter, lockOut } = require('./one-writer');
 const { createRevenueCat } = require('./revenuecat');
 const { withoutReviewMail } = require('./review');
 const { createSafety, createWebRisk } = require('./safety');
@@ -94,7 +94,6 @@ function start(lock) {
         });
         server.closeIdleConnections();
     };
-    shutOutOlder(db, log);
     writer.start();
     listen(`Stripe ${config.stripe.live ? 'live' : 'test'} mode, purchases in the app ${store ? `on${config.revenuecat.sandbox ? ' with sandbox' : ''}` : 'off'}`);
 }

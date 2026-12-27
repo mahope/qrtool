@@ -508,9 +508,79 @@ test('one writer: a database that cannot be marked is not taken over', t => {
     assert.throws(() => shutOutOlder(db, () => {}), /locked/);
     older.exec('COMMIT');
     assert.equal(version(older), 8);
-    // In the service that is before it answers anybody.
-    const server = fs.readFileSync(path.join(ROOT, 'service/server.js'), 'utf8');
-    assert.match(server, /\n    shutOutOlder\(db, log\);\n    writer\.start\(\);\n    listen\(/);
+});
+
+test('one writer: the mark is there before the first /health that says ok, and not sooner', async t => {
+    const { s, other, writer } = await besideAnother(t);
+    withCode(other);
+    writer.start();
+    assert.equal((await s.request('/k/aaaaaaa')).status, 302);
+    await wait(300);
+    assert.equal(version(other), 8, 'nobody has been told that this one can take over');
+    // The older one writes just then: not healthy, and it is asked again.
+    s.db.exec('PRAGMA busy_timeout = 50');
+    other.exec('BEGIN IMMEDIATE');
+    assert.equal((await s.request('/health')).status, 500);
+    other.exec('COMMIT');
+    assert.equal(version(other), 8);
+    assert.equal((await s.request('/health')).status, 200);
+    assert.equal(version(other), 1008);
+    // Taken off on purpose it stays off, though /health is asked twice a minute.
+    other.exec('PRAGMA user_version = 8');
+    assert.equal((await s.request('/health')).status, 200);
+    assert.equal(version(other), 8);
+});
+
+test('one writer: a process that has the database alone marks it before it writes, also when nobody asks for /health', async t => {
+    const { s, writer, taken, go } = await besideAnother(t);
+    writer.start();
+    await go();
+    assert.equal(version(s.db), 1008);
+    assert.equal(taken.length, 1);
+});
+
+// ---------------------------------------------------------------- the guides
+
+// A database that has been marked stops every edition without the mark, and then not even the printed codes work. So no guide may
+// send anybody to one. These may run on it:
+const MAY_RUN = ['release/dynamisk-step1-guard', 'release/dynamisk-step1-guard-413', 'rollback/dynamisk-44c11656-guard'];
+const GUIDES = ['DEPLOYMENT.md', 'CLAUDE.md', 'README.md', ...fs.readdirSync(path.join(ROOT, 'docs')).filter(name => name.endsWith('.md')).map(name => `docs/${name}`)];
+const NOT = /\b(aldrig|må ikke|never|must not|kan ikke starte|cannot start)\b|\b(kun|only)\b[^.]*`web`/i;
+const unsafe = text => text.split(/\n|(?<=[.:!?]\*{0,2})\s/).filter(sentence => {
+    // After `allow-older` the mark is gone, on purpose.
+    if (NOT.test(sentence) || sentence.includes('service/admin.js allow-older`')) return false;
+    // The branch of an edition, or a commit that is to be deployed.
+    const names = [...sentence.matchAll(/`((?:release|rollback|drift)\/[^`]+|[0-9a-f]{7,40})`/g)].map(([, name]) => name).filter(name => /\D/.test(name) || name.length > 7);
+    if (names.some(name => !MAY_RUN.includes(name)) && /udrul|deploy|\bpeg\b|\bpoint\b|tilbage|\bback\b/i.test(sentence.replace(/`[^`]*`/g, ''))) return true;
+    // No name at all: whatever was built last, or whatever is on master.
+    if (/(forrige|gamle|ældre) image|previous image|udgave, der virkede/i.test(sentence)) return true;
+    return /`master`/.test(sentence) && /`dynamisk`|tjenesten|the service/i.test(sentence);
+});
+
+test('one writer: no guide sends anybody to an edition that cannot start on a marked database', () => {
+    for (const name of GUIDES) assert.deepEqual(unsafe(fs.readFileSync(path.join(ROOT, name), 'utf8')), [], name);
+    // The section about the service has no other place to deploy from.
+    const guide = fs.readFileSync(path.join(ROOT, 'DEPLOYMENT.md'), 'utf8');
+    const section = guide.slice(guide.indexOf('## Tjenesten til dynamiske koder'), guide.indexOf('## CI (Forgejo Actions)'));
+    for (const name of MAY_RUN) assert.ok(section.includes(`\`${name}\``), name);
+    for (const line of section.split('\n').filter(text => text.includes('`master`'))) assert.match(line, NOT);
+});
+
+test('one writer: the test of the guides finds what was there before', () => {
+    for (const text of ['Den har været i drift siden 22/12-2026, og tjenesten udrulles manuelt fra `master`.', 'Skal koden også tilbage, så peg appens gren på `rollback/dynamisk-77099fd8`, og udrul.',
+        'Er der ingen ny migration i udgaven, så udrul det forrige image.', 'Ellers peg appen på den sidste udgave, der virkede, og udrul den.', 'Udrul `44c11656` med `stop-first`.',
+        'After a merge to `master`, deploy `web` and `dynamisk` by hand.', 'Go back to `drift/dynamisk-44c11656` and deploy it.']) assert.deepEqual(unsafe(text), [text]);
+    for (const text of ['Udrul `rollback/dynamisk-44c11656-guard`.', 'Udrul aldrig `44c11656` igen.', 'Efter en merge til `master` udrulles `web` manuelt.']) assert.deepEqual(unsafe(text), []);
+});
+
+test('one writer: the editions the guides name have the lock and the mark', t => {
+    const git = (...args) => spawnSync('git', args, { cwd: ROOT, encoding: 'utf8' });
+    const here = MAY_RUN.filter(name => git('rev-parse', '--verify', '--quiet', `origin/${name}`).status === 0);
+    for (const name of here) {
+        assert.match(git('show', `origin/${name}:service/one-writer.js`).stdout, /function shutOutOlder\(/, name);
+        assert.match(git('show', `origin/${name}:service/one-writer.js`).stdout, /function lockOut\(/, name);
+    }
+    if (here.length < MAY_RUN.length) t.skip('not every branch is in this copy of the repository');
 });
 
 // ---------------------------------------------------------------- real processes
@@ -636,6 +706,41 @@ test('one writer: 44c11656 beside this edition, before, during and after the cha
     t.after(() => after.close());
     assert.equal(after.prepare('SELECT sum(count) AS n FROM scans').get().n, 3);
     assert.equal(after.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
+});
+
+// The new container dies while it starts: nothing has told the older one to stop, so that has to be able to start again.
+test('one writer: killed before it is healthy it leaves 44c11656 as it was, and the guide has the way out when it is killed right after', { timeout: 90_000 }, async t => {
+    const dir = folder(t);
+    const root = oldEdition(t, dir);
+    if (!root) return;
+    const file = path.join(dir, 'qrtool.db');
+    const versionNow = () => { const db = new DatabaseSync(file, { readOnly: true }); try { return version(db); } finally { db.close(); } };
+    let old = await run(t, dir, root, 'gammel');
+    await old.healthy();
+    for (let i = 0; i < 3; i++) {
+        const next = await run(t, dir, ROOT, `ny${i}`);
+        await until(() => /listening on/.test(next.log), next.log);
+        await wait(200);
+        next.child.kill(i ? 'SIGKILL' : 'SIGTERM');
+        await next.closed;
+        assert.equal(versionNow(), 8);
+    }
+    assert.equal(old.shell('node service/admin.js compact').status, 0);
+    await old.stop();
+    old = await run(t, dir, root, 'gammel2');
+    await old.healthy();
+    // Killed right after its first ok, before Swarm has told the older one to stop.
+    const next = await run(t, dir, ROOT, 'ny3');
+    await next.healthy();
+    next.child.kill('SIGKILL');
+    await next.closed;
+    assert.equal(versionNow(), 1008);
+    const [, back] = /`docker exec <den gamle container> (node -e [^`]*PRAGMA user_version = 8[^`]*)`/.exec(fs.readFileSync(path.join(ROOT, 'DEPLOYMENT.md'), 'utf8'));
+    const done = old.shell(back.replace('/data/', `${dir}/`));
+    assert.equal(done.status, 0, done.stderr);
+    assert.equal(versionNow(), 8);
+    await old.stop();
+    await (await run(t, dir, root, 'gammel3')).healthy();
 });
 
 test('one writer: the schedule of the night works, and the lock is there after everything the service does', { timeout: 60_000 }, async t => {
