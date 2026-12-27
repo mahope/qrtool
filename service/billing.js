@@ -18,6 +18,8 @@ const currentAt = (time, store) => (store ? 'TRUE' : `(source = 'stripe' OR ends
 const HOUR = 60 * 60 * 1000;
 // So many payment pages not opened in a day are more than one customer's bad moment.
 const MANY_REFUSALS = 3;
+// Whether the error is Stripe's own trouble, or our key's. Anything else is an answer, about one customer.
+const isOutage = error => (error.status ? error.status >= 500 || [401, 403, 429].includes(error.status) : error.name !== 'Error');
 const STARTED = ['INITIAL_PURCHASE', 'RENEWAL', 'UNCANCELLATION'];
 
 // The first and the last failure since something last worked. An hour between them is no short outage, and with few customers it can
@@ -46,7 +48,11 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
     const byCustomer = db.prepare('SELECT * FROM accounts WHERE stripe_customer_id = ?');
     const byId = db.prepare('SELECT * FROM accounts WHERE id = ?');
     const shut = outage(now); // no payment page can be opened
-    const shutInApp = outage(now); // the app is told not to sell
+    // The app is told not to sell. Only what the service has asked for itself counts, so no customer can give an alarm.
+    const shutInApp = outage(now);
+    // Those who were, and why Stripe has not been asked with success about them since: account -> { customer, left }.
+    // left: Stripe answered, but did not close the payment page.
+    const kept = new Map();
     const accountUrl = `${config.baseUrl}/konto`;
 
     const liveIn = (accountId, source) => live.get(accountId, now(), source) || null;
@@ -89,6 +95,7 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
     // One at a time: Stripe can deliver two events, or the same one twice, at
     // once, and a checkout must not start while its account is being deleted.
     let queue = Promise.resolve();
+    const asked = new Map(); // refreshes that wait in it
     const background = new Set();
     function inBackground(promise) {
         const work = promise.finally(() => background.delete(work));
@@ -156,6 +163,7 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
     // it, and that must not close the shop. The other errors pass by themselves, or stop the new page too.
     // shown: whether the answers show that no page is or can be paid without its subscription being in subs or known to have ended.
     // They can do that without the list of subscriptions, but not without the pages.
+    // unknown: a page of any age is paid, and the subscription on it is not known to have ended, because the list is missing.
     // With close: false the open pages are left as they are, and then nothing is shown if there are any.
     async function lookUp(customer, { every = false, selling = false, close = true, ms = checkMs } = {}) {
         const signal = AbortSignal.timeout(ms);
@@ -188,8 +196,9 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
             const pending = finished.find(page => page.created >= Math.floor((now() - 24 * HOUR) / 1000) && waits(page))?.id || null;
             const shown = !unclosed && !left && !lacking.has('checkout sessions') && !pending
                 && (Boolean(subs) || finished.every(page => hasEnded.get(page.subscription)));
+            const unknown = !subs && finished.some(page => page.subscription && !hasEnded.get(page.subscription));
             if (finished.length && !shown) clear.delete(customer);
-            return { subs: subs || [], ours: new Set(finished.map(page => page.subscription)), pending, unclosed, shown };
+            return { subs: subs || [], ours: new Set(finished.map(page => page.subscription)), pending, unclosed, shown, unknown };
         } finally {
             if (lacking.size) log(`STRIPE KEY LACKS A PERMISSION (${[...lacking].join(', ')}): a second subscription cannot be prevented`);
         }
@@ -198,10 +207,10 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
     const notePending = page => log(`payment page ${page} is finished but its subscription is not there yet: the customer was asked to wait`);
 
     // found: 'existing' when the customer has a subscription, 'pending' when one is on its way, else null. shown: whether
-    // null then means that there is none, and not only that Stripe did not say.
+    // null then means that there is none, and not only that Stripe did not say. unknown: as in lookUp.
     async function purchaseOf(accountId, customer, { close, ms } = {}) {
         const start = byId.get(accountId)?.start_requested_at;
-        const { subs, ours, pending, unclosed, shown } = await lookUp(customer, { selling: true, close, ms });
+        const { subs, ours, pending, unclosed, shown, unknown } = await lookUp(customer, { selling: true, close, ms });
         let found = false;
         for (const sub of subs) {
             const known = isKnown.get(sub.id, accountId);
@@ -219,35 +228,62 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
             notePending(pending);
             return { found: 'pending', shown: true };
         }
-        if (unclosed) throw unclosed;
+        if (unclosed) throw Object.assign(unclosed, { left: true });
         if (shown) noteClear(customer, start);
-        return { found: null, shown };
+        return { found: null, shown, unknown };
     }
 
     // For the app, before and after a purchase in a store: reads the account anew at RevenueCat and Stripe. Returns
     // whether a payment on the site can be under way, so that nothing may be bought in the store now.
     // watching: the app only looks for something that has been bought, and sells nothing on this answer. So an open page is
-    // left alone: the customer may be paying on it.
+    // left alone: the customer may be paying on it. The answer is then never that something may be bought.
     async function refresh(accountId, started, { watching = false } = {}) {
         await syncStore(accountId);
         const customer = byId.get(accountId)?.stripe_customer_id;
         // With one in a store, or free access, nothing is sold anyway.
         if (!customer || isFree(accountId) || unfinishedIn(accountId, 'store')) return false;
         const ms = () => Math.max(0, Math.ceil(started + answerMs - performance.now()));
+        let paid = false;
+        let left = false;
         try {
             if (await runsAtStripe(accountId, ms)) return false;
-            const { found, shown } = await purchaseOf(accountId, customer, { close: !watching, ms: ms() });
-            if (shown) shutInApp.open();
-            if (shown || watching) return found === 'pending';
+            const { found, shown, unknown } = await purchaseOf(accountId, customer, { close: !watching, ms: ms() });
+            if (shown) {
+                kept.delete(accountId);
+                shutInApp.open();
+                return found === 'pending';
+            }
+            paid = unknown;
         } catch (error) {
+            left = Boolean(error.left);
             log(`Stripe not asked about a payment on the site: ${error.message}`);
         }
-        // Not known now. Only somebody who has opened a payment page within a day, the same day as in lookUp, and since Stripe
-        // last showed that there was nothing, can have a payment that we have not heard of. Everybody else can buy.
+        if (watching) return true;
+        // Not known now. One with a paid page has to wait, however old it is. Of the others only somebody who has opened a payment
+        // page within a day, the same day as in lookUp, and since Stripe last showed that there was nothing, can have a payment that
+        // we have not heard of. Everybody else can buy.
         const account = byId.get(accountId);
-        const waits = account?.start_requested_at > now() - 24 * HOUR && !isClear(account);
-        if (waits && !watching) noteRefusal(accountId, { app: true });
+        const waits = paid || (account?.start_requested_at > now() - 24 * HOUR && !isClear(account));
+        if (waits) kept.set(accountId, { customer, left });
         return waits;
+    }
+
+    // Maintenance asks Stripe about those who were kept from buying in the app, until it has answered: so an alarm is about Stripe and not
+    // about one customer, one customer is enough to find it, and it ends without anybody trying to buy. It only reads.
+    async function askAgain() {
+        for (const [accountId, { customer }] of [...kept].slice(0, 20)) {
+            try {
+                const { shown, pending } = await lookUp(customer, { close: false });
+                if (shown || pending) kept.delete(accountId);
+            } catch (error) {
+                if (isOutage(error)) return shutInApp.fail(); // the others would hear the same
+                kept.delete(accountId);
+            }
+            shutInApp.open();
+            // Refused while Stripe was away: the page is open because nobody has tried to close it since.
+            if (kept.get(accountId)?.left === false) kept.delete(accountId);
+        }
+        return null;
     }
 
     // Whether the account has a subscription at Stripe that is not known to have ended. The event about the end can be late too, so
@@ -533,32 +569,34 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
 
     // The customers who pressed the button and got the error page in the last day. Each counts once for each hour of the clock:
     // one who presses again and again during a short outage says no more than the first press did, and at most two of the three.
-    // Only in memory: the numbers begin again when the service starts. The app's are counted by themselves: it opens no page.
+    // Only in memory: the numbers begin again when the service starts.
     const refusals = new Map(); // account and hour -> when
-    const refusalsInApp = new Map();
-    const inADay = map => [...map.values()].filter(at => at > now() - 24 * HOUR).length;
     // portal: the page was the portal, for somebody who has a subscription. That says nothing about whether others can buy.
-    // app: the app was told not to sell, because Stripe did not say if a payment on the site was under way.
-    function noteRefusal(accountId, { portal = false, app = false } = {}) {
-        if (!portal) (app ? shutInApp : shut).fail();
-        const map = app ? refusalsInApp : refusals;
-        for (const [key, at] of map) if (at <= now() - 24 * HOUR) map.delete(key);
+    function noteRefusal(accountId, { portal = false } = {}) {
+        if (!portal) shut.fail();
+        for (const [key, at] of refusals) if (at <= now() - 24 * HOUR) refusals.delete(key);
         const key = `${accountId} ${Math.floor(now() / HOUR)}`;
-        if (!map.has(key)) map.set(key, now());
+        if (!refusals.has(key)) refusals.set(key, now());
     }
 
     // What a monitor outside the service needs to hear, or null. Anybody can read it: only what fails and how often.
     function problem() {
         const forbidden = stripe.forbidden();
-        const refused = inADay(refusals);
-        const refusedInApp = inADay(refusalsInApp);
+        const refused = [...refusals.values()].filter(at => at > now() - 24 * HOUR).length;
         return [
             forbidden.length && `payments: Stripe refuses the key (403) for ${forbidden.join(', ')}`,
             stripe.rejected() && 'payments: Stripe does not accept the key (401)',
             shut.lasts() && 'payments: no payment page could be opened for an hour or more',
-            refused >= MANY_REFUSALS && `payments: payment pages not opened in the last 24 hours: ${refused}`,
+            refused >= MANY_REFUSALS && `payments: payment pages not opened in the last 24 hours: ${refused}`
+        ].filter(Boolean).join('; ') || null;
+    }
+
+    // The same for sales in the app. By itself, so that it does not hide a withdrawal that waits.
+    function problemInApp() {
+        const left = [...kept.values()].filter(one => one.left).length;
+        return [
             shutInApp.lasts() && 'payments: the app could not sell for an hour or more, because Stripe did not say if a payment was under way',
-            refusedInApp >= MANY_REFUSALS && `payments: purchases in the app refused in the last 24 hours: ${refusedInApp}`
+            left > 1 && `payments: the app cannot sell to ${left} customers, because Stripe does not close their payment pages`
         ].filter(Boolean).join('; ') || null;
     }
 
@@ -589,10 +627,18 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
 
     return {
         settled: () => Promise.all(background), // when customers at Stripe are deleted or kept, and left pages closed
-        deleteBlocker, handleStoreEvent, hasAccess, isFree, liveIn, maxCodesOf, noteRefusal, paidPeriodLost, portalUrl, problem, refreshStores, setFree, subscriptionOf, unfinishedIn,
-        refresh: (accountId, options) => {
-            const started = performance.now();
-            return inTurn(() => refresh(accountId, started, options));
+        askAgain, deleteBlocker, handleStoreEvent, hasAccess, isFree, liveIn, maxCodesOf, noteRefusal, paidPeriodLost, portalUrl, problem, problemInApp, refreshStores, setFree, subscriptionOf, unfinishedIn,
+        // Many at once share one that has not begun: what it finds is newer than all of their questions.
+        refresh: (accountId, options = {}) => {
+            const key = `${accountId} ${Boolean(options.watching)}`;
+            if (!asked.has(key)) {
+                const started = performance.now();
+                asked.set(key, inTurn(() => {
+                    asked.delete(key);
+                    return refresh(accountId, started, options);
+                }));
+            }
+            return asked.get(key);
         },
         checkout: (accountId, plan) => inTurn(() => startCheckout(accountId, plan)),
         closeAccount: (account, remove) => inTurn(() => closeAccount(account, remove)),

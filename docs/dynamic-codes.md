@@ -173,10 +173,17 @@ again when one is mended. Anybody can read it, so it holds only what fails and a
   never more than two, while three customers, or one who is refused in three different hours, is an alarm. It stands until
   fewer than three are from the last 24 hours, also after a sale that worked: customers Stripe knows can be refused while new ones can buy.
 
-- `payments: the app could not sell for an hour or more, because Stripe did not say if a payment was under way`: the same as the
-  hour for the pages, but for `POST /account/refresh` with `canSubscribe: false` because Stripe did not answer. It ends when Stripe has given one account
-  a clear answer. `payments: purchases in the app refused in the last 24 hours: 3` counts them like the pages, by themselves.
-  An app that only watches is in neither.
+`GET /health/app-sales` is for sales in the app alone, so that it neither hides a withdrawal that waits nor is hidden by one. **It needs a monitor of
+its own.** The two above about the key are only told at `/health/withdrawals`:
+
+- `payments: the app could not sell for an hour or more, because Stripe did not say if a payment was under way`: when `POST /account/refresh`
+  has answered `canSubscribe: false` because Stripe did not, maintenance asks Stripe the same about that customer every 10 minutes. The alarm is about
+  those questions and not about customers: one who is refused is enough to find a lasting error, and none can give an alarm while Stripe
+  works. It ends when Stripe answers, at most 10 minutes later. A short outage is never an alarm.
+- `payments: the app cannot sell to 2 customers, because Stripe does not close their payment pages`: Stripe answers everything else. It begins at two
+  customers, because one can be a payment under way, and ends when their pages are too old, after about half an hour.
+
+An app that only watches is in neither.
 
 All of them are only in memory. A restart or a deployment ends the alarm without mending anything: a missing permission or a dead key is told again
 at the next call that needs it, and the refusals begin at zero, also for the hour. `admin.js` is a process of its own, so what fails there is not counted.
@@ -406,10 +413,13 @@ behavior it can tie a purchase to the wrong id for good. `DEPLOYMENT.md` has the
     holds until a new page is opened, because [a page at Stripe](https://docs.stripe.com/api/checkout/sessions/object.md) that is `expired`
     is never processed any further, and one whose payment takes days is `complete` from the beginning. An open or unexplained finished
     page seen later ends it. It is kept in memory: after a restart the 24 hours count again until Stripe has answered.
-  - The key lacks a permission (403): the lists of pages can give a clear answer without the list of subscriptions. When
-    the permission for the pages themselves is missing, it is as if Stripe did not answer.
+  - The key lacks a permission (403): the lists of pages can give a clear answer without the list of subscriptions. A finished page whose
+    subscription is not known here to have ended means `canSubscribe: false`, however old the page is: the same missing permission keeps us
+    from hearing that it was paid. When the permission for the pages themselves is missing, it is as if Stripe did not answer.
   - `POST /account/refresh?watching=1` is for an app that only looks for something that has been bought. It leaves an open page alone, because the
-    customer may be paying on it. **The app must not sell on that answer.** Without it, as in every app up to 0.1.6, the page is closed.
+    customer may be paying on it. `canSubscribe` is always false in that answer, so nothing can be sold on it. It has a limit of its own.
+    Without it, as in every app up to 0.1.6, the page is closed.
+  - Many at once from one account share one round of questions, but only one that has not begun, so no answer is older than the request.
   - The account was deleted while the refresh waited: 401.
   - RevenueCat and Stripe together get 12 seconds from the request until Stripe is given up, the wait in the queue included,
     because the app stops waiting after 15. If RevenueCat itself is slower, or the queue is, the app gets no answer in time and does not sell.
@@ -470,7 +480,7 @@ the RevenueCat settings, but then `canSubscribe` is false and `/account/refresh`
 | `GET /account` | | `{email, lang, appUserId, maxCodes, subscription, canManagePayment, canSubscribe, deletion, logins}` |
 | `DELETE /account/logins/{password\|google\|apple}` | | the account, without that way to log in; logs out every other phone and browser |
 | `PATCH /account` | `{lang}` | the account |
-| `POST /account/refresh` | `?watching=1` | the account, read again from RevenueCat, and from Stripe when a payment on the site can be under way; call it right before a purchase, and after a purchase or restore. 30 an hour |
+| `POST /account/refresh` | `?watching=1` | the account, read again from RevenueCat, and from Stripe when a payment on the site can be under way; call it right before a purchase, and after a purchase or restore. 30 an hour, and 30 more with `?watching=1` |
 | `POST /account/manage` | | `{url}`: a short-lived link to the account's own customer portal at Stripe |
 | `DELETE /account?confirm=1` | | 204 |
 | `GET /codes` | | `{codes: [code]}` |
