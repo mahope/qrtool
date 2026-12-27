@@ -63,11 +63,11 @@ function createStripe({ secretKey, fetch = globalThis.fetch }) {
         paymentsOf: customer => call('GET', `payment_intents?${new URLSearchParams({ customer, limit: 1 })}`),
         createCheckout: params => call('POST', 'checkout/sessions', params, { name: 'making a page' }),
         openCheckouts: (customer, options) => listAll('checkout/sessions', { customer, status: 'open' }, { ...options, name: 'listing open pages' }),
-        finishedCheckouts: (customer, since, options) => listAll('checkout/sessions', { customer, status: 'complete', 'created[gte]': since }, { ...options, name: 'listing finished pages' }),
+        finishedCheckouts: (customer, options) => listAll('checkout/sessions', { customer, status: 'complete' }, { ...options, name: 'listing finished pages' }),
         expireCheckout: (id, options) => call('POST', `checkout/sessions/${encodeURIComponent(id)}/expire`, null, { ...options, name: 'closing pages' }),
         createPortal: params => call('POST', 'billing_portal/sessions', params, { name: 'opening the portal' }),
         subscriptionsOf: (customer, options) => listAll('subscriptions', { customer, status: 'all' }, { ...options, name: 'listing subscriptions' }),
-        getSubscription: id => call('GET', `subscriptions/${encodeURIComponent(id)}`, null, { name: 'reading a subscription' }),
+        getSubscription: (id, options) => call('GET', `subscriptions/${encodeURIComponent(id)}`, null, { ...options, name: 'reading a subscription' }),
         forbidden: () => [...forbidden].sort(),
         rejected: () => rejected
     };
