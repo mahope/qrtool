@@ -297,15 +297,46 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
 
     async function subscribe(account, data, res) {
         // A second subscription would charge twice, so an active one goes to the portal,
-        // and one bought in the app goes to the page that says where it is managed.
-        if (billing.unfinishedIn(account.id, 'stripe')) return redirect(res, await billing.portalUrl(account));
+        // and one bought in the app goes to the page that says where it is managed. An incomplete one is a card
+        // that was refused at Checkout: the portal cannot mend that, but closing its page and opening a new one can.
+        const known = billing.unfinishedIn(account.id, 'stripe');
+        if (known && known.status !== 'incomplete') return toPortal(account, res);
         if (billing.unfinishedIn(account.id, 'store') || billing.isFree(account.id)) return redirect(res, '/konto');
         const plan = data.get('plan');
         if (plan !== 'month' && plan !== 'year') throw new HttpError(400, 'error');
         // Section 13, part 3: the customer must ask for it to begin within the 14 days.
         if (data.get('start') !== '1') return accountPage(res, account, { startMissing: true }, 400);
+        let checkout;
+        try {
+            checkout = await billing.checkout(account.id, plan);
+        } catch (error) {
+            return checkoutDown(account, res, error);
+        }
+        if (!checkout) return redirect(res, '/');
+        if (checkout.existing) return toPortal({ ...account, stripe_customer_id: checkout.existing }, res);
+        // Only now: without a page there is no purchase that this request belongs to.
         db.prepare('UPDATE accounts SET start_requested_at = ?, start_request = ?, start_plan = ? WHERE id = ?').run(now(), START_REQUEST[account.lang], plan, account.id);
-        return redirect(res, await billing.checkoutUrl(account.id, plan) || '/');
+        return redirect(res, checkout.url);
+    }
+
+    async function toPortal(account, res) {
+        let url;
+        try {
+            url = await billing.portalUrl(account);
+        } catch (error) {
+            return checkoutDown(account, res, error);
+        }
+        return redirect(res, url);
+    }
+
+    // Says what happened, not only that something failed: the customer must know if a payment was begun.
+    // 503 and not 502, because Cloudflare can put its own page in place of a 502.
+    function checkoutDown(account, res, error) {
+        log(`payment page not opened: ${error.message}`);
+        const t = translator(account.lang);
+        return reply(res, 503, views.message(account.lang, {
+            title: t('checkoutDownTitle'), text: t('checkoutDownText'), extra: html`<p><a class="btn btn-primary" href="/konto">${t('seeAccount')}</a></p>`
+        }));
     }
 
     async function managePayment(account, data, res) {

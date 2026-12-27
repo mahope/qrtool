@@ -24,8 +24,8 @@ test('checkout: the chosen plan, automatic tax and the pinned API version are se
     assert.equal(checkout.params['customer_update[address]'], 'auto');
     assert.equal(checkout.params['tax_id_collection[enabled]'], 'true');
     await s.request('/konto/abonnement', { cookie, data: { plan: 'year', start: '1' } });
-    assert.equal(s.stripeCalls.length, 3, 'the customer is only created once');
-    assert.equal(s.stripeCalls[2].params['line_items[0][price]'], 'price_year');
+    assert.equal(s.stripeCalls.filter(call => call.path === 'customers').length, 1, 'the customer is only created once');
+    assert.equal(s.stripeCalls.at(-1).params['line_items[0][price]'], 'price_year');
     assert.equal((await s.request('/konto/abonnement', { cookie, data: { plan: 'free' } })).status, 400);
 });
 
@@ -290,12 +290,12 @@ test('a checkout started while the account is being deleted leaves nothing to pa
         checkoutsClosed.resolve();
         await checkoutAsked.promise;
     };
-    const { checkoutUrl } = s.billing;
-    s.billing.checkoutUrl = (...args) => {
-        const url = checkoutUrl(...args);
+    const { checkout: open } = s.billing;
+    s.billing.checkout = (...args) => {
+        const answer = open(...args);
         // By then a checkout that did not wait its turn has reached Stripe.
         setImmediate(checkoutAsked.resolve);
-        return url;
+        return answer;
     };
     const deletion = s.request('/konto/slet', { cookie, data: { confirm: '1' } });
     await checkoutsClosed.promise;

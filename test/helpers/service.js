@@ -36,7 +36,7 @@ const storeSubscription = (time, changes = {}) => ({
     management_url: 'https://apps.apple.com/account/subscriptions', ...changes
 });
 
-async function startService(t, env = {}, { linkDeadlineMs = 30000, maxKeys, fetchGoogle, fetchApple } = {}) {
+async function startService(t, env = {}, { linkDeadlineMs = 30000, checkMs, maxKeys, fetchGoogle, fetchApple } = {}) {
     const server = http.createServer((req, res) => app.handle(req, res));
     // Never close an idle connection: on a busy machine the process can stand still for longer than Node's 5 seconds, and
     // the server then closes the connection that fetch is sending the next request on (ECONNRESET, "fetch failed").
@@ -51,6 +51,8 @@ async function startService(t, env = {}, { linkDeadlineMs = 30000, maxKeys, fetc
         origin, config, db: openDatabase(config.databasePath), mails: [], logs: [], time: Date.UTC(2027, 0, 15, 12),
         threats: new Map(), webRiskDown: false, stripeDown: false, mailDown: false, refusedAddress: null, mailHang: null, waits: [], subscriptions: new Map(), checkouts: [], stripeCalls: [],
         invoices: [], payments: [], deletedCustomers: [], stripeRefuses: null, // a path that Stripe answers 403, as for a key without the right
+        stripeFails: null, // (method, path) => a status to answer, or an error to throw, for that call
+        stripePageSize: 100,
         customers: new Map(), revenueCatCalls: [], // app user id -> subscriptions at RevenueCat
         revenueCatDown: false, // or a function that gets the call's number, counted from 1, and says if that call fails
         beforeStripe: null, // async path => {}: lets a test hold back one of Stripe's answers
@@ -64,7 +66,19 @@ async function startService(t, env = {}, { linkDeadlineMs = 30000, maxKeys, fetc
         s.onClock?.();
         return s.time;
     };
-    function stripeAnswer(method, path) {
+    // As at Stripe: a page is open until it is paid, closed or too old, and only an open one can be paid or closed.
+    const statusOf = page => {
+        if (page.status === 'open' && page.expires_at <= s.time / 1000) page.status = 'expired';
+        return page.status;
+    };
+    // Newest first, and one page of the list at a time.
+    function listOf(all, searchParams) {
+        const newest = all.filter(item => item.customer === searchParams.get('customer')).reverse();
+        const start = newest.findIndex(item => item.id === searchParams.get('starting_after')) + 1;
+        const size = Math.min(s.stripePageSize, Number(searchParams.get('limit')) || 10);
+        return { data: newest.slice(start, start + size), has_more: newest.length > start + size };
+    }
+    function stripeAnswer(method, path, params) {
         const { pathname, searchParams } = new URL(path, 'https://api.stripe.com/');
         if (pathname === '/customers') return { id: 'cus_1' };
         if (pathname === '/invoices') return { data: s.invoices, has_more: false };
@@ -75,29 +89,45 @@ async function startService(t, env = {}, { linkDeadlineMs = 30000, maxKeys, fetc
         }
         if (pathname === '/billing_portal/sessions') return { url: 'https://billing.stripe.com/p/test' };
         if (pathname === '/checkout/sessions' && method === 'POST') {
-            s.checkouts.push({ id: `cs_${s.checkouts.length + 1}`, status: 'open' });
+            s.checkouts.push({
+                id: `cs_${s.checkouts.length + 1}`, status: 'open', customer: params.customer, success_url: params.success_url,
+                expires_at: Number(params.expires_at), price: params['line_items[0][price]']
+            });
             return { url: 'https://checkout.stripe.com/c/test' };
         }
         if (pathname === '/checkout/sessions') {
-            return { data: s.checkouts.filter(session => session.status === searchParams.get('status')), has_more: false };
+            return listOf(s.checkouts.filter(page => statusOf(page) === searchParams.get('status')), searchParams);
         }
         const [, expiring] = /^\/checkout\/sessions\/(\w+)\/expire$/.exec(pathname) || [];
         if (expiring) {
-            const session = s.checkouts.find(({ id, status }) => id === expiring && status === 'open');
-            return session && Object.assign(session, { status: 'expired' });
+            const page = s.checkouts.find(({ id }) => id === expiring);
+            if (!page || statusOf(page) !== 'open' || page.processing) return null;
+            // Closing a page also ends the subscription that a refused card left on it.
+            if (page.attempt) page.attempt.status = 'incomplete_expired';
+            return Object.assign(page, { status: 'expired' });
         }
         if (pathname === '/subscriptions') {
-            return { data: [...s.subscriptions.values()].filter(sub => sub.customer === searchParams.get('customer')), has_more: false };
+            return listOf([...s.subscriptions.values()], searchParams);
         }
         return s.subscriptions.get(pathname.replace('/subscriptions/', ''));
     }
-    const fetchStripe = async (url, { method, headers, body }) => {
+    const fetchStripe = async (url, { method, headers, body, signal }) => {
         const path = url.replace('https://api.stripe.com/v1/', '');
-        s.stripeCalls.push({ method, path, headers, params: Object.fromEntries(body || []) });
-        if (s.beforeStripe) await s.beforeStripe(path);
+        const params = Object.fromEntries(body || []);
+        s.stripeCalls.push({ method, path, headers, params });
+        // Like fetch, this gives up when the caller does.
+        signal.throwIfAborted();
+        if (s.beforeStripe) {
+            const givenUp = new Promise((resolve, reject) => { signal.addEventListener('abort', () => reject(signal.reason), { once: true }); });
+            givenUp.catch(() => {});
+            await Promise.race([s.beforeStripe(path, method), givenUp]);
+        }
+        const failure = s.stripeFails?.(method, path);
+        if (failure instanceof Error) throw failure;
+        if (failure) return Response.json({ error: { type: 'api_error' } }, { status: failure });
         if (s.stripeDown) return Response.json({}, { status: 503 });
         if (s.stripeRefuses && path.startsWith(s.stripeRefuses)) return Response.json({ error: { type: 'invalid_request_error' } }, { status: 403 });
-        const answer = stripeAnswer(method, path);
+        const answer = stripeAnswer(method, path, params);
         return Response.json(answer || { error: { type: 'invalid_request_error' } }, { status: answer ? 200 : 404 });
     };
     const fetchWebRisk = async url => {
@@ -139,7 +169,7 @@ async function startService(t, env = {}, { linkDeadlineMs = 30000, maxKeys, fetc
     const log = line => s.logs.push(line);
     const { db } = s;
     const store = config.revenuecat && createRevenueCat({ ...config.revenuecat, now, fetch: fetchRevenueCat });
-    const billing = createBilling({ db, config, send, log, now, store, stripe: createStripe({ secretKey: 'sk_test_x', fetch: fetchStripe }) });
+    const billing = createBilling({ db, config, send, log, now, store, checkMs, stripe: createStripe({ secretKey: 'sk_test_x', fetch: fetchStripe }) });
     const webRisk = createWebRisk({ key: config.webRiskKey, fetch: fetchWebRisk });
     const safety = createSafety({ db, log, now, webRisk });
     const answerOf = value => (typeof value === 'function' ? value() : value);
@@ -188,6 +218,25 @@ async function startService(t, env = {}, { linkDeadlineMs = 30000, maxKeys, fetc
         };
         s.subscriptions.set(sub.id, sub);
         return s.event('customer.subscription.updated', { id: sub.id });
+    };
+
+    // The customer pays on an open payment page. Null when Stripe would refuse it. The event is not sent.
+    s.pay = page => {
+        if (!page || statusOf(page) !== 'open') return null;
+        const sub = page.attempt || {
+            id: `sub_of_${page.id}`, customer: page.customer, cancel_at: null, cancel_at_period_end: false,
+            items: { data: [{ price: { id: page.price }, current_period_end: s.time / 1000 + 365 * 86400 }] }
+        };
+        sub.status = 'active';
+        page.status = 'complete';
+        s.subscriptions.set(sub.id, sub);
+        return sub;
+    };
+    // The card is refused: the page stays open for another card, and Stripe keeps an unpaid subscription for it.
+    s.refuseCard = page => {
+        const sub = s.pay(page);
+        sub.status = 'incomplete';
+        return Object.assign(page, { status: 'open', attempt: sub }).attempt;
     };
 
     s.subscriber = async (email = 'owner@example.com') => {

@@ -12,7 +12,8 @@ const HOUR = 60 * 60 * 1000;
 const STARTED = ['INITIAL_PURCHASE', 'RENEWAL', 'UNCANCELLATION'];
 
 // store is the RevenueCat client, or null when purchases in the app are switched off.
-function createBilling({ db, stripe, store = null, config, send, log, now }) {
+// checkMs is for everything Stripe is asked before a new payment page, together: others wait in the queue.
+function createBilling({ db, stripe, store = null, config, send, log, now, checkMs = 10 * 1000 }) {
     // With a store connection the state is the last one read, which also covers a grace
     // period after ends_at. Without one, nothing would ever end it, so ends_at does.
     const CURRENT = store ? 'TRUE' : "(source = 'stripe' OR ends_at > ?2)";
@@ -68,7 +69,44 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
         return result;
     }
 
-    // Null when the account was deleted or given free access while this waited its turn, or has a store subscription.
+    // Closes the customer's open payment pages: ours, or every one. One that fails does not leave the others open.
+    async function closeCheckouts(customer, { every = false, signal } = {}) {
+        let failure = null;
+        for (const page of await stripe.openCheckouts(customer, { signal })) {
+            if (!every && !page.success_url?.startsWith(accountUrl)) continue;
+            try {
+                await stripe.expireCheckout(page.id, { signal });
+            } catch (error) {
+                failure ||= error;
+            }
+        }
+        if (failure) throw failure;
+    }
+
+    // Whether the customer already has a subscription, as Stripe knows it, once no open page can start one.
+    // The order matters: a page paid a moment ago cannot be closed, and its subscription is then found. An
+    // error is never "no": it is thrown, unless a subscription is found anyway.
+    async function hasSubscription(accountId, customer) {
+        const signal = AbortSignal.timeout(checkMs);
+        let failure = null;
+        try {
+            await closeCheckouts(customer, { signal });
+        } catch (error) {
+            failure = error;
+        }
+        let found = false;
+        for (const sub of await stripe.subscriptionsOf(customer, { signal })) {
+            const unfinished = !FINISHED.includes(sub.status) && sub.items.data.some(item => planOf(item.price.id));
+            // Also one that we knew and that ended when its page was closed.
+            if (unfinished || isKnown.get(sub.id, accountId)) saveSubscription(accountId, sub);
+            found ||= unfinished;
+        }
+        if (failure && !found) throw failure;
+        return found;
+    }
+
+    // The new page's url, or the customer whose subscription exists already. Null when the account was deleted or
+    // given free access while this waited its turn, or has a store subscription.
     async function startCheckout(accountId, plan) {
         const account = byId.get(accountId);
         if (!account) return null;
@@ -77,7 +115,9 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
         await syncStore(accountId);
         if (unfinishedIn(accountId, 'store') || isFree(accountId)) return null;
         let customer = account.stripe_customer_id;
-        if (!customer) {
+        if (customer) {
+            if (await hasSubscription(accountId, customer)) return { existing: customer };
+        } else {
             // The key makes two quick clicks end up with the same customer.
             const created = await stripe.createCustomer({
                 email: account.email,
@@ -98,12 +138,12 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
             customer_update: { address: 'auto', name: 'auto' },
             tax_id_collection: { enabled: true },
             locale: account.lang,
-            // The shortest Stripe allows, so an old tab cannot start a second subscription.
+            // The shortest Stripe allows. Until then an open page can be paid, so the next one closes it.
             expires_at: Math.floor(now() / 1000) + 31 * 60,
             success_url: `${accountUrl}?betaling=modtaget`,
             cancel_url: accountUrl
         });
-        return session.url;
+        return { url: session.url };
     }
 
     // Runs remove() only when nothing can be charged afterwards; otherwise returns the
@@ -118,14 +158,10 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
         const customer = byId.get(accountId).stripe_customer_id;
         let unused = false;
         if (customer) {
-            let page;
-            do {
-                page = await stripe.openCheckouts(customer);
-                for (const session of page.data) await stripe.expireCheckout(session.id);
-            } while (page.has_more);
-            const { data } = await stripe.subscriptionsOf(customer);
-            unused = data.length === 0;
-            for (const sub of data.filter(({ status }) => !FINISHED.includes(status))) await syncSubscription(sub.id);
+            await closeCheckouts(customer, { every: true });
+            const subs = await stripe.subscriptionsOf(customer);
+            unused = subs.length === 0;
+            for (const sub of subs.filter(({ status }) => !FINISHED.includes(status))) await syncSubscription(sub.id);
         }
         await syncStore(accountId);
         const blocker = exists() ? deleteBlocker(accountId) : null;
@@ -178,25 +214,30 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
         return plan && amount > 0 ? { plan, amount } : null;
     }
 
+    const isKnown = db.prepare('SELECT 1 FROM subscriptions WHERE id = ? AND account_id = ?');
+
+    function saveSubscription(accountId, sub) {
+        const item = sub.items.data[0];
+        const endsAt = sub.cancel_at || item?.current_period_end || null;
+        changeAccess([accountId], () => db.prepare(`INSERT INTO subscriptions (id, account_id, status, plan, ends_at, cancels) VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT (id) DO UPDATE SET status = excluded.status, plan = excluded.plan,
+                ends_at = excluded.ends_at, cancels = excluded.cancels`)
+            .run(sub.id, accountId, sub.status, planOf(item?.price.id), endsAt && endsAt * 1000, sub.cancel_at_period_end || sub.cancel_at ? 1 : 0));
+    }
+
     // Events can arrive late or in the wrong order, so the event only says which
     // subscription changed and the current state is read from Stripe.
     async function syncSubscription(id) {
         const sub = await stripe.getSubscription(id);
         const customer = typeof sub.customer === 'string' ? sub.customer : sub.customer.id;
         const found = byCustomer.get(customer);
-        const item = sub.items.data[0];
-        const plan = planOf(item?.price.id);
         if (!found) {
             // Not cancelled here: a person decides. Other products can share the
             // Stripe account, so only our own prices are mentioned.
-            if (plan && !FINISHED.includes(sub.status)) log(`subscription ${sub.id} is ${sub.status} but has no account: cancel it in Stripe`);
+            if (planOf(sub.items.data[0]?.price.id) && !FINISHED.includes(sub.status)) log(`subscription ${sub.id} is ${sub.status} but has no account: cancel it in Stripe`);
             return;
         }
-        const endsAt = sub.cancel_at || item?.current_period_end || null;
-        changeAccess([found.id], () => db.prepare(`INSERT INTO subscriptions (id, account_id, status, plan, ends_at, cancels) VALUES (?, ?, ?, ?, ?, ?)
-            ON CONFLICT (id) DO UPDATE SET status = excluded.status, plan = excluded.plan,
-                ends_at = excluded.ends_at, cancels = excluded.cancels`)
-            .run(sub.id, found.id, sub.status, plan, endsAt && endsAt * 1000, sub.cancel_at_period_end || sub.cancel_at ? 1 : 0));
+        saveSubscription(found.id, sub);
         await sendEnded(found.id);
     }
 
@@ -348,7 +389,7 @@ function createBilling({ db, stripe, store = null, config, send, log, now }) {
         settled: () => Promise.all(cleaning), // when customers at Stripe are deleted or kept
         deleteBlocker, handleStoreEvent, hasAccess, isFree, liveIn, maxCodesOf, paidPeriodLost, portalUrl, refreshStores, setFree, subscriptionOf, unfinishedIn,
         refreshStore: accountId => inTurn(() => syncStore(accountId)),
-        checkoutUrl: (accountId, plan) => inTurn(() => startCheckout(accountId, plan)),
+        checkout: (accountId, plan) => inTurn(() => startCheckout(accountId, plan)),
         closeAccount: (account, remove) => inTurn(() => closeAccount(account, remove)),
         handleEvent: event => inTurn(() => process(event))
     };
