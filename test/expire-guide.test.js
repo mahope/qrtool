@@ -221,8 +221,8 @@ describe('expire check in a browser', () => {
             await page.waitForFunction(source => new RegExp(source).test(document.getElementById('scanStatus').textContent), noCode.source);
             assert.equal(await page.locator('#checkResult').isHidden(), true);
 
-            // Only the reader itself, from our own site, and the picture inside the browser.
-            assert.deepEqual(requests.filter(request => !request.startsWith('blob:')).map(request => new URL(request).pathname), ['/lib/jsQR.min.js']);
+            // Only the reader itself, from our own site, and the picture inside the browser. A full Chrome also asks for the site's icon.
+            assert.deepEqual(requests.filter(request => !request.startsWith('blob:')).map(request => new URL(request).pathname).filter(name => name !== '/icon.svg'), ['/lib/jsQR.min.js']);
             assert.ok(requests.every(request => request.startsWith('blob:') || request.startsWith(server.origin)));
             assert.equal(context.pages().length, 1);
         });
