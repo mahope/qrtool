@@ -246,6 +246,7 @@ function openDatabase(file) {
     transaction(db, () => {
         const version = versionOf(db);
         if (version > MIGRATIONS.length) throw new Error(`Database is at version ${version}, newer than this code`);
+        if (version === MIGRATIONS.length) return; // another process may have the database: nothing is written
         for (const sql of MIGRATIONS.slice(version)) db.exec(sql);
         setVersion(db, MIGRATIONS.length);
     });
