@@ -227,11 +227,15 @@ function createApi({ config, billing, safety, accounts, logins, ways, identities
     }
 
     // Right before a purchase, and right after it, when the webhook can be a minute away.
-    async function refresh(account, req, res) {
+    // With ?watching=1 the app only looks for a purchase, and must not sell on the answer.
+    async function refresh(account, req, res, params, url) {
         if (!config.revenuecat) throw new HttpError(404, 'notFound');
         if (!limiter.take(`refresh:${account.id}`, 30)) throw new HttpError(429, 'tooMany');
-        const paying = await billing.refresh(account.id);
-        return json(res, 200, accountJson(account, { paying }));
+        const paying = await billing.refresh(account.id, { watching: url.searchParams.get('watching') === '1' });
+        // Deleted while this waited: nothing may be sold to it. Its number can be another account's by now, the token cannot.
+        const current = logins.tokenAccount(tokenOf(req));
+        if (!current) throw new HttpError(401, 'unauthorized');
+        return json(res, 200, accountJson(current, { paying }));
     }
 
     // For a subscription bought on the site: the app opens the portal without a login
