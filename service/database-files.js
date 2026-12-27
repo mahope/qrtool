@@ -88,7 +88,13 @@ function needRoom(file, bytes) {
 // The copy, and a migration that rewrites everything. extra: what the caller needs beside that.
 const needRoomToMigrate = (file, extra = 0) => needRoom(file, 3 * fs.statSync(file).size + extra);
 
-const versionOf = db => db.prepare('PRAGMA user_version').get().user_version;
+// Added to the version in the file by editions with one-writer.js. An older one refuses a version above its own when it
+// starts, so none can start again, whatever Dokploy is set to. Nothing in the database is changed: 1008 is version 8.
+const MARK = 1000;
+const written = db => db.prepare('PRAGMA user_version').get().user_version;
+const isMarked = db => written(db) > MARK;
+const versionOf = db => written(db) - (isMarked(db) ? MARK : 0);
+const setVersion = (db, version, marked = isMarked(db)) => db.exec(`PRAGMA user_version = ${version + (marked ? MARK : 0)}`);
 
 // Reads the whole database. Throws when it is damaged.
 function examine(db) {
@@ -369,4 +375,4 @@ function cleanFiles(db, { now, night = false }) {
     }
 }
 
-module.exports = { NIGHT, claimDatabase, cleanFiles, copyDatabase, examine, isNight, listFiles, needRoomToMigrate, reasonOf, remove, versionOf };
+module.exports = { NIGHT, claimDatabase, cleanFiles, copyDatabase, examine, isNight, isMarked, listFiles, needRoomToMigrate, reasonOf, remove, setVersion, versionOf };

@@ -13,11 +13,13 @@ const os = require('node:os');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { ENV, STORE_ENV, startService, storeSubscription } = require('./helpers/service');
+const { claimDatabase, versionOf } = require('../service/database-files');
 const { openDatabase } = require('../service/db');
-const { createWriter, lockOut } = require('../service/one-writer');
+const { createWriter, lockOut, shutOutOlder } = require('../service/one-writer');
 
 const ROOT = path.join(__dirname, '..');
 const OLD = '44c11656be729153ef4af4c516ecfff90df8ebbd';
+const NOON = Date.UTC(2026, 11, 28, 12);
 const YEAR = { plan: 'year', start: '1' };
 const wait = ms => new Promise(resolve => { setTimeout(resolve, ms); });
 async function until(what, why = 'it did not happen') {
@@ -447,6 +449,68 @@ test('one writer: only one process of this edition has the database open', t => 
     assert.equal(second(), 'true');
 });
 
+const version = db => db.prepare('PRAGMA user_version').get().user_version;
+
+test('one writer: the mark that keeps older editions from starting', t => {
+    const file = path.join(folder(t), 'db');
+    const older = openDatabase(file); // runs beside this one, and goes on
+    const db = openDatabase(file);
+    t.after(() => { db.close(); older.close(); });
+    withCode(older);
+    const all = () => JSON.stringify(['SELECT * FROM sqlite_schema', 'SELECT * FROM codes', 'SELECT * FROM accounts'].map(sql => older.prepare(sql).all()));
+    const before = all();
+    const said = [];
+    shutOutOlder(db, line => said.push(line));
+    shutOutOlder(db, line => said.push(line));
+    assert.equal(said.length, 1);
+    assert.equal(version(older), 1008);
+    assert.equal(versionOf(db), 8);
+    assert.equal(all(), before, 'nothing else has changed');
+    older.exec("UPDATE codes SET name = 'y' WHERE id = 1");
+    // This edition opens it as before, and the mark is still there.
+    openDatabase(file).close();
+    assert.equal(version(db), 1008);
+    // A version this edition does not know is refused with the mark too.
+    db.exec('PRAGMA user_version = 1010');
+    assert.throws(() => openDatabase(file), /at version 10, newer than this code/);
+    db.exec('PRAGMA user_version = 1008');
+});
+
+test('one writer: a database that cannot be marked is not taken over', t => {
+    const file = path.join(folder(t), 'db');
+    const older = openDatabase(file);
+    const db = openDatabase(file);
+    t.after(() => { db.close(); older.close(); });
+    db.exec('PRAGMA busy_timeout = 50');
+    older.exec('BEGIN IMMEDIATE');
+    assert.throws(() => shutOutOlder(db, () => {}), /locked/);
+    older.exec('COMMIT');
+    assert.equal(version(older), 8);
+    // In the service that is before it answers anybody.
+    const server = fs.readFileSync(path.join(ROOT, 'service/server.js'), 'utf8');
+    assert.match(server, /\n    shutOutOlder\(db, log\);\n    writer\.start\(\);\n    listen\(/);
+});
+
+test('one writer: a migration and its copy keep the mark, and the copy can be restored', t => {
+    const file = path.join(folder(t), 'db');
+    const db = openDatabase(file);
+    withCode(db);
+    db.exec('DROP TABLE free_access; PRAGMA user_version = 1007'); // as the version before, with the mark
+    db.close();
+    const said = [];
+    const next = openDatabase(file, { log: line => said.push(line) });
+    assert.equal(version(next), 1008);
+    next.exec('DELETE FROM codes');
+    next.close();
+    const copy = /copy from before it (\S+),/.exec(said.join('\n'))[1];
+    assert.match(copy, /\.v7-/);
+    claimDatabase(file, { restore: `${copy}@${new Date(NOON + 3600000).toISOString().slice(0, 16)}Z`, runsOn: [7, 8], log: line => said.push(line), now: NOON }).close();
+    const back = new DatabaseSync(file);
+    t.after(() => back.close());
+    assert.equal(version(back), 1007, said.join('\n'));
+    assert.equal(back.prepare('SELECT count(*) AS n FROM codes').get().n, 2);
+});
+
 // ---------------------------------------------------------------- real processes
 
 // Process ids with the lock SQLite keeps on an open database: { read, write }. The kernel's word for it.
@@ -548,7 +612,18 @@ test('one writer: 44c11656 beside this edition, before, during and after the cha
     await second.writes();
     assert.equal(await second.stop(), 0);
 
-    // Nobody has it now, so the way back is open.
+    // Nobody has it now, and still no old one can start: not one, and not two at once.
+    const late = [await run(t, dir, root, 'gammel'), await run(t, dir, root, 'gammel2')];
+    for (const one of late) {
+        assert.equal((await one.closed)[0], 1);
+        assert.match(one.log, /Database is at version 1008, newer than this code/);
+    }
+    // The next of this edition can, and the mark can be taken off on purpose. It is there again at the next start.
+    const third = await run(t, dir, ROOT, 'ny3');
+    await third.writes();
+    assert.match(third.shell('node service/admin.js allow-older').stdout, /can start when this one has stopped/);
+    assert.equal((await (await run(t, dir, root, 'gammel')).closed)[0], 1);
+    assert.equal(await third.stop(), 0);
     const last = await run(t, dir, root, 'gammel');
     await last.healthy();
     assert.equal(await last.get('/k/aaaaaaa'), 302);
@@ -597,14 +672,14 @@ test('one writer: the schedule of the night works, and the lock is there after e
         try { return !db.prepare('SELECT count(*) AS n FROM accounts').get(); } catch (error) { return /locked/.test(error.message); } finally { db.close(); }
     };
     // The way to set the version, for an older edition, as it is written down.
-    const versionOf = () => Number(one.shell(`node service/admin.js compact > /dev/null && node -e "console.log(new (require('node:sqlite').DatabaseSync)('${file}').prepare('PRAGMA user_version').get().user_version)"`).stdout);
+    const versionNow = () => Number(one.shell(`node service/admin.js compact > /dev/null && node -e "console.log(new (require('node:sqlite').DatabaseSync)('${file}').prepare('PRAGMA user_version').get().user_version)"`).stdout);
     const [, set] = /`docker exec <container> (sh -c .*PRAGMA user_version = 3.*)`/.exec(fs.readFileSync(path.join(ROOT, 'DEPLOYMENT.md'), 'utf8'));
-    assert.equal(versionOf(), 8);
+    assert.equal(versionNow(), 1008);
     for (const version of [7, 8]) {
         await until(isShut);
         const changed = one.shell(set.replace('/data/', `${dir}/`).replace('= 3', `= ${version}`));
         assert.equal(changed.status, 0, changed.stderr);
-        assert.equal(versionOf(), version);
+        assert.equal(versionNow(), version);
     }
     // Every other command that opens the database itself, too: they say `database is locked` without `compact` before them.
     const before = path.join(dir, 'foer-tilbagerulning.db');

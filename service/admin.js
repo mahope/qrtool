@@ -9,7 +9,7 @@ const readline = require('node:readline');
 const { createAccounts } = require('./accounts');
 const { createBilling } = require('./billing');
 const { loadConfig } = require('./config');
-const { claimDatabase, cleanFiles } = require('./database-files');
+const { claimDatabase, cleanFiles, setVersion, versionOf } = require('./database-files');
 const { compact, openDatabase, transaction } = require('./db');
 const { openAccount, parseEmail } = require('./logins');
 const { createMailer } = require('./mailer');
@@ -42,6 +42,7 @@ const USAGE = `Commands:
   free-access --on               give it free access: no subscription, no end and no maximum of codes
   free-access --create           the same, and make the account first if there is none
   free-access --off              end it; the printed codes still work
+  allow-older                    let an edition without one-writer.js start again, until this one starts next
   compact                        rewrite the database file, so nothing deleted is left in it,
                                  and delete the copy from before a migration`;
 
@@ -270,6 +271,10 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
             print('Nothing deleted is left in the database or its log');
             return;
         }
+        case 'allow-older':
+            transaction(db, () => setVersion(db, versionOf(db), false));
+            print('An edition without one-writer.js can start when this one has stopped. Nothing keeps two of them apart, so run only one');
+            return;
         case 'delete-account':
             await deleteAccount(db, [subject, ...rest].filter(value => value !== undefined), { config, print, now, ...services });
             return;

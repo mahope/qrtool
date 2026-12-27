@@ -402,5 +402,5 @@ test('the service itself: it answers, rehearses and is still at version 8', { ti
     assert.deepEqual(await once(child, 'close'), [0, null]);
     const db = new DatabaseSync(s.file, { readOnly: true });
     t.after(() => db.close());
-    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 8);
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version, 1008);
 });

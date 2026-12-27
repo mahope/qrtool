@@ -14,6 +14,7 @@ const crypto = require('node:crypto');
 const os = require('node:os');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
+const { isMarked, setVersion, versionOf } = require('./database-files');
 const { transaction } = require('./db');
 const { HttpError } = require('./http');
 
@@ -68,6 +69,16 @@ function letIn(db) {
     if (db.isTransaction) db.exec('ROLLBACK');
     db.exec('PRAGMA locking_mode = NORMAL');
     db.prepare('SELECT count(*) FROM sqlite_schema').get(); // SQLite lets go of the lock at the next reading
+}
+
+// Keeps every edition that does not know the rule from starting, also when this process is gone. Called before the service
+// is healthy, and so before Swarm tells the older one to stop: from then on no new one can take its place. The older one
+// that already runs does not look at the version again, and goes on. Throws when the database is busy for too long: this
+// process then ends without having been healthy, and the older one stays.
+function shutOutOlder(db, log) {
+    if (isMarked(db)) return;
+    transaction(db, () => setVersion(db, versionOf(db), true));
+    log('database: marked, so an edition without one-writer.js can no longer start on it');
 }
 
 const isAlive = pid => {
@@ -260,4 +271,4 @@ const alone = { count() {}, enter: async () => () => {}, problem: () => null, wr
 // Where the service listens for admin.js: in the container's own folder for temporary files.
 const socketOf = file => path.join(os.tmpdir(), `qrtool-${crypto.createHash('sha256').update(path.resolve(file)).digest('hex').slice(0, 16)}.sock`);
 
-module.exports = { alone, createWriter, lockOut, socketOf, take };
+module.exports = { alone, createWriter, lockOut, shutOutOlder, socketOf, take };

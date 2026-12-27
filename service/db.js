@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const { DatabaseSync } = require('node:sqlite');
 const { Worker } = require('node:worker_threads');
 
-const { copyDatabase, examine, reasonOf, remove, versionOf } = require('./database-files');
+const { copyDatabase, examine, reasonOf, remove, setVersion, versionOf } = require('./database-files');
 
 // Each entry runs once, in order, inside a transaction. Append, never edit.
 const MIGRATIONS = [`
@@ -298,7 +298,7 @@ function migrate(db, file, { log, now, limitMs, killMs }) {
                 inTime();
             }
             for (const sql of MIGRATIONS.slice(from)) db.exec(sql);
-            db.exec(`PRAGMA user_version = ${MIGRATIONS.length}`);
+            setVersion(db, MIGRATIONS.length);
             if (!before) return;
             inTime();
             after = examine(db);

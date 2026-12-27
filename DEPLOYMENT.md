@@ -117,34 +117,36 @@ Mellem de to kommandoer giver tjenesten plads til backuppen. Imens virker de try
 
 Med rækkefølgen `stop-first` svarer hverken konto, køb eller trykte koder, mens containeren skiftes. Med `start-first` kører to containere samtidig, og det er kun sikkert, når **den nye** er en udgave med `service/one-writer.js`: den læser kun, til den gamle er væk. Regler:
 
-- Udrul aldrig `44c11656`, `fef4a465` eller en anden udgave uden `one-writer.js` med `start-first`, **heller ikke når kun den nye kører**. Er det sket, så stop appen helt, og se, at ingen container kører, før du udruller igen.
-- Kører udgaven med `one-writer.js`, kan ingen anden udgave skrive ved siden af den. Udrulningen fejler, og den kørende fortsætter, men kun så længe den lever: Swarm prøver den afviste igen og erstatter også den kørende med den, hvis den stopper. Er den afviste en gammel udgave, kan to gamle så skrive samtidig, til nogen griber ind. Hver udrulning efter skiftet kræver derfor `stop-first`.
+- **Databasen er mærket.** Når en udgave med `one-writer.js` er klar, skriver den versionen som 1008 i stedet for 8, før den bliver sund. Alle ældre udgaver stopper så ved start med `Database is at version 1008, newer than this code`. Det gælder, uanset hvad `Order` og `FailureAction` står på, og også når ingen anden container kører. 1008 er stadig version 8, og intet andet i databasen er ændret.
+- **Udrul derfor aldrig `44c11656` eller `fef4a465` igen.** Med `stop-first` er alt nede, også de trykte koder, til en anden udgave er udrullet. Vejen tilbage er `rollback/dynamisk-44c11656-guard`: det er `44c11656` med kun låsen lagt på.
+- Kører udgaven med `one-writer.js`, kan ingen anden udgave skrive ved siden af den. Udrulningen fejler, og den kørende fortsætter, men kun så længe den lever: Swarm prøver den afviste igen og erstatter også den kørende med den, hvis den stopper. Hver udrulning efter skiftet kræver derfor `stop-first`.
 - Gør kun én ting ad gangen, og vent, til præcis én container kører, før du gør det næste. Tryk aldrig på `Reload`, mens en udrulning er i gang, og aldrig på `Start` lige efter `Stop`. Begge dele kan give to containere i op til 10 sekunder.
-- Byg heller ikke `44c11656` eller `fef4a465`, mens en container af den slags kører, eller mens en udrulning står på pause. Images hedder `<app>:latest`, så en container, som Swarm genstarter, får det, der sidst blev bygget.
+- Images hedder `<app>:latest`, så en container, som Swarm genstarter, får det, der sidst blev bygget. Byg derfor heller ikke `44c11656` eller `fef4a465`.
 - Ryd aldrig `updateConfigSwarm`. Er feltet tomt, bruger Dokploy `start-first` med `rollback`.
-- `FailureAction` skal være `pause`, mens rækkefølgen er `start-first`. Med `rollback` kan Swarm starte en ny container med den gamle udgave, mens den gamle container er ved at lukke, og så er der to skrivere i op til 10 sekunder.
+- `FailureAction` skal være `pause`, mens rækkefølgen er `start-first`. Med `rollback` kan Swarm gå tilbage til den gamle udgave, efter at den nye er blevet sund. Den kan ikke starte på den mærkede database, så der bliver aldrig to skrivere, men dør den nye også, er alt nede.
 
 Felterne er `Order` og `FailureAction` i `updateConfigSwarm` (Update Config under appens Swarm-indstillinger). Dokploy bruger dem ved næste udrulning.
 
 1. Se, at `/health` og `/health/withdrawals` svarer `ok`, og at der kører præcis én container.
 2. Sæt `updateConfigSwarm` til `{"Parallelism": 1, "Order": "start-first", "FailureAction": "pause", "Monitor": 30000000000, "MaxFailureRatio": 0}`, og læs den igen.
-3. Udrul. Loggen fra den nye skal først sige `another process has it open` og efter nogle sekunder `this process has it alone and writes`.
+3. Udrul. Loggen fra den nye skal først sige `marked, so an edition without one-writer.js can no longer start on it` og `another process has it open` og efter nogle sekunder `this process has it alone and writes`.
 4. Se, at der igen kører præcis én container, og tjek `/health`, `/health/withdrawals`, en trykt kode og login.
 5. Sæt straks `Order` tilbage til `stop-first`. Lad `FailureAction` blive på `pause`, til næste udrulning er overstået. Fejler den, er koderne nede, til du griber ind (se nedenfor).
 
 **Går det galt:** står udrulningen på pause, så se, hvilke containere der kører. Kører både den gamle og den nye, virker de trykte koder, men omkring halvdelen af alt andet får besked om at prøve igen. Udrul da den nye igen med `stop-first`.
 
-**Tilbage til `44c11656`.** Databasen er stadig version 8, så intet skal gendannes. Se først, hvilke containere der kører:
+**Tilbage til koden i `44c11656`.** Udrul `rollback/dynamisk-44c11656-guard`, aldrig `44c11656` selv. Databasen er stadig version 8, så intet skal gendannes. Brug `stop-first` og `pause`. Koderne er kun nede, mens containeren skiftes. Den venter, til en anden container med låsen er væk, så det er sikkert, uanset hvilke containere der kører. Er en gammel `44c11656` stadig i gang, læser den kun, til den er væk.
 
-- **Præcis én, og det er den nye** (loggen siger `this process has it alone and writes`, og udrulningen står ikke på pause): lad den køre. Se, at `Order` er `stop-first` og `FailureAction` er `pause`, og byg og udrul så `44c11656`. Er `Order` ikke `stop-first`, må du ikke udrulle. Koderne virker, mens der bygges, og er kun nede, mens containeren skiftes. Den nye har databasen alene, så den gamle kan først starte, når den nye er væk.
-- **Alt andet** (en gammel container kører også, udrulningen står på pause, eller du er i tvivl): stop appen helt, og se, at ingen container kører. Byg og udrul først derefter `44c11656`. Koderne er nede under hele byggeriet. Ellers kan to gamle komme til at skrive samtidig.
+**Kun hvis `rollback/dynamisk-44c11656-guard` ikke kan bruges:** kør `docker exec <container> node service/admin.js allow-older`, og udrul så `44c11656` med `stop-first`. Kommandoen fjerner mærket, til en udgave med låsen starter igen. Derefter beskytter intet mod to `44c11656` på samme tid: gør kun én ting ad gangen.
+
+**Stopper den gamle container, før den nye har overtaget, og den nye heller ikke kører,** kan den gamle ikke starte igen. Udrul den nye eller `rollback/dynamisk-44c11656-guard`. Indtil da er alt nede. Kører den gamle videre alene, virker alt undtagen `admin.js` i den: nattens linje bliver rød, men backuppen bliver taget.
 
 **Fejler en udrulning med `stop-first` og `pause`, går intet tilbage af sig selv.** Den gamle container er stoppet, før den nye starter. Swarm prøver kun den nye igen. Så længe er alt nede, **også de trykte koder**. Hav derfor den sidste udgave, der virkede, klar som en gren eller et commit, før du udruller, og bliv ved, til `/health` svarer `ok`. Svarer den ikke inden for to minutter:
 
 1. Læs loggen fra den nye container.
 2. Er det en variabel, du lige har ændret, så sæt den tilbage, og udrul igen.
 3. Ellers peg appen på den sidste udgave, der virkede, og udrul den. Behold `stop-first` og `pause`. Vent ikke på en rettelse.
-4. Siger loggen, at databasen er nyere end udgaven, så vælg en udgave, der kender versionen. Udgaven med `one-writer.js` kører på version 8 og 9, `44c11656` kun på 8. Sæt ikke versionen ned for at komme videre.
+4. Siger loggen, at databasen er nyere end udgaven, så vælg en udgave, der kender versionen. Den nye udgave kører på version 8 og 9 og `rollback/dynamisk-44c11656-guard` kun på 8. Står der 1008 eller 1009, er udgaven for gammel til at kende låsen. Sæt ikke versionen ned for at komme videre.
 5. Se, at præcis én container kører, og tjek `/health`, `/health/withdrawals`, en trykt kode og login. Find først årsagen bagefter.
 
 **Kommandoer, der selv åbner databasen**, fejler med `database is locked`, når en udgave med `one-writer.js` kører, for den har databasen alene. `docker exec` virker heller ikke i en app, der er stoppet. Skriv dem derfor efter `compact` i samme `sh`. Så giver tjenesten plads, til `sh` er færdig, dog højst 20 sekunder:
@@ -246,6 +248,8 @@ Serveren kan nås uden om Cloudflare, og så kan hvem som helst skrive `cf-conne
 Sundhedstjek uden om Cloudflare virker som før.
 
 ### Tilbagerulning
+
+Versionen i filen er 1000 højere end i dette afsnit, når en udgave med `one-writer.js` har kørt (1008 er version 8). Kommandoerne herunder sætter den uden de 1000, så den ældre udgave kan starte.
 
 Er der ingen ny migration i udgaven, så udrul det forrige image. Er der en, så **ret helst fremad** med en ny udgave: ældre kode nægter at starte på en nyere database, og så virker ingen af de trykte koder. Tag altid en backup (punkt 7) før en udrulning med en ny migration.
 

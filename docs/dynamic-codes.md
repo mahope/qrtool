@@ -39,7 +39,7 @@ they were last changed: move the date in both languages when the meaning changes
 | `withdrawals.js` | The withdrawal function on `/fortryd` |
 | `safety.js` | Which targets are allowed; Web Risk and the blocklist |
 | `next-migration.js` | Only in this edition, the step before version 9: at the start it rehearses that migration on a copy and logs `PASSED` or `NOT PASSED` |
-| `one-writer.js` | At most one process writes in the database, also while one edition takes over from another |
+| `one-writer.js` | At most one process writes in the database, also while one edition takes over from another, and older editions cannot start |
 | `links.js` | The app's check of scanned links; off without `LINK_CHECK=1` |
 | `mails.js`, `mailer.js` | Mail templates on one shared layout; SMTP |
 | `views.js`, `strings.js`, `static/` | Pages, texts in Danish and English, styles |
@@ -99,9 +99,20 @@ not know that. So the database itself keeps others out:
   at the end. The scans in memory are lost if it is still not free, which the log says, or if the process is killed.
 - A code that Google warns about shows the warning also in the state **reads**, although the new answer cannot be saved yet.
 
+**The mark.** The lock only keeps others out while this process lives, and two containers of `44c11656` know nothing of each other. So
+before this edition is healthy, it adds 1000 to `user_version` (`shutOutOlder`): 1008 is version 8. An older edition refuses a version above its own when it
+starts, and one that already runs does not look again. Swarm tells the old container to stop only when the new one is healthy, so by
+then no other old one can start, neither beside it nor after it, and not when Swarm goes back by itself.
+
+- It is one number in the head of the file, written once in a transaction of its own, while the older edition may still run. No table or row is changed.
+  When it cannot be written, this process ends without having been healthy, and the older one stays.
+- `versionOf` and `setVersion` in `database-files.js` are the only ones that know of it. Migrations, copies and the rehearsal keep it. An edition that does not use them cannot start.
+- The way back is the branch `rollback/dynamisk-44c11656-guard`: `44c11656` with this lock and the same mark. `admin.js allow-older` takes the mark off until the next
+  start of an edition that has the lock.
+- A backup has the mark too. One from before gets it when the service starts on it.
+
 Two limits. A database older than version 8, or a new one, is migrated before the exclusive lock is taken, under the ordinary write lock. And
-**two containers of an older edition can still write beside each other**: nothing in this edition can prevent that. `DEPLOYMENT.md`
-says how the order in Dokploy does.
+**two containers of `44c11656` that were both started before the mark** can still write beside each other until one of them stops: they do not look at the version again.
 
 ## Login limits
 
