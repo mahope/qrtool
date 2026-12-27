@@ -115,6 +115,22 @@ test('restore: a copy that is damaged, missing or for another edition changes no
     assert.match(start(file, copy), /restored from/, 'the good one is still taken');
 });
 
+test('restore: a copy that is cut short on its way to the place of the database is not used', t => {
+    const { file, copy } = setUp(folder(t));
+    const { copyFileSync } = fs;
+    t.after(() => { fs.copyFileSync = copyFileSync; });
+    fs.copyFileSync = (from, to) => {
+        copyFileSync(from, to);
+        const db = new DatabaseSync(to);
+        db.exec('DELETE FROM accounts WHERE id = 2');
+        db.close();
+    };
+    assert.match(start(file, copy), /NOT restored, the copy could not be copied/);
+    fs.copyFileSync = copyFileSync;
+    assert.equal(read(file).accounts, '1,3');
+    assert.match(start(file, copy), /restored from/);
+});
+
 test('restore: a database that cannot be read is set aside with its log', t => {
     const { file, copy } = setUp(folder(t));
     fs.writeFileSync(file, 'not a database'.repeat(1000));

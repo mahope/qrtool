@@ -110,6 +110,8 @@ test('migration: one that fails, loses rows or takes too long is undone, and lea
         ['INSERT INTO nowhere VALUES (1);', /not done, the database is as it was: SQLite 1/],
         ['DELETE FROM codes WHERE id = 7;', /rows are missing in codes/],
         ['DROP TABLE codes;', /rows are missing in codes|SQLite/],
+        // SQLite ends the transaction by itself, as when the disk is full.
+        ["CREATE TRIGGER t BEFORE DELETE ON codes BEGIN SELECT RAISE(ROLLBACK, 'x'); END; DELETE FROM codes;", /as it was: SQLite 1811,/],
         ['PRAGMA defer_foreign_keys = ON; UPDATE codes SET account_id = 9 WHERE id = 7;', /1 rows lost what they belong to/]
     ]) {
         MIGRATIONS[OLD] = `${last}\n${sql}`;
@@ -119,6 +121,36 @@ test('migration: one that fails, loses rows or takes too long is undone, and lea
     refused(/it took more than 0 seconds/, { limitMs: 0 });
     openDatabase(file).close();
     assert.equal(dump(file).version, NEW);
+});
+
+test('migration: a copy that did not become like the database stops it', t => {
+    const file = older(folder(t));
+    const before = dump(file);
+    const { fsyncSync } = fs;
+    t.after(() => { fs.fsyncSync = fsyncSync; });
+    const partial = `${file}.partial`;
+    const change = sql => () => {
+        const db = new DatabaseSync(partial);
+        db.exec(sql);
+        db.close();
+    };
+    for (const [spoil, why] of [
+        [() => fs.truncateSync(partial, 4096 * 5), /./],
+        [() => fs.truncateSync(partial, 0), /the file is empty/],
+        [() => fs.writeFileSync(partial, fs.readFileSync(partial).fill(0xff, 4096 * 40, 4096 * 41)), /./],
+        [change('DELETE FROM codes WHERE id = 7'), /the copy is not like the database \(total\)/],
+        [change("DELETE FROM codes WHERE id = 7; INSERT INTO retired_slugs (slug) VALUES ('x')"), /the copy is not like the database \(rows\)/],
+        [change('PRAGMA user_version = 3'), /the copy is not like the database \(version\)/]
+    ]) {
+        fs.fsyncSync = handle => {
+            fs.fsyncSync = fsyncSync;
+            fsyncSync(handle);
+            spoil();
+        };
+        assert.throws(() => openDatabase(file), error => /not done, the database is as it was/.test(error.message) && why.test(error.message));
+        assert.deepEqual(dump(file), before);
+        assert.deepEqual([...files(file, '.copy'), ...files(file, '.partial')], []);
+    }
 });
 
 for (const way of ['kill', 'fail']) {
