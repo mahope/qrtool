@@ -559,7 +559,8 @@ test('one writer: a migration and its copy keep the mark, and the copy can be re
 const MAY_RUN = ['release/dynamisk-step1-guard', 'release/dynamisk-step1-guard-413', 'rollback/dynamisk-44c11656-guard'];
 const GUIDES = ['DEPLOYMENT.md', 'CLAUDE.md', 'README.md', ...fs.readdirSync(path.join(ROOT, 'docs')).filter(name => name.endsWith('.md')).map(name => `docs/${name}`)];
 const NOT = /\b(aldrig|må ikke|never|must not|kan ikke starte|cannot start)\b|\b(kun|only)\b[^.]*`web`/i;
-const unsafe = text => text.split(/\n|(?<=[.:!?]\*{0,2})\s/).filter(sentence => {
+// inService: the text is about the service only, so it need not say so.
+const unsafe = (text, { inService = false } = {}) => text.split(/\n|(?<=[.:!?]\*{0,2})\s/).filter(sentence => {
     // After `allow-older` the mark is gone, on purpose.
     if (NOT.test(sentence) || sentence.includes('service/admin.js allow-older`')) return false;
     // The branch of an edition, or a commit that is to be deployed.
@@ -567,7 +568,7 @@ const unsafe = text => text.split(/\n|(?<=[.:!?]\*{0,2})\s/).filter(sentence => 
     if (names.some(name => !MAY_RUN.includes(name)) && /udrul|deploy|\bpeg\b|\bpoint\b|tilbage|\bback\b/i.test(sentence.replace(/`[^`]*`/g, ''))) return true;
     // No name at all: whatever was built last, or whatever is on master.
     if (/(forrige|gamle|ældre) image|previous image|udgave, der virkede/i.test(sentence)) return true;
-    return /`master`/.test(sentence) && /`dynamisk`|tjenesten|the service/i.test(sentence);
+    return /`master`/.test(sentence) && (inService || /`dynamisk`|tjenesten|the service/i.test(sentence));
 });
 
 test('one writer: no guide sends anybody to an edition that cannot start on a marked database', () => {
@@ -576,13 +577,13 @@ test('one writer: no guide sends anybody to an edition that cannot start on a ma
     const guide = fs.readFileSync(path.join(ROOT, 'DEPLOYMENT.md'), 'utf8');
     const section = guide.slice(guide.indexOf('## Tjenesten til dynamiske koder'), guide.indexOf('## CI (Forgejo Actions)'));
     for (const name of MAY_RUN) assert.ok(section.includes(`\`${name}\``), name);
-    for (const line of section.split('\n').filter(text => text.includes('`master`'))) assert.match(line, NOT);
+    assert.deepEqual(unsafe(section, { inService: true }), []);
 });
 
 test('one writer: the test of the guides finds what was there before', () => {
-    for (const text of ['Den har været i drift siden 22/12-2026, og tjenesten udrulles manuelt fra `master`.', 'Skal koden også tilbage, så peg appens gren på `rollback/dynamisk-77099fd8`, og udrul.',
+    for (const text of ['Den har været i drift siden 22/12-2026 med Stripe i live-tilstand, og den udrulles manuelt fra `master`.', 'Skal koden også tilbage, så peg appens gren på `rollback/dynamisk-77099fd8`, og udrul.',
         'Er der ingen ny migration i udgaven, så udrul det forrige image.', 'Ellers peg appen på den sidste udgave, der virkede, og udrul den.', 'Udrul `44c11656` med `stop-first`.',
-        'After a merge to `master`, deploy `web` and `dynamisk` by hand.', 'Go back to `drift/dynamisk-44c11656` and deploy it.']) assert.deepEqual(unsafe(text), [text]);
+        'After a merge to `master`, deploy `web` and `dynamisk` by hand.', 'Go back to `drift/dynamisk-44c11656` and deploy it.']) assert.deepEqual(unsafe(text, { inService: true }), [text]);
     for (const text of ['Udrul `rollback/dynamisk-44c11656-guard`.', 'Udrul aldrig `44c11656` igen.', 'Efter en merge til `master` udrulles `web` manuelt.']) assert.deepEqual(unsafe(text), []);
 });
 
