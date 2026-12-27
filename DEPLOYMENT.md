@@ -42,7 +42,7 @@ docker run --rm -p 127.0.0.1::80 qrtool   # find porten med `docker ps`
 
 ## Tjenesten til dynamiske koder
 
-**Denne gren er vejen tilbage** fra udgaven med `service/one-writer.js`: `44c11656` med kun låsen og mærket (version 1008 i stedet for 8) lagt på, så højst én proces skriver. `44c11656` selv kan ikke starte på den mærkede database. Udrul den med `stop-first`. Flet den ikke til `master`. Kommandoer med `node service/admin.js` virker som før. Kommandoer, der selv åbner databasen, skal stå efter `node service/admin.js compact &&` i samme `sh -c`.
+**Denne gren er vejen tilbage** fra udgaven med `service/one-writer.js`: `44c11656` med kun låsen og mærket (version 1008 i stedet for 8) lagt på, så højst én proces skriver. `44c11656` selv kan ikke starte på den mærkede database. Udrul den med `stop-first`. Flet den aldrig til `master`. Kommandoer med `node service/admin.js` virker som før. Kommandoer, der selv åbner databasen, skal stå efter `node service/admin.js compact &&` i samme `sh -c`.
 
 En egen Dokploy-app ved siden af sitet: `dynamisk` i samme projekt, på samme server som sitet. Den har været i drift siden 22/12-2026 med Stripe i live-tilstand, og den udrulles manuelt. **Se [Udgaver, der må udrulles](#udgaver-der-må-udrulles) først, og udrul den aldrig bare fra `master`.** Byggekonteksten skal være `.`, så `service/Dockerfile` kan se `lib/`, `fonts/` og `icon.svg`. Begge domæner går gennem Cloudflares proxy, derfor `CLIENT_IP_HEADER=cf-connecting-ip`, og Cloudflares e-mail-omskrivning er slået fra for de to værter. Ellers vises kundens egen adresse som "[email protected]".
 
