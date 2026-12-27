@@ -137,7 +137,7 @@ function createWriter({ db, log, onTake = () => {}, waitMs = WAIT_MS, drainMs = 
     // request that is refused here, so it can be sent again.
     async function enter({ ms = waitMs, res = null } = {}) {
         if (state !== 'writes') {
-            const busy = () => new HttpError(503, 'busy');
+            const busy = () => new HttpError(503, 'waitedTooLong');
             if (state === 'stopped' || waiting.size >= mostWaiting) throw busy();
             await new Promise((resolve, reject) => {
                 const go = error => {
@@ -226,7 +226,7 @@ function createWriter({ db, log, onTake = () => {}, waitMs = WAIT_MS, drainMs = 
     function stop() {
         state = 'stopped';
         clearTimeout(timer);
-        for (const go of [...waiting]) go(new HttpError(503, 'busy'));
+        for (const go of [...waiting]) go(new HttpError(503, 'waitedTooLong'));
         if (counted.size) log(`database: ${total()} scans are not saved, because this process never got to write`);
     }
 

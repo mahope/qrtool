@@ -39,6 +39,7 @@ they were last changed: move the date in both languages when the meaning changes
 | `withdrawals.js` | The withdrawal function on `/fortryd` |
 | `safety.js` | Which targets are allowed; Web Risk and the blocklist |
 | `next-migration.js` | Only in this edition, the step before version 9: at the start it rehearses that migration on a copy and logs `PASSED` or `NOT PASSED` |
+| `one-writer.js` | At most one process writes in the database, also while one edition takes over from another |
 | `links.js` | The app's check of scanned links; off without `LINK_CHECK=1` |
 | `mails.js`, `mailer.js` | Mail templates on one shared layout; SMTP |
 | `views.js`, `strings.js`, `static/` | Pages, texts in Danish and English, styles |
@@ -65,6 +66,36 @@ took. If the whole server stops without shutting down cleanly, the last few coun
 failure, a kernel crash, or a hard reset of the virtual server at the hosting provider. A crash or restart of
 the service alone loses nothing, and everything else, such as codes, logins and subscriptions, still waits for
 the disk.
+
+## One process writes
+
+SQLite allows several processes to write in turn. The service does not: its limits, its queue per customer and its clean-up are in one
+process. With the order `start-first` two containers run at the same time while one takes over from the other, and the older edition may
+not know that. So the database itself keeps others out:
+
+| This process | Printed codes | Everything else | The database |
+|---|---|---|---|
+| **Writes**: the usual state | Answered and counted | Answered | SQLite's exclusive lock. No other process can write or even read, and `44c11656` stops with `database is locked` |
+| **Reads**: another process has the database open | Answered, and counted in memory | Waits up to 8 seconds, then 503 `waited_too_long` and `Retry-After` | Open with `query_only`, so SQLite refuses every write from here |
+| **Waits**: another process of this edition has it | 503 | 503 | Not open. `qrtool.db.writer` says who may open it |
+
+- It tries to get the database 10 times a second. When it does, it first saves the scans it has counted, and then answers whoever waits.
+  Nothing has happened to a request that was refused, so it can be sent again: Stripe and RevenueCat do that by themselves. A request
+  whose sender has left is not carried out. At most 500 can wait.
+- `/health` is 200 when the printed codes can be opened, also in the state **reads**. Otherwise Swarm would never stop the old container.
+  If that lasts for more than a minute, `/health/withdrawals` answers 503 `database: another process has it, …`: nobody can log in or buy.
+- The system lets go of the locks when a process ends, however it ends. **But they are also gone if the process opens and closes the
+  database file with `fs`**, so nothing in `service/` may do that while the database is open. `test/service-one-writer.test.js` looks for it.
+- `admin.js` sends its command to the service over a socket in the container's folder for temporary files, and the service carries it out.
+  With no service running it needs the database to itself.
+- After `compact` the service lets the nightly backup read, until the shell that runs both has ended, for at most 20 seconds. Maintenance and requests
+  under way end first. Meanwhile it is in the state **reads**. A backup taken by hand without `compact` before it fails with `database is locked`.
+- The rehearsal of the next migration gets a copy that the service has made itself.
+- The scans in memory are lost if the process ends before it gets the database.
+
+Two limits. A database older than version 8, or a new one, is migrated before the exclusive lock is taken, under the ordinary write lock. And
+**two containers of an older edition can still write beside each other**: nothing in this edition can prevent that. `DEPLOYMENT.md`
+says how the order in Dokploy does.
 
 ## Login limits
 
@@ -323,7 +354,7 @@ can be left open for up to 31 minutes. If it is then paid, the log says `subscri
   `secure_delete`, which writes zeros over them, and the service empties the log beside the database (`-wal`) every 10 minutes.
 - That misses a few copies which SQLite leaves when it moves rows between pages (6 of 2,654 deleted accounts in a test with random writes).
   `node service/admin.js compact` rewrites the file without them. Run it every night before the backup: the promise of 30 days counts on it.
-  It holds the database while it runs, so a scan waits. That is milliseconds as long as the file is small.
+  A scan waits while it runs. That is milliseconds as long as the file is small.
 - Copies somebody makes by hand are not in any clean-up. Delete them within 30 days.
 
 ### Customers at Stripe
@@ -481,7 +512,7 @@ before login. The codes:
 | 413, 500 | `error` |
 | 429 | `too_many`, `too_many_codes`, `too_many_passwords`, `already_sent`, `still_sending` |
 | 502 | `portal_down`: Stripe did not answer, or refused. `login_down`: Google or Apple did not |
-| 503 | `busy`: too many passwords are being checked at once |
+| 503 | `busy`: too many passwords are being checked at once. `waited_too_long`: another process has the database, [nothing has happened](#one-process-writes), and the same request can be sent again after `Retry-After` seconds |
 
 **No sales outside the stores.** The App Store and Google Play do not let an app lead to a purchase elsewhere, so no text
 from the API asks for one (`flaggedEndedApi` in `strings.js` is the app's edition of a text on the pages), and

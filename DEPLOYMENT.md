@@ -45,13 +45,13 @@ En egen Dokploy-app ved siden af sitet: `dynamisk` i samme projekt, på samme se
 **Rækkefølge.** Sitet linker til `konto.qrtool.dk`. Får tjenesten nye sider, som sitet linker til, så udrul `dynamisk` først og `web` lige efter. En merge udruller ingen af dem.
 
 1. **DNS:** `konto.qrtool.dk` (konto og betaling) og `go.qrtool.dk` (adressen i de trykte koder) peger på Dokploy-serveren. Adressen i trykte koder kan aldrig ændres bagefter.
-2. **App:** byg `service/Dockerfile` med repoets rod som kontekst, port 3000, begge domæner, sundhedstjek på `/health` og et volume på `/data`. Kør præcis én instans: SQLite og kald-grænserne hører til én proces.
+2. **App:** byg `service/Dockerfile` med repoets rod som kontekst, port 3000, begge domæner, sundhedstjek på `/health` og et volume på `/data`. Kør præcis én instans: SQLite og kald-grænserne hører til én proces. Se [Skift af udgave uden udfald](#skift-af-udgave-uden-udfald), før rækkefølgen ændres.
 3. **Stripe:** ét produkt med to priser i DKK, 29 kr. pr. måned og 199 kr. pr. år, begge med `tax_behavior=inclusive`. Slå Stripe Tax til. Tjenesten sørger selv for, at en konto kun har ét abonnement: før en ny betalingsside lukker den kundens åbne sider og spørger Stripe, om der allerede er et. Det kræver ingen nye rettigheder til nøglen (Checkout Sessions: write og Subscriptions: read bruges i forvejen). Står der `STRIPE KEY LACKS A PERMISSION` i loggen, mangler nøglen en af dem: salget fortsætter, men en kunde kan komme til at købe to gange, så ret nøglen med det samme. Får en konto alligevel to, fx et i appen og et på nettet, står der `one account has 2 running subscriptions` i loggen, og så skal et menneske opsige og refundere det ene. Slå først prisen op på begge: hos Stripe for dem, der begynder med `sub_`, og i RevenueCat eller butikken for dem, der begynder med `rc:`. Er det ene et andet produkts abonnement, skal det blive. Slå ikke "Limit customers to 1 subscription" til på en Stripe-konto, der deles med andre produkter: Stripe kan genkende kunden på mailadressen og ville spærre for køb af et andet produkt. Kundeportalen skal tillade kortskift, fakturaer, opsigelse ved periodens udløb og skift mellem de to priser, men ikke pause. Deles Stripe-kontoen med andre produkter, så opret en egen portalkonfiguration (`bpc_...`) og sæt den i `STRIPE_PORTAL_CONFIGURATION`; ellers bruges kontoens standardportal. Appen skal have sin egen uden planskift, se "Portalen til appen" nedenfor. Tjenesten sender selv kvitteringer. På den delte konto er Stripes egne også slået til (22/12-2026), fordi andre produkter har brug for dem, så kunden får to.
 4. **Betalingsfejl:** sæt Stripe til at annullere abonnementet, når alle forsøg er brugt. Så kan ejeren ikke længere ændre koder eller se scanninger, og ejeren får besked. De trykte koder virker stadig. Vælg aldrig "leave the subscription past-due": så beholder ejeren adgangen for altid uden betaling.
 5. **Webhook:** `https://konto.qrtool.dk/stripe/webhook` med API-version `2026-12-16.endive` og hændelserne `customer.subscription.created`, `.updated`, `.deleted`, `.paused`, `.resumed`, `invoice.paid` og `invoice.payment_failed`.
 6. **Variabler:** se tabellen i [docs/dynamic-codes.md](docs/dynamic-codes.md). Start med testnøgler. Live kræver både en live-nøgle og `STRIPE_LIVE_MODE=1`.
-7. **Backup:** kopiér databasen dagligt med SQLites egen backup, ikke ved at kopiere filen, mens tjenesten kører. I drift gør en Dokploy-schedule det kl. 03:20 (se "Hver nat" nedenfor), og volumet sendes til Object Storage kl. 03:35 (30 kopier). I hånden:
-   `docker exec <container> node -e "const s=require('node:sqlite');s.backup(new s.DatabaseSync('/data/qrtool.db'),'/data/backup.db').then(()=>console.log('ok'))"`
+7. **Backup:** kopiér databasen dagligt med SQLites egen backup, ikke ved at kopiere filen, mens tjenesten kører. I drift gør en Dokploy-schedule det kl. 03:20 (se "Hver nat" nedenfor), og volumet sendes til Object Storage kl. 03:35 (30 kopier). I hånden: kør hele linjen fra "Hver nat". Backuppen alene fejler med `database is locked`, for tjenesten giver kun plads til den lige efter `compact`.
+   Direkte opslag i `/data/qrtool.db` med `node -e` fejler også med `database is locked`, mens tjenesten kører. Slå op i `/data/backup.db`, eller brug `node service/admin.js`, som går gennem tjenesten.
 8. **Tjek:** `curl -fsS https://konto.qrtool.dk/health` giver `ok`. Lav et testkøb, opret en kode, scan den, skift destination, og scan igen.
 9. **Overvågning:** sundhedstjek på begge domæner. Er tjenesten nede, virker ingen af de trykte koder. Overvåg også `https://konto.qrtool.dk/health/withdrawals`: 503 betyder, at en fortrydelse har ventet over en time på sin mail, eller at en sag har været åben i over 10 dage. Se den med `node service/admin.js withdrawals`. Alarmen må ikke gå via den samme mailserver. Samme adresse svarer også 503, når salget har et problem, se "Når alarmen siger payments" nedenfor. Læs altid hele svaret: er adressen allerede nede, kommer der ingen ny alarm, når der kommer en grund mere. Sælger appen abonnementer, så overvåg også `https://konto.qrtool.dk/health/store-deletions`: 503 betyder, at slettede konti stadig findes hos RevenueCat, og svaret siger hvorfor. Overvåg også `https://konto.qrtool.dk/health/limits`: 503 betyder, at tællerne for login, formularer eller appen har været fulde inden for den sidste time, og svaret siger hvilke. Kunderne kommer stadig ind, men nogen prøver sandsynligvis at omgå grænserne. Overvåg også `https://konto.qrtool.dk/health/logins`, også mens login med adgangskode, Google og Apple er slukket: 503 betyder også, at der er sendt mindst 1.000 loginmails i det seneste døgn, og svaret siger hvor mange. Så prøver nogen sandsynligvis at gætte koder til mange adresser på én gang. Intet lukker af sig selv. Ellers svarer den kun `ok`, for alle kan læse den. Tallet nulstilles, når tjenesten genstarter. Lige efter midnat skriver tjenesten også tallet i loggen, aldrig en adresse: `login mails in the last 24 hours: 12`. Er den startet inden for det seneste døgn, står der, hvor mange timer den har talt. Brug de linjer til at se, hvad der er normalt. Ligger det altid højt, fordi der er kommet flere kunder, så hæv `MANY_MAILS` i `service/logins.js`.
 
@@ -110,6 +110,26 @@ node service/admin.js compact; c=$?; node -e "const s=require('node:sqlite');s.b
 ```
 
 Schedulen ligger på selve appen i Dokploy med `sh` som shell, så skriv linjen præcis sådan: Dokploy sætter selv `docker exec` og `sh -c` foran. Står `ok` i loggen, er backuppen taget, også når kørslen er rød. Så er det `compact`, der fejlede; kør den igen i hånden.
+
+Mellem de to kommandoer giver tjenesten plads til backuppen. Imens virker de trykte koder, og alt andet venter, normalt under et sekund. Er et køb i gang, venter backuppen på det i op til 15 sekunder. Når det ikke er slut, fejler begge kommandoer med `A request took too long to end`, og linjen skal køres igen, helst før volumet kopieres kl. 03:35.
+
+### Skift af udgave uden udfald
+
+Med rækkefølgen `stop-first` svarer hverken konto, køb eller trykte koder, mens containeren skiftes. Med `start-first` kører to containere samtidig, og det er kun sikkert, når **den nye** er en udgave med `service/one-writer.js`: den læser kun, til den gamle er væk. Regler:
+
+- Udrul aldrig `44c11656`, `fef4a465` eller en anden udgave uden `one-writer.js` med `start-first`, når der allerede kører en af dem. Begge ville skrive.
+- Kører udgaven med `one-writer.js`, starter ingen anden udgave ved siden af den. Udrulningen fejler, og den kørende fortsætter. Næste udrulning kræver altså `stop-first`.
+- `FailureAction` skal være `pause`, mens rækkefølgen er `start-first`. Med `rollback` kan Swarm starte en ny container med den gamle udgave, mens den gamle container er ved at lukke, og så er der to skrivere i op til 10 sekunder.
+
+Felterne er `Order` og `FailureAction` i `updateConfigSwarm` (Update Config under appens Swarm-indstillinger). Dokploy bruger dem ved næste udrulning.
+
+1. Se, at `/health` og `/health/withdrawals` svarer `ok`, og at der kører præcis én container.
+2. Sæt `updateConfigSwarm` til `{"Parallelism": 1, "Order": "start-first", "FailureAction": "pause", "Monitor": 30000000000, "MaxFailureRatio": 0}`, og læs den igen.
+3. Udrul. Loggen fra den nye skal først sige `another process has it open` og efter nogle sekunder `this process has it alone and writes`.
+4. Se, at der igen kører præcis én container, og tjek `/health`, `/health/withdrawals`, en trykt kode og login.
+5. Sæt straks `Order` tilbage til `stop-first`. Lad `FailureAction` blive på `pause`, til næste udrulning er overstået.
+
+**Går det galt:** står udrulningen på pause, så se, hvilke containere der kører. Kører både den gamle og den nye, virker de trykte koder, men omkring halvdelen af alt andet får besked om at prøve igen. Udrul da den nye igen med `stop-first`. Den gamle må først udrulles, når appen er stoppet helt, og ingen container kører.
 
 ### Køb i appen (RevenueCat)
 
@@ -228,7 +248,7 @@ Migration 3 (appen og RevenueCat), 4 (fortrydelser), 5 (ønsket om straksstart) 
 1. Rul `web` tilbage først, ellers fører "Fortryd aftale" til en 404-side.
 2. Skriv åbne fortrydelser ned: `docker exec <container> node service/admin.js withdrawals`. Den gamle udgave viser dem ikke og sender ikke det, der venter. Fortrydelser skal imens komme på mail.
 3. Tag en backup under et andet navn, så den fra før udgivelsen ikke bliver overskrevet: kommandoen i punkt 7 med `/data/foer-tilbagerulning.db` i stedet for `/data/backup.db`.
-4. Hav det forrige image klar til udrulning. Sæt så versionen, og udrul straks:
+4. Hav det forrige image klar til udrulning. Sæt så versionen, og udrul straks. Kører en udgave med `service/one-writer.js`, så stop appen først, for ingen anden proces kan åbne databasen imens:
    `docker exec <container> node -e "new (require('node:sqlite').DatabaseSync)('/data/qrtool.db').exec('PRAGMA user_version = 3')"`
    Den nye udgave kører videre, for den læser kun versionen ved start. Kør ikke `admin.js` efter dette punkt, og genstart ikke den nye udgave: begge vil lave migrationerne igen og fejle på tabeller, der findes. Sker det, så sæt versionen til 5 igen.
 5. Tjek `/health` og en trykt kode.

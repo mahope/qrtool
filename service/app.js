@@ -533,7 +533,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
             const text = key === 'needSubscription' ? { title: t('choosePlan'), text: t(key) } : { title: t(`${key}Title`), text: t(`${key}Text`) };
             // The period may end today, so a visitor who cannot use the function is told the other way.
             if (/^\/fortryd\b/.test(req.url)) text.text += ` ${t('withdrawByMail')}`;
-            reply(res, known ? error.status : 500, views.message(lang, text), key === 'busy' ? { 'Retry-After': '5' } : {});
+            reply(res, known ? error.status : 500, views.message(lang, text), key === 'waitedTooLong' ? { 'Retry-After': '5' } : {});
         } finally {
             leave();
         }

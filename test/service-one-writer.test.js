@@ -120,7 +120,7 @@ test('one writer: whoever has waited too long is told that nothing has happened,
         assert.match(page.text, words);
     }
     const app = await s.api('GET', '/account');
-    assert.deepEqual([app.status, app.json.error.code, app.headers.get('retry-after')], [503, 'busy', '5']);
+    assert.deepEqual([app.status, app.json.error.code, app.headers.get('retry-after')], [503, 'waited_too_long', '5']);
     // Stripe and RevenueCat send it again after anything but 2xx.
     assert.equal((await s.event('customer.subscription.created', { id: 'sub_1' })).status, 503);
     assert.equal((await s.storeEvent({ app_user_id: 'x' })).status, 503);
@@ -136,12 +136,15 @@ test('one writer: whoever has waited too long is told that nothing has happened,
 });
 
 test('one writer: what somebody asked for before they left is not done', async t => {
-    const { s, writer, go } = await besideAnother(t);
+    const { s, writer, go } = await besideAnother(t, { mostWaiting: 1 });
     writer.start();
     const gone = AbortSignal.timeout(150);
     await assert.rejects(fetch(`${s.origin}/login`, { method: 'POST', headers: { Origin: s.origin }, body: new URLSearchParams({ email: 'a@example.com', lang: 'da' }), signal: gone }));
     await wait(50);
+    const next = s.request('/'); // gets the place of the one that left
+    await wait(50);
     await go();
+    assert.equal((await next).status, 200);
     await wait(50);
     assert.equal(s.mails.length, 0);
 });

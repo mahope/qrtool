@@ -321,7 +321,7 @@ function createApi({ config, billing, safety, accounts, logins, ways, identities
             // With this one the app asks for a code to that address, and sends link along.
             const more = key === 'useMail' ? { email: values.email, link: values.link } : {};
             json(res, status, { error: { code: codeOf(key), message: textOf(req.accountLang || lang, key, values), ...more } },
-                { ...(status === 401 && { 'WWW-Authenticate': 'Bearer' }), ...(key === 'busy' && { 'Retry-After': '5' }) });
+                { ...(status === 401 && { 'WWW-Authenticate': 'Bearer' }), ...(key === 'waitedTooLong' && { 'Retry-After': '5' }) });
         }
     }
 
