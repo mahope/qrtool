@@ -30,7 +30,7 @@ async function user(t, options, email = 'owner@example.com', env = {}) {
 }
 const announce = (s, sub) => s.event('customer.subscription.created', { id: sub.id });
 const rows = s => s.db.prepare('SELECT * FROM subscriptions ORDER BY id').all().map(row => ({ ...row }));
-const alarm = async s => (await s.request('/health/withdrawals')).text;
+const alarm = async s => (await s.request('/health/app-sales')).text;
 const CLOSING = path => path.endsWith('/expire');
 const OPEN_LIST = path => path.includes('status=open');
 const FINISHED_LIST = path => path.includes('status=complete');
@@ -339,52 +339,220 @@ test('ended at Stripe, but another one runs there: may not buy', async t => {
     assert.deepEqual([now.canSubscribe, now.subscription.active], [false, true]);
 });
 
-test('a monitor hears that the app is kept from selling while Stripe is down', async t => {
-    const LASTING = 'payments: the app could not sell for an hour or more, because Stripe did not say if a payment was under way';
+const LASTING = 'payments: the app could not sell for an hour or more, because Stripe did not say if a payment was under way';
+
+test('a monitor hears that the app is kept from selling while Stripe is down, and that it has ended', async t => {
+    for (const [name, failure] of Object.entries({ ...FAILURES, 403: 403 })) {
+        const { s, open, refresh } = await user(t);
+        await open();
+        s.stripeFails = () => failure;
+        await refresh('?watching=1');
+        await s.app.maintain();
+        s.time += 61 * MINUTE;
+        await s.app.maintain();
+        assert.equal(await alarm(s), 'ok', 'nobody was kept from buying');
+        // One customer once is enough: the service itself goes on asking.
+        await refresh();
+        for (let minutes = 0; minutes < 60; minutes += 10) {
+            await s.app.maintain();
+            assert.equal(await alarm(s), 'ok', `${name}, ${minutes} minutes`);
+            s.time += 10 * MINUTE;
+        }
+        await s.app.maintain();
+        const answer = await s.request('/health/app-sales');
+        assert.deepEqual([answer.status, answer.text], [503, LASTING], name);
+        assert.equal((await s.request('/health')).status, 200);
+        // A withdrawal can still give an alarm of its own.
+        if (![401, 403].includes(failure)) assert.equal((await s.request('/health/withdrawals')).text, 'ok');
+        s.time += 2 * DAY;
+        await s.app.maintain();
+        assert.equal(await alarm(s), LASTING, 'as long as it lasts');
+        // Nobody has to buy anything for it to end.
+        s.stripeFails = null;
+        await s.app.maintain();
+        assert.equal(await alarm(s), 'ok');
+        s.stripeCalls.length = 0;
+        await s.app.maintain();
+        assert.deepEqual(s.stripeCalls, [], 'and then nobody is asked about');
+    }
+});
+
+test('an answer to one customer ends the alarm at once', async t => {
     const { s, open, refresh } = await user(t);
     await open();
     s.stripeDown = true;
-    await refresh('?watching=1');
     await refresh();
-    assert.equal(await alarm(s), 'ok', 'one bad moment is no alarm');
-    s.time += 30 * MINUTE;
-    await refresh();
-    assert.equal(await alarm(s), 'ok');
-    s.time += 30 * MINUTE;
-    assert.equal(await alarm(s), 'ok', 'time alone is no failure');
-    await refresh('?watching=1');
-    assert.equal(await alarm(s), 'ok', 'nobody was kept from buying');
-    await refresh();
+    await s.app.maintain();
+    s.time += 60 * MINUTE;
+    await s.app.maintain();
     assert.equal(await alarm(s), LASTING);
-    assert.equal((await s.request('/health')).status, 200);
     s.stripeDown = false;
     await refresh();
-    assert.equal(await alarm(s), 'ok', 'it ends when Stripe answers');
+    assert.equal(await alarm(s), 'ok');
+});
 
-    // Three refusals in a day, as for the pages.
-    const many = await user(t);
-    await many.open();
-    for (let i = 0; i < 3; i++) {
-        assert.equal(await alarm(many.s), 'ok');
-        many.s.stripeDown = true;
-        assert.equal((await many.refresh()).canSubscribe, false);
-        many.s.stripeDown = false;
-        if (i === 2) break;
-        await many.refresh();
-        many.s.time += 61 * MINUTE;
-        await many.open();
+test('one customer can not give an alarm while Stripe works', async t => {
+    // The page can not be closed, as when Stripe is working on the payment.
+    const { s, open, refresh, token } = await user(t);
+    for (let i = 0; i < 5; i++) {
+        await open();
+        const page = s.checkouts.at(-1);
+        page.processing = true;
+        for (let n = 0; n < 4; n++) assert.equal((await refresh()).canSubscribe, false);
+        await s.app.maintain();
+        assert.equal(await alarm(s), 'ok');
+        page.status = 'expired';
+        s.time += 61 * MINUTE;
+        await s.app.maintain();
+        assert.equal(await alarm(s), 'ok');
     }
-    assert.equal(await alarm(many.s), 'payments: purchases in the app refused in the last 24 hours: 3');
+    // Again and again, before the service has asked for itself.
+    s.stripeDown = true;
+    for (let i = 0; i < 4; i++) {
+        await refresh();
+        s.time += 61 * MINUTE;
+    }
+    assert.equal(await alarm(s), 'ok');
+    s.stripeDown = false;
+    // The account goes away while it is asked about.
+    await open();
+    s.stripeDown = true;
+    await refresh();
+    s.stripeDown = false;
+    assert.equal((await s.api('DELETE', '/account?confirm=1', { token })).status, 204);
+    await s.billing.settled();
+    s.stripeFails = () => 404;
+    for (let i = 0; i < 2; i++) {
+        await s.app.maintain();
+        s.time += 61 * MINUTE;
+    }
+    assert.equal(await alarm(s), 'ok');
+});
 
-    // Those that may buy although Stripe is down, or who have bought, are no refusals.
-    const fine = await user(t);
-    await fine.open();
-    await fine.refresh();
-    fine.s.stripeDown = true;
-    await fine.refresh();
-    fine.s.time += 61 * MINUTE;
-    await fine.refresh();
-    assert.equal(await alarm(fine.s), 'ok');
+test('pages that can not be closed for more than one customer are an alarm, until they are gone', async t => {
+    const one = await user(t);
+    const { s } = one;
+    await one.open();
+    s.db.exec("UPDATE accounts SET stripe_customer_id = 'cus_first'");
+    s.checkouts[0].customer = 'cus_first';
+    const cookie = await s.login('other@example.com');
+    const token = await s.appLogin('other@example.com');
+    await s.request('/konto/abonnement', { cookie, data: { plan: 'year', start: '1' } });
+    s.stripeFails = (method, path) => CLOSING(path) && 500;
+    await one.refresh();
+    await one.refresh();
+    assert.equal(await alarm(s), 'ok');
+    assert.equal((await s.api('POST', '/account/refresh', { token })).json.canSubscribe, false);
+    await s.app.maintain();
+    assert.equal(await alarm(s), 'payments: the app cannot sell to 2 customers, because Stripe does not close their payment pages');
+    s.time += 32 * MINUTE; // too old to be paid
+    await s.app.maintain();
+    assert.equal(await alarm(s), 'ok');
+});
+
+test('a short outage is no alarm, however many customers met it', async t => {
+    const one = await user(t);
+    const { s } = one;
+    await one.open();
+    s.db.exec("UPDATE accounts SET stripe_customer_id = 'cus_first'");
+    s.checkouts[0].customer = 'cus_first';
+    const cookie = await s.login('other@example.com');
+    const token = await s.appLogin('other@example.com');
+    await s.request('/konto/abonnement', { cookie, data: { plan: 'year', start: '1' } });
+    s.stripeDown = true;
+    await one.refresh();
+    await s.api('POST', '/account/refresh', { token });
+    assert.equal(await alarm(s), 'ok');
+    s.stripeDown = false;
+    await s.app.maintain();
+    assert.equal(await alarm(s), 'ok', 'their pages are open, but nobody has tried to close them');
+    assert.deepEqual(s.checkouts.map(page => page.status), ['open', 'open'], 'they may be paying on them');
+    s.stripeCalls.length = 0;
+    await s.app.maintain();
+    assert.deepEqual(s.stripeCalls, []);
+});
+
+test('a permission is missing: a paid page whose subscription is unknown keeps the app from selling, however old it is', async t => {
+    const { s, open } = await user(t);
+    await open();
+    const sub = s.pay(s.checkouts[0]);
+    s.stripeFails = (method, path) => path.startsWith('subscriptions') && 403;
+    assert.notEqual((await announce(s, sub)).status, 200);
+    let token;
+    const may = async () => (await s.api('POST', '/account/refresh', { token })).json.canSubscribe;
+    for (const days of [0, 1, 2, 40]) {
+        s.time += days * DAY + 1000;
+        token = await s.appLogin();
+        assert.equal(await may(), false, `${days} days more`);
+    }
+    // The permission is there again, and it runs.
+    s.stripeFails = null;
+    assert.equal(await may(), false);
+    assert.equal(s.db.prepare('SELECT status FROM subscriptions').get().status, 'active');
+    // One that is known to have ended is no reason to wait.
+    sub.status = 'canceled';
+    await announce(s, sub);
+    s.stripeFails = (method, path) => path.startsWith('subscriptions') && 403;
+    assert.equal(await may(), true);
+    // Nor is one beside it that never got a subscription, once it is a day old.
+    s.checkouts.push({ ...s.checkouts[0], id: 'cs_never', subscription: null, created: s.time / 1000 });
+    assert.equal(await may(), false);
+    s.time += DAY + 1000;
+    token = await s.appLogin();
+    assert.equal(await may(), true);
+    // Another permission is missing, but the list says that it has ended, although we never knew it.
+    s.db.exec('DELETE FROM subscriptions');
+    s.stripeFails = (method, path) => OPEN_LIST(path) && 403;
+    assert.equal(await may(), true);
+});
+
+test('watching has a limit of its own, so it does not take the question before a purchase away', async t => {
+    const { s, refresh, token } = await user(t);
+    for (let i = 0; i < 30; i++) await refresh('?watching=1');
+    assert.equal((await s.api('POST', '/account/refresh?watching=1', { token })).status, 429);
+    for (let i = 0; i < 30; i++) assert.equal((await refresh()).canSubscribe, true);
+    assert.equal((await s.api('POST', '/account/refresh', { token })).status, 429);
+});
+
+test('many at once from one account share a question, but only one that has not been asked yet', async t => {
+    const { s, open, refresh } = await user(t);
+    await open();
+    await refresh();
+    s.stripeCalls.length = 0;
+    await refresh();
+    const each = s.stripeCalls.length;
+    s.stripeCalls.length = 0;
+    let go;
+    const held = new Promise(resolve => { go = resolve; });
+    s.beforeStripe = () => held;
+    const first = refresh();
+    while (!s.stripeCalls.length) await new Promise(resolve => { setTimeout(resolve, 5); });
+    // Paid after the first has begun: those that come now must hear of it.
+    const others = Array.from({ length: 12 }, () => refresh());
+    await new Promise(resolve => { setTimeout(resolve, 100); });
+    s.checkouts.push({ ...s.checkouts[0], id: 'cs_other', status: 'open' });
+    s.complete(s.checkouts[1]);
+    // The first has asked for the open pages; the finished ones it has not seen yet.
+    s.beforeStripe = null;
+    go();
+    await first;
+    assert.deepEqual((await Promise.all(others)).map(answer => answer.canSubscribe), Array(12).fill(false));
+    assert.ok(s.stripeCalls.length <= 2 * each + 1, `${s.stripeCalls.length} calls`);
+
+    // An answer that is there already is never given to somebody who asks later.
+    const late = await user(t);
+    await late.open();
+    let release;
+    late.s.beforeStripe = path => (SUBSCRIPTIONS(path) ? new Promise(resolve => { release = resolve; }) : undefined);
+    const before = late.refresh();
+    while (!release) await new Promise(resolve => { setTimeout(resolve, 5); });
+    late.s.beforeStripe = null;
+    late.s.checkouts.push({ ...late.s.checkouts[0], id: 'cs_late', status: 'complete' });
+    const after = late.refresh();
+    await new Promise(resolve => { setTimeout(resolve, 50); });
+    release();
+    assert.equal((await before).canSubscribe, true);
+    assert.equal((await after).canSubscribe, false);
 });
 
 test('watching for a purchase does not close the page the customer is paying on', async t => {
@@ -392,7 +560,7 @@ test('watching for a purchase does not close the page the customer is paying on'
     await open();
     const seen = await refresh('?watching=1');
     assert.equal(s.checkouts[0].status, 'open');
-    assert.equal(seen.canSubscribe, true, 'the same as GET /account says');
+    assert.equal(seen.canSubscribe, false, 'never a yes');
     // It is never taken for a clear answer.
     s.stripeDown = true;
     assert.equal((await refresh()).canSubscribe, false);
@@ -401,6 +569,17 @@ test('watching for a purchase does not close the page the customer is paying on'
     assert.ok(sub, 'it can still be paid');
     const now = await refresh('?watching=1');
     assert.deepEqual([now.canSubscribe, now.subscription.active], [false, true], 'and is seen at once');
+
+    // Whatever the account is like, and whatever Stripe says: an app that sells on it by mistake sells nothing.
+    const fresh = await user(t);
+    assert.equal((await fresh.refresh('?watching=1')).canSubscribe, false);
+    assert.equal((await fresh.refresh()).canSubscribe, true);
+    await fresh.open();
+    await fresh.refresh();
+    for (const down of [false, true]) {
+        fresh.s.stripeDown = down;
+        assert.equal((await fresh.refresh('?watching=1')).canSubscribe, false);
+    }
 
     // Without the word, as every app until now, the page is closed before anything is sold.
     const old = await user(t);
@@ -441,6 +620,38 @@ test('the answer comes while the app still waits for it, and the queue goes on',
 });
 
 // ---------------------------------------------------------------- nobody is kept from a purchase they may make
+
+test('a question before a purchase is not answered with one for somebody else, or with one that only watches', async t => {
+    const { s, open, refresh } = await user(t);
+    await open();
+    const other = await s.appLogin('other@example.com');
+    let go;
+    s.beforeStripe = () => new Promise(resolve => { go = resolve; });
+    const first = refresh('?watching=1');
+    while (!go) await new Promise(resolve => { setTimeout(resolve, 5); });
+    const waiting = [refresh('?watching=1'), refresh(), s.api('POST', '/account/refresh', { token: other })];
+    await new Promise(resolve => { setTimeout(resolve, 100); });
+    s.beforeStripe = null;
+    go();
+    await first;
+    const [watching, mine, theirs] = await Promise.all(waiting);
+    assert.deepEqual([watching.canSubscribe, mine.canSubscribe, theirs.json.canSubscribe], [false, true, true]);
+    assert.equal(s.checkouts[0].status, 'expired', 'the page was closed before anything may be sold');
+
+    // Nor does one that must wait keep another account from buying.
+    await open();
+    s.complete(s.checkouts[1]);
+    go = null;
+    s.beforeStripe = () => new Promise(resolve => { go = resolve; });
+    const again = refresh();
+    while (!go) await new Promise(resolve => { setTimeout(resolve, 5); });
+    const both = [refresh(), s.api('POST', '/account/refresh', { token: other })];
+    await new Promise(resolve => { setTimeout(resolve, 100); });
+    s.beforeStripe = null;
+    go();
+    await again;
+    assert.deepEqual([(await both[0]).canSubscribe, (await both[1]).json.canSubscribe], [false, true]);
+});
 
 test('may buy: a new account, and Stripe is not asked about it', async t => {
     for (const down of [false, true]) {

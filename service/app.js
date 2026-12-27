@@ -500,8 +500,9 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
         ['POST', /^\/stripe\/webhook$/, webhook],
         ['POST', /^\/revenuecat\/webhook$/, storeWebhook],
         ['GET', /^\/health$/, health],
-        // The shop's problems are here too, because this one is watched: a new address would need a new monitor.
+        // The shop's problems are here too, because this one is watched. Only what lies with sales in the app has its own address.
         ['GET', /^\/health\/withdrawals$/, healthOf({ problem: () => [writer.problem(), withdrawals.problem(), billing.problem()].filter(Boolean).join('; ') || null })],
+        ['GET', /^\/health\/app-sales$/, healthOf({ problem: billing.problemInApp })],
         ['GET', /^\/health\/store-deletions$/, healthOf(storeDeletions)],
         ['GET', /^\/health\/limits$/, healthOf({ problem: () => Object.values(limits).map(limiter => limiter.problem()).find(Boolean) || null })],
         ['GET', /^\/health\/logins$/, healthOf({ problem: () => identities.problem() || logins.problem() })],
@@ -558,6 +559,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
         cleanFiles(db, { now: now() });
         emptyLog(db); // what was deleted since the last round
         await withdrawals.maintain();
+        await billing.askAgain();
         for (const slug of await safety.sweep()) {
             const code = statements.codeBySlug.get(slug);
             // The owner may have deleted or corrected it while later codes were looked up.
