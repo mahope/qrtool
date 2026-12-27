@@ -628,10 +628,9 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
         settled: () => Promise.all(background), // when customers at Stripe are deleted or kept, and left pages closed
         askAgain, deleteBlocker, handleStoreEvent, hasAccess, isFree, liveIn, maxCodesOf, noteRefusal, paidPeriodLost, portalUrl, problem, problemInApp, refreshStores, setFree, subscriptionOf, unfinishedIn,
         // Many at once share one that has not begun: what it finds is newer than all of their questions.
-        refresh: (accountId, options = {}) => {
+        refresh: (accountId, { started = performance.now(), ...options } = {}) => {
             const key = `${accountId} ${Boolean(options.watching)}`;
             if (!asked.has(key)) {
-                const started = performance.now();
                 asked.set(key, inTurn(() => {
                     asked.delete(key);
                     return refresh(accountId, started, options);

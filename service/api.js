@@ -232,7 +232,7 @@ function createApi({ config, billing, safety, accounts, logins, ways, identities
         if (!config.revenuecat) throw new HttpError(404, 'notFound');
         const watching = url.searchParams.get('watching') === '1';
         if (!limiter.take(`${watching ? 'watching' : 'refresh'}:${account.id}`, 30)) throw new HttpError(429, 'tooMany');
-        const paying = await billing.refresh(account.id, { watching }) || watching;
+        const paying = await billing.refresh(account.id, { watching, started: req.began }) || watching;
         // Deleted while this waited: nothing may be sold to it. Its number can be another account's by now, the token cannot.
         const current = logins.tokenAccount(tokenOf(req));
         if (!current) throw new HttpError(401, 'unauthorized');
@@ -310,6 +310,7 @@ function createApi({ config, billing, safety, accounts, logins, ways, identities
     ];
 
     async function handle(req, res, url, lang, enter) {
+        req.began = performance.now(); // the app counts its 15 seconds from here, also while this waits for the database
         try {
             await enter();
             const path = /^\/api\/v1(\/.*)$/.exec(url.pathname)?.[1];

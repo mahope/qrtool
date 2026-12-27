@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { STORE_ENV, startService, storeSubscription } = require('./helpers/service');
+const { alone } = require('../service/one-writer');
 
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
@@ -620,6 +621,19 @@ test('the answer comes while the app still waits for it, and the queue goes on',
 });
 
 // ---------------------------------------------------------------- nobody is kept from a purchase they may make
+
+test('the wait for the database is part of the time the app waits', { timeout: 20000 }, async t => {
+    let held = 0;
+    const writer = () => ({ ...alone, enter: async () => { await new Promise(resolve => { setTimeout(resolve, held); }); return () => {}; } });
+    const { s, open, refresh } = await user(t, { answerMs: 1500, writer });
+    await open();
+    s.beforeStripe = () => new Promise(() => {});
+    held = 1200;
+    const started = performance.now();
+    assert.equal((await refresh()).canSubscribe, false);
+    const took = performance.now() - started;
+    assert.ok(took >= 1400 && took < 2500, `${took} ms`);
+});
 
 test('a question before a purchase is not answered with one for somebody else, or with one that only watches', async t => {
     const { s, open, refresh } = await user(t);
