@@ -6,7 +6,8 @@ const { createApp } = require('./app');
 const { createApple } = require('./apple');
 const { countDoubles, createBilling } = require('./billing');
 const { loadConfig } = require('./config');
-const { openDatabase } = require('./db');
+const { claimDatabase, listFiles, versionOf } = require('./database-files');
+const { RUNS_ON, openDatabase } = require('./db');
 const { createGoogle } = require('./google');
 const { createIdentities } = require('./identities');
 const { createLinks } = require('./links');
@@ -19,9 +20,12 @@ const { createStripe } = require('./stripe');
 const MAINTENANCE_MS = 10 * 60 * 1000;
 
 const config = loadConfig(process.env);
-const db = openDatabase(config.databasePath);
 const now = Date.now;
 const log = message => console.error(`${new Date().toISOString()} ${message}`);
+const claim = claimDatabase(config.databasePath, { copy: config.restoreCopy, runsOn: RUNS_ON, log });
+const db = openDatabase(config.databasePath, { log });
+log(`database: version ${versionOf(db)}, this edition runs on ${RUNS_ON.join(' and ')}`);
+for (const line of listFiles(config.databasePath)) log(line);
 const send = withoutReviewMail(createMailer({ smtpUrl: config.mail.smtpUrl, dir: config.mail.dir, from: config.mail.from }), config.review);
 const store = config.revenuecat && createRevenueCat(config.revenuecat);
 const billing = createBilling({ db, config, send, log, now, store, stripe: createStripe(config.stripe) });
@@ -79,6 +83,7 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
         clearInterval(timer);
         server.close(() => {
             db.close();
+            claim?.close();
             process.exit(0);
         });
         server.closeIdleConnections();

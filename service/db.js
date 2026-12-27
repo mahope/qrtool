@@ -2,6 +2,8 @@
 
 const { DatabaseSync } = require('node:sqlite');
 
+const { copyDatabase, examine, reasonOf, remove, versionOf } = require('./database-files');
+
 // Each entry runs once, in order, inside a transaction. Append, never edit.
 const MIGRATIONS = [`
 CREATE TABLE accounts (
@@ -183,7 +185,13 @@ CREATE TABLE IF NOT EXISTS free_access (
 ) STRICT;
 `];
 
+// This edition is the step before migration 9 and the way back from it: 44c11656, which leaves a database at version 8
+// or 9 as it is. Version 9 has the table `warnings` and a trigger that fills it, see safety.js. Not for any other version.
+const ALSO_RUNS_ON = [9];
+
 const BUSY_MS = 5000;
+// Swarm watches a new container for 30 seconds and only rolls back by itself when it fails within them.
+const MIGRATION_LIMIT_MS = 20 * 1000;
 
 function transaction(db, fn) {
     db.exec('BEGIN IMMEDIATE');
@@ -192,7 +200,7 @@ function transaction(db, fn) {
         db.exec('COMMIT');
         return result;
     } catch (error) {
-        db.exec('ROLLBACK');
+        if (db.isTransaction) db.exec('ROLLBACK'); // SQLite has done it itself when the disk is full
         throw error;
     }
 }
@@ -230,18 +238,62 @@ function compact(db) {
     return emptyLog(db);
 }
 
-function openDatabase(file) {
+// Brings the database to the newest version. One with customers in it is checked and copied first, and checked again
+// before the COMMIT. Whatever goes wrong until then leaves it at the version it had, and the service does not start.
+// All of it holds the write lock, so another process waits and then finds the work done.
+function migrate(db, file, { log, now, limitMs }) {
+    const started = performance.now();
+    const inTime = () => {
+        if (performance.now() - started > limitMs) throw new Error(`it took more than ${limitMs / 1000} seconds`);
+    };
+    let from;
+    let copy = null;
+    let before = null;
+    let after = null;
+    try {
+        transaction(db, () => {
+            from = versionOf(db);
+            if (from === MIGRATIONS.length || ALSO_RUNS_ON.includes(from)) return;
+            if (from > MIGRATIONS.length) throw new Error(`Database is at version ${from}, newer than this code`);
+            if (from > 0 && file !== ':memory:') {
+                before = examine(db);
+                copy = copyDatabase(file, before, now());
+                inTime();
+            }
+            for (const sql of MIGRATIONS.slice(from)) db.exec(sql);
+            db.exec(`PRAGMA user_version = ${MIGRATIONS.length}`);
+            if (!before) return;
+            after = examine(db);
+            if (after.version !== MIGRATIONS.length) throw new Error('the version was not set');
+            if (after.orphans > before.orphans) throw new Error(`${after.orphans - before.orphans} rows lost what they belong to`);
+            const lost = Object.keys(before.rows).filter(table => !(after.rows[table] >= before.rows[table]));
+            if (lost.length) throw new Error(`rows are missing in ${lost.join(', ')}`);
+            inTime();
+        });
+    } catch (error) {
+        if (!(from > 0 && from < MIGRATIONS.length) || file === ':memory:') throw error;
+        // The database is as the copy, so the copy is of no use, and every new try would leave one more.
+        if (copy && versionOf(db) === from) remove(copy.path);
+        throw new Error(`Migration ${from} to ${MIGRATIONS.length} not done, the database is as it was: ${reasonOf(error)}`);
+    }
+    if (after) {
+        log(`database: version ${from} to ${after.version} in ${Math.round(performance.now() - started)} ms, ${before.total} rows before and ${after.total} after, all checks passed`);
+        log(`database: copy from before it ${copy.name}, ${copy.size} bytes, checked`);
+    }
+}
+
+function openDatabase(file, { log = () => {}, now = Date.now, limitMs = MIGRATION_LIMIT_MS } = {}) {
     const db = new DatabaseSync(file);
     // The admin CLI opens the same file while the service runs. Without secure_delete a
     // deleted email stays in the file, and in every backup, until its place is used again.
     db.exec(`PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_timeout = ${BUSY_MS}; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;`);
-    transaction(db, () => {
-        const { user_version: version } = db.prepare('PRAGMA user_version').get();
-        if (version > MIGRATIONS.length) throw new Error(`Database is at version ${version}, newer than this code`);
-        for (const sql of MIGRATIONS.slice(version)) db.exec(sql);
-        db.exec(`PRAGMA user_version = ${MIGRATIONS.length}`);
-    });
+    try {
+        migrate(db, file, { log, now, limitMs });
+    } catch (error) {
+        db.close();
+        throw error;
+    }
     return db;
 }
 
-module.exports = { MIGRATIONS, compact, emptyLog, openDatabase, transaction, withoutSync };
+module.exports = { MIGRATIONS, RUNS_ON: [MIGRATIONS.length, ...ALSO_RUNS_ON], compact, emptyLog, openDatabase, transaction, withoutSync };

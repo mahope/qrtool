@@ -139,6 +139,7 @@ function loadConfig(env) {
         redirectUrl: origin('REDIRECT_BASE_URL', env.REDIRECT_BASE_URL || baseUrl),
         siteUrl: origin('SITE_URL', env.SITE_URL || 'https://qrtool.dk'),
         databasePath: env.DATABASE_PATH,
+        restoreCopy: env.RESTORE_DATABASE_COPY?.trim() || null,
         port: positiveInteger('PORT', env.PORT || 3000),
         maxCodes: positiveInteger('MAX_CODES', env.MAX_CODES || 50),
         clientIpHeader: (env.CLIENT_IP_HEADER || 'x-forwarded-for').toLowerCase(),

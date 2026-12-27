@@ -14,7 +14,7 @@ const { DatabaseSync } = require('node:sqlite');
 const { ENV, startService } = require('./helpers/service');
 const { run: admin } = require('../service/admin');
 const { loadConfig } = require('../service/config');
-const { MIGRATIONS, openDatabase } = require('../service/db');
+const { MIGRATIONS, RUNS_ON, openDatabase } = require('../service/db');
 const { files } = require('../scripts/site-shell');
 
 const ROOT = path.join(__dirname, '..');
@@ -437,7 +437,7 @@ test('database: the migrations are never changed, and older code refuses a newer
     t.after(() => fs.rmSync(dir, { recursive: true }));
     const file = path.join(dir, 'new.db');
     const db = openDatabase(file);
-    db.exec(`PRAGMA user_version = ${MIGRATIONS.length + 1}`);
+    db.exec(`PRAGMA user_version = ${Math.max(...RUNS_ON) + 1}`);
     db.close();
     assert.throws(() => openDatabase(file), /newer than this code/);
 });

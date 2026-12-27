@@ -70,6 +70,32 @@ function createWebRisk({ key, fetch = globalThis.fetch }) {
     };
 }
 
+// The same page written in another way: http or https with their usual ports, a dot after the host,
+// "%6C" for "l", an empty query and what comes after "#" make no difference. new URL() has already
+// made the host lower case. Everything else in the address makes it another page.
+function pageOf(target) {
+    const { hostname, port, pathname, search } = new URL(target);
+    const path = (pathname + search).replace(/%[0-9a-f]{2}/gi, code => {
+        const char = String.fromCharCode(parseInt(code.slice(1), 16));
+        return /[\w.~-]/.test(char) ? char : code.toUpperCase();
+    });
+    return `${hostname.replace(/\.$/, '')}:${['80', '443'].includes(port) ? '' : port}${path}`;
+}
+const samePage = (a, b) => a === b || pageOf(a) === pageOf(b);
+const hostOf = target => new URL(target).hostname.replace(/\.$/, '').replace(/^www\./, '');
+const sameHost = (a, b) => hostOf(a) === hostOf(b);
+
+// The warnings a code has got, a person's first. At version 8 there is no such table and nothing to remember. Asked
+// every time: the next edition can migrate the database while this one still runs.
+const warningsOf = (db, id) => (db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'warnings'").get()
+    ? db.prepare('SELECT * FROM warnings WHERE code_id = ? ORDER BY state_by').all(id) : []);
+
+function forgetWarnings(db, id, target, by = ['admin', 'auto']) {
+    for (const row of warningsOf(db, id)) {
+        if (by.includes(row.state_by) && samePage(row.target, target)) db.prepare('DELETE FROM warnings WHERE code_id = ? AND target = ?').run(id, row.target);
+    }
+}
+
 function createSafety({ db, webRisk, log, now }) {
     const domains = db.prepare('SELECT domain FROM blocked_domains');
     const refused = target => {
@@ -140,7 +166,10 @@ function createSafety({ db, webRisk, log, now }) {
         } else if (checked) {
             touch.run(now(), code.id, code.target);
             lift.run(code.id, code.target, webRisk ? 1 : 0);
-            if (!threat && webRisk) db.prepare('UPDATE codes SET released_target = NULL WHERE id = ? AND target = ?').run(code.id, code.target);
+            if (!threat && webRisk) {
+                db.prepare('UPDATE codes SET released_target = NULL WHERE id = ? AND target = ?').run(code.id, code.target);
+                forgetWarnings(db, code.id, code.target, ['auto']);
+            }
         }
         return false;
     }
@@ -192,4 +221,4 @@ function createSafety({ db, webRisk, log, now }) {
     return { check, recheck, refused, canClear, sweep, renew, remember, known, forget };
 }
 
-module.exports = { SHORTENERS, createSafety, createWebRisk, parseTarget, within };
+module.exports = { SHORTENERS, createSafety, createWebRisk, forgetWarnings, parseTarget, sameHost, samePage, warningsOf, within };
