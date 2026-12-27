@@ -15,7 +15,7 @@ const { DatabaseSync } = require('node:sqlite');
 const { ENV, STORE_ENV, startService, storeSubscription } = require('./helpers/service');
 const { claimDatabase, versionOf } = require('../service/database-files');
 const { openDatabase } = require('../service/db');
-const { createWriter, lockOut, shutOutOlder } = require('../service/one-writer');
+const { MARK_MS, createWriter, lockOut, shutOutOlder } = require('../service/one-writer');
 
 const ROOT = path.join(__dirname, '..');
 const OLD = '44c11656be729153ef4af4c516ecfff90df8ebbd';
@@ -552,6 +552,12 @@ test('one writer: when nobody asks for /health the mark comes by itself, but onl
     next.writer.stop();
     await wait(400);
     assert.equal(version(next.s.db), 8);
+});
+
+test('one writer: the mark that comes by itself comes after Docker has given up a container that never said ok', () => {
+    const [, interval, timeout, period] = /HEALTHCHECK --interval=(\d+)s --timeout=(\d+)s --start-period=(\d+)s CMD/.exec(fs.readFileSync(path.join(ROOT, 'service/Dockerfile'), 'utf8')).map(Number);
+    const RETRIES = 3; // Docker's own, when none are given
+    assert.ok(MARK_MS > 1000 * (period + RETRIES * (interval + timeout) + 30));
 });
 
 test('one writer: a mark that fails when nobody asks for /health is tried again, and stops nothing', async t => {

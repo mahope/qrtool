@@ -306,4 +306,4 @@ const alone = { count() {}, enter: async () => () => {}, mark() {}, problem: () 
 // Where the service listens for admin.js: in the container's own folder for temporary files.
 const socketOf = file => path.join(os.tmpdir(), `qrtool-${crypto.createHash('sha256').update(path.resolve(file)).digest('hex').slice(0, 16)}.sock`);
 
-module.exports = { alone, createWriter, lockOut, shutOutOlder, socketOf, take };
+module.exports = { MARK_MS, alone, createWriter, lockOut, shutOutOlder, socketOf, take };
