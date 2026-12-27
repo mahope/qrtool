@@ -452,6 +452,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
 
     function health(req, res) {
         db.prepare('SELECT 1 FROM accounts LIMIT 1').get();
+        writer.mark();
         return reply(res, 200, 'ok', { 'Content-Type': 'text/plain' });
     }
 

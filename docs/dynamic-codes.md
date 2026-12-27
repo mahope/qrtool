@@ -100,12 +100,16 @@ not know that. So the database itself keeps others out:
 - A code that Google warns about shows the warning also in the state **reads**, although the new answer cannot be saved yet.
 
 **The mark.** The lock only keeps others out while this process lives, and two containers of `44c11656` know nothing of each other. So
-before this edition is healthy, it adds 1000 to `user_version` (`shutOutOlder`): 1008 is version 8. An older edition refuses a version above its own when it
-starts, and one that already runs does not look again. Swarm tells the old container to stop only when the new one is healthy, so by
-then no other old one can start, neither beside it nor after it, and not when Swarm goes back by itself.
+right before this edition says `ok` on `/health` for the first time, or gets the database alone, it adds 1000 to `user_version` (`mark` in
+`one-writer.js`): 1008 is version 8. An older edition refuses a version above its own when it starts, and one that already runs does not look
+again. Swarm tells the old container to stop only when the new one is healthy, so by then no other old one can start, neither beside it nor
+after it, and not when Swarm goes back by itself. **An edition without the mark must never be deployed on `dynamisk` again**; `DEPLOYMENT.md` has the list.
 
+- **Why not at the start:** if this edition dies before it is healthy, Swarm keeps the old one, which has to be able to start again.
+  Why this one does not take the mark off when it stops: after the first `ok` the old one may be on its way out for 10 seconds, and another old one
+  could then start beside it. What is left is the moment between the `ok` and Swarm's order to stop; `DEPLOYMENT.md` has the command for that.
 - It is one number in the head of the file, written once in a transaction of its own, while the older edition may still run. No table or row is changed.
-  When it cannot be written, this process ends without having been healthy, and the older one stays.
+  When it cannot be written, `/health` does not say `ok`, and the older one stays.
 - `versionOf` and `setVersion` in `database-files.js` are the only ones that know of it. Migrations, copies and the rehearsal keep it. An edition that does not use them cannot start.
 - The way back is the branch `rollback/dynamisk-44c11656-guard`: `44c11656` with this lock and the same mark. `admin.js allow-older` takes the mark off until the next
   start of an edition that has the lock.
@@ -542,7 +546,7 @@ for the Stripe customer of the account the token belongs to. Whoever has the lin
 customer, so ask for it when the customer presses the button, open it at once in the browser and never store or log it. An
 account can ask 20 times an hour, and one that has never been to Checkout on the site gets `nothing_to_manage`. The portal returns to
 `/app/faerdig` or `/app/en/done` on `SITE_URL`, which says to go back to the app. Those pages are on the site, so
-deploy `web` right after `dynamisk` the first time (`DEPLOYMENT.md`, "Udgivelsen med fortrydelse og appens sider"). The ordinary portal
+deploy `web` right after `dynamisk` the first time (done 2026-12-24). The ordinary portal
 lets the customer switch between month and year and shows both prices, which the stores do not allow an app to lead to. So
 the app has a configuration of its own, `STRIPE_PORTAL_CONFIGURATION_APP`; `DEPLOYMENT.md` says how to make it.
 

@@ -40,7 +40,11 @@ The Forgejo workflow also supports manual runs and checks out the full git histo
 
 ## Deploy
 
-Production host is `qrtool.dk` (https), hosted on Dokploy with auto-deploy turned off (checked 2026-12-23). After a merge to `master`, deploy the Dokploy app `web` by hand; it builds the Docker image (`npm run build` → nginx). The service in `service/` is its own app, `dynamisk`, also deployed by hand. Steps:
+Production host is `qrtool.dk` (https), hosted on Dokploy with auto-deploy turned off (checked 2026-12-23). After a merge to `master`, deploy the Dokploy app `web` by hand; it builds the Docker image (`npm run build` → nginx). The steps below are only for `web`.
+
+The service in `service/` is its own app, `dynamisk`, also deployed by hand, but **never from `master`** until the lock and the mark in `service/one-writer.js` are there: its database is marked, an edition without them cannot start on it, and then no printed code works. `DEPLOYMENT.md`, "Udgaver, der må udrulles", names the branches that may be deployed; `test/service-one-writer.test.js` guards the guides.
+
+Steps for `web`:
 1. Stage only the specific files you changed (never `git add .`).
 2. Commit with an English imperative message; push to `master`, then start the deploy in Dokploy.
 3. Watch the Dokploy build/deploy log to completion.
@@ -71,5 +75,6 @@ These have real, hard-to-reverse effects. Get an explicit "yes" before doing any
 - Changing the redirect address (`REDIRECT_BASE_URL`, `/k/<slug>`), reusing slugs, or editing an existing entry in `MIGRATIONS` in `service/db.js`: printed codes depend on them for good.
 - Creating live Stripe products, or setting live keys or `STRIPE_LIVE_MODE`.
 - Triggering a production deploy (by hand in Dokploy, for `web` and `dynamisk`).
+- Pointing the app `dynamisk` at a branch that is not in the table in `DEPLOYMENT.md`: everything goes down, also the printed codes.
 
 GDPR note: QR content (including WiFi passwords, vCard contact details, emails, SMS) is processed entirely client-side and is not sent to a server. Keep it that way for the site — do not add any tracking, logging, or backend transmission of user-entered QR data without an explicit decision and privacy-policy update. The one decided exception is `service/`: a customer's email, codes (name, destination), scan counts per day and ways to log in (password hash, id at Google or Apple) are stored there, and for 12 months the name and email of somebody who withdraws from the contract (`withdrawals.js`). RevenueCat only gets the account's random `app_user_id`, never the email. With `LINK_CHECK=1` (off by default) the app may send the link in a scanned code to `POST /api/v1/links/check`, which asks Google Web Risk (`service/links.js`): the address must never reach the database, the log or an error (`test/service-links.test.js` guards that), and `threatLists.computeDiff` must never be called on that Google account. It must not store anything about the person scanning (`test/service-codes.test.js` guards that), and no code on qrtool.dk may send data to it; the site only links to it. The front page tells visitors that what they type never leaves their browser; `test/privacy-claim.test.js` guards that sentence, so if it fails, remove the sentence or the network call.
