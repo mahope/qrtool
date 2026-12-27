@@ -42,7 +42,8 @@ they were last changed: move the date in both languages when the meaning changes
 | `mails.js`, `mailer.js` | Mail templates on one shared layout; SMTP |
 | `views.js`, `strings.js`, `static/` | Pages, texts in Danish and English, styles |
 | `shell.js` | Top menu and footer, the same as the site's. Change both when the site's menu changes |
-| `db.js` | Schema. Append to `MIGRATIONS`, never edit an entry |
+| `db.js` | Schema and migrations. Append to `MIGRATIONS`, never edit an entry |
+| `database-files.js` | The copy made before a migration, taking it back once, and when copies are deleted |
 | `admin.js` | Command line tool for abuse, withdrawals, deleting an account for a customer and giving one free access |
 
 ## What a scan does
@@ -324,6 +325,35 @@ can be left open for up to 31 minutes. If it is then paid, the log says `subscri
   `node service/admin.js compact` rewrites the file without them. Run it every night before the backup: the promise of 30 days counts on it.
   It holds the database while it runs, so a scan waits. That is milliseconds as long as the file is small.
 - Copies somebody makes by hand are not in any clean-up. Delete them within 30 days.
+
+- The copy made before a migration is deleted by the same command, so it never reaches a backup. A database set aside by a restore stays for
+  seven days, and `compact` takes the accounts deleted since out of it every night. See the next section.
+
+### Migrations and the way back
+
+A new edition migrates the database when it starts. When there are customers in it, it does more than that, in this order and all of it
+while it holds SQLite's write lock:
+
+1. Checks the database: `integrity_check`, foreign keys and the number of rows in every table.
+2. Copies it with `VACUUM INTO` to a file beside it, writes it to the disk, and opens the copy: size, `integrity_check`, version, schema and the same number of rows in every table.
+   The name has the version, the time and the start of the SHA-256 of the content: `qrtool.db.v8-20261228T080000Z-0123456789abcdef.copy`.
+3. Migrates, sets the version, and checks again before the `COMMIT`: the version, `integrity_check`, no new row without its parent, and no table with fewer rows.
+   A later migration that is meant to delete rows must change that rule on purpose.
+
+Whatever fails, the database stays at the version it had, the copy of that try is deleted, and the service does not start. It also gives up when the disk has
+less than three times the size of the database (and 16 MB) free, or after 20 seconds. The log gets versions, sizes and numbers, never content.
+
+- **Two processes.** Swarm can start the new container while the old one runs. The old one can read during the migration and waits with its writes, up to 5 seconds. A second new one waits
+  and finds the work done. Measured on a test database: 1 MB took 41 ms and 17 MB (20,000 codes) 473 ms.
+- **The step before.** An edition can be made that runs on the old and the new version and changes neither (`ALSO_RUNS_ON` in `db.js`, branch
+  `release/dynamisk-step1` for version 9). It is deployed first, so there is always one that can take over. It accepts exactly the versions it names.
+- **Taking the copy back.** `RESTORE_DATABASE_COPY` names one copy. The service checks its hash and content, sets the database in use aside as `qrtool.db.aside-…` and puts the
+  copy in its place, before anything else opens it. A file ending in `.restored` remembers that it is done, so a restart does nothing, and a restore that was cut off is finished at the next start.
+  All logins are deleted from the restored database. A copy that is missing, damaged or at a version this edition does not run on is refused: nothing is touched and the service goes on.
+- **The lock.** `qrtool.db.lock` is always empty. Every process that has the database open holds a shared lock on it, and a restore needs it alone.
+- **The 30 days.** The backups are kept for 30 days, so a file that lasts a night makes the promise a day late. That is why a copy is gone the same night, and after 24 hours at the latest if `compact` does not run.
+
+What is lost in a restore, and what to compare with Stripe and RevenueCat, is in [DEPLOYMENT.md](../DEPLOYMENT.md).
 
 ### Customers at Stripe
 
@@ -825,6 +855,7 @@ docker exec <container> node service/admin.js block-domain example.com   # toget
 | `BASE_URL` | Account pages, e.g. `https://konto.qrtool.dk` |
 | `REDIRECT_BASE_URL` | Address in printed codes, e.g. `https://go.qrtool.dk` (default: `BASE_URL`). Never change it after launch |
 | `DATABASE_PATH` | SQLite file (`/data/qrtool.db` in the image) |
+| `RESTORE_DATABASE_COPY` | Only in an emergency: the name of the one copy from before a migration to take back. Works once |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Test keys unless `STRIPE_LIVE_MODE=1` |
 | `STRIPE_PRICE_MONTH`, `STRIPE_PRICE_YEAR` | Price ids. The amounts on the pages are written in `strings.js` and the two pricing pages. The terms promise that a customer keeps the price they bought at, so a new price is only for new purchases: never move a running subscription to it. Only a customer who switches between month and year gets the price of that day |
 | `STRIPE_PORTAL_CONFIGURATION` | Optional `bpc_...` for the customer portal. Set it when the Stripe account's default portal belongs to other products |

@@ -101,9 +101,9 @@ Fra og med udgaven med `secure_delete` skriver tjenesten nuller over det, der sl
    Den skal skrive `Nothing deleted is left in the database or its log`. Skriver den, at loggen var i brug, eller `database is locked`, så kør den igen. Går den galt, er databasen uændret.
 3. Tjek `/health` og en trykt kode.
 4. Tag en ny backup med kommandoen i punkt 7. Den overskriver `/data/backup.db`, som ellers stadig har det slettede.
-5. De gamle kopier i Object Storage forsvinder af sig selv efter 30 dage. Slet kopier, der er taget i hånden, også `foer-tilbagerulning.db` med `-shm` og `-wal`, senest 30 dage efter, at de er taget.
+5. De gamle kopier i Object Storage forsvinder af sig selv efter 30 dage. Kopien fra før en migration sletter `compact` selv. Slet kopier, der er taget i hånden, også `foer-tilbagerulning.db` med `-shm` og `-wal`, senest 30 dage efter, at de er taget.
 
-**Hver nat:** ret Dokploy-schedulen kl. 03:20, så den skriver databasen om lige før backuppen. SQLite kan efterlade enkelte kopier, når den flytter rækker, og siden lover, at de er ude af sikkerhedskopierne efter 30 dage. Backuppen skal tages, også hvis det første fejler, og så skal schedulen stadig melde fejl:
+**Hver nat:** ret Dokploy-schedulen kl. 03:20, så den skriver databasen om lige før backuppen. SQLite kan efterlade enkelte kopier, når den flytter rækker, og siden lover, at de er ude af sikkerhedskopierne efter 30 dage. `compact` sletter også kopien fra før en migration, så den ikke kommer med i Object Storage. Backuppen skal tages, også hvis det første fejler, og så skal schedulen stadig melde fejl:
 
 ```sh
 node service/admin.js compact; c=$?; node -e "const s=require('node:sqlite');s.backup(new s.DatabaseSync('/data/qrtool.db'),'/data/backup.db').then(()=>console.log('ok'))" && exit $c
@@ -185,7 +185,7 @@ Slukket, til variablerne er sat på `dynamisk`. Hver af de tre tændes for sig, 
 **Tilbagerulning:**
 
 1. Fjern alle `LOGIN_TEST_…`, og udrul. Kontrollér, at `/api/v1/logins` siger `false` tre gange. Det lukker testen og er som regel nok.
-2. Skal koden også tilbage, så peg appens gren på `rollback/dynamisk-77099fd8`, og udrul. Den udgave kender ikke `LOGIN_TEST_ACCOUNT`, så testen er lukket i den. Er databasen på version 9 (udgivelsen med advarsler pr. adresse), nægter den at starte: brug så `rollback/dynamisk-44c11656-v9` i stedet, se Tilbagerulning. Testen er lukket dér, når variablerne er fjernet. Gå ikke længere tilbage: ældre udgaver kan lave to abonnementer til samme konto.
+2. Skal koden også tilbage, så peg appens gren på `rollback/dynamisk-77099fd8`, og udrul. Den udgave kender ikke `LOGIN_TEST_ACCOUNT`, så testen er lukket i den. Er databasen på version 9 (udgivelsen med advarsler pr. adresse), nægter den at starte: brug så `release/dynamisk-step1` i stedet, se Tilbagerulning. Testen er lukket dér, når variablerne er fjernet. Gå ikke længere tilbage: ældre udgaver kan lave to abonnementer til samme konto.
 
 ### Cloudflares adresser
 
@@ -205,14 +205,53 @@ Sundhedstjek uden om Cloudflare virker som før.
 
 ### Tilbagerulning
 
-Er der ingen ny migration i udgaven, så udrul det forrige image. Er der en, så **ret helst fremad** med en ny udgave, eller brug en gren, der er lavet til at køre på den nye database: ældre kode nægter at starte på en nyere database, og så virker ingen af de trykte koder. Tag altid en backup (punkt 7) før en udrulning med en ny migration.
+Er der ingen ny migration i udgaven, så udrul det forrige image. Er der en, så **ret helst fremad** med en ny udgave, eller brug en gren, der er lavet til at køre på den nye database: ældre kode nægter at starte på en nyere database, og så virker ingen af de trykte koder. En udgave med en ny migration udrulles i to trin, se [Udgivelsen med advarsler pr. adresse](#udgivelsen-med-advarsler-pr-adresse): først et fortrin, der kan køre på både den gamle og den nye database, og så udgaven selv.
 
-**Vejen tilbage fra version 9** (advarsler pr. adresse): peg appens gren på `rollback/dynamisk-44c11656-v9`, og udrul. Der skal ikke røres ved databasen. Udgaven er `44c11656` med den samme migration 9, så den tager databasen, som den er, og den nye udgave kan starte på den igen bagefter: peg grenen på `master`, og udrul. Tjek `/health` og en trykt kode begge gange. Hele turen fra version 8 til den nye udgave, til grenen og til den nye udgave igen er prøvet på samme databasefil uden tab. Peg ikke på `44c11656` selv: den nægter at starte på version 9, og så virker ingen af de trykte koder.
+**Vejen tilbage fra version 9** (advarsler pr. adresse): peg appens gren på `release/dynamisk-step1`, og udrul. Der skal ikke røres ved databasen. Udgaven er `44c11656`, som tager version 8 og 9, som de er, og aldrig ændrer versionen. Den nye udgave kan starte på databasen igen bagefter: peg grenen på `master`, og udrul. Tjek `/health` og en trykt kode begge gange. Peg ikke på `44c11656` selv, når databasen er på version 9: den nægter at starte, og så virker ingen af de trykte koder.
 
 - `web` skal ikke rulles tilbage: adresserne gemmes stadig, så privatlivspolitikken skal stadig nævne dem.
 - Advarsler gælder stadig: skifter ejeren tilbage til en adresse, koden har fået en advarsel for, kommer advarslen igen. `release` glemmer advarslen for adressen, og den slettes også med koden og kontoen.
 - Imens siger advarselssiden igen, at siden bag koden er markeret, også når ejeren er skiftet til en anden adresse siden, og Googles forbehold mangler. `show` viser ikke tidligere advarsler, og `flag <slug> <grund>`, `block <slug> <grund>` og `release <slug>` gælder den adresse, koden har i det øjeblik, uden mærke. En side, en person har markeret, kan imens bruges i andre koder, også nye. De bliver ved med at virke, når den nye udgave kører igen. Svarer Web Risk ikke, kan en gammel advarsel fra Google komme igen på en adresse, der er fundet ren ved en ændring; den forsvinder, når Web Risk svarer ved næste scanning eller daglige tjek.
-- Grenen må ikke flettes til `master`, og den passer kun til version 9. Kommer der en migration 10, skal der laves en ny.
+- Grenen må ikke flettes til `master`, og den passer kun til version 8 og 9. Til en migration 10 laves et nyt fortrin fra den udgave, der er i drift. `rollback/dynamisk-44c11656-v9` er afløst: den lavede selv migrationen, så allerede det første trin ændrede databasen.
+
+### Gendan kopien fra før en migration
+
+Kun når selve databasen er gået i stykker ved migrationen, så heller ikke fortrinnet kan køre på den. Er det kun den nye udgave, der fejler, så brug "Vejen tilbage" ovenfor: den taber ingenting. Det gøres med en variabel i Dokploy, uden adgang til containeren. Kræver Mads' ja, for alt siden kopien går tabt.
+
+Kopien ligger ved siden af databasen og hedder fx `qrtool.db.v8-20261228T080000Z-0123456789abcdef.copy`. Navnet står i loggen ved hver start. Den slettes kl. 03:20 natten efter migrationen, så indtil da er fristen. Bagefter er der kun de daglige backupper, og de kræver adgang til serveren.
+
+1. Gem loggen, og skriv kopiens navn ned.
+2. Stop `dynamisk` i Dokploy. Fra nu af virker ingen trykte koder, til punkt 4 er færdigt. Uden stoppet nægter gendannelsen, hvis den gamle udgave stadig har databasen åben.
+3. Peg appens gren på `release/dynamisk-step1`, og sæt `RESTORE_DATABASE_COPY` til navnet. `master` afviser kopien, for den ville straks lave migrationen igen.
+4. Udrul. Loggen skal sige `database: restored from … version 8` og bagefter `database: version 8, this edition runs on 8 and 9`. Tjek `/health` og en trykt kode.
+5. Fjern variablen, og udrul igen. Glemmes det, sker der ikke noget: kopien bruges kun én gang, også efter en genstart, og loggen siger `has been restored once`.
+6. Afstem, se nedenfor.
+
+Kan fortrinnet heller ikke køre på den gendannede database, så peg grenen på `rollback/dynamisk-44c11656` (den uændrede `44c11656`), og udrul: databasen er da på version 8, og det er den udgave, der kørte før. Vend tilbage til fortrinnet hurtigst muligt, for kun det og nyere udgaver sletter kopierne i tide.
+
+Siger loggen `NOT restored`, er intet ændret, og tjenesten kører videre på den database, den har. Linjen siger hvorfor: kopien er væk, er beskadiget eller passer ikke til udgaven, eller disken er fuld. Siger den `another process uses it`, er tjenesten ikke startet: stop den først. Bliver gendannelsen afbrudt, gør næste start den færdig.
+
+**Den gamle database slettes ikke.** Den flyttes til side som `qrtool.db.aside-…` og slettes af sig selv efter syv dage. Hver nat fjernes de konti fra den, der er slettet siden gendannelsen. Kan den ikke læses, bliver nattens schedule rød med `cannot be cleaned of deleted accounts`: så skal et menneske slette den, og de backupper i Object Storage, den er med i, inden 30 dage efter den første sletning.
+
+**Det går tabt** (alt fra migrationen til gendannelsen). Loggen siger, hvor mange konti, koder, abonnementer og fortrydelser der kun er i den gamle database, og hvor mange der kun er i kopien, som `accounts 2/1`:
+
+| Tabt | Følge | Det skal gøres |
+|---|---|---|
+| Nye koder | Trykte koder fra perioden giver 404 | Opret dem igen med samme slug ud fra den gamle database. Det er det vigtigste |
+| Ændrede destinationer | Koden fører til den gamle adresse | Sammenlign `codes` i de to databaser, og skriv til ejeren |
+| Nye konti | Kunden kan logge ind igen med samme mail, men får en ny, tom konto | Flyt koder og Stripe-kunde til den nye konto |
+| Køb hos Stripe | Kunden har betalt uden at have adgang og kan komme til at købe igen | Send hændelserne fra perioden igen fra Stripes dashboard. Står der `is active but has no account` i loggen, mangler kontoen sit `stripe_customer_id`: sæt det, eller betal købet tilbage |
+| Opsigelser og afviste betalinger hos Stripe | Kunden har adgang, der er slut | Send hændelserne igen |
+| Køb i appen | Som hos Stripe | Tjenesten opdager først købet, når appen beder om en opdatering, eller når RevenueCat sender næste hændelse. Send derfor hændelserne igen fra RevenueCat, hvis det kan lade sig gøre, eller bed kunden åbne appen. Er kontoen ny, så find kunden i RevenueCat på `app_user_id` fra den gamle database |
+| Slettede konti og koder | De er der igen | Slet dem igen samme dag. Det er tallet efter skråstregen. De 30 dage løber fra den første sletning. Kunden hos Stripe og RevenueCat er allerede slettet |
+| Fortrydelser | De er væk, og fristen løber | Find dem i mailen til `ABUSE_EMAIL`, og behandl dem i hånden |
+| Advarsler, spærringer og blokerede domæner | En spærret kode virker igen | Sæt dem igen med det samme |
+| Scanninger | Tallene for perioden mangler | Kan ikke genskabes fra andre steder end den gamle database |
+| Adgangskoder, Google og Apple | Som de var, da kopien blev taget | En kunde, der har skiftet adgangskode, skal gøre det igen |
+
+Alle bliver logget ud, også i appen. Ellers ville en, der er smidt ud siden kopien, komme ind igen.
+
+At læse den gamle database, eller at oprette en kode med et bestemt slug, kræver adgang til containeren eller en schedule på appen, og det skal Mads sige ja til for sig.
 
 **Nødvej, kræver Mads' ja hver gang:** resten af afsnittet sætter versionsnummeret i driftens database med hånden. Det kræver adgang til containeren, og en fejl kan stoppe alle trykte koder. Brug det kun, hvis grenen ovenfor ikke kan bruges.
 
@@ -247,13 +286,29 @@ En automatisk løsning, hvor enhver gammel kode accepterer en nyere database, er
 
 ### Udgivelsen med advarsler pr. adresse
 
-Databasen går fra version 8 til 9. Tjenesten begynder at gemme de adresser, en kode har fået advarsler for, så teksten om det skal være ude først.
+Databasen går fra version 8 til 9. Tjenesten begynder at gemme de adresser, en kode har fået advarsler for, så teksten om det skal være ude først. Alt kan styres med grenen, variablerne og loggen i Dokploy. Ingen ssh, ingen root og ingen Docker-kommandoer.
 
-1. Tag en backup (punkt 7).
-2. Udrul `web`, og kontrollér, at `https://qrtool.dk/privatlivspolitik` og `https://qrtool.dk/en/privacy-policy` er opdateret 27. december 2026.
-3. Udrul `dynamisk`. Tjek `/health` på `konto.qrtool.dk` og en trykt kode.
+**Før:** nattens schedule skal køre `compact` før backuppen (se "Hver nat"), ellers kommer kopien fra migrationen med i Object Storage. Udrul efter kl. 04 og før middag, så der er længst tid til at opdage en fejl, før kopien slettes kl. 03:20.
 
-Vejen tilbage er grenen `rollback/dynamisk-44c11656-v9`, se "Vejen tilbage fra version 9" ovenfor. Den skal ligge på Forgejo, før `dynamisk` udrulles.
+| Trin | Gren | Databasen | Går det galt |
+|---|---|---|---|
+| 1. Fortrin | `release/dynamisk-step1` | Uændret, version 8 | Udrul `rollback/dynamisk-44c11656`, som er den udgave, der kører i dag. Swarm gør det selv, hvis tjenesten ikke starter |
+| 2. `web` | `master` | Ingen | Udrul den forrige `web` |
+| 3. Den nye udgave | `master` | Kopi, kontrol og migration til 9 i én transaktion | Før COMMIT: databasen er stadig version 8, og fortrinnet kører. Efter: udrul fortrinnet, som også kører på 9 |
+| 4. Nødsituation | `release/dynamisk-step1` med `RESTORE_DATABASE_COPY` | Tilbage til kopien, version 8 | Udrul `rollback/dynamisk-44c11656`, som kører på version 8 |
+
+1. **Fortrin:** peg `dynamisk` på `release/dynamisk-step1`, og udrul. Loggen skal sige `database: version 8, this edition runs on 8 and 9`. Tjek `/health`, en trykt kode og et login. Lad den køre mindst et døgn, også gennem nattens schedule. Det er nu den udgave, Swarm ruller tilbage til.
+2. **`web`:** udrul, og kontrollér, at `https://qrtool.dk/privatlivspolitik` og `https://qrtool.dk/en/privacy-policy` er opdateret 27. december 2026.
+3. **Den nye udgave:** peg `dynamisk` på `master`, og udrul. Loggen skal sige:
+   - `database: version 8 to 9 in … ms, … rows before and … after, all checks passed`
+   - `database: copy from before it qrtool.db.v8-….copy, … bytes, checked`. Skriv navnet ned.
+   - `database: version 9, this edition runs on 9`
+4. Tjek `/health`, en trykt kode, et login og en ændring af en kode.
+5. Dagen efter: nattens schedule skal være grøn, og loggen ved næste start må ikke nævne en `.copy`.
+
+Siger loggen `Migration 8 to 9 not done, the database is as it was`, er intet sket med databasen, og linjen siger hvorfor. Swarm skal selv gå tilbage til fortrinnet. Kontrollér det med en trykt kode, og udrul ellers fortrinnet i hånden. Migrationen giver op efter 20 sekunder, så fejlen kommer, mens Swarm stadig holder øje (30 sekunder).
+
+**Adgang, der skal bruges:** at skifte gren, sætte variabler, udrulle, stoppe og læse loggen på appen `dynamisk` i Dokploy, og skriveadgang til repoet på Forgejo. Til afstemning efter en gendannelse også Stripes og RevenueCats dashboards.
 
 ### Udgivelsen med fortrydelse og appens sider
 
