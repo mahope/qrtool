@@ -9,6 +9,8 @@ const LIVE = "('active', 'trialing', 'past_due')";
 const FINISHED = ['canceled', 'incomplete_expired'];
 const UNFINISHED = `status NOT IN ('${FINISHED.join("', '")}')`;
 const HOUR = 60 * 60 * 1000;
+// So many payment pages not opened in a day are more than one customer's bad moment.
+const MANY_REFUSALS = 3;
 const STARTED = ['INITIAL_PURCHASE', 'RENEWAL', 'UNCANCELLATION'];
 
 // store is the RevenueCat client, or null when purchases in the app are switched off.
@@ -435,6 +437,27 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
         }
     }
 
+    // The customers who pressed the button and got the error page in the last day. Each counts once for each hour of the clock:
+    // one who presses again and again during a short outage says no more than the first press did, and at most two of the three.
+    // Only in memory: the numbers begin again when the service starts.
+    const refusals = new Map(); // account and hour -> when
+    const refusalsInADay = () => [...refusals.values()].filter(at => at > now() - 24 * HOUR).length;
+    function noteRefusal(accountId) {
+        for (const [key, at] of refusals) if (at <= now() - 24 * HOUR) refusals.delete(key);
+        const key = `${accountId} ${Math.floor(now() / HOUR)}`;
+        if (!refusals.has(key)) refusals.set(key, now());
+    }
+
+    // What a monitor outside the service needs to hear, or null. Anybody can read it: only what fails and how often.
+    function problem() {
+        const forbidden = stripe.forbidden();
+        const refused = refusalsInADay();
+        return [
+            forbidden.length && `payments: Stripe refuses the key (403) for ${forbidden.join(', ')}`,
+            refused >= MANY_REFUSALS && `payments: payment pages not opened in the last 24 hours: ${refused}`
+        ].filter(Boolean).join('; ') || null;
+    }
+
     async function process(event) {
         if (event.livemode !== config.stripe.live) return;
         const object = event.data.object;
@@ -462,7 +485,7 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
 
     return {
         settled: () => Promise.all(background), // when customers at Stripe are deleted or kept, and left pages closed
-        deleteBlocker, handleStoreEvent, hasAccess, isFree, liveIn, maxCodesOf, paidPeriodLost, portalUrl, refreshStores, setFree, subscriptionOf, unfinishedIn,
+        deleteBlocker, handleStoreEvent, hasAccess, isFree, liveIn, maxCodesOf, noteRefusal, paidPeriodLost, portalUrl, problem, refreshStores, setFree, subscriptionOf, unfinishedIn,
         refreshStore: accountId => inTurn(() => syncStore(accountId)),
         checkout: (accountId, plan) => inTurn(() => startCheckout(accountId, plan)),
         closeAccount: (account, remove) => inTurn(() => closeAccount(account, remove)),

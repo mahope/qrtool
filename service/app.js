@@ -334,6 +334,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
     // 503 and not 502, because Cloudflare can put its own page in place of a 502.
     function checkoutDown(account, res, error) {
         log(`payment page not opened: ${error.message}`);
+        billing.noteRefusal(account.id);
         return paymentPage(account, res, 503, 'checkoutDown');
     }
 
@@ -492,7 +493,8 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
         ['POST', /^\/stripe\/webhook$/, webhook],
         ['POST', /^\/revenuecat\/webhook$/, storeWebhook],
         ['GET', /^\/health$/, health],
-        ['GET', /^\/health\/withdrawals$/, healthOf(withdrawals)],
+        // The shop's problems are here too, because this one is watched: a new address would need a new monitor.
+        ['GET', /^\/health\/withdrawals$/, healthOf({ problem: () => [withdrawals.problem(), billing.problem()].filter(Boolean).join('; ') || null })],
         ['GET', /^\/health\/store-deletions$/, healthOf(storeDeletions)],
         ['GET', /^\/health\/limits$/, healthOf({ problem: () => Object.values(limits).map(limiter => limiter.problem()).find(Boolean) || null })],
         ['GET', /^\/health\/logins$/, healthOf({ problem: () => identities.problem() || logins.problem() })],
