@@ -517,6 +517,7 @@ test('one writer: the mark is there before the first /health that says ok, and n
     assert.equal(version(other), 8);
     assert.equal((await s.request('/health')).status, 200);
     assert.equal(version(other), 1008);
+    assert.throws(() => s.db.exec("UPDATE codes SET name = 'z'"), /readonly/, 'and that is all it may write');
     // Taken off on purpose it stays off, though /health is asked twice a minute.
     other.exec('PRAGMA user_version = 8');
     assert.equal((await s.request('/health')).status, 200);
