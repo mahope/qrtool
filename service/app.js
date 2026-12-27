@@ -325,16 +325,16 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
         try {
             url = await billing.portalUrl(account);
         } catch (error) {
-            return checkoutDown(account, res, error);
+            return checkoutDown(account, res, error, { portal: true });
         }
         return redirect(res, url);
     }
 
     // Says what happened, not only that something failed: the customer must know if a payment was begun.
     // 503 and not 502, because Cloudflare can put its own page in place of a 502.
-    function checkoutDown(account, res, error) {
+    function checkoutDown(account, res, error, page) {
         log(`payment page not opened: ${error.message}`);
-        billing.noteRefusal(account.id);
+        billing.noteRefusal(account.id, page);
         return paymentPage(account, res, 503, 'checkoutDown');
     }
 

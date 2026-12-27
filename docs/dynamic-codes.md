@@ -146,23 +146,33 @@ The code accepts test keys only, unless `STRIPE_LIVE_MODE=1` is set together wit
 
 #### When the shop has a problem
 
-`GET /health/withdrawals` answers 503 for these too. It is the address that is already watched, and both kinds need a person because
-of a purchase. Reasons that begin with `payments:` are about the shop, the others about withdrawals, and several are
+`GET /health/withdrawals` answers 503 for these too. It is the address that is already watched, and they all need a person because
+of a purchase or a subscription. Reasons that begin with `payments:` are about the shop, the others about withdrawals, and several are
 separated by `;`. A monitor that is already down says nothing new when one more reason comes, so read the whole answer
 again when one is mended. Anybody can read it, so it holds only what fails and a number.
 
 - `payments: Stripe refuses the key (403) for closing pages, listing subscriptions`: the key lacks a permission. It counts wherever it
   happens: before a sale, in the background, at a deletion or for an event from Stripe. It stands until the same call has
   worked again, however long that takes. `making a customer` or `making a page` means that nobody new, or nobody at all, can
-  buy, `reading a subscription` that a purchase gives no access. The others mean that a customer can come to pay twice. The
-  permissions that only the clean-up after a deletion uses are not in it.
-- `payments: payment pages not opened in the last 24 hours: 3`: customers pressed the button and got the error page. It begins at three
+  buy, `reading a subscription` that a purchase gives no access, `opening the portal` that nobody can cancel or change the card
+  there. The others mean that a customer can come to pay twice. The permissions that only the clean-up after a deletion uses are
+  not in it. When the key is mended, restart the service: some calls are rare (`closing pages` needs a page left open), so
+  the reason can stand for weeks after that and hide a new one, also about a withdrawal. It is not ended by another call that
+  works, because that does not prove this permission.
+- `payments: Stripe does not accept the key (401)`: the key is wrong, revoked or expired. Nobody can buy, and purchases give no
+  access. It comes at the first call, also for an event from Stripe, and ends when any call has worked.
+- `payments: no payment page could be opened for an hour or more`: at least two attempts have failed, with an hour or more from the first to
+  the last, and none has worked in between, whatever the error is, for example a price that has been closed. It is for
+  few customers, where a lasting error does not give three in a day. It ends when a payment page is opened. One
+  failure alone is never an alarm, however long ago, and the portal is not in it.
+- `payments: payment pages not opened in the last 24 hours: 3`: customers pressed the button to buy and got the error page. Those
+  who already had a subscription, and were to be sent to the portal instead, are in the number too; the account page's own button to the portal is not. It begins at three
   (`MANY_REFUSALS`), and each customer counts once for each hour of the clock. So one customer in an outage of up to an hour is
   never more than two, while three customers, or one who is refused in three different hours, is an alarm. It stands until
   fewer than three are from the last 24 hours, also after a sale that worked: customers Stripe knows can be refused while new ones can buy.
 
-Both are only in memory. A restart or a deployment ends the alarm without mending anything: a missing permission is told again
-at the next call that needs it, and the refusals begin at zero. `admin.js` is a process of its own, so what fails there is not counted.
+All four are only in memory. A restart or a deployment ends the alarm without mending anything: a missing permission or a dead key is told again
+at the next call that needs it, and the refusals begin at zero, also for the hour. `admin.js` is a process of its own, so what fails there is not counted.
 
 ### Free access for one account
 

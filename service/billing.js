@@ -216,6 +216,7 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
             success_url: `${accountUrl}?betaling=modtaget`,
             cancel_url: accountUrl
         });
+        shut = null;
         return { url: session.url };
     }
 
@@ -447,7 +448,12 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
     // Only in memory: the numbers begin again when the service starts.
     const refusals = new Map(); // account and hour -> when
     const refusalsInADay = () => [...refusals.values()].filter(at => at > now() - 24 * HOUR).length;
-    function noteRefusal(accountId) {
+    // The first and the last page that could not be opened since one was, or null. An hour between them is no short outage,
+    // and with few customers it can be days before there are three.
+    let shut = null;
+    // portal: the page was the portal, for somebody who has a subscription. That says nothing about whether others can buy.
+    function noteRefusal(accountId, { portal = false } = {}) {
+        if (!portal) shut = { first: shut ? shut.first : now(), last: now() };
         for (const [key, at] of refusals) if (at <= now() - 24 * HOUR) refusals.delete(key);
         const key = `${accountId} ${Math.floor(now() / HOUR)}`;
         if (!refusals.has(key)) refusals.set(key, now());
@@ -459,6 +465,8 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
         const refused = refusalsInADay();
         return [
             forbidden.length && `payments: Stripe refuses the key (403) for ${forbidden.join(', ')}`,
+            stripe.rejected() && 'payments: Stripe does not accept the key (401)',
+            shut && shut.last - shut.first >= HOUR && 'payments: no payment page could be opened for an hour or more',
             refused >= MANY_REFUSALS && `payments: payment pages not opened in the last 24 hours: ${refused}`
         ].filter(Boolean).join('; ') || null;
     }

@@ -13,6 +13,8 @@ const ask = async (s, path = '/health/withdrawals') => (({ status, text }) => [s
 const buy = (s, cookie) => s.request('/konto/abonnement', { cookie, data: { plan: 'year', start: '1' } });
 const announce = (s, sub) => s.event('customer.subscription.updated', { id: sub.id });
 const forbidden = what => [503, `payments: Stripe refuses the key (403) for ${what}`];
+const REJECTED = 'payments: Stripe does not accept the key (401)';
+const CLOSED = 'payments: no payment page could be opened for an hour or more';
 const refused = count => [503, `payments: payment pages not opened in the last 24 hours: ${count}`];
 
 async function buyer(t) {
@@ -109,13 +111,55 @@ test('the rights that only the clean-up after a deletion uses are no alarm', asy
     }
 });
 
-test('only a 403 is told as one', async t => {
-    for (const status of [400, 401, 429, 500]) {
+test('a 403 at the portal is one too, from the site and from the app', async t => {
+    const s = await startService(t);
+    const cookie = await s.subscriber();
+    const token = await s.appLogin();
+    for (const open of [
+        () => s.request('/konto/betaling', { cookie, data: { a: '1' } }),
+        () => buy(s, cookie), // with a subscription the button leads to the portal
+        () => s.api('POST', '/account/manage', { token })
+    ]) {
+        s.stripeFails = (method, path) => path === 'billing_portal/sessions' && 403;
+        assert.ok((await open()).status >= 500);
+        assert.deepEqual(await ask(s), forbidden('opening the portal'));
+        s.stripeFails = null;
+        assert.ok((await open()).status < 400);
+        assert.deepEqual(await ask(s), OK);
+    }
+});
+
+test('another error than 401 and 403 is no alarm the first time', async t => {
+    for (const status of [400, 404, 429, 500]) {
         const { s, cookie } = await buyer(t);
         s.stripeFails = () => status;
         assert.equal((await buy(s, cookie)).status, 503);
         assert.deepEqual(await ask(s), OK, String(status));
     }
+});
+
+test('a key that Stripe does not accept is an alarm at once, until any call works', async t => {
+    const { s, cookie } = await buyer(t);
+    s.stripeFails = () => 401;
+    assert.equal((await buy(s, cookie)).status, 503);
+    assert.deepEqual(await ask(s), [503, REJECTED]);
+    assert.deepEqual(await ask(s, '/health'), OK);
+    s.stripeFails = () => 500;
+    await buy(s, cookie);
+    assert.deepEqual(await ask(s), [503, REJECTED], 'another error mends nothing');
+    s.stripeFails = null;
+    await s.request('/konto/slet', { cookie, data: { confirm: '1' } });
+    assert.deepEqual(await ask(s), OK, 'a deletion is a call too');
+
+    // No customer has pressed anything: Stripe's event alone.
+    const event = await buyer(t);
+    const sub = event.s.pay(event.s.checkouts[0]);
+    event.s.stripeFails = () => 401;
+    assert.equal((await announce(event.s, sub)).status, 500);
+    assert.deepEqual(await ask(event.s), [503, REJECTED]);
+    event.s.stripeFails = null;
+    await announce(event.s, sub);
+    assert.deepEqual(await ask(event.s), OK);
 });
 
 // ---------------------------------------------------------------- payment pages that were not opened
@@ -131,24 +175,82 @@ test('one customer who presses again and again during one outage is no alarm', a
     assert.deepEqual(await ask(s), OK);
 });
 
-test('one customer who is refused in three different hours of a day is an alarm, for as long as the three are of the last day', async t => {
+test('three refusals in a day are an alarm although pages were opened in between, for as long as the three are of the last day', async t => {
     const { s, cookie } = await buyer(t);
-    s.stripeDown = true;
-    for (let i = 0; i < 2; i++) {
-        await buy(s, cookie);
-        s.time += 5 * HOUR;
+    for (let i = 0; i < 3; i++) {
         assert.deepEqual(await ask(s), OK);
+        s.stripeDown = true;
+        await buy(s, cookie);
+        s.stripeDown = false;
+        assert.equal((await buy(s, cookie)).status, 303);
+        s.time += 5 * HOUR;
     }
-    await buy(s, cookie);
-    assert.deepEqual(await ask(s), refused(3));
-    assert.deepEqual(await ask(s, '/health'), OK);
-    s.stripeDown = false;
-    await buy(s, cookie);
     assert.deepEqual(await ask(s), refused(3), 'one sale does not say that all can buy');
-    s.time += 14 * HOUR - 1000;
+    assert.deepEqual(await ask(s, '/health'), OK);
+    s.time += 9 * HOUR - 1000;
     assert.deepEqual(await ask(s), refused(3));
     s.time += 1000;
     assert.deepEqual(await ask(s), OK);
+});
+
+// One new customer a day, as when there are few: never three in 24 hours.
+async function oneADay(s, days) {
+    const answers = [];
+    for (let day = 1; day <= days; day++) {
+        const cookie = await s.login(`new${day}@example.com`);
+        assert.equal((await buy(s, cookie)).status, 503);
+        // Every customer is cus_1 at the Stripe of the tests, and only one account can have it.
+        s.db.exec("UPDATE accounts SET stripe_customer_id = 'cus_of_' || id WHERE stripe_customer_id = 'cus_1'");
+        answers.push(await ask(s));
+        s.time += 24 * HOUR;
+    }
+    return answers;
+}
+
+test('one new customer a day who cannot buy: an alarm from the first with a dead key, from the second with any other error', async t => {
+    const dead = await startService(t);
+    dead.stripeFails = () => 401;
+    const answers = await oneADay(dead, 10);
+    assert.deepEqual(answers[0], [503, REJECTED]);
+    assert.deepEqual(answers.slice(1), Array(9).fill([503, `${REJECTED}; ${CLOSED}`]));
+
+    const price = await startService(t); // a price that has been closed
+    price.stripeFails = (method, path) => method === 'POST' && path === 'checkout/sessions' && 400;
+    assert.deepEqual(await oneADay(price, 10), [OK, ...Array(9).fill([503, CLOSED])]);
+    price.time += 40 * 24 * HOUR;
+    assert.deepEqual(await ask(price), [503, CLOSED], 'time alone mends nothing');
+    price.stripeFails = null;
+    assert.equal((await buy(price, await price.login('last@example.com'))).status, 303);
+    assert.deepEqual(await ask(price), OK, 'a page was opened');
+});
+
+test('two refusals are an alarm from an hour apart, and not when a page was opened in between', async t => {
+    for (const [apart, opened, expected] of [[HOUR - 1, false, OK], [HOUR, false, [503, CLOSED]], [5 * HOUR, true, OK]]) {
+        const { s, cookie } = await buyer(t);
+        s.time += 10 * MINUTE; // so that an hour less a moment is also two hours of the clock
+        s.stripeDown = true;
+        await buy(s, cookie);
+        s.stripeDown = false;
+        if (opened) await buy(s, cookie);
+        s.time += apart;
+        s.stripeDown = true;
+        assert.deepEqual(await ask(s), OK, 'one refusal alone does not become an alarm by waiting');
+        await buy(s, cookie);
+        assert.deepEqual(await ask(s), expected, String([apart, opened]));
+    }
+});
+
+test('a portal that fails says nothing about whether a page can be opened', async t => {
+    const s = await startService(t);
+    const cookie = await s.subscriber();
+    s.stripeFails = (method, path) => path === 'billing_portal/sessions' && 400;
+    for (let i = 0; i < 2; i++) {
+        assert.equal((await buy(s, cookie)).status, 503);
+        assert.deepEqual(await ask(s), OK);
+        s.time += 2 * HOUR;
+    }
+    await buy(s, cookie);
+    assert.deepEqual(await ask(s), refused(3), 'but they got the error page');
 });
 
 test('three customers in the same outage are an alarm, and two are not', async t => {
@@ -190,7 +292,7 @@ test('every reason is told, each by its own words, and nothing about anybody', a
     }
     const [status, text] = await ask(s);
     assert.equal(status, 503);
-    assert.equal(text, 'open for over 10 days; payments: Stripe refuses the key (403) for closing pages; payments: payment pages not opened in the last 24 hours: 3');
+    assert.equal(text, 'open for over 10 days; payments: Stripe refuses the key (403) for closing pages; payments: no payment page could be opened for an hour or more; payments: payment pages not opened in the last 24 hours: 3');
     assert.doesNotMatch(text, /@|cs_|cus_|sub_|sk_|rk_|Kim/);
     for (const path of ['/health', '/health/logins', '/health/limits', '/health/store-deletions', '/health/link-check']) assert.deepEqual(await ask(s, path), OK, path);
 });

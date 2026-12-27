@@ -19,9 +19,10 @@ function encodeForm(value, prefix = '', out = new URLSearchParams()) {
 }
 
 function createStripe({ secretKey, fetch = globalThis.fetch }) {
-    // The calls a sale needs that Stripe answered 403, a key without the permission, and that have not worked since.
+    // The calls Stripe answered 403, a key without the permission, and that have not worked since.
     const forbidden = new Set();
-    // name is what a monitor is told. The calls without one are not needed to sell.
+    let rejected = false; // 401, the key itself, and no call has worked since
+    // name is what a monitor is told. The calls without one are only for the clean-up after a deletion.
     async function call(method, path, params, { idempotencyKey, signal, name } = {}) {
         const headers = { Authorization: `Bearer ${secretKey}`, 'Stripe-Version': API_VERSION };
         if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
@@ -31,6 +32,8 @@ function createStripe({ secretKey, fetch = globalThis.fetch }) {
         });
         if (name && response.status === 403) forbidden.add(name);
         else if (response.ok) forbidden.delete(name);
+        if (response.status === 401) rejected = true;
+        else if (response.ok) rejected = false;
         const body = await response.json();
         if (!response.ok) {
             // Stripe's message can repeat what was sent; type and code cannot.
@@ -62,10 +65,11 @@ function createStripe({ secretKey, fetch = globalThis.fetch }) {
         openCheckouts: (customer, options) => listAll('checkout/sessions', { customer, status: 'open' }, { ...options, name: 'listing open pages' }),
         finishedCheckouts: (customer, since, options) => listAll('checkout/sessions', { customer, status: 'complete', 'created[gte]': since }, { ...options, name: 'listing finished pages' }),
         expireCheckout: (id, options) => call('POST', `checkout/sessions/${encodeURIComponent(id)}/expire`, null, { ...options, name: 'closing pages' }),
-        createPortal: params => call('POST', 'billing_portal/sessions', params),
+        createPortal: params => call('POST', 'billing_portal/sessions', params, { name: 'opening the portal' }),
         subscriptionsOf: (customer, options) => listAll('subscriptions', { customer, status: 'all' }, { ...options, name: 'listing subscriptions' }),
         getSubscription: id => call('GET', `subscriptions/${encodeURIComponent(id)}`, null, { name: 'reading a subscription' }),
-        forbidden: () => [...forbidden].sort()
+        forbidden: () => [...forbidden].sort(),
+        rejected: () => rejected
     };
 }
 
