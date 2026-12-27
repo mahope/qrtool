@@ -10,7 +10,6 @@ const fs = require('node:fs');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
-const { DatabaseSync } = require('node:sqlite');
 const { ENV, STORE_ENV } = require('./helpers/service');
 const { countDoubles } = require('../service/billing');
 const { openDatabase } = require('../service/db');
@@ -26,7 +25,7 @@ function database(t, accounts = []) {
     const file = path.join(dir, 'db');
     const db = openDatabase(file);
     t.after(() => {
-        db.close();
+        if (db.isOpen) db.close();
         fs.rmSync(dir, { recursive: true, force: true });
     });
     accounts.forEach((subs, i) => {
@@ -38,64 +37,51 @@ function database(t, accounts = []) {
     return { file, db };
 }
 
-function count(file, { store = true } = {}) {
+function count(db, { store = true } = {}) {
     const logs = [];
-    countDoubles({ file, store, now: () => NOW, log: text => logs.push(text) });
+    countDoubles({ db, store, now: () => NOW, log: text => logs.push(text) });
     return logs;
 }
 
 test('doubles: none, one and several accounts', t => {
-    assert.deepEqual(count(database(t).file), [line(0)]);
-    assert.deepEqual(count(database(t, [[], [['active']], [['active', 'store']]]).file), [line(0)], 'two accounts with one each are no double');
-    assert.deepEqual(count(database(t, [[['active'], ['active']], [['active']]]).file), [line(1)]);
+    assert.deepEqual(count(database(t).db), [line(0)]);
+    assert.deepEqual(count(database(t, [[], [['active']], [['active', 'store']]]).db), [line(0)], 'two accounts with one each are no double');
+    assert.deepEqual(count(database(t, [[['active'], ['active']], [['active']]]).db), [line(1)]);
     assert.deepEqual(count(database(t, [
         [['active'], ['active', 'store']], // the site and the app
         [['active', 'store'], ['trialing', 'store']],
         [['past_due'], ['active'], ['active', 'store']], // three are one account
         [['active']]
-    ]).file), [line(3)]);
+    ]).db), [line(3)]);
 });
 
 test('doubles: one that has ended or was never paid does not count, one that can still charge does', t => {
     for (const status of ['canceled', 'incomplete_expired', 'incomplete']) {
-        for (const source of ['stripe', 'store']) assert.deepEqual(count(database(t, [[['active'], [status, source]], [[status], [status]]]).file), [line(0)], `${status} ${source}`);
+        for (const source of ['stripe', 'store']) assert.deepEqual(count(database(t, [[['active'], [status, source]], [[status], [status]]]).db), [line(0)], `${status} ${source}`);
     }
-    for (const status of ['active', 'trialing', 'past_due', 'unpaid', 'paused']) assert.deepEqual(count(database(t, [[['active'], [status]]]).file), [line(1)], status);
+    for (const status of ['active', 'trialing', 'past_due', 'unpaid', 'paused']) assert.deepEqual(count(database(t, [[['active'], [status]]]).db), [line(1)], status);
 });
 
 test('doubles: without a store connection a purchase in the app ends at its date, a subscription at Stripe does not', t => {
-    const app = database(t, [[['active'], ['active', 'store', NOW]]]).file;
+    const app = database(t, [[['active'], ['active', 'store', NOW]]]).db;
     assert.deepEqual(count(app, { store: false }), [line(0)]);
     assert.deepEqual(count(app), [line(1)], 'with one, the state last read counts');
-    assert.deepEqual(count(database(t, [[['active'], ['active', 'store', NOW + 1]]]).file, { store: false }), [line(1)]);
-    assert.deepEqual(count(database(t, [[['active', 'stripe', NOW - DAY], ['active']]]).file, { store: false }), [line(1)]);
+    assert.deepEqual(count(database(t, [[['active'], ['active', 'store', NOW + 1]]]).db, { store: false }), [line(1)]);
+    assert.deepEqual(count(database(t, [[['active', 'stripe', NOW - DAY], ['active']]]).db, { store: false }), [line(1)]);
 });
 
 test('doubles: a count that fails is one line without the reason, and nothing is thrown', t => {
-    const { file, db } = database(t, [[['active'], ['active']]]);
-    assert.deepEqual(count(`${file}-missing`), [UNKNOWN]);
-    assert.equal(fs.existsSync(`${file}-missing`), false, 'no database is made');
+    const { db } = database(t, [[['active'], ['active']]]);
     db.exec('ALTER TABLE subscriptions RENAME TO "kim@example.com"');
-    assert.deepEqual(count(file), [UNKNOWN]);
-    fs.writeFileSync(`${file}-broken`, 'kim@example.com '.repeat(400));
-    assert.deepEqual(count(`${file}-broken`), [UNKNOWN]);
+    assert.deepEqual(count(db), [UNKNOWN]);
+    db.close();
+    assert.deepEqual(count(db), [UNKNOWN]);
 });
 
-test('doubles: the database is opened for reading only, closed again, and a writer is not waited for', t => {
-    const { file, db } = database(t, [[['active'], ['active']]]);
-    const opened = [];
-    class Watched extends DatabaseSync {
-        constructor(...args) { super(...args); opened.push([this, args]); }
-    }
-    db.exec('BEGIN IMMEDIATE');
-    const logs = [];
-    countDoubles({ file, store: true, now: () => NOW, log: text => logs.push(text), Database: Watched });
-    db.exec('ROLLBACK');
-    assert.deepEqual(logs, [line(1)]);
-    assert.deepEqual(opened.map(([, args]) => args), [[file, { readOnly: true }]]);
-    assert.equal(opened[0][0].isOpen, false);
-    countDoubles({ file: `${file}-x`, store: true, now: () => NOW, log: () => {}, Database: class { prepare() { throw new Error('x'); } close() { opened.push('closed'); } } });
-    assert.equal(opened.at(-1), 'closed', 'closed after an error too');
+test('doubles: the count changes nothing', t => {
+    const { db } = database(t, [[['active'], ['active']]]);
+    db.exec('PRAGMA query_only = ON');
+    assert.deepEqual(count(db), [line(1)]);
 });
 
 async function startServer(t, env) {
@@ -124,6 +110,8 @@ async function startServer(t, env) {
         const answer = await fetch(origin + address);
         answers.push([answer.status, (await answer.text()).trim()]);
     }
+    child.kill('SIGKILL'); // the next one must have the database alone
+    await once(child, 'close');
     return { output, answers };
 }
 
@@ -131,10 +119,11 @@ test('doubles: server.js counts once, after it has begun to answer, and tells it
     const { file, db } = database(t, [[['active'], ['active', 'store']], [['active']]]);
     db.exec('PRAGMA wal_checkpoint');
     db.exec(`UPDATE subscriptions SET ends_at = ${Date.now() - DAY} WHERE source = 'store'`);
+    db.close(); // the service must have it alone
     for (const [env, expected] of [
         [{ DATABASE_PATH: file, ...STORE_ENV }, 1],
         [{ DATABASE_PATH: file }, 0], // no store connection, so the one from the app has ended
-        [{ DATABASE_PATH: ':memory:' }, 'could not be counted'] // another connection finds nothing there
+        [{ DATABASE_PATH: ':memory:' }, 0]
     ]) {
         const { output, answers } = await startServer(t, env);
         assert.equal(output.split('more than one running subscription').length, 2, output);

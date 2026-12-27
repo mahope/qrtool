@@ -162,8 +162,13 @@ function createSafety({ db, webRisk, log, now }) {
         }
         const result = await question.answer;
         if (!result.checked) return {};
-        asking.delete(code.target);
-        transaction(db, () => record(code, result));
+        try {
+            transaction(db, () => record(code, result));
+            asking.delete(code.target); // kept until it is saved, so that Google is not asked for every scan meanwhile
+        } catch (error) {
+            // As while another process has the database. The warning is new all the same, and must be shown.
+            log(`answer about a target not saved: ${error.message}`);
+        }
         if (result.threat) return known(code.target) ? { threat: result.threat } : {};
         return { clean: true };
     }

@@ -15,19 +15,36 @@ class HttpError extends Error {
     }
 }
 
+// For all of it, however little comes at a time.
+const BODY_MS = 8 * 1000;
+
+// The sender decides how fast the body comes and whether it ever ends, so nothing may wait for this but the sender.
 function readBody(req, limit) {
     return new Promise((resolve, reject) => {
-        const chunks = [];
+        let chunks = [];
         let size = 0;
+        const done = (settle, value) => {
+            clearTimeout(timer);
+            chunks = null; // what still comes is thrown away
+            settle(value);
+        };
+        const tooSlow = () => done(reject, new HttpError(408, 'tooSlow'));
+        const timer = setTimeout(tooSlow, BODY_MS);
         req.on('data', chunk => {
+            if (!chunks) return;
             size += chunk.length;
-            if (size > limit) reject(new HttpError(413, 'error'));
+            if (size > limit) done(reject, new HttpError(413, 'error'));
             else chunks.push(chunk);
         });
-        req.on('end', () => resolve(Buffer.concat(chunks)));
-        req.on('error', reject);
+        req.on('end', () => { if (chunks) done(resolve, Buffer.concat(chunks)); });
+        // Whoever sent it has gone. Nobody hears the answer.
+        req.on('error', tooSlow);
+        req.on('close', () => { if (chunks) tooSlow(); });
     });
 }
+
+// What the answer to an error says to the program that asked, besides the status.
+const headersFor = key => ({ waitedTooLong: { 'Retry-After': '5' }, tooSlow: { Connection: 'close' } })[key] || {};
 
 const CLEAN_MS = 10 * 1000;
 
@@ -144,4 +161,4 @@ function networkOf(address) {
     return `${groups.slice(0, 4).map(group => parseInt(group, 16).toString(16)).join(':')}::/64`;
 }
 
-module.exports = { HttpError, createLimiter, createNetworkLimiter, networkOf, readBody, widerThan };
+module.exports = { HttpError, createLimiter, createNetworkLimiter, headersFor, networkOf, readBody, widerThan };

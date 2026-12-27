@@ -2,15 +2,18 @@
 'use strict';
 
 // Run inside the container: node service/admin.js <command>
+const fs = require('node:fs');
+const net = require('node:net');
 const readline = require('node:readline');
 
 const { createAccounts } = require('./accounts');
 const { createBilling } = require('./billing');
 const { loadConfig } = require('./config');
-const { compact, openDatabase, transaction } = require('./db');
+const { compact, openDatabase, setVersion, transaction, versionOf } = require('./db');
 const { openAccount, parseEmail } = require('./logins');
 const { createMailer } = require('./mailer');
 const mails = require('./mails');
+const { lockOut, socketOf, take } = require('./one-writer');
 const { createRevenueCat } = require('./revenuecat');
 const { withoutReviewMail } = require('./review');
 const { within } = require('./safety');
@@ -38,6 +41,7 @@ const USAGE = `Commands:
   free-access --on               give it free access: no subscription, no end and no maximum of codes
   free-access --create           the same, and make the account first if there is none
   free-access --off              end it; the printed codes still work
+  allow-older                    let an edition without one-writer.js start again, until this one starts next
   compact                        rewrite the database file, so nothing deleted is left in it`;
 
 // For a customer who cannot log in. It goes through the same accounts.deleteAccount as the
@@ -260,6 +264,10 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
             if (!compact(db)) throw new Error('The database is rewritten, but its log was in use and can still hold deleted data. Run this again');
             print('Nothing deleted is left in the database or its log');
             return;
+        case 'allow-older':
+            transaction(db, () => setVersion(db, versionOf(db), false));
+            print('An edition without one-writer.js can start when this one has stopped. Nothing keeps two of them apart, so run only one');
+            return;
         case 'delete-account':
             await deleteAccount(db, [subject, ...rest].filter(value => value !== undefined), { config, print, now, ...services });
             return;
@@ -281,17 +289,100 @@ async function readLine() {
 // A mail server can repeat the address in its answer, which ends up in an error.
 const withoutAddresses = text => String(text).replace(/[^\s<>@]+@[^\s<>@]+/g, '[address]');
 
-if (require.main === module) {
-    const config = loadConfig(process.env);
+const MANY_MS = 30 * 1000;
+
+function servicesOf(db, config, log) {
     const send = withoutReviewMail(createMailer({ smtpUrl: config.mail.smtpUrl, dir: config.mail.dir, from: config.mail.from }), config.review);
-    const db = openDatabase(config.databasePath);
-    const log = line => console.error(withoutAddresses(line));
     const store = config.revenuecat && createRevenueCat(config.revenuecat);
-    const billing = createBilling({ db, config, send, log, now: Date.now, store, stripe: createStripe(config.stripe) });
-    run(db, process.argv.slice(2), { config, send, billing, store, log, input: readLine, print: console.log }).catch(error => {
+    return { config, send, store, log, billing: createBilling({ db, config, send, log, now: Date.now, store, stripe: createStripe(config.stripe) }) };
+}
+
+// Only the service has the database open (one-writer.js), so it runs the commands. One line of JSON is one message:
+//   to the service      { argv, parent } first, and { line } when it has asked for it
+//   from the service    { print }, { log } and { ask: true }, and last { done: true } or { error }
+function serve({ db, config, writer, log, now = Date.now, services = servicesOf }) {
+    const socket = socketOf(config.databasePath);
+    if (config.databasePath === ':memory:') return { close() {} };
+    async function talk(connection) {
+        const say = message => { if (!connection.destroyed) connection.write(`${JSON.stringify(message)}\n`); };
+        connection.on('error', () => {}); // whoever asked has gone; the command is finished all the same
+        const lines = readline.createInterface({ input: connection })[Symbol.asyncIterator]();
+        const next = async () => {
+            const { value, done } = await lines.next();
+            return done ? {} : JSON.parse(value);
+        };
+        const { argv, parent } = await next();
+        if (!Array.isArray(argv)) return connection.destroy();
+        try {
+            const leave = await writer.enter({ ms: MANY_MS }).catch(() => { throw new Error('Another process has the database, so nothing was done. Run this again when it has stopped'); });
+            try {
+                const tell = line => say({ log: withoutAddresses(line) });
+                const input = async () => {
+                    say({ ask: true });
+                    return (await next()).line ?? '';
+                };
+                await run(db, argv, { ...services(db, config, tell), now, input, print: line => say({ print: line }) });
+            } finally {
+                leave();
+            }
+            // The nightly backup comes right after this command, in a process of its own.
+            if (argv[0] === 'compact') await writer.lend(parent);
+            say({ done: true });
+        } catch (error) {
+            say({ error: withoutAddresses(error.message) });
+        }
+        return connection.end();
+    }
+    const server = net.createServer(connection => { talk(connection).catch(error => { log(`admin: ${error.message}`); connection.destroy(); }); });
+    server.on('error', error => log(`admin.js cannot reach the service: ${error.message}`));
+    fs.rmSync(socket, { force: true }); // left by a process that was killed; a live one would have the lock
+    server.listen(socket, () => fs.chmodSync(socket, 0o600));
+    return server;
+}
+
+// Resolves to false when no service answers.
+function ask(file, argv) {
+    return new Promise((resolve, reject) => {
+        const connection = net.connect(socketOf(file));
+        let ended = false;
+        connection.on('error', error => (['ENOENT', 'ECONNREFUSED'].includes(error.code) ? resolve(false) : reject(error)));
+        connection.on('connect', () => connection.write(`${JSON.stringify({ argv, parent: process.ppid })}\n`));
+        connection.on('close', () => (ended ? resolve(true) : reject(new Error('The service stopped before the command had ended. See what was done before running it again'))));
+        readline.createInterface({ input: connection }).on('error', () => {}).on('line', async text => {
+            const message = JSON.parse(text);
+            if ('print' in message) console.log(message.print);
+            if ('log' in message) console.error(message.log);
+            if (message.ask) connection.write(`${JSON.stringify({ line: await readLine() })}\n`);
+            if ('error' in message) {
+                console.error(message.error);
+                process.exitCode = 1;
+            }
+            if (message.done || 'error' in message) ended = true;
+        });
+    });
+}
+
+async function main(argv) {
+    const config = loadConfig(process.env);
+    if (await ask(config.databasePath, argv)) return;
+    // No service: this process has the database to itself, or does nothing.
+    const lock = lockOut(config.databasePath);
+    if (!lock) throw new Error('The service is starting. Run this again in a moment');
+    const db = openDatabase(config.databasePath);
+    try {
+        if (!take(db)) throw new Error('Another process has the database, so nothing was done. Run this again when it has stopped');
+        await run(db, argv, { ...servicesOf(db, config, line => console.error(withoutAddresses(line))), input: readLine, print: console.log });
+    } finally {
+        db.close();
+        lock.close();
+    }
+}
+
+if (require.main === module) {
+    main(process.argv.slice(2)).catch(error => {
         console.error(withoutAddresses(error.message));
         process.exitCode = 1;
     });
 }
 
-module.exports = { run };
+module.exports = { run, serve };

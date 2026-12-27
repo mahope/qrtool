@@ -11,10 +11,11 @@ const { START_REQUEST } = require('./contract');
 const { emptyLog, withoutSync } = require('./db');
 const { html } = require('./html');
 const { createIdentities } = require('./identities');
-const { HttpError, createLimiter, createNetworkLimiter, readBody } = require('./http');
+const { HttpError, createLimiter, createNetworkLimiter, headersFor, readBody } = require('./http');
 const { createLoginWays } = require('./login-ways');
 const { SESSION_MS, createLogins, parseEmail } = require('./logins');
 const mails = require('./mails');
+const { alone } = require('./one-writer');
 const { sameSecret } = require('./revenuecat');
 const { checkReviewAccount } = require('./review');
 const { verifyWebhook } = require('./stripe');
@@ -27,6 +28,10 @@ const DAY = 24 * 60 * 60 * 1000;
 const REPORT_KEEP_MS = 365 * DAY;
 const GOOGLE_MS = 10 * 60 * 1000; // to finish at Google
 const APP_LINK = 'dk.mahoje.qrtool:/login'; // opens the app
+// These are answered while another process has the database. Everything else waits for it.
+// The only ones that send more than a form.
+const WEBHOOKS = ['/stripe/webhook', '/revenuecat/webhook'];
+const READS = /^\/(k\/|health(\/|$)|static\/|robots\.txt$)/;
 const BOTS = /(?<!cu)bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|monitor|curl|wget/i;
 
 const STATIC = {
@@ -37,7 +42,7 @@ const STATIC = {
     'schibsted-grotesk-latin.woff2': [path.join(__dirname, '../fonts/schibsted-grotesk-latin.woff2'), 'font/woff2']
 };
 
-function createApp({ db, config, billing, safety, links = null, store = null, send, log = console.error, now = Date.now, maxKeys, identities = createIdentities({ db, log, now }) }) {
+function createApp({ db, config, billing, safety, links = null, store = null, send, log = console.error, now = Date.now, maxKeys, writer = alone, identities = createIdentities({ db, log, now }) }) {
     checkReviewAccount(db, config.review);
     const views = createViews(config);
     // Login has its own, and networks are apart from addresses, so nobody can fill one from another.
@@ -105,10 +110,10 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
     const clientIp = createClientIp({ header: config.clientIpHeader, log, now });
     const api = createApi({ config, billing, safety, accounts, logins, ways, identities, networks: limits.loginNetworks, limiter: limits.accounts, links, clientIp, reply, log });
 
-    async function form(req) {
+    function form(req) {
         const { origin } = req.headers;
         if (!origins.includes(origin)) throw new HttpError(403, 'forbidden');
-        return new URLSearchParams((await readBody(req, 32 * 1024)).toString('utf8'));
+        return new URLSearchParams(req.body.toString('utf8'));
     }
 
     // ---------------------------------------------------------------- scanning
@@ -126,7 +131,8 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
         const prefetch = /prefetch|preview/i.test(req.headers['sec-purpose'] || req.headers.purpose || '');
         if (req.method === 'GET' && !prefetch && !BOTS.test(req.headers['user-agent'] || '')) {
             try {
-                withoutSync(db, () => statements.countScan.run(code.id, dayOf(now())));
+                if (writer.writes()) withoutSync(db, () => statements.countScan.run(code.id, dayOf(now())));
+                else writer.count(slug, dayOf(now()));
             } catch (error) {
                 log(`scan not counted: ${error.message}`); // the visitor still gets through
             }
@@ -155,7 +161,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
     }
 
     async function requestLogin(req, res) {
-        const data = await form(req);
+        const data = form(req);
         const lang = data.get('lang') === 'en' ? 'en' : 'da';
         const t = translator(lang);
         const email = parseEmail(data.get('email'));
@@ -185,13 +191,13 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
     }
 
     async function useLogin(req, res, { token }, lang) {
-        await form(req);
+        form(req);
         const session = logins.useLink(token);
         return session ? redirect(res, '/konto', { 'Set-Cookie': cookie(session, SESSION_MS) }) : expired(res, lang);
     }
 
     async function logout(req, res) {
-        await form(req);
+        form(req);
         logins.endSession(sessionValue(req));
         return redirect(res, '/', { 'Set-Cookie': cookie('', 0) });
     }
@@ -244,7 +250,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
 
     // Wraps a handler that needs a login: handler(account, data, res, params, url).
     const member = handler => async (req, res, params, lang, url) => {
-        const data = req.method === 'POST' ? await form(req) : null;
+        const data = req.method === 'POST' ? form(req) : null;
         const account = logins.sessionAccount(sessionValue(req));
         if (!account) return redirect(res, '/');
         return handler(account, data, res, params, url);
@@ -352,7 +358,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
     // ---------------------------------------------------------------- reports
 
     async function sendReport(req, res) {
-        const data = await form(req);
+        const data = form(req);
         const lang = data.get('lang') === 'en' ? 'en' : 'da';
         const t = translator(lang);
         const values = Object.fromEntries(data);
@@ -394,7 +400,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
 
     // Three buttons lead here: on to the confirmation, back to the form, and the confirmation itself.
     async function withdraw(req, res) {
-        const data = await form(req);
+        const data = form(req);
         const lang = data.get('lang') === 'en' ? 'en' : 'da';
         const typed = Object.fromEntries(data);
         const { values, error, field } = withdrawals.read(typed);
@@ -421,7 +427,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
     // ---------------------------------------------------------------- the rest
 
     async function webhook(req, res) {
-        const event = verifyWebhook(await readBody(req, 1024 * 1024), req.headers['stripe-signature'], config.stripe.webhookSecret, now());
+        const event = verifyWebhook(req.body, req.headers['stripe-signature'], config.stripe.webhookSecret, now());
         if (!event) return reply(res, 400, 'invalid signature', { 'Content-Type': 'text/plain' });
         await billing.handleEvent(event); // an error gives 500, and Stripe tries again
         return reply(res, 200, 'ok', { 'Content-Type': 'text/plain' });
@@ -431,7 +437,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
         if (!config.revenuecat) throw new HttpError(404, 'notFound');
         const plain = (status, text) => reply(res, status, text, { 'Content-Type': 'text/plain' });
         if (!sameSecret(req.headers.authorization, config.revenuecat.webhookSecret)) return plain(401, 'unauthorized');
-        const body = (await readBody(req, 1024 * 1024)).toString('utf8');
+        const body = req.body.toString('utf8');
         let event;
         try {
             ({ event } = JSON.parse(body));
@@ -494,7 +500,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
         ['POST', /^\/revenuecat\/webhook$/, storeWebhook],
         ['GET', /^\/health$/, health],
         // The shop's problems are here too, because this one is watched: a new address would need a new monitor.
-        ['GET', /^\/health\/withdrawals$/, healthOf({ problem: () => [withdrawals.problem(), billing.problem()].filter(Boolean).join('; ') || null })],
+        ['GET', /^\/health\/withdrawals$/, healthOf({ problem: () => [writer.problem(), withdrawals.problem(), billing.problem()].filter(Boolean).join('; ') || null })],
         ['GET', /^\/health\/store-deletions$/, healthOf(storeDeletions)],
         ['GET', /^\/health\/limits$/, healthOf({ problem: () => Object.values(limits).map(limiter => limiter.problem()).find(Boolean) || null })],
         ['GET', /^\/health\/logins$/, healthOf({ problem: () => identities.problem() || logins.problem() })],
@@ -505,11 +511,19 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
 
     async function handle(req, res) {
         let lang = 'da';
+        let leave = () => {};
+        let url;
+        // The whole body first: a request counts as under way from here, and the backup waits for those.
+        const enter = async () => {
+            if (!['GET', 'HEAD'].includes(req.method)) req.body = await readBody(req, WEBHOOKS.includes(url.pathname) ? 1024 * 1024 : 32 * 1024);
+            leave = await writer.enter({ res });
+        };
         try {
-            const url = new URL(req.url, config.baseUrl);
+            url = new URL(req.url, config.baseUrl);
             lang = languageOf(req, url);
-            if (url.pathname.startsWith('/api/')) return void await api.handle(req, res, url, lang);
+            if (url.pathname.startsWith('/api/')) return void await api.handle(req, res, url, lang, enter);
             const method = req.method === 'HEAD' ? 'GET' : req.method;
+            if (method !== 'GET' || !READS.test(url.pathname)) await enter();
             for (const [verb, pattern, handler] of routes) {
                 const match = verb === method && pattern.exec(url.pathname);
                 if (match) return void await handler(req, res, match.groups || {}, lang, url);
@@ -525,11 +539,14 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
             const text = key === 'needSubscription' ? { title: t('choosePlan'), text: t(key) } : { title: t(`${key}Title`), text: t(`${key}Text`) };
             // The period may end today, so a visitor who cannot use the function is told the other way.
             if (/^\/fortryd\b/.test(req.url)) text.text += ` ${t('withdrawByMail')}`;
-            reply(res, known ? error.status : 500, views.message(lang, text));
+            reply(res, known ? error.status : 500, views.message(lang, text), headersFor(key));
+        } finally {
+            leave();
         }
     }
 
     async function maintain() {
+        writer.writeCounts?.();
         logins.logMails();
         logins.clean();
         db.prepare('DELETE FROM reports WHERE handled_at <= ?').run(now() - REPORT_KEEP_MS);

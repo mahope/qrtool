@@ -52,8 +52,9 @@ const WRONG = [400, 'login_wrong'];
 async function start(t, env = TEST) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qrtool-closed-'));
     const databases = [];
+    const closeAll = () => { for (const db of databases) if (db.isOpen) db.close(); };
     t.after(() => {
-        for (const db of databases) db.close();
+        closeAll();
         fs.rmSync(dir, { recursive: true, force: true });
     });
     async function run(settings, time) {
@@ -61,6 +62,7 @@ async function start(t, env = TEST) {
         databases.push(s.db);
         if (time) s.time = time;
         s.g = g;
+        s.closeAll = closeAll;
         s.again = other => run(other, s.time);
         return s;
     }
@@ -292,7 +294,7 @@ test('closed test: a new password ends the owner\'s other codes, and whoever ask
 
 test('closed test: server.js uses the Google client of the test', async t => {
     const s = await start(t);
-    s.db.exec('PRAGMA wal_checkpoint');
+    s.closeAll(); // the service must have it alone
     const mailDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qrtool-closed-mail-'));
     t.after(() => fs.rmSync(mailDir, { recursive: true, force: true }));
     const probe = net.createServer().listen(0, '127.0.0.1');

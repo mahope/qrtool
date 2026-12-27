@@ -230,18 +230,26 @@ function compact(db) {
     return emptyLog(db);
 }
 
+// Added to the version in the file by editions with one-writer.js. An older one refuses a version above its own when it
+// starts, so none can start again, whatever Dokploy is set to. Nothing in the database is changed: 1008 is version 8.
+const MARK = 1000;
+const written = db => db.prepare('PRAGMA user_version').get().user_version;
+const isMarked = db => written(db) > MARK;
+const versionOf = db => written(db) - (isMarked(db) ? MARK : 0);
+const setVersion = (db, version, marked = isMarked(db)) => db.exec(`PRAGMA user_version = ${version + (marked ? MARK : 0)}`);
+
 function openDatabase(file) {
     const db = new DatabaseSync(file);
     // The admin CLI opens the same file while the service runs. Without secure_delete a
     // deleted email stays in the file, and in every backup, until its place is used again.
     db.exec(`PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_timeout = ${BUSY_MS}; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;`);
     transaction(db, () => {
-        const { user_version: version } = db.prepare('PRAGMA user_version').get();
+        const version = versionOf(db);
         if (version > MIGRATIONS.length) throw new Error(`Database is at version ${version}, newer than this code`);
         for (const sql of MIGRATIONS.slice(version)) db.exec(sql);
-        db.exec(`PRAGMA user_version = ${MIGRATIONS.length}`);
+        setVersion(db, MIGRATIONS.length);
     });
     return db;
 }
 
-module.exports = { MIGRATIONS, compact, emptyLog, openDatabase, transaction, withoutSync };
+module.exports = { MIGRATIONS, compact, emptyLog, isMarked, openDatabase, setVersion, transaction, versionOf, withoutSync };
