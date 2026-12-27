@@ -10,7 +10,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
-const { examine, reasonOf, versionOf } = require('./database-files');
+const { NIGHT, examine, isNight, needRoomToMigrate, reasonOf, versionOf } = require('./database-files');
 const { MIGRATIONS, openDatabase } = require('./db');
 
 const REHEARSAL_MS = 60 * 1000;
@@ -47,9 +47,9 @@ function rehearse(file, print) {
     print(`the database is ${fs.statSync(file).size} bytes and the disk has ${bavail * bsize} free`);
     const db = new DatabaseSync(file, { readOnly: true });
     try {
-        examine(db);
-        // The migration itself needs three times the size, and here the trial takes up one more.
-        if (bavail * bsize < 4 * fs.statSync(file).size) throw new Error('the disk needs room for four times the database');
+        examine(db); // VACUUM INTO builds the indexes again, so the trial copy can be sound when the database is not
+        // What the migration asks for, and the trial copy beside it.
+        needRoomToMigrate(file, fs.statSync(file).size);
         db.prepare('VACUUM INTO ?').run(trial);
     } finally {
         db.close();
@@ -74,10 +74,14 @@ if (require.main === module) {
 }
 
 // Logs one line that ends the matter: PASSED or NOT PASSED. Returns a promise for the tests; the service does not wait.
-function rehearseNext({ db, log, limitMs = REHEARSAL_MS }) {
+function rehearseNext({ db, log, now = Date.now, limitMs = REHEARSAL_MS }) {
     const file = db.location();
     if (!file || versionOf(db) > MIGRATIONS.length) return Promise.resolve();
     const next = MIGRATIONS.length + 1;
+    if (isNight(now())) {
+        log(`database: rehearsal of version ${next}: NOT HELD ${NIGHT}. Restart the service after 06:00`);
+        return Promise.resolve();
+    }
     const started = performance.now();
     return new Promise(resolve => {
         execFile(process.execPath, [__filename, file], { env: {}, timeout: limitMs, killSignal: 'SIGKILL' }, (error, stdout) => {
@@ -95,4 +99,4 @@ function rehearseNext({ db, log, limitMs = REHEARSAL_MS }) {
     });
 }
 
-module.exports = { NEXT, rehearseNext };
+module.exports = { NEXT, rehearse, rehearseNext };

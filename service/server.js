@@ -75,7 +75,7 @@ server.listen(config.port, () => {
     log(`listening on ${config.port}, Stripe ${config.stripe.live ? 'live' : 'test'} mode, purchases in the app ${store ? `on${config.revenuecat.sandbox ? ' with sandbox' : ''}` : 'off'}`);
     // Once the service answers, so that nothing waits for it.
     setImmediate(() => countDoubles({ file: config.databasePath, store: Boolean(store), now, log }));
-    rehearseNext({ db, log });
+    rehearseNext({ db, log, now });
 });
 const timer = setInterval(maintain, MAINTENANCE_MS);
 maintain();

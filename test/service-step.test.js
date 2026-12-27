@@ -13,10 +13,11 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
+require('./helpers/clock');
 const { ENV, startService } = require('./helpers/service');
 const { run } = require('../service/admin');
 const { MIGRATIONS, openDatabase } = require('../service/db');
-const { NEXT: MIGRATION_9, rehearseNext } = require('../service/next-migration');
+const { NEXT: MIGRATION_9, rehearse, rehearseNext } = require('../service/next-migration');
 const { createSafety } = require('../service/safety');
 
 const DAY = 86400 * 1000;
@@ -320,6 +321,42 @@ test('rehearsal: what would be refused is said, and the service and its database
     assert.deepEqual(s.others(), []);
 });
 
+test('rehearsal: an index that does not fit its table is found, though the trial copy gets a sound one', async t => {
+    const s = inUse(t);
+    // A row written while SQLite did not know of the index.
+    const db = new DatabaseSync(s.file);
+    db.enableDefensive(false);
+    const index = db.prepare("SELECT * FROM sqlite_schema WHERE name = 'codes_account'").get();
+    db.exec("PRAGMA writable_schema = ON; DELETE FROM sqlite_schema WHERE name = 'codes_account'; PRAGMA writable_schema = RESET");
+    db.exec("INSERT INTO codes (slug, account_id, name, target, created_at, updated_at) VALUES ('hidden', 1, 'x', 'https://example.com/', 1, 1); PRAGMA writable_schema = ON");
+    db.prepare('INSERT INTO sqlite_schema (type, name, tbl_name, rootpage, sql) VALUES (?, ?, ?, ?, ?)').run(index.type, index.name, index.tbl_name, index.rootpage, index.sql);
+    db.close();
+    assert.equal(await s.rehearse(), false);
+    assert.match(s.lines.join('\n'), /refused: the integrity check failed[^]*NOT PASSED/);
+    assert.deepEqual(s.others(), []);
+});
+
+test('rehearsal: it asks for the room the migration asks for, and for its own copy', t => {
+    const s = inUse(t);
+    s.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    const { size } = fs.statSync(s.file);
+    const { statfsSync } = fs;
+    t.after(() => { fs.statfsSync = statfsSync; });
+    // One byte too few. Three times the size and 16 MB is what copyDatabase() in the next edition needs.
+    fs.statfsSync = () => ({ bavail: 4 * size + 16 * 1024 * 1024 - 1, bsize: 1 });
+    assert.throws(() => rehearse(s.file, () => {}), /^Error: the disk has \d+ bytes free and \d+ are needed/);
+    assert.deepEqual(s.others(), [], 'and nothing is copied first');
+});
+
+test('rehearsal: none at night, when its copy could end in the backup', async t => {
+    const s = inUse(t, 1);
+    for (const at of ['2026-12-28T01:00:00Z', '2026-12-28T02:35:00Z', '2026-07-01T00:00:00Z', '2026-07-01T03:35:00Z']) {
+        await s.rehearse({ now: () => Date.parse(at) });
+        assert.deepEqual(s.lines.splice(0), ['database: rehearsal of version 9: NOT HELD between 02:00 and 06:00 in Copenhagen, when the backups are taken. Restart the service after 06:00']);
+    }
+    assert.equal(await s.rehearse({ now: () => Date.parse('2026-12-28T05:00:00Z') }), true);
+});
+
 test('rehearsal: scans are written while it runs, and it runs while another process writes', async t => {
     const s = inUse(t, 20_000);
     let slowest = 0;
@@ -350,7 +387,7 @@ test('rehearsal: none at version 9, where there is nothing more to come', async 
 test('the service itself: it answers, rehearses and is still at version 8', { timeout: 60_000 }, async t => {
     const s = inUse(t);
     s.db.exec("INSERT INTO codes (slug, account_id, name, target, created_at, updated_at) VALUES ('aaaaaaa', 1, 'x', 'https://example.com/a', 1, 1)");
-    const child = spawn(process.execPath, ['service/server.js'], { cwd: path.join(__dirname, '..'), env: { PATH: process.env.PATH, ...ENV, WEB_RISK_API_KEY: '', DATABASE_PATH: s.file, PORT: '39418' } });
+    const child = spawn(process.execPath, ['-r', './test/helpers/clock.js', 'service/server.js'], { cwd: path.join(__dirname, '..'), env: { PATH: process.env.PATH, ...ENV, WEB_RISK_API_KEY: '', DATABASE_PATH: s.file, PORT: '39418' } });
     t.after(() => child.kill('SIGKILL'));
     let text = '';
     child.stderr.on('data', data => { text += data; });

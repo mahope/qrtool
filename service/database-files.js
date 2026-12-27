@@ -21,6 +21,8 @@ const HOUR = 60 * 60 * 1000;
 // How far ahead the time in RESTORE_DATABASE_COPY may be. It ends the matter when a refusal cannot be written down.
 const AHEAD_MS = 2 * HOUR;
 const MOST_COPIES = 3;
+// Nobody needs longer to make one: a migration is stopped after 25 seconds and a rehearsal after 60.
+const MAKING_MS = 5 * 60 * 1000;
 const SPARE_BYTES = 16 * 1024 * 1024;
 const BUSY_MS = 5000;
 const SIDES = ['-wal', '-shm', '-journal'];
@@ -33,7 +35,12 @@ const ASIDE = /^\.aside-(?<stamp>\d{8}T\d{6}Z)$/;
 // The night a time belongs to: a new one begins at 02:30 in Copenhagen. The service cleans up every 10 minutes, so
 // that is done before `compact` at 03:20 and the backup at 03:35.
 const COPENHAGEN = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Copenhagen', dateStyle: 'short', timeStyle: 'medium' });
-const nightOf = ms => Math.floor((Date.parse(`${COPENHAGEN.format(ms).replace(' ', 'T')}Z`) - 2.5 * HOUR) / (24 * HOUR));
+const localOf = ms => Date.parse(`${COPENHAGEN.format(ms).replace(' ', 'T')}Z`);
+// No copy is made and nothing is restored then: it would be in the backup of the volume, which is kept for 30 days. It
+// has room for 03:35 in UTC too, which is 04:35 or 05:35 in Copenhagen.
+const isNight = ms => [2, 3, 4, 5].includes(new Date(localOf(ms)).getUTCHours());
+const NIGHT = 'between 02:00 and 06:00 in Copenhagen, when the backups are taken';
+const nightOf = ms => Math.floor((localOf(ms) - 2.5 * HOUR) / (24 * HOUR));
 
 const isBusy = error => [5, 6].includes(error.errcode & 255);
 // SQLite's own message can name a table; the general one for the number cannot name anything else either.
@@ -78,6 +85,9 @@ function needRoom(file, bytes) {
     if (bavail * bsize < needed) throw new Error(`the disk has ${bavail * bsize} bytes free and ${needed} are needed`);
 }
 
+// The copy, and a migration that rewrites everything. extra: what the caller needs beside that.
+const needRoomToMigrate = (file, extra = 0) => needRoom(file, 3 * fs.statSync(file).size + extra);
+
 const versionOf = db => db.prepare('PRAGMA user_version').get().user_version;
 
 // Reads the whole database. Throws when it is damaged.
@@ -111,8 +121,7 @@ function examineFile(file) {
 // process can change anything between the copy and the migration, or make a copy at the same time.
 // VACUUM INTO takes nothing deleted along, and it reads what is still in the log (-wal).
 function copyDatabase(file, before, now) {
-    const { size } = fs.statSync(file);
-    needRoom(file, 3 * size); // the copy, and a migration that rewrites everything
+    needRoomToMigrate(file);
     const partial = `${file}.partial`;
     remove(partial); // from a process that was killed
     try {
@@ -305,6 +314,7 @@ function claimDatabase(file, { restore = null, runsOn = [], log = () => {}, now 
     else if (copy && refusedOf(file).includes(restore)) log(`database: NOT restored, this value was refused before and is not tried again. ${REMOVE}`);
     else if (copy && until <= now) log(`database: NOT restored, the time in RESTORE_DATABASE_COPY has passed. ${REMOVE}`);
     else if (copy && until > now + AHEAD_MS) refuse('the time in RESTORE_DATABASE_COPY is more than 2 hours ahead');
+    else if (copy && isNight(now)) refuse(`nothing is restored ${NIGHT}`);
     else wanted = Boolean(copy);
     if (unfinished(file) || wanted) {
         // This start stops. The system starts the service again, so the restore happens as soon as the other process is
@@ -355,8 +365,8 @@ function cleanFiles(db, { now, night = false }) {
     for (const name of fs.readdirSync(path.dirname(file)).filter(one => ['.partial', '.restoring', '.trial'].some(part => one.startsWith(base + part)))) {
         const left = path.join(path.dirname(file), name);
         const { mtimeMs } = fs.statSync(left, { throwIfNoEntry: false }) ?? {};
-        if (mtimeMs && old(mtimeMs) && now - mtimeMs > HOUR) fs.rmSync(left, { force: true });
+        if (mtimeMs && old(mtimeMs) && now - mtimeMs > MAKING_MS) fs.rmSync(left, { force: true });
     }
 }
 
-module.exports = { claimDatabase, cleanFiles, copyDatabase, examine, listFiles, reasonOf, remove, versionOf };
+module.exports = { NIGHT, claimDatabase, cleanFiles, copyDatabase, examine, isNight, listFiles, needRoomToMigrate, reasonOf, remove, versionOf };

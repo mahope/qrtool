@@ -6,6 +6,7 @@
 // Run by service-migration, service-restore and service-step: node test/helpers/cut.js <kill|fail|full|slow|wait> <step> <file> [value of RESTORE_DATABASE_COPY]
 // With `wait` nothing is cut off, and the process stays until its input ends.
 if (require.main === module && process.argv.length > 2) { // `node --test` starts every file in this folder
+    require('./clock');
     const fs = require('node:fs');
     const { DatabaseSync } = require('node:sqlite');
     const [, , way, at, file, restore] = process.argv;
