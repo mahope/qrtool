@@ -437,6 +437,18 @@ behavior it can tie a purchase to the wrong id for good. `DEPLOYMENT.md` has the
   other direction, the API answers `canSubscribe: false`, but the service cannot stop a purchase in a store. The app
   must therefore call `POST /account/refresh` right before it opens the store's purchase, and only go on when that answers `canSubscribe: true`,
   and call it again right after the purchase: that closes a payment page left open on the site.
+- **What the refresh asks Stripe.** The webhook about a payment on the site can be late. So when the account has a customer at Stripe,
+  and no subscription or free access that is known here, the refresh asks Stripe the same as before a new payment page
+  (see [One subscription per account](#subscriptions)): it closes our open pages, so none of them can be paid afterwards, and looks for a
+  finished page and a subscription.
+  - A subscription that runs is stored and gives access at once. The webhook then changes nothing, and still sends the receipt.
+  - A finished page without a subscription: `canSubscribe: false` with `subscription: null`. The app must not sell, and can ask again.
+  - Stripe does not answer, or refuses the key a permission: `canSubscribe` is false only for an account that opened a payment page
+    within the last 24 hours, because only that one can have a payment we have not heard of. Everybody else can buy. The log says
+    `Stripe not asked about a payment on the site: ...`, or the line about a permission.
+  - RevenueCat and Stripe together get 12 seconds from the request until Stripe is given up, the wait in the queue included,
+    because the app stops waiting after 15. If RevenueCat itself is slower, or the queue is, the app gets no answer in time and does not sell.
+  - `GET /account` asks nobody. An app that only calls that before a purchase, as 0.1.5 did, can still sell in the gap.
 - **Lost events.** RevenueCat stops trying after about 80 minutes. Every 10 minutes the service therefore reads
   accounts whose event failed and subscriptions whose period has ended, and every running subscription once a
   day. A mail about an ended subscription that could not be sent is logged and tried again then too. During an
@@ -493,7 +505,7 @@ the RevenueCat settings, but then `canSubscribe` is false and `/account/refresh`
 | `GET /account` | | `{email, lang, appUserId, maxCodes, subscription, canManagePayment, canSubscribe, deletion, logins}` |
 | `DELETE /account/logins/{password\|google\|apple}` | | the account, without that way to log in; logs out every other phone and browser |
 | `PATCH /account` | `{lang}` | the account |
-| `POST /account/refresh` | | the account, read again from RevenueCat; call it after a purchase or restore |
+| `POST /account/refresh` | | the account, read again from RevenueCat, and from Stripe when a payment on the site can be under way; call it right before a purchase, and after a purchase or restore. 30 an hour |
 | `POST /account/manage` | | `{url}`: a short-lived link to the account's own customer portal at Stripe |
 | `DELETE /account?confirm=1` | | 204 |
 | `GET /codes` | | `{codes: [code]}` |

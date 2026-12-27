@@ -55,7 +55,8 @@ function createApi({ config, billing, safety, accounts, logins, ways, identities
 
     // -------------------------------------------------------------- answers
 
-    function accountJson(account) {
+    // paying: a payment on the site can be under way, so another purchase could be one too many.
+    function accountJson(account, { paying = false } = {}) {
         const t = translator(account.lang);
         const sub = billing.subscriptionOf(account.id) || billing.unfinishedIn(account.id, 'stripe') || billing.unfinishedIn(account.id, 'store');
         const free = billing.isFree(account.id);
@@ -82,7 +83,7 @@ function createApi({ config, billing, safety, accounts, logins, ways, identities
             canManagePayment: Boolean(account.stripe_customer_id),
             logins: logins.waysIn(account.id),
             // False also when a purchase could not be registered here.
-            canSubscribe: Boolean(config.revenuecat) && !sub && !free,
+            canSubscribe: Boolean(config.revenuecat) && !sub && !free && !paying,
             deletion: {
                 allowed: !blocker, code: blocker && codeOf(blocker),
                 message: lost ? t('deleteStoreLeft', { store: storeName(lost), date: dateText(lost.ends_at, account.lang) }) : blocker && t(blocker)
@@ -225,12 +226,12 @@ function createApi({ config, billing, safety, accounts, logins, ways, identities
         return done(res);
     }
 
-    // Right after a purchase the webhook can be a minute away, so the app asks for this.
+    // Right before a purchase, and right after it, when the webhook can be a minute away.
     async function refresh(account, req, res) {
         if (!config.revenuecat) throw new HttpError(404, 'notFound');
         if (!limiter.take(`refresh:${account.id}`, 30)) throw new HttpError(429, 'tooMany');
-        await billing.refreshStore(account.id);
-        return json(res, 200, accountJson(account));
+        const paying = await billing.refresh(account.id);
+        return json(res, 200, accountJson(account, { paying }));
     }
 
     // For a subscription bought on the site: the app opens the portal without a login

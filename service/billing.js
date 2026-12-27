@@ -21,7 +21,8 @@ const STARTED = ['INITIAL_PURCHASE', 'RENEWAL', 'UNCANCELLATION'];
 
 // store is the RevenueCat client, or null when purchases in the app are switched off.
 // checkMs is for everything Stripe is asked before a new payment page, together: others wait in the queue.
-function createBilling({ db, stripe, store = null, config, send, log, now, checkMs = 10 * 1000 }) {
+// answerMs is for a refresh, from the request until Stripe is given up: the app only waits 15 seconds for an answer.
+function createBilling({ db, stripe, store = null, config, send, log, now, checkMs = 10 * 1000, answerMs = 12 * 1000 }) {
     const CURRENT = currentAt('?2', store);
     const live = db.prepare(`SELECT * FROM subscriptions WHERE account_id = ?1 AND status IN ${LIVE}
         AND ${CURRENT} AND (?3 IS NULL OR source = ?3) ORDER BY ends_at DESC LIMIT 1`);
@@ -122,8 +123,9 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
     // could not be closed. Any other error is thrown: it never means that there is nothing.
     // Before a sale (selling) a 403 is passed over, and only that: the key lacks a permission until a person mends
     // it, and that must not close the shop. The other errors pass by themselves, or stop the new page too.
-    async function lookUp(customer, { every = false, selling = false } = {}) {
-        const signal = AbortSignal.timeout(checkMs);
+    // sure: false when one was.
+    async function lookUp(customer, { every = false, selling = false, ms = checkMs } = {}) {
+        const signal = AbortSignal.timeout(ms);
         const lacking = new Set();
         const ask = async (name, call) => {
             try {
@@ -147,7 +149,7 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
             // Without the list, only a page that has no subscription at all is known to wait for one.
             const waits = page => (subs ? !subs.some(sub => sub.id === page.subscription) : !page.subscription);
             const pending = finished.find(page => isOurs(page) && waits(page))?.id || null;
-            return { subs: subs || [], pending, unclosed };
+            return { subs: subs || [], pending, unclosed, sure: !lacking.size };
         } finally {
             if (lacking.size) log(`STRIPE KEY LACKS A PERMISSION (${[...lacking].join(', ')}): a second subscription cannot be prevented`);
         }
@@ -155,9 +157,10 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
 
     const notePending = page => log(`payment page ${page} is finished but its subscription is not there yet: the customer was asked to wait`);
 
-    // 'existing' when the customer has a subscription, 'pending' when one is on its way, else null.
-    async function purchaseOf(accountId, customer) {
-        const { subs, pending, unclosed } = await lookUp(customer, { selling: true });
+    // found: 'existing' when the customer has a subscription, 'pending' when one is on its way, else null. sure: whether
+    // Stripe answered everything.
+    async function purchaseOf(accountId, customer, { ms } = {}) {
+        const { subs, pending, unclosed, sure } = await lookUp(customer, { selling: true, ms });
         let found = false;
         for (const sub of subs) {
             const known = isKnown.get(sub.id, accountId);
@@ -167,13 +170,31 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
             if (unfinished || known) saveSubscription(accountId, sub);
             found ||= Boolean(unfinished);
         }
-        if (found) return 'existing';
+        if (found) return { found: 'existing', sure };
         if (pending) {
             notePending(pending);
-            return 'pending';
+            return { found: 'pending', sure };
         }
         if (unclosed) throw unclosed;
-        return null;
+        return { found: null, sure };
+    }
+
+    // For the app, before and after a purchase in a store: reads the account anew at RevenueCat and Stripe. Returns
+    // whether a payment on the site can be under way, so that nothing may be bought in the store now.
+    async function refresh(accountId, started) {
+        await syncStore(accountId);
+        const customer = byId.get(accountId)?.stripe_customer_id;
+        // With one that is known, or free access, nothing is sold anyway, and the events tell about what changes.
+        if (!customer || isFree(accountId) || ['stripe', 'store'].some(source => unfinishedIn(accountId, source))) return false;
+        try {
+            const { found, sure } = await purchaseOf(accountId, customer, { ms: Math.max(0, Math.ceil(started + answerMs - performance.now())) });
+            if (sure) return found === 'pending';
+        } catch (error) {
+            log(`Stripe not asked about a payment on the site: ${error.message}`);
+        }
+        // Not known. Only somebody who has opened a payment page within a day can have a payment that we have not heard
+        // of, the same day as in lookUp. Everybody else can buy.
+        return byId.get(accountId)?.start_requested_at > now() - 24 * HOUR;
     }
 
     // The url of the new page. Or found, 'existing' or 'pending', and the customer: then there is no new page. Null when the account was deleted or
@@ -187,7 +208,7 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
         if (unfinishedIn(accountId, 'store') || isFree(accountId)) return null;
         let customer = account.stripe_customer_id;
         if (customer) {
-            const found = await purchaseOf(accountId, customer);
+            const { found } = await purchaseOf(accountId, customer);
             if (found) return { found, customer };
         } else {
             // The key makes two quick clicks end up with the same customer.
@@ -499,7 +520,10 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
     return {
         settled: () => Promise.all(background), // when customers at Stripe are deleted or kept, and left pages closed
         deleteBlocker, handleStoreEvent, hasAccess, isFree, liveIn, maxCodesOf, noteRefusal, paidPeriodLost, portalUrl, problem, refreshStores, setFree, subscriptionOf, unfinishedIn,
-        refreshStore: accountId => inTurn(() => syncStore(accountId)),
+        refresh: accountId => {
+            const started = performance.now();
+            return inTurn(() => refresh(accountId, started));
+        },
         checkout: (accountId, plan) => inTurn(() => startCheckout(accountId, plan)),
         closeAccount: (account, remove) => inTurn(() => closeAccount(account, remove)),
         handleEvent: event => inTurn(() => process(event))
