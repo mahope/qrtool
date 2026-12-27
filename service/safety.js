@@ -158,6 +158,7 @@ function createSafety({ db, webRisk, log, now }) {
         if (refused(code.target)) return 'warning';
         const given = warningsOf(db, code.id).filter(row => row.state_by === code.state_by);
         const here = row => samePage(row.target, code.target);
+        if (code.state_reason === 'BLOCKLIST' && !remembers(db)) return 'warning';
         if (code.state_by !== 'admin') return given.some(row => row.state_reason === 'BLOCKLIST' && code.state_reason === 'BLOCKLIST' && here(row)) ? 'warning' : null;
         if (given.some(here) || !remembers(db)) return 'warning';
         return given.some(row => sameHost(row.target, code.target)) ? 'sameHost' : 'moved';

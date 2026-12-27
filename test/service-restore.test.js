@@ -11,7 +11,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
-const { claimDatabase, cleanFiles, copyDatabase, examine, listFiles } = require('../service/database-files');
+require('./helpers/clock');
+const { claimDatabase, cleanFiles, copyDatabase, examine, isNight, listFiles } = require('../service/database-files');
 const { MIGRATIONS, RUNS_ON, openDatabase, transaction } = require('../service/db');
 
 const HOUR = 3600 * 1000;
@@ -146,7 +147,7 @@ test('restore: the time in the variable must be near, and nothing happens when i
     const { file, copy } = setUp(folder(t));
     for (const [restore, why] of [
         [copy, /is not the name of a copy and a time/], [`${copy}@`, /is not the name/], [`${copy}@2026-13-45T10:00Z`, /is not the name/],
-        [`${copy}@${new Date().toISOString().slice(0, 16)}`, /is not the name/],
+        [`${copy}@${new Date(Date.now()).toISOString().slice(0, 16)}`, /is not the name/],
         [until(copy, -60_000), /the time in RESTORE_DATABASE_COPY has passed/],
         [until(copy, 3 * HOUR), /more than 2 hours ahead/]
     ]) {
@@ -315,6 +316,39 @@ function filesLeft(dir, { at, night }) {
     return files(file, '').filter(name => /copy$|aside/.test(name)).length;
 }
 
+// Clean-up at 02:30, compact at 03:20 and the backup of the volume at 03:35, in Copenhagen or, if the server's clock is meant, in UTC.
+test('night: from 02:00 to 06:00 in Copenhagen, winter and summer, and when the clocks change', () => {
+    for (const [from, to] of [
+        [Date.UTC(2026, 11, 28, 1), Date.UTC(2026, 11, 28, 5)], [Date.UTC(2026, 6, 1, 0), Date.UTC(2026, 6, 1, 4)],
+        [Date.UTC(2027, 2, 28, 1), Date.UTC(2027, 2, 28, 4)], // 02:00 is skipped
+        [Date.UTC(2026, 9, 25, 0), Date.UTC(2026, 9, 25, 5)] // 02:00 comes twice
+    ]) {
+        for (let at = from - 12 * HOUR; at < from + 12 * HOUR; at += 60_000) assert.equal(isNight(at), at >= from && at < to, new Date(at).toISOString());
+        for (const hour of [new Date(from).setUTCHours(3, 20), new Date(from).setUTCHours(3, 35)]) assert.ok(isNight(hour));
+    }
+});
+
+test('night: a restore is refused, says why, and is not done by a start in the morning', t => {
+    const night = Date.UTC(2026, 11, 29, 2, 25);
+    const { file, copy } = setUp(folder(t), night - 3 * HOUR);
+    const restore = until(copy, 2 * HOUR, night);
+    assert.match(start(file, copy, { restore, now: night }), /NOT restored, nothing is restored between 02:00 and 06:00 in Copenhagen, when the backups are taken/);
+    assert.equal(read(file).accounts, '1,3');
+    assert.deepEqual([...files(file, '.aside-'), ...files(file, '.restoring')], []);
+    assert.match(start(file, copy, { restore, now: Date.UTC(2026, 11, 29, 5, 1) }), /was refused before|has passed/);
+    assert.equal(read(file).accounts, '1,3');
+});
+
+test('night: a restore that has begun is finished also then', t => {
+    const { file, copy } = setUp(folder(t));
+    for (let at = 1; ; at++) {
+        assert.equal(cut('kill', at, file, until(copy)).signal, 'SIGKILL');
+        if (files(file, '.begun').some(name => name.endsWith('.begun'))) break;
+    }
+    assert.match(start(file, null, { now: Date.UTC(2026, 11, 29, 2, 25) }), /finished a restore that was cut off/);
+    assert.equal(read(file).accounts, '1,2');
+});
+
 test('files: the copy and the database set aside are gone before the backup of the night, also when compact fails', t => {
     for (const [at, night, left] of [
         [NOON + HOUR, false, 3],
@@ -384,10 +418,13 @@ test('files: what a killed process left is deleted at night, but not one that is
     const db = openDatabase(file);
     t.after(() => db.close());
     const left = ['partial', 'restoring', 'trial'].map(name => `${file}.${name}`);
-    for (const name of left) fs.writeFileSync(name, 'x');
-    cleanFiles(db, { now: Date.now(), night: true });
+    for (const name of left) {
+        fs.writeFileSync(name, 'x');
+        fs.utimesSync(name, Date.now() / 1000, Date.now() / 1000);
+    }
+    cleanFiles(db, { now: Date.now() + 60_000, night: true });
     assert.ok(left.every(name => fs.existsSync(name)));
-    cleanFiles(db, { now: Date.now() + 2 * HOUR, night: true });
+    cleanFiles(db, { now: Date.now() + 6 * 60_000, night: true }); // the migration and the rehearsal end within a minute
     assert.ok(left.every(name => !fs.existsSync(name)));
 });
 

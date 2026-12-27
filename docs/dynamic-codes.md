@@ -362,6 +362,8 @@ Whatever fails, the database stays at the version it had, and the copy of that t
   at 03:20, whichever comes first. The one set aside used to stay for a week with the deleted accounts taken out, but a single code deleted since, or an account made again after the restore, stayed in it.
 
 What is lost in a restore, and what to compare with Stripe and RevenueCat, is in [DEPLOYMENT.md](../DEPLOYMENT.md).
+- **The night.** Between 02:00 and 06:00 in Copenhagen nothing is migrated, rehearsed or restored (`isNight` in `database-files.js`), not even by a restart nobody asked for: a copy from then could reach the backup.
+  The service goes on at the old version and migrates at the next start after 06:00. A restore that has begun is still finished. What a killed process left half made is deleted when it is 5 minutes old.
 
 ### Customers at Stripe
 

@@ -451,7 +451,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
     }
 
     const notMigrated = () => (versionOf(db) < MIGRATIONS.length
-        ? `the database is still at version ${versionOf(db)}: the log says why at the start, deploy the edition from before this one` : null);
+        ? `database: still at version ${versionOf(db)}, everything else works unless it says so here. The log says why at the start` : null);
     // Apart from /health, which restarts the container when it fails: these are for a person to look at.
     const healthOf = part => (req, res) => {
         const problem = part.problem();

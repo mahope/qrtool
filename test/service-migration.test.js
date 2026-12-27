@@ -10,9 +10,10 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
+require('./helpers/clock');
 const { claimDatabase } = require('../service/database-files');
 const { MIGRATIONS, RUNS_ON, openDatabase } = require('../service/db');
-const { ENV } = require('./helpers/service');
+const { ENV, startService } = require('./helpers/service');
 
 const CUT = path.join(__dirname, 'helpers/cut.js');
 const NEW = MIGRATIONS.length;
@@ -201,9 +202,11 @@ test('migration: one that hangs is killed, and the database is as it was', t => 
         assert.match(stderr, /migration stopped after 0\.7 seconds, the database is as it was/);
         assert.deepEqual(dump(file), before, step);
         // Not again at once, or the service would never answer.
-        assert.throws(() => openDatabase(file), /it hung less than an hour ago/);
         const hung = `${file}.hung`;
-        fs.utimesSync(hung, new Date(), new Date(Date.now() - 3601e3));
+        const madeAt = ms => fs.utimesSync(hung, ms / 1000, ms / 1000);
+        madeAt(Date.now());
+        assert.throws(() => openDatabase(file), /it hung less than an hour ago/);
+        madeAt(Date.now() - 3601e3);
         openDatabase(file).close();
         assert.ok(!fs.existsSync(hung));
     }
@@ -287,7 +290,7 @@ const SERVICE_ENV = file => ({ PATH: process.env.PATH, ...ENV, WEB_RISK_API_KEY:
 const ROOT = path.join(__dirname, '..');
 const URL_ = 'http://127.0.0.1:39417';
 function serve(t, file, env = {}) {
-    const child = spawn(process.execPath, ['service/server.js'], { cwd: ROOT, env: { ...SERVICE_ENV(file), ...env } });
+    const child = spawn(process.execPath, ['-r', './test/helpers/clock.js', 'service/server.js'], { cwd: ROOT, env: { ...SERVICE_ENV(file), ...env } });
     child.text = '';
     child.stderr.on('data', data => { child.text += data; });
     t.after(() => child.kill('SIGKILL'));
@@ -299,6 +302,24 @@ function serve(t, file, env = {}) {
     return child;
 }
 const admin = (file, ...args) => spawnSync(process.execPath, ['service/admin.js', ...args], { cwd: ROOT, env: SERVICE_ENV(file), encoding: 'utf8' });
+
+test('at version 8 our own warnings are shown as by the edition from before, and Google is only asked about its own', async t => {
+    const s = await startService(t);
+    s.db.exec('DROP TRIGGER warning_given; DROP TABLE warnings; PRAGMA user_version = 8');
+    const { id, slug } = await s.createCode(await s.subscriber(), 'https://shop.example.net/');
+    const page = async (by, reason) => {
+        s.db.prepare("UPDATE codes SET state = 'flagged', state_by = ?, state_reason = ? WHERE id = ?").run(by, reason, id);
+        const { status, location, text } = await s.request(`/k/${slug}?lang=en`);
+        return location ?? [status, /Google/.test(text)];
+    };
+    // The domain is not on the list any more, and Google finds the address clean.
+    assert.deepEqual(await page('auto', 'BLOCKLIST'), [200, false]);
+    assert.deepEqual(await page('admin', 'x'), [200, false]);
+    assert.equal(await page('auto', 'MALWARE'), 'https://shop.example.net/');
+    s.threats.set('https://shop.example.net/', 'MALWARE');
+    assert.deepEqual(await page('auto', 'BLOCKLIST'), [200, false]);
+    assert.deepEqual(await page('auto', 'MALWARE'), [200, true]);
+});
 
 test('the service itself: it migrates, says so and which copy there is, and answers', { timeout: 60_000 }, async t => {
     const file = older(folder(t));
@@ -314,6 +335,7 @@ test('the service itself: when the migration is refused it goes on at the versio
     fs.writeFileSync(damaged, fs.readFileSync(damaged).fill(0xff, 4096 * 40, 4096 * 41));
     const hung = older(folder(t));
     fs.writeFileSync(`${hung}.hung`, '');
+    fs.utimesSync(`${hung}.hung`, Date.now() / 1000, Date.now() / 1000);
     for (const [file, why] of [[damaged, /as it was: /], [hung, /it hung less than an hour ago/]]) {
         const add = new DatabaseSync(file);
         add.exec("INSERT INTO codes (slug, account_id, name, target, created_at, updated_at) VALUES ('aaaaaaa', 1, 'x', 'https://example.com/a', 1, 1)");
@@ -321,13 +343,14 @@ test('the service itself: when the migration is refused it goes on at the versio
         const child = serve(t, file);
         await child.listening();
         assert.match(child.text, why);
-        assert.match(child.text, new RegExp(`The service goes on at version ${OLD}, and nothing is lost. Deploy the edition from before this one`));
+        assert.match(child.text, new RegExp(`The service goes on at version ${OLD}, and nothing was changed\\. Deploy the edition from before this one`));
+        assert.doesNotMatch(child.text, /nothing is lost/);
         const scan = await fetch(`${URL_}/k/aaaaaaa`, { redirect: 'manual' });
         assert.deepEqual([scan.status, scan.headers.get('location')], [302, 'https://example.com/a']);
         assert.equal((await fetch(`${URL_}/health`)).status, 200, 'or the container would be restarted');
         const alarm = await fetch(`${URL_}/health/withdrawals`);
         assert.equal(alarm.status, 503);
-        assert.match(await alarm.text(), new RegExp(`still at version ${OLD}`));
+        assert.match(await alarm.text(), new RegExp(`^database: still at version ${OLD}, everything else works unless`));
         // The CLI works too and leaves the migration to the service.
         const flagged = admin(file, 'show', 'aaaaaaa');
         assert.equal(flagged.status, 0, flagged.stderr);
@@ -354,4 +377,20 @@ test('the service itself: a database it cannot read at all, or a newer one, stop
     db.exec(`PRAGMA user_version = ${NEW + 1}`);
     db.close();
     assert.deepEqual(await once(serve(t, newer), 'close'), [1, null]);
+});
+
+test('the service itself: at night it stays at the version it has, and the next start in the morning migrates', { timeout: 60_000 }, async t => {
+    const file = older(folder(t));
+    for (const TEST_START of ['2026-12-28T01:00:30Z', '2026-12-28T02:35:00Z', '2026-07-01T00:00:30Z', '2026-07-01T03:35:00Z']) {
+        const child = serve(t, file, { TEST_START });
+        await child.listening();
+        assert.match(child.text, new RegExp(`not migrated between 02:00 and 06:00 in Copenhagen, when the backups are taken\\. The service goes on at version ${OLD}, and nothing was changed\\. Restart it after 06:00`));
+        assert.equal((await fetch(`${URL_}/health`)).status, 200);
+        await child.end();
+        assert.deepEqual([files(file, '.copy'), files(file, '.partial'), dump(file).version], [[], [], OLD]);
+    }
+    const morning = serve(t, file, { TEST_START: '2026-12-28T05:00:30Z' });
+    await morning.listening();
+    assert.match(morning.text, /all checks passed/);
+    await morning.end();
 });

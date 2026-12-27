@@ -239,6 +239,8 @@ Kopien ligger ved siden af databasen og hedder fx `qrtool.db.v8-20261228T080000Z
 
 **Den gamle database** flyttes til side som `qrtool.db.aside-…` og slettes kl. 02:30 samme nat. Den må ikke ligge længere: det, kunder sletter efter gendannelsen, står der stadig, og den ville komme med i nattens backup. Afstemningen har altså kun resten af dagen. Skal der bruges mere tid, skal Mads sige ja til at tage en kopi ud af serveren, og den skal slettes senest 30 dage efter gendannelsen.
 
+**Nye trykte koder kan gå tabt for altid.** Koder, der er lavet mellem migrationen og gendannelsen, findes kun i den gamle database. Den slettes kl. 02:30 samme nat, og ingen har i dag adgang til at læse den. Bliver de ikke skrevet ud og oprettet igen inden da, giver de 404 for altid, også når de er trykt. Mads skal vide det, før han siger ja til en gendannelse, og adgangen skal være på plads først.
+
 **Det går tabt** (alt fra migrationen til gendannelsen). Loggen siger, hvor mange konti, koder, abonnementer og fortrydelser der kun er i den gamle database, og hvor mange der kun er i kopien, som `accounts 2/1`:
 
 | Tabt | Følge | Det skal gøres |
@@ -294,7 +296,16 @@ En automatisk løsning, hvor enhver gammel kode accepterer en nyere database, er
 
 Databasen går fra version 8 til 9. Tjenesten begynder at gemme de adresser, en kode har fået advarsler for, så teksten om det skal være ude først. Alt kan styres med grenen, variablerne og loggen i Dokploy. Ingen ssh, ingen root og ingen Docker-kommandoer.
 
-**Før:** nattens schedule skal køre `compact` før backuppen (se "Hver nat"), ellers kommer kopien fra migrationen med i Object Storage. Udrul efter kl. 04 og før middag, så der er længst tid til at opdage en fejl, før kopien slettes kl. 02:30. Udrul aldrig mellem kl. 02 og 04.
+**Før:** nattens schedule skal køre `compact` før backuppen (se "Hver nat"), ellers kommer kopien fra migrationen med i Object Storage. Udrul efter kl. 06 og før middag, så der er længst tid til at opdage en fejl, før kopien slettes kl. 02:30.
+
+**Natten, kl. 02-06 dansk tid:** da laves der hverken migration, generalprøve eller gendannelse. En kopi fra de timer kunne komme med i nattens backup, som gemmes i 30 dage. Tjenesten holder selv reglen, også ved en tilfældig genstart, og loggen siger det:
+- Den nye udgave kører videre på version 8 (`not migrated between 02:00 and 06:00`) og migrerer først, når den startes igen efter kl. 06. Alarmen går imens.
+- Fortrinnet holder ingen generalprøve (`NOT HELD`). Genstart det efter kl. 06.
+- En gendannelse afvises (`nothing is restored between 02:00 and 06:00`). Kopien slettes alligevel kl. 02:30, så en gendannelse skal være i gang inden kl. 02.
+
+Vinduet dækker oprydningen kl. 02:30, `compact` kl. 03:20 og backuppen kl. 03:35. Det er langt nok til, at det også holder, hvis de sidste to er sat i UTC, som er kl. 04:20 og 04:35 om vinteren og en time senere om sommeren.
+
+**Hukommelse:** generalprøven er en ekstra proces i under et minut. Den brugte omkring 84 MB ved en database på 32 MB. `dynamisk` har ingen hukommelsesgrænse i Dokploy, så det er serverens fælles hukommelse. Den ledige mængde er ikke målt.
 
 **Swarm er ikke vejen tilbage.** Dokploy bruger efter sin kildekode det samme navn, `:latest`, til alle udgaver og gemmer ikke et image pr. udgave. Swarms egen tilbagerulning kan derfor starte den nye udgave igen. Vejen tilbage er altid, at et menneske peger grenen på den udgave, der skal køre, og udruller. De seneste 11 udrulninger tog 44-47 sekunder. Er tjenesten helt nede, er et rimeligt skøn for nedetiden mindst et minut plus den tid, det tager at opdage fejlen.
 
@@ -316,7 +327,9 @@ Databasen går fra version 8 til 9. Tjenesten begynder at gemme de adresser, en 
 4. Tjek `/health`, en trykt kode, et login og en ændring af en kode.
 5. Dagen efter: nattens schedule skal være grøn, og loggen ved næste start må ikke nævne en `.copy`.
 
-Siger loggen `Migration 8 to 9 not done, the database is as it was`, er intet sket med databasen, og linjen siger hvorfor. Den nye udgave kører så videre på version 8 med trykte koder, login og salg åbent. Kun det nye om advarsler pr. adresse mangler. `/health` er grøn, men `/health/withdrawals` svarer 503 med `the database is still at version 8`, så alarmen går. Udrul fortrinnet, og find årsagen. En genstart af den nye udgave prøver migrationen igen.
+Siger loggen `Migration 8 to 9 not done, the database is as it was`, er intet sket med databasen, og linjen siger hvorfor. Den nye udgave kører så videre på version 8 med trykte koder, login og salg åbent. Kun det nye om advarsler pr. adresse mangler. `/health` er grøn, men `/health/withdrawals` svarer 503 med `database: still at version 8`, så alarmen går. Udrul fortrinnet samme dag, og find årsagen. En genstart af den nye udgave prøver migrationen igen, dog ikke kl. 02-06.
+
+**Imens dækker alarmen over andre fejl.** Den er allerede rød, så en ny fejl i betaling eller fortrydelser giver sandsynligvis ingen ny besked. Åbn derfor `https://konto.qrtool.dk/health/withdrawals` mindst morgen og aften, til fortrinnet kører, og læs teksten, ikke kun farven. Står der kun `database: still at version 8, …`, er resten i orden. Står der noget foran, fx `payments: …`, er det en ny fejl, som skal ordnes for sig.
 
 Migrationen nægter på forhånd, hvis disken mangler plads, eller hvis den første læsning viser, at det hele vil tage over 20 sekunder. Den nægter også, hvis tiden er gået, når der ses efter mellem trinene. Et enkelt kald til SQLite eller disken kan ikke afbrydes indefra. Hænger det, slår tjenesten sig selv ihjel 25 sekunder efter, at den gik i gang, og databasen er stadig på version 8. Den start, der følger, prøver ikke igen i den første time, men kører på version 8. Imens virker de trykte koder ikke. Kun selve COMMIT er uden grænse.
 

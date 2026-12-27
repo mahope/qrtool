@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const { DatabaseSync } = require('node:sqlite');
 const { Worker } = require('node:worker_threads');
 
-const { copyDatabase, examine, reasonOf, remove, versionOf } = require('./database-files');
+const { NIGHT, copyDatabase, examine, isNight, reasonOf, remove, versionOf } = require('./database-files');
 
 // Each entry runs once, in order, inside a transaction. Append, never edit.
 const MIGRATIONS = [`
@@ -342,7 +342,7 @@ function migrate(db, file, { log, now, limitMs, killMs }) {
     }
 }
 
-// stay: when the migration is refused, use the database at the version it has. For the service.
+// stay: when the migration is refused, or it is night, use the database at the version it has. For the service.
 // migrate: false leaves that to the service, for the admin CLI: its log would not be seen.
 function openDatabase(file, { stay = false, migrate: mayMigrate = true, log = () => {}, now = Date.now, limitMs = MIGRATION_LIMIT_MS, killMs = MIGRATION_KILL_MS } = {}) {
     const db = new DatabaseSync(file);
@@ -350,7 +350,12 @@ function openDatabase(file, { stay = false, migrate: mayMigrate = true, log = ()
     // deleted email stays in the file, and in every backup, until its place is used again.
     db.exec(`PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_timeout = ${BUSY_MS}; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;`);
     try {
-        if (!mayMigrate && STAYS_ON.includes(versionOf(db))) return db;
+        const canStay = STAYS_ON.includes(versionOf(db));
+        if (canStay && !mayMigrate) return db;
+        if (canStay && stay && isNight(now())) {
+            log(`database: not migrated ${NIGHT}. The service goes on at version ${versionOf(db)}, and nothing was changed. Restart it after 06:00`);
+            return db;
+        }
         migrate(db, file, { log, now, limitMs, killMs });
     } catch (error) {
         let version = null;
@@ -361,7 +366,7 @@ function openDatabase(file, { stay = false, migrate: mayMigrate = true, log = ()
             db.close();
             throw error;
         }
-        log(`database: ${error.message}. The service goes on at version ${version}, and nothing is lost. Deploy the edition from before this one`);
+        log(`database: ${error.message}. The service goes on at version ${version}, and nothing was changed. Deploy the edition from before this one`);
     }
     return db;
 }
