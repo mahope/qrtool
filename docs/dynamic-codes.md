@@ -38,6 +38,7 @@ they were last changed: move the date in both languages when the meaning changes
 | `store-deletions.js` | Deletes the customer at RevenueCat after the account is deleted |
 | `withdrawals.js` | The withdrawal function on `/fortryd` |
 | `safety.js` | Which targets are allowed; Web Risk and the blocklist |
+| `next-migration.js` | Only in this edition, the step before version 9: at the start it rehearses that migration on a copy and logs `PASSED` or `NOT PASSED` |
 | `links.js` | The app's check of scanned links; off without `LINK_CHECK=1` |
 | `mails.js`, `mailer.js` | Mail templates on one shared layout; SMTP |
 | `views.js`, `strings.js`, `static/` | Pages, texts in Danish and English, styles |
@@ -808,6 +809,7 @@ docker exec <container> node service/admin.js block-domain example.com   # toget
 | `BASE_URL` | Account pages, e.g. `https://konto.qrtool.dk` |
 | `REDIRECT_BASE_URL` | Address in printed codes, e.g. `https://go.qrtool.dk` (default: `BASE_URL`). Never change it after launch |
 | `DATABASE_PATH` | SQLite file (`/data/qrtool.db` in the image) |
+| `RESTORE_DATABASE_COPY` | Only in an emergency: `<name of the copy from before a migration>@<until when it may be tried>`, such as `….copy@2026-12-28T10:30Z`, in UTC and at most 2 hours ahead. Works once, and a value that was refused is not tried again |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Test keys unless `STRIPE_LIVE_MODE=1` |
 | `STRIPE_PRICE_MONTH`, `STRIPE_PRICE_YEAR` | Price ids. The amounts on the pages are written in `strings.js` and the two pricing pages. The terms promise that a customer keeps the price they bought at, so a new price is only for new purchases: never move a running subscription to it. Only a customer who switches between month and year gets the price of that day |
 | `STRIPE_PORTAL_CONFIGURATION` | Optional `bpc_...` for the customer portal. Set it when the Stripe account's default portal belongs to other products |

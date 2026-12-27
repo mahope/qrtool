@@ -262,10 +262,9 @@ async function run(db, [command, subject, ...rest], { config, send, print, now =
             await freeAccess(db, [subject, ...rest].filter(value => value !== undefined), { config, print, now, ...services });
             return;
         case 'compact': {
-            const problems = cleanFiles(db, { now: now(), night: true });
+            cleanFiles(db, { now: now(), night: true });
             if (!compact(db)) throw new Error('The database is rewritten, but its log was in use and can still hold deleted data. Run this again');
             print('Nothing deleted is left in the database or its log');
-            if (problems.length) throw new Error(problems.join('\n'));
             return;
         }
         case 'delete-account':

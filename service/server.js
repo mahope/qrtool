@@ -12,6 +12,7 @@ const { createGoogle } = require('./google');
 const { createIdentities } = require('./identities');
 const { createLinks } = require('./links');
 const { createMailer } = require('./mailer');
+const { rehearseNext } = require('./next-migration');
 const { createRevenueCat } = require('./revenuecat');
 const { withoutReviewMail } = require('./review');
 const { createSafety, createWebRisk } = require('./safety');
@@ -22,10 +23,10 @@ const MAINTENANCE_MS = 10 * 60 * 1000;
 const config = loadConfig(process.env);
 const now = Date.now;
 const log = message => console.error(`${new Date().toISOString()} ${message}`);
-const claim = claimDatabase(config.databasePath, { copy: config.restoreCopy, runsOn: RUNS_ON, log });
+const claim = claimDatabase(config.databasePath, { restore: config.restoreCopy, runsOn: RUNS_ON, log });
 const db = openDatabase(config.databasePath, { log });
 log(`database: version ${versionOf(db)}, this edition runs on ${RUNS_ON.join(' and ')}`);
-for (const line of listFiles(config.databasePath)) log(line);
+for (const line of listFiles(config.databasePath, RUNS_ON)) log(line);
 const send = withoutReviewMail(createMailer({ smtpUrl: config.mail.smtpUrl, dir: config.mail.dir, from: config.mail.from }), config.review);
 const store = config.revenuecat && createRevenueCat(config.revenuecat);
 const billing = createBilling({ db, config, send, log, now, store, stripe: createStripe(config.stripe) });
@@ -74,6 +75,7 @@ server.listen(config.port, () => {
     log(`listening on ${config.port}, Stripe ${config.stripe.live ? 'live' : 'test'} mode, purchases in the app ${store ? `on${config.revenuecat.sandbox ? ' with sandbox' : ''}` : 'off'}`);
     // Once the service answers, so that nothing waits for it.
     setImmediate(() => countDoubles({ file: config.databasePath, store: Boolean(store), now, log }));
+    rehearseNext({ db, log });
 });
 const timer = setInterval(maintain, MAINTENANCE_MS);
 maintain();

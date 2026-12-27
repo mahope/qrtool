@@ -56,9 +56,12 @@ function read(file) {
 const files = (file, part) => fs.readdirSync(path.dirname(file)).filter(name => name.includes(part)).sort();
 const bytes = file => fs.readFileSync(file).toString('base64');
 
-function start(file, copy, runsOn = RUNS_ON) {
+// The value of the variable: the copy, and until when it may be tried.
+const until = (copy, ms = HOUR, from = Date.now()) => `${copy}@${new Date(from + ms).toISOString().slice(0, 16)}Z`;
+
+function start(file, copy, { runsOn = RUNS_ON, restore = copy && until(copy), now = Date.now() } = {}) {
     const logs = [];
-    const claim = claimDatabase(file, { copy, runsOn, log: line => logs.push(line) });
+    const claim = claimDatabase(file, { restore, runsOn, now, log: line => logs.push(line) });
     claim.close();
     return logs.join('\n');
 }
@@ -91,6 +94,7 @@ test('restore: the copy comes back once, and the database in use is set aside wh
 
 test('restore: a copy that is damaged, missing or for another edition changes nothing, and the service goes on', t => {
     const { file, copy, copyPath } = setUp(folder(t));
+    let minutes = 1; // a new time is a new try
     const good = fs.readFileSync(copyPath);
     const changed = Buffer.from(good);
     const at = changed.indexOf('1@example.com');
@@ -99,9 +103,9 @@ test('restore: a copy that is damaged, missing or for another edition changes no
     broken.fill(0xff, 4096, 8192);
     const before = bytes(file);
     const refused = (name, why, runsOn) => {
-        assert.match(start(file, name, runsOn), why);
+        assert.match(start(file, name, { runsOn, restore: until(name, ++minutes * 60_000) }), why);
         assert.equal(bytes(file), before);
-        assert.deepEqual([...files(file, '.aside-'), ...files(file, '.restor')], []);
+        assert.deepEqual([...files(file, '.aside-'), ...files(file, '.restor'), ...files(file, '.begun')], []);
     };
     for (const content of [good.subarray(0, 5000), good.subarray(0, 4096 * 3), changed, broken, Buffer.alloc(0)]) {
         fs.writeFileSync(copyPath, content);
@@ -113,6 +117,59 @@ test('restore: a copy that is damaged, missing or for another edition changes no
     refused(copy, new RegExp(`it is at version ${VERSION}, and this edition runs on 99`), [99]);
     for (const name of ['qrtool.db', '../qrtool.db', `../x/${copy}`, `${copy} `, 'x', 'qrtool.db.lock']) refused(name, /is not the name of a copy/);
     assert.match(start(file, copy), /restored from/, 'the good one is still taken');
+});
+
+test('restore: one that was refused is not tried again by a later start, only with a new time', t => {
+    const { file, copy } = setUp(folder(t));
+    const restore = until(copy);
+    assert.match(start(file, copy, { restore, runsOn: [99] }), /NOT restored, [^]*is not tried again.*Remove RESTORE_DATABASE_COPY/);
+    // Later the edition that could do it is deployed, and customers have made codes meanwhile.
+    for (let i = 0; i < 2; i++) assert.match(start(file, copy, { restore }), /was refused before and is not tried again/);
+    assert.equal(read(file).accounts, '1,3');
+    assert.deepEqual(files(file, '.aside-'), []);
+    assert.match(start(file, copy, { restore: until(copy, HOUR / 2) }), /restored from/);
+    assert.equal(read(file).accounts, '1,2');
+});
+
+test('restore: the time in the variable must be near, and nothing happens when it has passed', t => {
+    const { file, copy } = setUp(folder(t));
+    for (const [restore, why] of [
+        [copy, /is not the name of a copy and a time/], [`${copy}@`, /is not the name/], [`${copy}@2026-13-45T10:00Z`, /is not the name/],
+        [`${copy}@${new Date().toISOString().slice(0, 16)}`, /is not the name/],
+        [until(copy, -60_000), /the time in RESTORE_DATABASE_COPY has passed/],
+        [until(copy, 3 * HOUR), /more than 2 hours ahead/]
+    ]) {
+        assert.match(start(file, copy, { restore }), why);
+        assert.equal(read(file).accounts, '1,3');
+    }
+    assert.match(start(file, copy, { restore: until(copy), now: Date.now() + 2 * HOUR }), /has passed/, 'a restart in the afternoon');
+    assert.match(start(file, copy), /restored from/);
+});
+
+test('restore: on a disk where nothing can be written the service still starts, whatever has been done', { timeout: 300_000 }, t => {
+    const base = folder(t);
+    const { copy } = setUp(base);
+    const seen = new Set();
+    for (let at = 1; ; at++) {
+        const dir = folder(t);
+        fs.cpSync(base, dir, { recursive: true });
+        const file = path.join(dir, 'qrtool.db');
+        const first = cut('full', at, file, until(copy));
+        if (!first.stdout.includes('cut at')) break;
+        assert.equal(first.status, 0, first.stdout);
+        const { accounts } = read(file);
+        seen.add(accounts);
+        assert.equal(accounts === '1,2', /restored from/.test(first.stdout), first.stdout);
+        if (accounts === '1,2') continue;
+        assert.match(first.stdout, /NOT restored/);
+        if (!/was not remembered/.test(first.stdout)) continue;
+        // Even the refusal could not be written down, so the time in the variable has to end it.
+        assert.match(first.stdout, /was not remembered.*until \d{4}-/);
+        assert.match(start(file, copy, { now: Date.now() + 2 * HOUR }), /has passed/);
+        assert.equal(read(file).accounts, '1,3');
+        seen.add('not remembered');
+    }
+    assert.deepEqual([...seen].sort(), ['1,3', 'not remembered']);
 });
 
 test('restore: a copy that is cut short on its way to the place of the database is not used', t => {
@@ -128,7 +185,7 @@ test('restore: a copy that is cut short on its way to the place of the database 
     assert.match(start(file, copy), /NOT restored, the copy could not be copied/);
     fs.copyFileSync = copyFileSync;
     assert.equal(read(file).accounts, '1,3');
-    assert.match(start(file, copy), /restored from/);
+    assert.match(start(file, copy, { restore: until(copy, HOUR / 2) }), /restored from/);
 });
 
 test('restore: a database that cannot be read is set aside with its log', t => {
@@ -146,12 +203,13 @@ for (const way of ['kill', 'fail']) {
     test(`restore: cut off at every step (${way}), the database is the old or the restored one, and the next start is whole`, { timeout: 300_000 }, t => {
         const base = folder(t);
         const { copy } = setUp(base);
+        const [restore, later] = [until(copy), until(copy, HOUR / 2)];
         let steps = 0;
         for (let at = 1; ; at++) {
             const dir = folder(t);
             fs.cpSync(base, dir, { recursive: true });
             const file = path.join(dir, 'qrtool.db');
-            const first = cut(way, at, file, copy);
+            const first = cut(way, at, file, restore);
             if (!first.stdout.includes('cut at')) {
                 assert.match(first.stdout, /open/);
                 break;
@@ -165,13 +223,15 @@ for (const way of ['kill', 'fail']) {
             // Without the variable: the old one, or the rest of a restore that had begun.
             const without = cut('none', 0, path.join(`${dir}-look`, 'qrtool.db'));
             assert.equal(without.status, 0, without.stdout);
-            // With it: restored, once.
-            const again = cut('none', 0, file, copy);
+            // With it: restored, once. One that was refused needs a new time.
+            const refused = first.stdout.includes('NOT restored');
+            assert.equal(refused, refused && way === 'fail');
+            const again = cut('none', 0, file, refused ? later : restore);
             assert.equal(again.status, 0, `${first.stdout}${again.stdout}`);
             assert.equal(read(file).accounts, '1,2', first.stdout);
             const asides = files(file, '.aside-').filter(name => fs.statSync(path.join(dir, name)).ino !== fs.statSync(file).ino);
             assert.ok(asides.some(name => read(path.join(dir, name)).accounts === '1,3'), first.stdout);
-            assert.match(cut('none', 0, file, copy).stdout, /has been restored once/);
+            assert.match(cut('none', 0, file, restore).stdout, /has been restored once/);
         }
         assert.ok(steps > 15, `only ${steps} steps`);
         t.diagnostic(`${steps} steps`);
@@ -188,11 +248,12 @@ test('restore: not while another process uses the database, and two at once rest
         return child;
     };
     const settled = async child => { while (!/open|stopped/.test(child.text)) await once(child.stdout, 'data'); };
+    const restore = until(copy);
     const running = run();
     await settled(running);
-    const refused = run(copy);
+    const refused = run(restore);
     await settled(refused);
-    assert.match(refused.text, /stopped: database: not restored, another process uses it/);
+    assert.match(refused.text, /stopped: database: not restored yet, another process uses it.*tries again until/);
     assert.deepEqual([...files(file, '.aside-'), ...files(file, '.restor')], []);
     // An edition from before the lock is seen by the database itself.
     const older = new DatabaseSync(file);
@@ -203,7 +264,7 @@ test('restore: not while another process uses the database, and two at once rest
     assert.equal(read(file).accounts, '1,3');
     older.close();
 
-    const both = [run(copy), run(copy)];
+    const both = [run(restore), run(restore)];
     await Promise.all(both.map(settled));
     assert.equal(both.filter(child => /restored from/.test(child.text)).length, 1);
     assert.ok(both.every(child => /restored from|restored once|another process uses it/.test(child.text)), both.map(child => child.text).join());
@@ -216,48 +277,66 @@ test('restore: not while another process uses the database, and two at once rest
 test('restore: a disk that takes no more leaves everything as it was', t => {
     const { file, copy } = setUp(folder(t));
     // The system refuses to let any file grow past 8 kB, the way a full disk does.
-    const { stdout } = spawnSync('sh', ['-c', 'ulimit -f 16; exec "$@"', 'sh', process.execPath, CUT, 'none', '0', file, copy], { encoding: 'utf8' });
+    const { stdout } = spawnSync('sh', ['-c', 'ulimit -f 16; exec "$@"', 'sh', process.execPath, CUT, 'none', '0', file, until(copy)], { encoding: 'utf8' });
     assert.match(stdout, /NOT restored/);
     assert.equal(read(file).accounts, '1,3');
     assert.deepEqual([...files(file, '.aside-'), ...files(file, '.restor')], []);
-    assert.match(start(file, copy), /restored from/);
+    assert.match(start(file, copy, { restore: until(copy, HOUR / 2) }), /restored from/);
 });
 
-test('files: the copy is gone after the night, and at the latest after a day', t => {
-    const { file, copy, copyPath } = setUp(folder(t));
+// Copenhagen is an hour ahead of UTC in winter, so 02:30 there is 01:30Z.
+const NOON = Date.UTC(2026, 11, 28, 11);
+
+function filesLeft(dir, { at, night }) {
+    const { file } = setUp(dir, NOON);
+    fs.writeFileSync(path.join(dir, 'backup.db'), 'x');
+    fs.writeFileSync(path.join(dir, 'foer-tilbagerulning.db'), 'x');
+    fs.writeFileSync(`${file}.aside-20261228T110500Z`, 'the old one');
+    fs.writeFileSync(`${file}.aside-20261228T110500Z-wal`, 'its log');
     const db = openDatabase(file);
-    t.after(() => db.close());
-    fs.writeFileSync(path.join(path.dirname(file), 'backup.db'), 'x');
-    assert.match(listFiles(file).join(), new RegExp(copy));
-    cleanFiles(db, { now: Date.now() + 23 * HOUR });
-    assert.ok(fs.existsSync(copyPath));
-    const kept = fs.readFileSync(copyPath);
-    cleanFiles(db, { now: Date.now() + 25 * HOUR });
-    assert.ok(!fs.existsSync(copyPath));
-    fs.writeFileSync(copyPath, kept);
-    fs.writeFileSync(`${file}.partial`, 'left by a killed process');
-    assert.deepEqual(cleanFiles(db, { now: Date.now() + 2 * HOUR, night: true }), []);
-    assert.deepEqual(files(file, '').filter(name => !/-(wal|shm)$/.test(name)), ['backup.db', 'qrtool.db', 'qrtool.db.lock'].filter(name => fs.existsSync(path.join(path.dirname(file), name))));
+    cleanFiles(db, { now: at, night });
     assert.equal(db.prepare('SELECT count(*) AS n FROM accounts').get().n, 2);
-});
+    db.close();
+    return files(file, '').filter(name => /copy$|aside/.test(name)).length;
+}
 
-test('files: a database set aside loses the accounts deleted since, at night, and is deleted after a week', t => {
-    const now = Date.now();
-    const { file, copy } = setUp(folder(t), now - HOUR);
-    start(file, copy);
-    const aside = path.join(path.dirname(file), files(file, '.aside-')[0]);
+test('files: the copy and the database set aside are gone before the backup of the night, also when compact fails', t => {
+    for (const [at, night, left] of [
+        [NOON + HOUR, false, 3],
+        [Date.UTC(2026, 11, 29, 1, 29), false, 3],
+        [Date.UTC(2026, 11, 29, 1, 31), false, 0], // the service does it by itself, before 03:20 in Copenhagen and in UTC
+        [NOON + HOUR, true, 0], // compact, whenever it runs
+        [NOON + 25 * HOUR, false, 0] // the service was stopped all night
+    ]) {
+        const dir = folder(t);
+        assert.equal(filesLeft(dir, { at, night }), left, new Date(at).toISOString());
+        assert.equal(fs.readFileSync(path.join(dir, 'backup.db'), 'utf8') + fs.readFileSync(path.join(dir, 'foer-tilbagerulning.db'), 'utf8'), 'xx');
+    }
+    // Made after 02:30: it stays until the next night, unless compact runs.
+    const dir = folder(t);
+    const { file, copyPath } = setUp(dir, Date.UTC(2026, 5, 28, 3));
     const db = openDatabase(file);
     t.after(() => db.close());
-    cleanFiles(db, { now, night: true });
-    assert.equal(read(aside).accounts, '1,3', '3 came after the copy: it was not deleted, it is what must be looked at');
-    db.exec('DELETE FROM accounts WHERE id = 1');
-    assert.deepEqual(cleanFiles(db, { now, night: true }), []);
-    assert.equal(read(aside).accounts, '3');
-    assert.ok(!fs.readFileSync(aside).includes('1@example.com'));
-    fs.writeFileSync(aside, 'cannot be read');
-    assert.match(cleanFiles(db, { now, night: true }).join(), /cannot be cleaned of deleted accounts/);
-    cleanFiles(db, { now: now + 6 * 24 * HOUR });
-    assert.ok(fs.existsSync(aside));
-    cleanFiles(db, { now: now + 7 * 24 * HOUR + 2000 });
-    assert.ok(!fs.existsSync(aside));
+    cleanFiles(db, { now: Date.UTC(2026, 5, 28, 20) });
+    assert.ok(fs.existsSync(copyPath));
+    cleanFiles(db, { now: Date.UTC(2026, 5, 29, 0, 31) }); // summer time
+    assert.ok(!fs.existsSync(copyPath));
+});
+
+test('files: what a killed process left is deleted at night, but not one that is being made', t => {
+    const { file } = setUp(folder(t));
+    const db = openDatabase(file);
+    t.after(() => db.close());
+    const left = ['partial', 'restoring', 'trial'].map(name => `${file}.${name}`);
+    for (const name of left) fs.writeFileSync(name, 'x');
+    cleanFiles(db, { now: Date.now(), night: true });
+    assert.ok(left.every(name => fs.existsSync(name)));
+    cleanFiles(db, { now: Date.now() + 2 * HOUR, night: true });
+    assert.ok(left.every(name => !fs.existsSync(name)));
+});
+
+test('files: the start says which editions can take the copy back', t => {
+    const { file, copy } = setUp(folder(t));
+    assert.ok(listFiles(file, RUNS_ON).includes(`database: ${copy} can be restored by this edition, until 02:30 tonight`));
+    assert.ok(listFiles(file, [99]).includes(`database: ${copy} can be restored until 02:30 tonight, but not by this edition: only by one that runs on version ${VERSION}`));
 });

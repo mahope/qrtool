@@ -1,6 +1,8 @@
 'use strict';
 
+const fs = require('node:fs');
 const { DatabaseSync } = require('node:sqlite');
+const { Worker } = require('node:worker_threads');
 
 const { copyDatabase, examine, reasonOf, remove, versionOf } = require('./database-files');
 
@@ -190,8 +192,10 @@ CREATE TABLE IF NOT EXISTS free_access (
 const ALSO_RUNS_ON = [9];
 
 const BUSY_MS = 5000;
-// Swarm watches a new container for 30 seconds and only rolls back by itself when it fails within them.
+// Refused above this. Nothing is served meanwhile, and Swarm watches a new container for 30 seconds.
 const MIGRATION_LIMIT_MS = 20 * 1000;
+const MIGRATION_KILL_MS = 25 * 1000;
+const HUNG_MS = 60 * 60 * 1000;
 
 function transaction(db, fn) {
     db.exec('BEGIN IMMEDIATE');
@@ -238,39 +242,75 @@ function compact(db) {
     return emptyLog(db);
 }
 
+// Ends the process when a migration hangs. SQLite and the disk are waited for, so nothing in this thread can: a limit
+// that is only looked at between two calls is no limit on a disk that has stopped answering. Killing it before the
+// COMMIT is safe, the next start finds the database as it was. The file `.hung` tells that start not to try at once.
+// Returns a function that calls it off, and that never returns when it is too late for that.
+function watch(file, ms, seconds) {
+    const flag = new Int32Array(new SharedArrayBuffer(4));
+    const worker = new Worker(`
+        const fs = require('node:fs');
+        const { flag, file, ms, seconds } = require('node:worker_threads').workerData;
+        if (Atomics.wait(flag, 0, 0, ms) === 'timed-out' && Atomics.compareExchange(flag, 0, 0, 2) === 0) {
+            const kill = () => process.kill(process.pid, 'SIGKILL');
+            fs.writeSync(2, 'database: migration stopped after ' + seconds + ' seconds, the database is as it was\\n');
+            setTimeout(kill, 1000);
+            fs.writeFile(file + '.hung', '', kill);
+        }`, { eval: true, workerData: { flag, file, ms: Math.max(ms, 1), seconds } });
+    worker.unref();
+    return () => {
+        if (Atomics.compareExchange(flag, 0, 0, 1) === 2) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
+        Atomics.notify(flag, 0);
+    };
+}
+
 // Brings the database to the newest version. One with customers in it is checked and copied first, and checked again
-// before the COMMIT. Whatever goes wrong until then leaves it at the version it had, and the service does not start.
-// All of it holds the write lock, so another process waits and then finds the work done.
-function migrate(db, file, { log, now, limitMs }) {
+// before the COMMIT. Whatever goes wrong until then leaves it at the version it had. All of it holds the write lock, so
+// another process waits and then finds the work done.
+// limitMs: refused when the first reading shows that it would take longer, or when it has. killMs: see watch().
+function migrate(db, file, { log, now, limitMs, killMs }) {
     const started = performance.now();
+    const spent = () => performance.now() - started;
     const inTime = () => {
-        if (performance.now() - started > limitMs) throw new Error(`it took more than ${limitMs / 1000} seconds`);
+        if (spent() > limitMs) throw new Error(`it took more than ${limitMs / 1000} seconds`);
     };
     let from;
     let copy = null;
     let before = null;
     let after = null;
+    let callOff = () => {};
     try {
         transaction(db, () => {
             from = versionOf(db);
             if (from === MIGRATIONS.length || ALSO_RUNS_ON.includes(from)) return;
             if (from > MIGRATIONS.length) throw new Error(`Database is at version ${from}, newer than this code`);
             if (from > 0 && file !== ':memory:') {
+                const hung = fs.statSync(`${file}.hung`, { throwIfNoEntry: false });
+                if (hung && Date.now() - hung.mtimeMs < HUNG_MS) throw new Error('it hung less than an hour ago and is not tried again yet');
+                fs.rmSync(`${file}.hung`, { force: true });
+                callOff = watch(file, killMs - spent(), killMs / 1000);
+                const reading = performance.now();
                 before = examine(db);
+                const took = performance.now() - reading;
+                // The copy, reading the copy and reading the result: at least three times more.
+                if (4 * took > limitMs) throw new Error(`reading it took ${Math.ceil(took)} ms, so all of it would take more than ${limitMs / 1000} seconds`);
                 copy = copyDatabase(file, before, now());
                 inTime();
             }
             for (const sql of MIGRATIONS.slice(from)) db.exec(sql);
             db.exec(`PRAGMA user_version = ${MIGRATIONS.length}`);
             if (!before) return;
+            inTime();
             after = examine(db);
             if (after.version !== MIGRATIONS.length) throw new Error('the version was not set');
             if (after.orphans > before.orphans) throw new Error(`${after.orphans - before.orphans} rows lost what they belong to`);
             const lost = Object.keys(before.rows).filter(table => !(after.rows[table] >= before.rows[table]));
             if (lost.length) throw new Error(`rows are missing in ${lost.join(', ')}`);
             inTime();
+            callOff();
         });
     } catch (error) {
+        callOff();
         if (!(from > 0 && from < MIGRATIONS.length) || file === ':memory:') throw error;
         // The database is as the copy, so the copy is of no use, and every new try would leave one more.
         if (copy && versionOf(db) === from) remove(copy.path);
@@ -282,13 +322,13 @@ function migrate(db, file, { log, now, limitMs }) {
     }
 }
 
-function openDatabase(file, { log = () => {}, now = Date.now, limitMs = MIGRATION_LIMIT_MS } = {}) {
+function openDatabase(file, { log = () => {}, now = Date.now, limitMs = MIGRATION_LIMIT_MS, killMs = MIGRATION_KILL_MS } = {}) {
     const db = new DatabaseSync(file);
     // The admin CLI opens the same file while the service runs. Without secure_delete a
     // deleted email stays in the file, and in every backup, until its place is used again.
     db.exec(`PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_timeout = ${BUSY_MS}; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;`);
     try {
-        migrate(db, file, { log, now, limitMs });
+        migrate(db, file, { log, now, limitMs, killMs });
     } catch (error) {
         db.close();
         throw error;

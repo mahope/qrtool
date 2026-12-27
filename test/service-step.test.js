@@ -6,15 +6,17 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
+const { once } = require('node:events');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
-const MIGRATION_9 = require('./helpers/migration-9');
-const { startService } = require('./helpers/service');
+const { ENV, startService } = require('./helpers/service');
 const { run } = require('../service/admin');
 const { MIGRATIONS, openDatabase } = require('../service/db');
+const { NEXT: MIGRATION_9, rehearseNext } = require('../service/next-migration');
 const { createSafety } = require('../service/safety');
 
 const DAY = 86400 * 1000;
@@ -260,4 +262,103 @@ test('database: versions 8 and 9 are taken as they are, and any other newer one 
     db.close();
     assert.throws(() => openDatabase(file), /version 10, newer than this code/);
     assert.equal(MIGRATIONS.length, 8);
+});
+
+// A database at version 8 with codes in it, open as in the service.
+function inUse(t, codes = 300) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qrtool-rehearsal-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const file = path.join(dir, 'qrtool.db');
+    const db = openDatabase(file);
+    t.after(() => db.close());
+    db.exec("INSERT INTO accounts (id, email, lang, created_at, app_user_id) VALUES (1, 'a@example.com', 'da', 1, 'x'); BEGIN");
+    const add = db.prepare("INSERT INTO codes (slug, account_id, name, target, created_at, updated_at, state, state_by, state_reason) VALUES (?, 1, 'x', 'https://example.com/', 1, 1, 'flagged', 'admin', ?)");
+    for (let i = 0; i < codes; i++) add.run(`s${i}`, 'x'.repeat(200));
+    db.exec('COMMIT');
+    const lines = [];
+    const content = () => JSON.stringify(['PRAGMA user_version', 'SELECT name, sql FROM sqlite_schema', 'SELECT * FROM codes'].map(sql => db.prepare(sql).all()));
+    const others = () => fs.readdirSync(dir).filter(name => !/^qrtool\.db(-wal|-shm)?$/.test(name));
+    return { file, db, lines, content, others, rehearse: options => rehearseNext({ db, log: line => lines.push(line), ...options }) };
+}
+
+test('rehearsal: it says that the next edition can migrate, with sizes and time, and changes nothing', async t => {
+    const s = inUse(t);
+    const before = s.content();
+    assert.equal(await s.rehearse(), true);
+    const log = s.lines.join('\n');
+    assert.match(log, /rehearsal of version 9: the database is \d+ bytes and the disk has \d+ free/);
+    assert.match(log, /rehearsal of version 9: version 8 to 9 in \d+ ms, 301 rows before and 601 after, all checks passed/);
+    assert.match(s.lines.at(-1), /rehearsal of version 9: PASSED \(\d+ ms\)$/);
+    assert.doesNotMatch(log, /example|\bs1\b/);
+    assert.equal(s.content(), before);
+    assert.deepEqual(s.others(), []);
+});
+
+test('rehearsal: what would be refused is said, and the service and its database are left alone', async t => {
+    const last = s => s.lines.splice(0).join('\n');
+    const damaged = inUse(t);
+    damaged.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    const handle = fs.openSync(damaged.file, 'r+');
+    fs.writeSync(handle, Buffer.alloc(4096, 0xff), 0, 4096, 4096 * 40);
+    fs.closeSync(handle);
+    assert.equal(await damaged.rehearse(), false);
+    assert.match(last(damaged), /refused: [^]*NOT PASSED\. Do not deploy the next edition/);
+
+    const s = inUse(t);
+    const before = s.content();
+    assert.equal(await s.rehearse({ limitMs: 1 }), false);
+    assert.match(last(s), /did not finish in 0\.001 seconds[^]*NOT PASSED/);
+    // What the migration would not survive: a table of that name with other columns.
+    s.db.exec('CREATE TABLE warnings (x INTEGER) STRICT');
+    assert.equal(await s.rehearse(), false);
+    assert.match(last(s), /refused: Migration 8 to 9 not done[^]*NOT PASSED/);
+    s.db.exec('DROP TABLE warnings');
+    // Left by one whose service was killed.
+    for (const name of ['trial', 'trial-wal', 'trial.partial']) fs.writeFileSync(`${s.file}.${name}`, 'x');
+    assert.equal(await s.rehearse(), true);
+    assert.equal(s.content(), before);
+    assert.deepEqual(s.others(), []);
+});
+
+test('rehearsal: scans are written while it runs, and it runs while another process writes', async t => {
+    const s = inUse(t, 20_000);
+    let slowest = 0;
+    let done = false;
+    const running = s.rehearse().finally(() => { done = true; });
+    let writes = 0;
+    while (!done) {
+        const at = performance.now();
+        s.db.exec("INSERT INTO scans (code_id, day, count) VALUES (1, '2026-12-27', 1) ON CONFLICT DO UPDATE SET count = count + 1");
+        slowest = Math.max(slowest, performance.now() - at);
+        writes += 1;
+        await new Promise(resolve => { setTimeout(resolve, 1); });
+    }
+    assert.equal(await running, true, s.lines.join('\n'));
+    assert.ok(writes > 20);
+    assert.ok(slowest < 1000, `a write waited ${slowest} ms`);
+    assert.equal(s.db.prepare('SELECT count FROM scans').get().count, writes);
+    t.diagnostic(`${writes} writes, the slowest ${Math.round(slowest)} ms`);
+});
+
+test('rehearsal: none at version 9, where there is nothing more to come', async t => {
+    const s = inUse(t, 1);
+    s.db.exec(`${MIGRATION_9}; PRAGMA user_version = 9`);
+    await s.rehearse();
+    assert.deepEqual(s.lines, []);
+});
+
+test('the service itself: it answers, rehearses and is still at version 8', { timeout: 60_000 }, async t => {
+    const s = inUse(t);
+    s.db.exec("INSERT INTO codes (slug, account_id, name, target, created_at, updated_at) VALUES ('aaaaaaa', 1, 'x', 'https://example.com/a', 1, 1)");
+    const child = spawn(process.execPath, ['service/server.js'], { cwd: path.join(__dirname, '..'), env: { PATH: process.env.PATH, ...ENV, WEB_RISK_API_KEY: '', DATABASE_PATH: s.file, PORT: '39418' } });
+    t.after(() => child.kill('SIGKILL'));
+    let text = '';
+    child.stderr.on('data', data => { text += data; });
+    while (!/listening on/.test(text)) await once(child.stderr, 'data');
+    assert.equal((await fetch('http://127.0.0.1:39418/k/aaaaaaa', { redirect: 'manual' })).status, 302);
+    while (!/PASSED/.test(text)) await once(child.stderr, 'data');
+    assert.match(text, /rehearsal of version 9: PASSED/);
+    child.kill('SIGTERM');
+    assert.deepEqual(await once(child, 'close'), [0, null]);
+    assert.equal(s.db.prepare('PRAGMA user_version').get().user_version, 8);
 });
