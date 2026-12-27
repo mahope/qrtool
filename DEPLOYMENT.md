@@ -185,9 +185,7 @@ Slukket, til variablerne er sat på `dynamisk`. Hver af de tre tændes for sig, 
 **Tilbagerulning:**
 
 1. Fjern alle `LOGIN_TEST_…`, og udrul. Kontrollér, at `/api/v1/logins` siger `false` tre gange. Det lukker testen og er som regel nok.
-2. Skal koden også tilbage, så vælg imaget fra `db1b0e97`, udgaven før den lukkede test. "Det forrige image" er ikke nok: `dynamisk` udrulles to gange, når testen tændes, så det forrige kan være den samme udgave. Databasen er den samme version.
-
-Vent gerne 15 minutter mellem de to trin. `db1b0e97` spørger ikke igen, om loginmåden er tændt, så en kode, der allerede er sendt for at vælge en adgangskode eller forbinde Google, kan ellers stadig gøre det. Den åbner dog intet, så længe loginmåden er slukket. Det kan kun ske på testerens egen konto og med koden fra mailen.
+2. Skal koden også tilbage, så peg appens gren på `rollback/dynamisk-77099fd8`, og udrul. Den udgave kender ikke `LOGIN_TEST_ACCOUNT`, så testen er lukket i den, og databasen er den samme version. Gå ikke længere tilbage: ældre udgaver kan lave to abonnementer til samme konto.
 
 ### Cloudflares adresser
 
