@@ -111,7 +111,7 @@ function createWriter({ db, log, onTake = () => {}, waitMs = WAIT_MS, drainMs = 
         log('database: this process has it alone and writes');
         writeCounts();
         onTake();
-        for (const go of [...waiting]) go();
+        for (const go of waiting) go();
     }
 
     function look() {
@@ -226,7 +226,7 @@ function createWriter({ db, log, onTake = () => {}, waitMs = WAIT_MS, drainMs = 
     function stop() {
         state = 'stopped';
         clearTimeout(timer);
-        for (const go of [...waiting]) go(new HttpError(503, 'waitedTooLong'));
+        for (const go of waiting) go(new HttpError(503, 'waitedTooLong'));
         if (counted.size) log(`database: ${total()} scans are not saved, because this process never got to write`);
     }
 
