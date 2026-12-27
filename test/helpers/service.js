@@ -36,7 +36,7 @@ const storeSubscription = (time, changes = {}) => ({
     management_url: 'https://apps.apple.com/account/subscriptions', ...changes
 });
 
-async function startService(t, env = {}, { linkDeadlineMs = 30000, checkMs, maxKeys, fetchGoogle, fetchApple } = {}) {
+async function startService(t, env = {}, { linkDeadlineMs = 30000, checkMs, maxKeys, fetchGoogle, fetchApple, writer = () => undefined } = {}) {
     const server = http.createServer((req, res) => app.handle(req, res));
     // Never close an idle connection: on a busy machine the process can stand still for longer than Node's 5 seconds, and
     // the server then closes the connection that fetch is sending the next request on (ECONNRESET, "fetch failed").
@@ -184,7 +184,7 @@ async function startService(t, env = {}, { linkDeadlineMs = 30000, checkMs, maxK
     });
     const googleClient = config.google || config.loginTest?.google;
     const identities = createIdentities({ db, google: googleClient && createGoogle({ ...googleClient, now, fetch: fetchGoogle }), apple: config.apple && createApple({ ...config.apple, now, fetch: fetchApple }), log, now });
-    const app = createApp({ db, config, billing, safety, links, identities, store, send, log, now, maxKeys });
+    const app = createApp({ db, config, billing, safety, links, identities, store, send, log, now, maxKeys, writer: writer(db, log) });
     Object.assign(s, { app, billing, links, safety, store, send, now });
 
     s.request = async (path, { method = 'GET', data, cookie, headers = {}, body } = {}) => {
