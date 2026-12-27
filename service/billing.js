@@ -111,8 +111,8 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
 
     // What Stripe knows about the customer, once no open page can start a subscription. The order matters: a page paid
     // a moment ago cannot be closed, but is then among the finished ones or its subscription is in the list.
-    // pending: one of our pages is finished, and Stripe has not made its subscription yet (it does so after the
-    // payment). Only from the last day, so nobody waits for one that never comes. unclosed: the error, if a page
+    // pending: the id of a finished page of ours whose subscription is not in the list yet, or null (Stripe makes it
+    // after the payment). One that has ended is in the list. Only from the last day, so nobody waits for one that never comes. unclosed: the error, if a page
     // could not be closed. Any other error is thrown: it never means that there is nothing.
     async function lookUp(customer, { every = false } = {}) {
         const signal = AbortSignal.timeout(checkMs);
@@ -123,9 +123,12 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
             unclosed = error;
         }
         const finished = await stripe.finishedCheckouts(customer, Math.floor((now() - 24 * HOUR) / 1000), { signal });
-        const pending = finished.some(page => isOurs(page) && !page.subscription);
-        return { subs: await stripe.subscriptionsOf(customer, { signal }), pending, unclosed };
+        const subs = await stripe.subscriptionsOf(customer, { signal });
+        const pending = finished.find(page => isOurs(page) && !subs.some(sub => sub.id === page.subscription))?.id || null;
+        return { subs, pending, unclosed };
     }
+
+    const notePending = page => log(`payment page ${page} is finished but its subscription is not there yet: the customer was asked to wait`);
 
     // 'existing' when the customer has a subscription, 'pending' when one is on its way, else null.
     async function purchaseOf(accountId, customer) {
@@ -140,7 +143,10 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
             found ||= Boolean(unfinished);
         }
         if (found) return 'existing';
-        if (pending) return 'pending';
+        if (pending) {
+            notePending(pending);
+            return 'pending';
+        }
         if (unclosed) throw unclosed;
         return null;
     }
@@ -197,7 +203,7 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
         if (!exists()) return null;
         const customer = byId.get(accountId).stripe_customer_id;
         let unused = false;
-        let pending = false;
+        let pending = null;
         if (customer) {
             const found = await lookUp(customer, { every: true });
             if (found.unclosed) throw found.unclosed;
@@ -206,7 +212,8 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
             for (const sub of found.subs.filter(({ status }) => !FINISHED.includes(status))) await syncSubscription(sub.id);
         }
         await syncStore(accountId);
-        const blocker = exists() ? deleteBlocker(accountId) || (pending ? 'deletePaymentPending' : null) : null;
+        const blocker = exists() ? deleteBlocker(accountId) || (pending && 'deletePaymentPending') : null;
+        if (blocker === 'deletePaymentPending') notePending(pending);
         if (blocker) return blocker;
         const mine = exists();
         remove();
@@ -283,7 +290,8 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
     // pause_mail_due marks the "subscription ended" mail: it is due when the last source
     // of access ends. Kept as a flag so the mail is still sent later when it fails now.
     function changeAccess(accountIds, write) {
-        const known = new Set(accountIds.flatMap(running).map(row => row.id));
+        // For each account: a purchase moved from one of them to another is new there.
+        const known = accountIds.map(id => running(id).map(row => row.id));
         transaction(db, () => {
             const before = accountIds.map(hasAccess);
             write();
@@ -292,11 +300,11 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
                 else if (before[i]) db.prepare('UPDATE accounts SET pause_mail_due = 1 WHERE id = ?').run(id);
             });
         });
-        for (const id of accountIds) {
+        for (const [i, id] of accountIds.entries()) {
             const rows = running(id);
             if (rows.length) closeLeftPages(id);
             // Said once, when the second one becomes known. A person decides which of them to cancel and refund.
-            if (rows.length > 1 && rows.some(row => !known.has(row.id))) {
+            if (rows.length > 1 && rows.some(row => !known[i].includes(row.id))) {
                 log(`one account has ${rows.length} running subscriptions: ${rows.map(row => `${row.id} (${row.status})`).join(', ')}. Cancel and refund all but one by hand`);
             }
         }

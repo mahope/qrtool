@@ -147,6 +147,20 @@ test('paid, and Stripe has not made the subscription yet: no new page, and the c
     }
 });
 
+test('a finished page whose subscription is missing from the list is still a payment on its way, for a day', async t => {
+    const { s, cookie } = await buyer(t);
+    await buy(s, cookie);
+    const sub = s.pay(s.checkouts[0]);
+    s.subscriptions.delete(sub.id);
+    assert.equal((await buy(s, cookie)).status, 409);
+    assert.equal((await s.request('/konto/slet', { cookie, data: { confirm: '1' } })).status, 409);
+    const waits = s.logs.filter(line => /^payment page cs_1 is finished but its subscription is not there yet/.test(line));
+    assert.equal(waits.length, 2, 'one line for each time somebody is asked to wait');
+    assert.doesNotMatch(waits.join(), /owner@|cus_/);
+    s.time += 24 * 60 * MINUTE + 1000;
+    assert.equal((await buy(s, cookie)).location, PAGE);
+});
+
 test('a page paid while it is being closed, and no subscription yet: the same message', async t => {
     const { s, cookie } = await buyer(t);
     await buy(s, cookie);
@@ -465,6 +479,47 @@ test('a left page that cannot be closed costs neither the event nor the access, 
     assert.equal((await s.event('customer.subscription.updated', { id: paid.id })).status, 200, 'the queue goes on');
     held.resolve();
     await s.billing.settled();
+});
+
+test('pages are closed again when another one is left later', async t => {
+    const { s, cookie } = await buyer(t);
+    await buy(s, cookie);
+    const paid = s.pay(s.checkouts[0]);
+    for (const id of ['cs_left', 'cs_later']) {
+        s.checkouts.push({ ...s.checkouts[0], id, status: 'open' });
+        await announce(s, paid);
+        await s.billing.settled();
+    }
+    assert.deepEqual(statuses(s), ['complete', 'expired', 'expired']);
+});
+
+test('no page is closed when the subscription ended before it came to that', async t => {
+    const { s, cookie } = await buyer(t);
+    await buy(s, cookie);
+    const paid = s.pay(s.checkouts[0]);
+    s.checkouts.push({ ...s.checkouts[0], id: 'cs_new', status: 'open' });
+    let reads = 0;
+    s.beforeStripe = path => { if (path === `subscriptions/${paid.id}` && ++reads === 2) paid.status = 'canceled'; };
+    const event = id => ({ id, type: 'customer.subscription.updated', livemode: false, data: { object: { id: paid.id } } });
+    await Promise.all([s.billing.handleEvent(event('evt_1')), s.billing.handleEvent(event('evt_2'))]); // both in the queue
+    await s.billing.settled();
+    assert.equal(reads, 2);
+    assert.deepEqual(statuses(s), ['complete', 'open']);
+});
+
+test('a purchase in the app that is moved to an account with a subscription is reported', async t => {
+    const { s, cookie, token, id } = await both(t);
+    await announce(s, s.pay(s.checkouts[0]));
+    const other = await s.appUserId(await s.appLogin('other@example.com'));
+    await s.setStore(other);
+    assert.deepEqual(warnings(s), []);
+    s.customers.set(id, s.customers.get(other));
+    s.customers.set(other, []);
+    await s.api('POST', '/account/refresh', { token }); // before anything is known about the other account
+    assert.equal(warnings(s).length, 1);
+    await s.storeEvent({ type: 'TRANSFER', transferred_from: [other], transferred_to: [id] });
+    await buy(s, cookie);
+    assert.equal(warnings(s).length, 1);
 });
 
 test('two subscriptions at Stripe are reported when the second becomes known, by event or by a press', async t => {

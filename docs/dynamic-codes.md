@@ -112,15 +112,16 @@ has nothing to ask about.
 - An error, a timeout or a page that cannot be closed never counts as "no subscription". No page is opened, the
   customer is told that no new subscription was started, and the log says `payment page not opened: ...`. Pressing again later is safe.
 - Stripe makes the subscription [after the payment](https://docs.stripe.com/changelog/basil/2025-03-31/checkout-legacy-subscription-upgrade).
-  A finished page of ours without one is a payment on its way: no page is opened, the customer is told not to pay again,
-  and the account is not deleted. It counts for a day, so nobody waits longer for one that never comes.
+  A finished page of ours whose subscription is not in the list is a payment on its way: no page is opened, the customer is told not to pay again,
+  the account is not deleted, and the log says `payment page cs_... is finished but its subscription is not there yet`. It counts for a day, so nobody waits longer for one that never comes.
 - All these questions together have 10 seconds, because other purchases and events wait in the same queue.
 - A refused card leaves nothing behind in our API version. Should there be an `incomplete` subscription on an open page anyway, closing the page
   [ends it](https://docs.stripe.com/billing/subscriptions/overview), so the customer gets a new page. One that is still there sends the customer to the portal.
 - When a subscription becomes known, from Stripe or from the app, pages left open are closed in the background. If that fails, the log
   says `payment pages left open beside a running subscription`; they can be paid until they are 31 minutes old.
-- If two run anyway, the log says `one account has 2 running subscriptions: sub_..., sub_...` once. The account page
-  shows only one of them. Nothing is cancelled or refunded by itself: do it by hand, for all but one.
+- If two run anyway, the log says `one account has 2 running subscriptions: sub_..., sub_...` once, when the second one becomes
+  known here. Two that were already known when this was deployed are not reported. The account page
+  shows only one of them. One of the two can be another product's (look its price up first). Nothing is cancelled or refunded by itself: do it by hand, for all but one.
 - At every start the log says `one subscription per account: open payment pages are closed ...`.
 
 Before an account is deleted, its open Checkout sessions are closed and Stripe is asked for
