@@ -507,6 +507,7 @@ text there when the app changes what it keeps:
 |---|---|---|
 | Help | `/app/guides/` | `/app/en/guides/` |
 | QR codes and safety | `/app/guides/sikre-qr-koder` | `/app/en/guides/qr-code-safety` |
+| Do QR codes expire? | `/app/guides/kan-en-qr-kode-udloebe` | `/app/en/guides/do-qr-codes-expire` |
 | About and contact | `/app/om-qr-tool` | `/app/en/about` |
 | Privacy policy | `/app/privatlivspolitik` | `/app/en/privacy-policy` |
 | Terms | `/app/vilkaar` | `/app/en/terms` |
