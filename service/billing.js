@@ -30,6 +30,10 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
     // One that can still charge, or is still running, also when it gives no access.
     const unfinishedIn = (accountId, source) => unfinished.get(accountId, now(), source) || null;
 
+    // Those that run or can charge, from both sources. An incomplete one has never been paid: the customer may be
+    // trying another card on its page right now.
+    const running = accountId => ['stripe', 'store'].flatMap(source => unfinished.all(accountId, now(), source)).filter(row => row.status !== 'incomplete');
+
     // Set by hand for one account at a time (admin.js free-access). It is not a subscription: nothing is
     // charged or sold, it has no end, and a real subscription on the same account works as ever beside it.
     const free = db.prepare('SELECT 1 FROM free_access WHERE account_id = ?');
@@ -63,6 +67,11 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
     // One at a time: Stripe can deliver two events, or the same one twice, at
     // once, and a checkout must not start while its account is being deleted.
     let queue = Promise.resolve();
+    const background = new Set();
+    function inBackground(promise) {
+        const work = promise.finally(() => background.delete(work));
+        background.add(work);
+    }
     function inTurn(work) {
         const result = queue.then(work);
         queue = result.catch(() => {});
@@ -81,6 +90,21 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
             }
         }
         if (failure) throw failure;
+    }
+
+    // When a subscription becomes known, from Stripe or from the app, no page may be left that can start another: one
+    // opened before the purchase, or by another process during a deployment. It begins when the queue has done what
+    // it holds now, and nobody waits for it. An error only leaves the page open until it is too old.
+    const closing = new Set();
+    function closeLeftPages(accountId) {
+        if (closing.has(accountId)) return;
+        closing.add(accountId);
+        inBackground(queue.then(async () => {
+            closing.delete(accountId);
+            const customer = byId.get(accountId)?.stripe_customer_id;
+            if (!customer || !running(accountId).length) return;
+            await closeCheckouts(customer, { signal: AbortSignal.timeout(checkMs) });
+        }).catch(error => log(`payment pages left open beside a running subscription: ${error.message}`)));
     }
 
     // Whether the customer already has a subscription, as Stripe knows it, once no open page can start one.
@@ -151,7 +175,6 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
     // because a webhook may still be on its way. An error from either keeps the account.
     // An id is used again when the newest account is deleted, so while this waits it can
     // become somebody else's: only the id and the email together are the account.
-    const cleaning = new Set();
     async function closeAccount({ id: accountId, email }, remove) {
         const exists = () => byId.get(accountId)?.email === email;
         if (!exists()) return null;
@@ -170,10 +193,7 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
         remove();
         // After the account: if that fails, it still has a customer it can pay with.
         // Nobody waits for it: the account is gone, and Stripe may be slow.
-        if (unused && mine && !byCustomer.get(customer)) {
-            const work = deleteUnusedCustomer(customer).finally(() => cleaning.delete(work));
-            cleaning.add(work);
-        }
+        if (unused && mine && !byCustomer.get(customer)) inBackground(deleteUnusedCustomer(customer));
         return null;
     }
 
@@ -244,6 +264,7 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
     // pause_mail_due marks the "subscription ended" mail: it is due when the last source
     // of access ends. Kept as a flag so the mail is still sent later when it fails now.
     function changeAccess(accountIds, write) {
+        const known = new Set(accountIds.flatMap(running).map(row => row.id));
         transaction(db, () => {
             const before = accountIds.map(hasAccess);
             write();
@@ -252,6 +273,14 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
                 else if (before[i]) db.prepare('UPDATE accounts SET pause_mail_due = 1 WHERE id = ?').run(id);
             });
         });
+        for (const id of accountIds) {
+            const rows = running(id);
+            if (rows.length) closeLeftPages(id);
+            // Said once, when the second one becomes known. A person decides which of them to cancel and refund.
+            if (rows.length > 1 && rows.some(row => !known.has(row.id))) {
+                log(`one account has ${rows.length} running subscriptions: ${rows.map(row => `${row.id} (${row.status})`).join(', ')}. Cancel and refund all but one by hand`);
+            }
+        }
     }
 
     async function sendEnded(accountId) {
@@ -386,7 +415,7 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
     }
 
     return {
-        settled: () => Promise.all(cleaning), // when customers at Stripe are deleted or kept
+        settled: () => Promise.all(background), // when customers at Stripe are deleted or kept, and left pages closed
         deleteBlocker, handleStoreEvent, hasAccess, isFree, liveIn, maxCodesOf, paidPeriodLost, portalUrl, refreshStores, setFree, subscriptionOf, unfinishedIn,
         refreshStore: accountId => inTurn(() => syncStore(accountId)),
         checkout: (accountId, plan) => inTurn(() => startCheckout(accountId, plan)),

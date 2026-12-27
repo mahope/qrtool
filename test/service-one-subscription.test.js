@@ -4,7 +4,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { startService } = require('./helpers/service');
+const { STORE_ENV, startService, storeSubscription } = require('./helpers/service');
 
 const MINUTE = 60 * 1000;
 const PAGE = 'https://checkout.stripe.com/c/test';
@@ -174,6 +174,7 @@ test('a refused card does not keep the customer from trying again on a new page'
     assert.deepEqual(statuses(s), ['open'], 'the customer may be typing another card');
     assert.equal((await buy(s, cookie, 'month')).location, PAGE);
     assert.deepEqual(statuses(s), ['expired', 'open']);
+    assert.equal(s.db.prepare('SELECT status FROM subscriptions').get().status, 'incomplete_expired', 'it ended with its page');
     await finish(s);
 });
 
@@ -256,4 +257,136 @@ test('a Stripe that hangs holds the queue for the time of the check, and no page
     assert.equal((await buy(s, cookie)).status, 503);
     assert.equal(newPages(s), 1);
     assert.ok(s.stripeCalls.length - before <= 2, 'the second question has no time left');
+});
+
+// ---------------------------------------------------------------- purchases in the app, and pages that are left
+
+const warnings = s => s.logs.filter(line => /running subscriptions/.test(line));
+
+// Somebody who uses both the site and the app, with a payment page open on the site.
+async function both(t) {
+    const { s, cookie } = await buyer(t, STORE_ENV);
+    const token = await s.appLogin();
+    const id = await s.appUserId(token);
+    await buy(s, cookie);
+    return { s, cookie, token, id };
+}
+
+test('a purchase in the app closes the open payment page, however it becomes known', async t => {
+    const ways = {
+        event: (s, { id }) => s.storeEvent({ app_user_id: id }),
+        refresh: (s, { token }) => s.api('POST', '/account/refresh', { token }),
+        'the next press on the site': (s, { cookie }) => buy(s, cookie),
+        maintenance: s => {
+            s.db.prepare('UPDATE accounts SET store_sync_due = 1').run();
+            return s.app.maintain();
+        }
+    };
+    for (const [name, way] of Object.entries(ways)) {
+        const { s, ...user } = await both(t);
+        s.checkouts.push(foreignPage(s));
+        s.customers.set(user.id, [storeSubscription(s.time)]);
+        await way(s, user);
+        await s.billing.settled();
+        assert.deepEqual(statuses(s), ['expired', 'open'], name);
+        assert.equal(s.pay(s.checkouts[0]), null);
+        assert.deepEqual(warnings(s), []);
+    }
+});
+
+test('RevenueCat tells late: a page paid before that gives two, and a person is told, once', async t => {
+    const { s, token, id } = await both(t);
+    s.customers.set(id, [storeSubscription(s.time)]); // bought in the app, and nobody has said so
+    await announce(s, s.pay(s.checkouts[0]));
+    assert.deepEqual(warnings(s), []);
+    await s.storeEvent({ app_user_id: id });
+    await s.storeEvent({ app_user_id: id });
+    await s.api('POST', '/account/refresh', { token });
+    assert.deepEqual(warnings(s), ['one account has 2 running subscriptions: sub_of_cs_1 (active), rc:sub1ab2c3d4e5 (active). Cancel and refund all but one by hand']);
+    assert.ok(s.stripeCalls.every(({ method, path }) => method !== 'DELETE' && !/^(refunds|subscriptions\/.*cancel)/.test(path)), 'nothing is cancelled or refunded by itself');
+});
+
+test('with a subscription from the site the app is told not to sell, and a purchase there anyway is reported', async t => {
+    const { s, token, id } = await both(t);
+    const mayBuy = async () => (await s.api('GET', '/account', { token })).json.canSubscribe;
+    assert.equal(await mayBuy(), true);
+    await announce(s, s.pay(s.checkouts[0]));
+    assert.equal(await mayBuy(), false);
+    await s.setStore(id);
+    assert.equal(warnings(s).length, 1);
+});
+
+test('when Stripe tells about a subscription, a page left from before is closed', async t => {
+    const { s, cookie } = await buyer(t);
+    await buy(s, cookie);
+    const paid = s.pay(s.checkouts[0]);
+    // As opened by the version before this one, or by another process during a deployment.
+    s.checkouts.push({ ...s.checkouts[0], id: 'cs_left', status: 'open' }, foreignPage(s));
+    await announce(s, paid);
+    await s.billing.settled();
+    assert.deepEqual(statuses(s), ['complete', 'expired', 'open']);
+});
+
+test('a left page that cannot be closed costs neither the event nor the access, and nobody waits for it', async t => {
+    for (const failure of Object.values(FAILURES)) {
+        const { s, cookie } = await buyer(t);
+        await buy(s, cookie);
+        const paid = s.pay(s.checkouts[0]);
+        s.stripeFails = (method, path) => path.startsWith('checkout/') && failure;
+        assert.equal((await announce(s, paid)).status, 200);
+        await s.billing.settled();
+        assert.match(s.logs.at(-1), /^payment pages left open beside a running subscription: /);
+        assert.match((await s.request('/konto', { cookie })).text, /action="\/konto\/koder"/);
+    }
+    const { s, cookie } = await buyer(t);
+    await buy(s, cookie);
+    const paid = s.pay(s.checkouts[0]);
+    const held = Promise.withResolvers();
+    s.beforeStripe = path => path.startsWith('checkout/') && held.promise;
+    assert.equal((await announce(s, paid)).status, 200);
+    assert.equal((await s.event('customer.subscription.updated', { id: paid.id })).status, 200, 'the queue goes on');
+    held.resolve();
+    await s.billing.settled();
+});
+
+test('two subscriptions at Stripe are reported when the second becomes known, by event or by a press', async t => {
+    const { s, cookie } = await buyer(t);
+    await buy(s, cookie);
+    await announce(s, s.pay(s.checkouts[0]));
+    s.subscriptions.set('sub_x', subscription(s));
+    await announce(s, { id: 'sub_x' });
+    await s.event('customer.subscription.updated', { id: 'sub_x' });
+    assert.equal(warnings(s).length, 1);
+    assert.match(warnings(s)[0], /sub_of_cs_1 \(active\)/);
+    assert.match(warnings(s)[0], /sub_x \(active\)/);
+    assert.doesNotMatch(warnings(s)[0], /owner|cus_/);
+
+    const late = await buyer(t);
+    await buy(late.s, late.cookie);
+    late.s.pay(late.s.checkouts[0]);
+    late.s.subscriptions.set('sub_x', subscription(late.s));
+    await buy(late.s, late.cookie);
+    assert.equal(warnings(late.s).length, 1);
+});
+
+test('refused cards are not reported as subscriptions', async t => {
+    const { s, cookie } = await buyer(t);
+    await buy(s, cookie);
+    await announce(s, s.refuseCard(s.checkouts[0]));
+    s.subscriptions.set('sub_x', subscription(s));
+    await announce(s, { id: 'sub_x' });
+    assert.deepEqual(warnings(s), []);
+});
+
+test('deleting the account closes every page, and nothing is asked about it afterwards', async t => {
+    const { s, cookie, id } = await both(t);
+    await s.setStore(id, { auto_renewal_status: 'will_not_renew' });
+    await s.billing.settled();
+    s.checkouts.push(foreignPage(s));
+    s.stripeCalls.length = 0;
+    assert.equal((await s.request('/konto/slet', { cookie, data: { confirm: '1' } })).status, 303);
+    await s.billing.settled();
+    assert.deepEqual(statuses(s), ['expired', 'expired']);
+    assert.equal(callsOf(s).filter(call => call === 'GET checkout/sessions').length, 1);
+    assert.ok(!s.logs.some(line => /left open/.test(line)));
 });

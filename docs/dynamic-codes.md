@@ -102,6 +102,24 @@ do no harm. If a mail cannot be sent, the webhook answers 500 and Stripe's retry
 The mail about an ended subscription is sent when the last source of access ends. If it fails, maintenance
 sends it within 10 minutes.
 
+**One subscription per account.** The database only learns of a purchase from the webhook, and a payment page can be
+paid for 31 minutes. So before a new page is opened for a customer Stripe already has, the service closes the open
+pages whose `success_url` is on our account page, and then asks Stripe for the customer's subscriptions, in that order: a page
+paid a moment ago cannot be closed, and its subscription is then in the list. An unfinished one on our two prices is stored,
+and the customer goes to the portal. Another product's pages and prices are left alone and stop nothing. A first purchase
+has nothing to ask about.
+
+- An error, a timeout or a page that cannot be closed never counts as "no subscription". No page is opened, the
+  customer is told that no new subscription was started, and the log says `payment page not opened: ...`. Pressing again later is safe.
+- All these questions together have 10 seconds, because other purchases and events wait in the same queue.
+- A refused card leaves an `incomplete` subscription at Stripe while its page stays open. Closing the page
+  [ends it](https://docs.stripe.com/billing/subscriptions/overview), so the customer gets a new page and not the portal.
+- When a subscription becomes known, from Stripe or from the app, pages left open are closed in the background. If that fails, the log
+  says `payment pages left open beside a running subscription`; they can be paid until they are 31 minutes old.
+- If two run anyway, the log says `one account has 2 running subscriptions: sub_..., sub_...` once. The account page
+  shows only one of them. Nothing is cancelled or refunded by itself: do it by hand, for all but one.
+- At every start the log says `one subscription per account: open payment pages are closed ...`.
+
 Before an account is deleted, its open Checkout sessions are closed and Stripe is asked for
 subscriptions; if one can still charge, or Stripe does not answer, the account is kept. If an active
 subscription on our prices has no account anyway, the log says `subscription sub_... is active but has
@@ -316,7 +334,9 @@ behavior it can tie a purchase to the wrong id for good. `DEPLOYMENT.md` has the
   newer than the last event. Only accounts that have used the app are asked about, so an outage at RevenueCat
   does not stop other customers from buying. Purchases and Stripe's events wait in the same queue though, so
   when RevenueCat does not answer at all, each question can delay them by up to 15 seconds. In the
-  other direction, the API answers `canSubscribe: false`.
+  other direction, the API answers `canSubscribe: false`, but the service cannot stop a purchase in a store. The app
+  must therefore call `POST /account/refresh` right before it opens the store's purchase, and only go on when that answers `canSubscribe: true`,
+  and call it again right after the purchase: that closes a payment page left open on the site.
 - **Lost events.** RevenueCat stops trying after about 80 minutes. Every 10 minutes the service therefore reads
   accounts whose event failed and subscriptions whose period has ended, and every running subscription once a
   day. A mail about an ended subscription that could not be sent is logged and tried again then too. During an
