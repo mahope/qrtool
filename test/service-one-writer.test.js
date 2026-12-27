@@ -477,6 +477,17 @@ test('one writer: the mark that keeps older editions from starting', t => {
     db.exec('PRAGMA user_version = 1008');
 });
 
+test('one writer: a process that has the database for a moment, as after a crash, does not stop this one from starting', async t => {
+    const file = path.join(folder(t), 'db');
+    openDatabase(file).close();
+    const script = `const db = new (require('node:sqlite').DatabaseSync)(process.argv[1]);
+        db.exec('PRAGMA locking_mode = EXCLUSIVE; BEGIN IMMEDIATE; COMMIT'); console.log(1); setTimeout(() => {}, 700)`;
+    const other = spawn(process.execPath, ['-e', script, file], { stdio: ['ignore', 'pipe', 'ignore'] });
+    t.after(() => other.kill());
+    await once(other.stdout, 'data');
+    openDatabase(file).close();
+});
+
 test('one writer: a database that cannot be marked is not taken over', t => {
     const file = path.join(folder(t), 'db');
     const older = openDatabase(file);
