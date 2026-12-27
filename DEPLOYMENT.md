@@ -227,7 +227,7 @@ Kopien ligger ved siden af databasen og hedder fx `qrtool.db.v8-20261228T080000Z
 5. Fjern variablen, og udrul igen. Glemmes det, sker der ikke noget: kopien bruges kun én gang, også efter en genstart, og loggen siger `has been restored once`.
 6. Afstem, se nedenfor.
 
-Kan fortrinnet heller ikke køre på den gendannede database, så peg grenen på `rollback/dynamisk-44c11656` (den uændrede `44c11656`), og udrul: databasen er da på version 8, og det er den udgave, der kørte før. Vend tilbage til fortrinnet hurtigst muligt, for kun det og nyere udgaver sletter kopierne i tide.
+Kan fortrinnet heller ikke køre på den gendannede database, så peg grenen på `drift/dynamisk-44c11656` (den uændrede `44c11656`), og udrul: databasen er da på version 8, og det er den udgave, der kørte før. Vend tilbage til fortrinnet hurtigst muligt, for kun det og nyere udgaver sletter kopierne i tide.
 
 Siger loggen `NOT restored`, er intet ændret, og tjenesten kører videre på den database, den har. Linjen siger hvorfor: kopien er væk, er beskadiget eller passer ikke til udgaven, eller disken er fuld. Siger den `another process uses it`, er tjenesten ikke startet: stop den først. Bliver gendannelsen afbrudt, gør næste start den færdig.
 
@@ -292,10 +292,10 @@ Databasen går fra version 8 til 9. Tjenesten begynder at gemme de adresser, en 
 
 | Trin | Gren | Databasen | Går det galt |
 |---|---|---|---|
-| 1. Fortrin | `release/dynamisk-step1` | Uændret, version 8 | Udrul `rollback/dynamisk-44c11656`, som er den udgave, der kører i dag. Swarm gør det selv, hvis tjenesten ikke starter |
+| 1. Fortrin | `release/dynamisk-step1` | Uændret, version 8 | Udrul `drift/dynamisk-44c11656`, som er den udgave, der kører i dag. Swarm gør det selv, hvis tjenesten ikke starter |
 | 2. `web` | `master` | Ingen | Udrul den forrige `web` |
 | 3. Den nye udgave | `master` | Kopi, kontrol og migration til 9 i én transaktion | Før COMMIT: databasen er stadig version 8, og fortrinnet kører. Efter: udrul fortrinnet, som også kører på 9 |
-| 4. Nødsituation | `release/dynamisk-step1` med `RESTORE_DATABASE_COPY` | Tilbage til kopien, version 8 | Udrul `rollback/dynamisk-44c11656`, som kører på version 8 |
+| 4. Nødsituation | `release/dynamisk-step1` med `RESTORE_DATABASE_COPY` | Tilbage til kopien, version 8 | Udrul `drift/dynamisk-44c11656`, som kører på version 8 |
 
 1. **Fortrin:** peg `dynamisk` på `release/dynamisk-step1`, og udrul. Loggen skal sige `database: version 8, this edition runs on 8 and 9`. Tjek `/health`, en trykt kode og et login. Lad den køre mindst et døgn, også gennem nattens schedule. Det er nu den udgave, Swarm ruller tilbage til.
 2. **`web`:** udrul, og kontrollér, at `https://qrtool.dk/privatlivspolitik` og `https://qrtool.dk/en/privacy-policy` er opdateret 27. december 2026.
