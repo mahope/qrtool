@@ -20,9 +20,9 @@ const path = require('path');
 const SITE = 'https://qrtool.dk';
 
 const SOURCES = [
-    'guides/index.html', 'guides/sikre-qr-koder.html', 'guides/qr-koder-til-restauranter.html', 'guides/qr-koder-til-events.html', 'guides/visitkort-med-qr-kode.html',
+    'guides/index.html', 'guides/sikre-qr-koder.html', 'guides/kan-en-qr-kode-udloebe.html', 'guides/qr-koder-til-restauranter.html', 'guides/qr-koder-til-events.html', 'guides/visitkort-med-qr-kode.html',
     'om-qr-tool.html', 'privatlivspolitik.html', 'cookiepolitik.html', 'vilkaar.html', 'slet-konto.html',
-    'en/guides/index.html', 'en/guides/qr-code-safety.html', 'en/guides/qr-codes-for-restaurants.html', 'en/guides/qr-codes-for-events.html', 'en/guides/business-cards-with-qr-code.html',
+    'en/guides/index.html', 'en/guides/qr-code-safety.html', 'en/guides/do-qr-codes-expire.html', 'en/guides/qr-codes-for-restaurants.html', 'en/guides/qr-codes-for-events.html', 'en/guides/business-cards-with-qr-code.html',
     'en/about.html', 'en/privacy-policy.html', 'en/cookie-policy.html', 'en/terms.html', 'en/delete-account.html'
 ];
 

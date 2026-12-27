@@ -484,6 +484,7 @@ main .uses li a { color: inherit; text-decoration: none; }
 .price h2 { font-size: 1rem; letter-spacing: 0; }
 .price .amount { font-size: 1.75rem; font-weight: 600; line-height: 1.15; letter-spacing: -0.022em; color: var(--ink); }
 .price p { color: var(--ink-3); }
+.price .promise strong { color: var(--ink); }
 .price mark { background: none; color: var(--ink); font-weight: 500; }
 .price .btn { margin-top: auto; }
 
@@ -498,6 +499,8 @@ main .uses li a { color: inherit; text-decoration: none; }
 .scanner-stop-btn { position: absolute; left: 50%; bottom: 1rem; transform: translateX(-50%); background: var(--bench); }
 .scan-result { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--rule); }
 .scan-result p { margin-top: 0.5rem; font-size: 1.0625rem; overflow-wrap: anywhere; white-space: pre-wrap; }
+.check-result:focus-visible { outline-offset: 0.75rem; }
+.check-result[data-kind="service"] h3 { color: var(--warn); }
 .scanner-section + .seo-content { margin-top: 4rem; }
 .reading .scan-status { margin-top: 1rem; }
 
