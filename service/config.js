@@ -5,7 +5,7 @@
 
 const crypto = require('node:crypto');
 
-const { UUID, readReview, readSandboxUsers } = require('./review');
+const { readReview, readSandboxUsers } = require('./review');
 
 function origin(name, value) {
     const url = new URL(value);
@@ -46,20 +46,23 @@ const visible = text => /^[\x21-\x7e]+$/.test(text);
 // The password and Google for one named account, while they are off for everybody else (login-ways.js). It has settings
 // of its own, so a missing one, or an older version of the service, closes the test and never opens the login for all.
 function readLoginTest(env, review, redirectUri, off) {
-    const id = env.LOGIN_TEST_USERS;
-    if (id === undefined && !env.LOGIN_TEST_GOOGLE_CLIENT_ID && !env.LOGIN_TEST_GOOGLE_CLIENT_SECRET) return null;
+    const { LOGIN_TEST_ACCOUNT: account, LOGIN_TEST_EMAIL_SHA256: emailHash } = env;
+    if ([account, emailHash, env.LOGIN_TEST_USERS].every(value => value === undefined) && !env.LOGIN_TEST_GOOGLE_CLIENT_ID && !env.LOGIN_TEST_GOOGLE_CLIENT_SECRET) return null;
     const closed = why => {
         off.push(`the closed login test is closed: ${why}`);
         return null;
     };
-    if (!UUID.test(id || '')) return closed('LOGIN_TEST_USERS must be the id of exactly one account');
-    if (id === review?.appUserId) return closed('LOGIN_TEST_USERS is the account of the stores\' reviewers');
+    if (env.LOGIN_TEST_USERS !== undefined) return closed('LOGIN_TEST_USERS is not used any more');
+    if (!/^[1-9]\d{0,14}$/.test(account || '')) return closed('LOGIN_TEST_ACCOUNT must be the number of exactly one account');
+    if (!/^[0-9a-f]{64}$/.test(emailHash || '')) return closed('LOGIN_TEST_EMAIL_SHA256 must be 64 hex digits in small letters');
+    // The reviewers' account is only ever opened with this address (checkReviewAccount).
+    if (review && crypto.hash('sha256', review.email) === emailHash) return closed('it is the account of the stores\' reviewers');
     const others = Object.keys(env).filter(name => /^(PASSWORD_LOGIN$|GOOGLE_CLIENT_|APPLE_LOGIN_)/.test(name) && env[name] && !(name === 'PASSWORD_LOGIN' && env[name] === '0'));
     if (others.length) return closed(`${others.join(', ')} must not be set at the same time`);
     const googleOn = optional(env, 'Google in the closed login test', {
         LOGIN_TEST_GOOGLE_CLIENT_ID: text => GOOGLE_ID.test(text), LOGIN_TEST_GOOGLE_CLIENT_SECRET: visible
     }, off);
-    return { appUserId: id, google: googleOn ? { clientId: env.LOGIN_TEST_GOOGLE_CLIENT_ID, clientSecret: env.LOGIN_TEST_GOOGLE_CLIENT_SECRET, redirectUri } : null };
+    return { account: Number(account), emailHash: Buffer.from(emailHash, 'hex'), google: googleOn ? { clientId: env.LOGIN_TEST_GOOGLE_CLIENT_ID, clientSecret: env.LOGIN_TEST_GOOGLE_CLIENT_SECRET, redirectUri } : null };
 }
 
 // Apple's .p8 file: as it is, with \n for the line breaks, or in base64. Returns the key, or null.

@@ -620,10 +620,14 @@ Read on 25 December 2026:
 ### The closed login test
 
 Lets one named account try a password and Google in production while both are off for everybody else (`service/login-ways.js`). It has settings of its own,
-`LOGIN_TEST_USERS` and `LOGIN_TEST_GOOGLE_…`. An empty one, a forgotten one or an older version of the service therefore closes the test, and never opens the login for everybody.
+`LOGIN_TEST_ACCOUNT`, `LOGIN_TEST_EMAIL_SHA256` and `LOGIN_TEST_GOOGLE_…`. An empty one, a forgotten one or an older version of the service therefore closes the test, and never opens the login for everybody.
 
-- **One account**, by its `app_user_id`. Empty, not a UUID or more than one: closed, and the log says why without the value. No account with the id: closed too, and
-  asked about again at every request. The stores' reviewers cannot be the one.
+- **One account**, and three things must be true of it at the same time: it has the number in `LOGIN_TEST_ACCOUNT`, the SHA-256 of its address as the service keeps it (trimmed, small letters) is
+  `LOGIN_TEST_EMAIL_SHA256`, and it has [free access](#free-access-for-one-account) now. A subscription is not enough. They are looked up again at every request, so the test closes for everybody in the middle of a login when one of them ends.
+  The number alone is not the account: SQLite uses it again when the newest account is deleted. Somebody who gets it has another address, so the test stays closed, also if they are given free access. Only the same
+  address on the same number with free access given again would open it, and that is the same mailbox.
+- **Closed, and the log says why** in fixed words at the start, never with the address, the hash or the value of a setting: a setting that is missing, empty, more than one or not in the right form (a hash with capital letters
+  is refused too), `no such account`, `not the original account` or `no free access`. So does `LOGIN_TEST_USERS`, the setting from before, when it is there at all. The stores' reviewers cannot be the one.
 - **The public settings win.** Is any of `PASSWORD_LOGIN`, `GOOGLE_CLIENT_…` or `APPLE_LOGIN_…` set, also to something wrong, the test is closed and they do what they do without it. Only `PASSWORD_LOGIN=0` counts as not set.
 - **Google** needs both `LOGIN_TEST_GOOGLE_…`. Without them only the password is in the test. Apple never is.
 - **Asked at every step**, also about what began earlier and waits in the database: the start, the return from Google, `/login/handoff`, `/login` with `password` or `link`, `/login/verify` and
@@ -817,7 +821,7 @@ docker exec <container> node service/admin.js block-domain example.com   # toget
 | `REVENUECAT_SANDBOX_USERS` | App user ids with commas between them: only their sandbox purchases give access. Not together with `REVENUECAT_SANDBOX` |
 | `REVIEW_LOGIN_EMAIL`, `REVIEW_LOGIN_CODE_HASH`, `REVIEW_LOGIN_APP_USER_ID` | The one account that logs in to the app with a fixed code. All three or none; made by `service/review.js` |
 | `PASSWORD_LOGIN` | `1` lets the app log in with a password. Anything else is off, and the log says so |
-| `LOGIN_TEST_USERS` | The app user id (UUID) of the one account in [the closed login test](#the-closed-login-test). Closed when anything is wrong, and the log says why |
+| `LOGIN_TEST_ACCOUNT`, `LOGIN_TEST_EMAIL_SHA256` | The number of the one account in [the closed login test](#the-closed-login-test), and the SHA-256 of its address. Both, and free access. Closed when anything is wrong, and the log says why |
 | `LOGIN_TEST_GOOGLE_CLIENT_ID`, `LOGIN_TEST_GOOGLE_CLIENT_SECRET` | Google in that test. Both, or it is the password only |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | A client of the type "Web application". Both, or login with Google is off |
 | `APPLE_LOGIN_TEAM_ID`, `APPLE_LOGIN_KEY_ID`, `APPLE_LOGIN_BUNDLE_ID`, `APPLE_LOGIN_PRIVATE_KEY` | The team, the key for Sign in with Apple, the app's bundle id and the contents of the `.p8` file (as it is, with `\n` for the line breaks, or in base64). All four, or login with Apple is off |

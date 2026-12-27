@@ -1,13 +1,26 @@
 'use strict';
 
+const crypto = require('node:crypto');
+
 // Which of a password, Google and Apple is switched on, and for whom. They are for everybody or, in the closed
-// test, for one named account (LOGIN_TEST_USERS). config.js sees to that it is never both.
+// test, for one account (LOGIN_TEST_ACCOUNT and LOGIN_TEST_EMAIL_SHA256). config.js sees to that it is never both.
 // The account is looked up every time, so a login that began before the test was closed does not end well after it.
-function createLoginWays({ db, config, identities }) {
+function createLoginWays({ db, config, identities, isFree }) {
     const { loginTest: test } = config;
-    const byAppUser = db.prepare('SELECT id, email FROM accounts WHERE app_user_id = ?');
+    const byId = db.prepare('SELECT id, email FROM accounts WHERE id = ?');
     const googleOf = db.prepare("SELECT subject FROM identities WHERE provider = 'google' AND account_id = ?");
-    const tester = () => (test && byAppUser.get(test.appUserId)) || null;
+
+    // Why the test is closed, or null. The number alone is not the account: SQLite uses it again when the newest account
+    // is deleted, and the next owner could be given free access too. The address is what tells them apart.
+    function whyClosed(account) {
+        if (!account) return 'no such account';
+        if (!crypto.timingSafeEqual(crypto.hash('sha256', account.email, 'buffer'), test.emailHash)) return 'not the original account';
+        return isFree(account.id) ? null : 'no free access';
+    }
+    function tester() {
+        const account = test && byId.get(test.account);
+        return account && !whyClosed(account) ? account : null;
+    }
 
     // Whether the way is there at all. In the test that is the same for everybody who asks, or it would tell who the tester is.
     function on(way) {
@@ -35,7 +48,7 @@ function createLoginWays({ db, config, identities }) {
 
     // For the log when the service starts.
     const note = () => (tester() ? `the closed login test is open for 1 account: password${test.google ? ', Google' : ''}. Everybody else logs in as before`
-        : 'the closed login test is closed: no account has the id in LOGIN_TEST_USERS');
+        : `the closed login test is closed: ${whyClosed(byId.get(test.account))}`);
 
     return { admits, allows, mayChoose, note, on };
 }

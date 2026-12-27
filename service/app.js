@@ -51,7 +51,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
         receipts: createLimiter(now, memory('email addresses for receipts')),
         accounts: createLimiter(now, memory('accounts in the app'))
     };
-    const ways = createLoginWays({ db, config, identities });
+    const ways = createLoginWays({ db, config, identities, isFree: billing.isFree });
     if (config.loginTest) log(ways.note());
     const logins = createLogins({ db, config, ways, send, networks: limits.loginNetworks, emails: limits.loginEmails, codeGuesses: limits.loginGuesses, passwordGuesses: limits.passwords, identities, log, now });
     const storeDeletions = createStoreDeletions({ db, config, store, log, now });

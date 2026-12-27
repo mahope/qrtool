@@ -161,25 +161,31 @@ Slukket, til variablerne er sat på `dynamisk`. Hver af de tre tændes for sig, 
 **Tænd:**
 
 1. Udrul `dynamisk` uden de nye variabler, og kontrollér en trykt kode. `https://konto.qrtool.dk/api/v1/logins` skal sige `false` tre gange.
-2. Find kontoens id med en schedule på selve appen `dynamisk` (`sh` som shell, tidspunkt langt fremme, kør den i hånden, og slet den bagefter). Ret `2` til kontoens nummer. Den læser kun og skriver kun id'et:
-   `node -e "const d=new (require('node:sqlite').DatabaseSync)('/data/qrtool.db',{readOnly:true});console.log(d.prepare('SELECT app_user_id FROM accounts WHERE id = 2').get()?.app_user_id ?? 'no account')"`
-3. Sæt `LOGIN_TEST_USERS` til id'et, og kun det ene. Skal Google med, så sæt også `LOGIN_TEST_GOOGLE_CLIENT_ID` og `LOGIN_TEST_GOOGLE_CLIENT_SECRET` (samme klient som i afsnittet ovenfor, og Google-kontoen skal være testbruger, så længe samtykkeskærmen står til "Testing"). `PASSWORD_LOGIN`, `GOOGLE_CLIENT_…` og `APPLE_LOGIN_…` skal være tomme, ellers er testen lukket.
-4. Udrul igen, så variablerne kommer med.
+2. Kontoen skal have fri adgang, og du skal kende dens nummer. Begge dele står i loggen fra "Fri adgang til en konto" ovenfor (`Account …` og `Free access: on`). Der skal ikke slås noget nyt op.
+3. Lav hashen på din egen maskine i en klon af repoet med Node 24. Kør kommandoen, skriv kontoens mailadresse, og tryk Enter. Så står adressen hverken i kommandoen, i shellens historik eller i en log. Små og store bogstaver er ligegyldige:
 
-**Kontrol:** loggen skal sige `the closed login test is open for 1 account: password, Google`. Står der `is closed`, siger linjen hvorfor. `/api/v1/logins` skal sige `password` og `google` `true` og `apple` `false`. `/health/logins` og en trykt kode skal svare som før.
+   ```sh
+   node -e 'process.stdin.once("data", typed => { const email = require("./service/email").parseEmail(String(typed)); console.log(email ? require("node:crypto").hash("sha256", email) : "not an email address"); process.stdin.destroy(); })'
+   ```
+
+   Behandl hashen som adressen selv: den, der gætter på en adresse, kan kontrollere gættet med den. Den hører kun til i variablen.
+4. Sæt `LOGIN_TEST_ACCOUNT` til kontoens nummer og `LOGIN_TEST_EMAIL_SHA256` til hashen (64 tegn, små bogstaver). `LOGIN_TEST_USERS` bruges ikke mere; findes den, også tom, er testen lukket. Skal Google med, så sæt også `LOGIN_TEST_GOOGLE_CLIENT_ID` og `LOGIN_TEST_GOOGLE_CLIENT_SECRET` (samme klient som i afsnittet ovenfor, og Google-kontoen skal være testbruger, så længe samtykkeskærmen står til "Testing"). `PASSWORD_LOGIN`, `GOOGLE_CLIENT_…` og `APPLE_LOGIN_…` skal være tomme, ellers er testen lukket.
+5. Udrul igen, så variablerne kommer med.
+
+**Kontrol:** loggen skal sige `the closed login test is open for 1 account: password` (og `, Google`, hvis Google er med). Står der `is closed`, siger linjen hvorfor: navnet på en variabel, der er forkert, eller `no such account` (nummeret findes ikke), `not the original account` (nummeret hører til en anden adresse end den, hashen er lavet af) eller `no free access` (tænd den, se ovenfor). `/api/v1/logins` skal sige `password` `true`, `google` `true`, hvis Google er med, og `apple` `false`. `/health/logins` og en trykt kode skal svare som før.
 
 **Prøv:** testeren logger ind med en kode på mail og vælger så en adgangskode under Konto. Det kræver en app, der sender sit token med (fra 0.1.5); 0.1.4 får svaret, at det er slukket. Bagefter kan testeren logge ud og ind med adgangskoden. "Glemt adgangskode" uden at være logget ind er ikke med i testen. Alle andre får samme svar, som når det hele er slukket, og ingen mail. Google virker også uden at være logget ind.
 
-**Sluk kun Google:** fjern de to `LOGIN_TEST_GOOGLE_…`, og udrul. **Sluk alt:** fjern alle tre, udrul, og kontrollér, at `/api/v1/logins` siger `false` tre gange. Login, der er begyndt, kan ikke gøres færdige. Koder på mail virker stadig, men tilføjer ingen loginmåde.
+**Sluk kun Google:** fjern de to `LOGIN_TEST_GOOGLE_…`, og udrul. **Sluk alt:** fjern alle `LOGIN_TEST_…`, udrul, og kontrollér, at `/api/v1/logins` siger `false` tre gange. Slukkes kontoens fri adgang, eller slettes kontoen, er testen også lukket fra næste kald, men fjern variablerne alligevel. Login, der er begyndt, kan ikke gøres færdige. Koder på mail virker stadig, men tilføjer ingen loginmåde.
+
+**Det bliver gemt efter slukning:** kontoens adgangskode (kun som scrypt-hash) og forbindelsen til Google. De åbner intet, så længe loginmåderne er slukket. Telefoner, der er logget ind, bliver det i op til 90 dage uden brug. Halvfærdige login ryddes efter højst 15 minutter plus næste oprydning, og tællerne i hukommelsen efter højst 24 timer. Fri adgang bliver, til den slukkes for sig.
 
 **Ryd op:** testeren fjerner adgangskode og Google under kontoen i appen, også efter at testen er slukket. Gør det, før loginnet tændes for alle, hvis de ikke skal virke dér. Telefoner, der er logget ind, bliver det, til der logges ud. Tilladelsen hos Google fjernes på Google-kontoen under "Tredjepartsapps og -tjenester". Slettede rækker er ude af sikkerhedskopierne efter 30 dage.
 
 **Tilbagerulning:**
 
-1. Fjern alle tre `LOGIN_TEST_…`, og udrul. Kontrollér, at `/api/v1/logins` siger `false` tre gange. Det lukker testen og er som regel nok.
-2. Skal koden også tilbage, så vælg imaget fra `db1b0e97`, udgaven før den lukkede test. "Det forrige image" er ikke nok: `dynamisk` udrulles to gange, når testen tændes, så det forrige kan være den samme udgave. Databasen er den samme version.
-
-Vent gerne 15 minutter mellem de to trin. `db1b0e97` spørger ikke igen, om loginmåden er tændt, så en kode, der allerede er sendt for at vælge en adgangskode eller forbinde Google, kan ellers stadig gøre det. Den åbner dog intet, så længe loginmåden er slukket. Det kan kun ske på testerens egen konto og med koden fra mailen.
+1. Fjern alle `LOGIN_TEST_…`, og udrul. Kontrollér, at `/api/v1/logins` siger `false` tre gange. Det lukker testen og er som regel nok.
+2. Skal koden også tilbage, så peg appens gren på `rollback/dynamisk-77099fd8`, og udrul. Den udgave kender ikke `LOGIN_TEST_ACCOUNT`, så testen er lukket i den, og databasen er den samme version. Gå ikke længere tilbage: ældre udgaver kan lave to abonnementer til samme konto.
 
 ### Cloudflares adresser
 
