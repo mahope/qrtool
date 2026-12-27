@@ -679,6 +679,7 @@ test('one writer: 44c11656 beside this edition, before, during and after the cha
     // Another of this edition waits, is not healthy, and takes over when this one is killed.
     const second = await run(t, dir, ROOT, 'ny2');
     await until(() => /not healthy until that has gone/.test(second.log));
+    await until(async () => (await second.get('/health')) !== 0, second.log); // it says so right before it listens
     assert.equal(await second.get('/health'), 503);
     if (hasLocks) assert.deepEqual(locksOn(file), { read: [], write: [next.child.pid] });
     next.child.kill('SIGKILL');
