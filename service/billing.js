@@ -1,6 +1,7 @@
 'use strict';
 
 const { transaction } = require('./db');
+const { HttpError } = require('./http');
 const mails = require('./mails');
 
 // The states in which the owner can make and edit codes and see their scans.
@@ -238,7 +239,14 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
     // left alone: the customer may be paying on it. The answer is then never that something may be bought.
     async function refresh(accountId, started, { watching = false } = {}) {
         const ms = () => Math.max(0, Math.ceil(started + answerMs - performance.now()));
-        await syncStore(accountId, { signal: AbortSignal.timeout(ms()) });
+        try {
+            await syncStore(accountId, { signal: AbortSignal.timeout(ms()) });
+        } catch (error) {
+            // No answer passes, a refused key does not. The app must not read either as leave to sell.
+            if (!isOutage(error) || [401, 403].includes(error.status)) throw error;
+            log(`RevenueCat not asked about a purchase in the app: ${error.message}`);
+            throw new HttpError(503, 'waitedTooLong');
+        }
         const customer = byId.get(accountId)?.stripe_customer_id;
         // With one in a store, or free access, nothing is sold anyway.
         if (!customer || isFree(accountId) || unfinishedIn(accountId, 'store')) return false;

@@ -646,12 +646,36 @@ test('RevenueCat is part of that time too, and its silence never says that someb
     const started = performance.now();
     const answer = await s.api('POST', '/account/refresh', { token });
     const took = performance.now() - started;
-    assert.equal(answer.status, 500);
-    assert.equal(answer.json.canSubscribe, undefined);
+    const triesAgain = ({ status, json, headers }) => {
+        assert.deepEqual([status, json.error.code, headers.get('retry-after')], [503, 'waited_too_long', '5']);
+        assert.match(json.error.message, /Prøv igen om lidt/);
+        assert.equal(json.canSubscribe, undefined, 'nothing says that it may sell');
+    };
+    triesAgain(answer);
     assert.ok(took >= 1400 && took < 2500, `${took} ms`);
     assert.equal(s.db.prepare('SELECT store_sync_due AS due FROM accounts').get().due, 1, 'maintenance asks again');
-    s.revenueCatAnswer = null;
+    triesAgain(await s.api('POST', '/account/refresh?watching=1', { token }));
+    // The wait for the database took all the time, and RevenueCat is well.
+    s.revenueCatAnswer = (method, signal) => new Promise((resolve, reject) => {
+        setTimeout(() => resolve(Response.json({ items: [], next_page: null })), 50);
+        signal.addEventListener('abort', () => reject(signal.reason));
+    });
+    held = 1600;
+    triesAgain(await s.api('POST', '/account/refresh', { token }));
     held = 0;
+    // Its own trouble is the same to the customer. A wrong key does not pass by itself, so that stays an error.
+    for (const status of [500, 503, 429]) {
+        s.revenueCatAnswer = () => Response.json({}, { status });
+        triesAgain(await s.api('POST', '/account/refresh', { token }));
+    }
+    s.revenueCatAnswer = () => { throw new TypeError('fetch failed'); };
+    triesAgain(await s.api('POST', '/account/refresh', { token }));
+    assert.match(s.logs.at(-1), /RevenueCat not asked/);
+    for (const status of [401, 403]) {
+        s.revenueCatAnswer = () => Response.json({}, { status });
+        assert.equal((await s.api('POST', '/account/refresh', { token })).status, 500);
+    }
+    s.revenueCatAnswer = null;
     assert.equal((await refresh()).canSubscribe, true);
 });
 

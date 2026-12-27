@@ -576,7 +576,7 @@ before login. The codes:
 | 413, 500 | `error` |
 | 429 | `too_many`, `too_many_codes`, `too_many_passwords`, `already_sent`, `still_sending` |
 | 502 | `portal_down`: Stripe did not answer, or refused. `login_down`: Google or Apple did not |
-| 503 | `busy`: too many passwords are being checked at once. `waited_too_long`: another process has the database, [nothing has happened](#one-process-writes), and the same request can be sent again after `Retry-After` seconds |
+| 503 | `busy`: too many passwords are being checked at once. `waited_too_long`: another process has the database, or RevenueCat did not answer `/account/refresh` in time, [nothing has happened](#one-process-writes), nothing may be sold on it, and the same request can be sent again after `Retry-After` seconds |
 
 **No sales outside the stores.** The App Store and Google Play do not let an app lead to a purchase elsewhere, so no text
 from the API asks for one (`flaggedEndedApi` in `strings.js` is the app's edition of a text on the pages), and

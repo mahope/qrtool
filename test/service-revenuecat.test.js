@@ -268,7 +268,7 @@ test('a refresh that fails is remembered, although no event arrives', async t =>
     const { id, token, account } = await appUser(s);
     s.customers.set(id, [storeSubscription(s.time)]);
     s.revenueCatDown = true;
-    assert.equal((await s.api('POST', '/account/refresh', { token })).status, 500);
+    assert.equal((await s.api('POST', '/account/refresh', { token })).status, 503);
     s.revenueCatDown = false;
     await s.app.maintain();
     assert.equal((await account()).subscription.active, true);
@@ -308,7 +308,7 @@ test('RevenueCat down: the event fails, nothing changes, and maintenance catches
     const { id, token, account } = await appUser(s);
     s.revenueCatDown = true;
     assert.equal((await s.setStore(id)).status, 500);
-    assert.equal((await s.api('POST', '/account/refresh', { token })).status, 500);
+    assert.equal((await s.api('POST', '/account/refresh', { token })).status, 503);
     await s.app.maintain();
     assert.equal((await account()).subscription, null);
     s.revenueCatDown = false;
