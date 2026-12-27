@@ -141,8 +141,8 @@ async function startService(t, env = {}, { linkDeadlineMs = 30000, checkMs, answ
         const threat = s.threats.get(target);
         return Response.json(threat ? { threat: { threatTypes: [threat], expireTime: s.expireTime } } : {});
     };
-    const fetchRevenueCat = async (url, { method = 'GET', headers }) => {
-        if (s.revenueCatAnswer) return s.revenueCatAnswer(method);
+    const fetchRevenueCat = async (url, { method = 'GET', headers, signal }) => {
+        if (s.revenueCatAnswer) return s.revenueCatAnswer(method, signal);
         s.revenueCatCalls.push({ method, url, headers });
         const down = typeof s.revenueCatDown === 'function' ? s.revenueCatDown(s.revenueCatCalls.length) : s.revenueCatDown;
         if (down) return Response.json({}, { status: 503 });

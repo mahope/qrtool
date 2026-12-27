@@ -35,7 +35,7 @@ function outage(now) {
 
 // store is the RevenueCat client, or null when purchases in the app are switched off.
 // checkMs is for everything Stripe is asked before a new payment page, together: others wait in the queue.
-// answerMs is for a refresh, from the request until Stripe is given up: the app only waits 15 seconds for an answer.
+// answerMs is for a refresh, from the request until RevenueCat and Stripe are given up: the app only waits 15 seconds for an answer.
 function createBilling({ db, stripe, store = null, config, send, log, now, checkMs = 10 * 1000, answerMs = 12 * 1000 }) {
     const CURRENT = currentAt('?2', store);
     const live = db.prepare(`SELECT * FROM subscriptions WHERE account_id = ?1 AND status IN ${LIVE}
@@ -237,11 +237,11 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
     // watching: the app only looks for something that has been bought, and sells nothing on this answer. So an open page is
     // left alone: the customer may be paying on it. The answer is then never that something may be bought.
     async function refresh(accountId, started, { watching = false } = {}) {
-        await syncStore(accountId);
+        const ms = () => Math.max(0, Math.ceil(started + answerMs - performance.now()));
+        await syncStore(accountId, { signal: AbortSignal.timeout(ms()) });
         const customer = byId.get(accountId)?.stripe_customer_id;
         // With one in a store, or free access, nothing is sold anyway.
         if (!customer || isFree(accountId) || unfinishedIn(accountId, 'store')) return false;
-        const ms = () => Math.max(0, Math.ceil(started + answerMs - performance.now()));
         let paid = false;
         let left = false;
         try {
@@ -486,11 +486,11 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
 
     // Reads the account's store subscriptions from RevenueCat. An error leaves what we
     // know unchanged and marks the account, so maintenance tries again.
-    async function syncStore(accountId) {
+    async function syncStore(accountId, options) {
         const account = byId.get(accountId);
         if (!store || !account?.app_used) return;
         try {
-            await readStore(account);
+            await readStore(account, options);
             setSyncDue.run(0, accountId);
         } catch (error) {
             setSyncDue.run(1, accountId);
@@ -498,8 +498,8 @@ function createBilling({ db, stripe, store = null, config, send, log, now, check
         }
     }
 
-    async function readStore(account) {
-        const answer = await store.subscriptionsOf(account.app_user_id);
+    async function readStore(account, options) {
+        const answer = await store.subscriptionsOf(account.app_user_id, options);
         const known = storeRows.all(account.id);
         // An unknown customer who is paying is a wrong project id or key, not an ended subscription.
         if (!answer && known.some(row => !FINISHED.includes(row.status) && row.ends_at > now())) {

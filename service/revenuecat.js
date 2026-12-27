@@ -36,16 +36,16 @@ function read(sub, entitlement, time) {
 function createRevenueCat({ apiKey, deleteKey = null, projectId, entitlement, sandbox, sandboxUsers = [], now = Date.now, fetch = globalThis.fetch }) {
     const pathOf = appUserId => `/v2/projects/${encodeURIComponent(projectId)}/customers/${encodeURIComponent(appUserId)}`;
 
-    async function call(method, path, key) {
+    async function call(method, path, key, signal = AbortSignal.timeout(15000)) {
         const response = await fetch(`${ORIGIN}${path}`, {
-            method, headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' }, signal: AbortSignal.timeout(15000)
+            method, headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' }, signal
         });
         if (!response.ok && response.status !== 404) throw Object.assign(new Error(`RevenueCat: ${response.status}`), { status: response.status });
         return response;
     }
 
-    async function get(path) {
-        const response = await call('GET', path, apiKey);
+    async function get(path, signal) {
+        const response = await call('GET', path, apiKey, signal);
         if (response.status === 404) return null;
         const body = await response.json();
         if (!Array.isArray(body?.items)) throw new Error('RevenueCat: unexpected answer');
@@ -53,14 +53,15 @@ function createRevenueCat({ apiKey, deleteKey = null, projectId, entitlement, sa
     }
 
     // All the customer's store subscriptions, or null when RevenueCat does not know the customer.
-    async function subscriptionsOf(appUserId) {
+    // signal: for all of it, when somebody waits. Otherwise every page has 15 seconds.
+    async function subscriptionsOf(appUserId, { signal } = {}) {
         const withSandbox = sandbox || sandboxUsers.includes(appUserId);
         const query = new URLSearchParams({ limit: 100, ...(!withSandbox && { environment: 'production' }) });
         const found = [];
         let path = `${pathOf(appUserId)}/subscriptions?${query}`;
         for (let page = 0; path; page++) {
             if (page === MAX_PAGES) throw new Error('RevenueCat: too many pages');
-            const body = await get(path);
+            const body = await get(path, signal);
             if (!body) return null;
             found.push(...body.items);
             path = body.next_page || null;

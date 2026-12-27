@@ -635,6 +635,26 @@ test('the wait for the database is part of the time the app waits', { timeout: 2
     assert.ok(took >= 1400 && took < 2500, `${took} ms`);
 });
 
+test('RevenueCat is part of that time too, and its silence never says that somebody may buy', { timeout: 20000 }, async t => {
+    let held = 0;
+    const writer = () => ({ ...alone, enter: async () => { await new Promise(resolve => { setTimeout(resolve, held); }); return () => {}; } });
+    const { s, open, refresh, token } = await user(t, { answerMs: 1500, writer });
+    await open();
+    // As the real fetch: it ends when the signal says so, and only then.
+    s.revenueCatAnswer = (method, signal) => new Promise((resolve, reject) => { signal.addEventListener('abort', () => reject(signal.reason)); });
+    held = 800;
+    const started = performance.now();
+    const answer = await s.api('POST', '/account/refresh', { token });
+    const took = performance.now() - started;
+    assert.equal(answer.status, 500);
+    assert.equal(answer.json.canSubscribe, undefined);
+    assert.ok(took >= 1400 && took < 2500, `${took} ms`);
+    assert.equal(s.db.prepare('SELECT store_sync_due AS due FROM accounts').get().due, 1, 'maintenance asks again');
+    s.revenueCatAnswer = null;
+    held = 0;
+    assert.equal((await refresh()).canSubscribe, true);
+});
+
 test('a question before a purchase is not answered with one for somebody else, or with one that only watches', async t => {
     const { s, open, refresh } = await user(t);
     await open();
