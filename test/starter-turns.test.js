@@ -119,7 +119,7 @@ const FAULTS = [
     ['the time for a try does not grow', put('turns.js', 'own.step = Math.max(', 'own.step = 0 * Math.max('), slowStart],
     ['whoever does not answer is not left alone', put('turns.js', 'about.get(one).restsUntil > now', 'false'), leftAlone],
     ['one that broke stays, however often', put('turns.js', 'kept = well && !kept;', 'kept = true;'), otherTurn],
-    ['the codes are not open for long enough between two tries', put('index.js', 'pause = Math.max(pause, LONG * PAUSE_MS);', 'pause += 0;'), leftAlone]
+    ['the codes are not open for long enough between two tries', put('index.js', 'pause = Math.max(pause, LONG * PAUSE_MS);', 'pause += 0;'), slowStart]
 ];
 for (const [name, change, courses] of FAULTS) test(`starter: the courses find the fault "${name}"`, async () => {
     const found = [];

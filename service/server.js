@@ -45,7 +45,8 @@ for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => stop());
 
 function start(lock) {
     const claim = claimDatabase(config.databasePath, { restore: config.restoreCopy, runsOn: RUNS_ON, log });
-    const db = openDatabase(config.databasePath, { log });
+    // The starter would otherwise stop a process that answers nobody. See starter/index.js.
+    const db = openDatabase(config.databasePath, { log, onMigrate: () => { if (process.connected) process.send('migrates'); } });
     log(`database: version ${versionOf(db)}, this edition runs on ${RUNS_ON.join(' and ')}`);
     for (const line of listFiles(config.databasePath, RUNS_ON)) log(line);
     const writer = createWriter({ db, log, onTake });

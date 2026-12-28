@@ -267,8 +267,9 @@ function watch(file, ms, seconds) {
 // Brings the database to the newest version. One with customers in it is checked and copied first, and checked again
 // before the COMMIT. Whatever goes wrong until then leaves it at the version it had. All of it holds the write lock, so
 // another process waits and then finds the work done.
+// onMigrate: called right before, because this process then answers nobody until it is done.
 // limitMs: refused when the first reading shows that it would take longer, or when it has. killMs: see watch().
-function migrate(db, file, { log, now, limitMs, killMs }) {
+function migrate(db, file, { log, now, limitMs, killMs, onMigrate }) {
     const started = performance.now();
     const spent = () => performance.now() - started;
     const inTime = () => {
@@ -288,6 +289,7 @@ function migrate(db, file, { log, now, limitMs, killMs }) {
                 const hung = fs.statSync(`${file}.hung`, { throwIfNoEntry: false });
                 if (hung && Date.now() - hung.mtimeMs < HUNG_MS) throw new Error('it hung less than an hour ago and is not tried again yet');
                 fs.rmSync(`${file}.hung`, { force: true });
+                onMigrate();
                 callOff = watch(file, killMs - spent(), killMs / 1000);
                 const reading = performance.now();
                 before = examine(db);
@@ -322,14 +324,14 @@ function migrate(db, file, { log, now, limitMs, killMs }) {
     }
 }
 
-function openDatabase(file, { log = () => {}, now = Date.now, limitMs = MIGRATION_LIMIT_MS, killMs = MIGRATION_KILL_MS } = {}) {
+function openDatabase(file, { log = () => {}, now = Date.now, limitMs = MIGRATION_LIMIT_MS, killMs = MIGRATION_KILL_MS, onMigrate = () => {} } = {}) {
     const db = new DatabaseSync(file);
     // The admin CLI opens the same file while the service runs. Without secure_delete a
     // deleted email stays in the file, and in every backup, until its place is used again.
     // The time to wait comes first: after a crash another process can be repairing the log, and the first line would fail.
     db.exec(`PRAGMA busy_timeout = ${BUSY_MS}; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;`);
     try {
-        migrate(db, file, { log, now, limitMs, killMs });
+        migrate(db, file, { log, now, limitMs, killMs, onMigrate });
     } catch (error) {
         db.close();
         throw error;
