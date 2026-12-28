@@ -8,12 +8,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn, spawnSync } = require('node:child_process');
 const crypto = require('node:crypto');
-const { once } = require('node:events');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 require('./helpers/clock');
+const { follow, freePort } = require('./helpers/process');
 const { ENV, startService } = require('./helpers/service');
 const { run } = require('../service/admin');
 const { MIGRATIONS, openDatabase } = require('../service/db');
@@ -400,18 +400,17 @@ test('the service itself: it answers, rehearses and is still at version 8', { ti
     const s = inUse(t);
     s.db.exec("INSERT INTO codes (slug, account_id, name, target, created_at, updated_at) VALUES ('aaaaaaa', 1, 'x', 'https://example.com/a', 1, 1)");
     s.db.close(); // the service must have it alone
-    const child = spawn(process.execPath, ['-r', './test/helpers/clock.js', 'service/server.js'], { cwd: path.join(__dirname, '..'), env: { PATH: process.env.PATH, ...ENV, WEB_RISK_API_KEY: '', DATABASE_PATH: s.file, PORT: '39418', TEST_START: process.env.TEST_START } });
-    t.after(() => child.kill('SIGKILL'));
-    let text = '';
-    child.stderr.on('data', data => { text += data; });
-    while (!/listening on/.test(text)) await once(child.stderr, 'data');
-    assert.equal((await fetch('http://127.0.0.1:39418/k/aaaaaaa', { redirect: 'manual' })).status, 302);
-    while (!/PASSED/.test(text)) await once(child.stderr, 'data');
-    assert.match(text, /rehearsal of version 9: PASSED/);
-    assert.doesNotMatch(text, /database: marked/); // Docker has not asked yet
-    assert.equal((await fetch('http://127.0.0.1:39418/health')).status, 200);
-    child.kill('SIGTERM');
-    assert.deepEqual(await once(child, 'close'), [0, null]);
+    const port = await freePort();
+    const one = follow(t, spawn(process.execPath, ['-r', './test/helpers/clock.js', 'service/server.js'], { cwd: path.join(__dirname, '..'), env: { PATH: process.env.PATH, ...ENV, WEB_RISK_API_KEY: '', DATABASE_PATH: s.file, PORT: String(port), TEST_START: process.env.TEST_START } }));
+    await one.says(/listening on/);
+    assert.equal((await fetch(`http://127.0.0.1:${port}/k/aaaaaaa`, { redirect: 'manual' })).status, 302);
+    await one.says(/rehearsal of version 9: (NOT )?(PASSED|HELD)/);
+    // Both: a copy that is gone when it is opened would give PASSED alone, without anything having been checked.
+    assert.match(one.log, /rehearsal of version 9: .*all checks passed\n[^]*rehearsal of version 9: PASSED/);
+    assert.doesNotMatch(one.log, /database: marked/); // Docker has not asked yet
+    assert.equal((await fetch(`http://127.0.0.1:${port}/health`)).status, 200);
+    one.child.kill('SIGTERM');
+    assert.deepEqual(await one.ended(), [0, null]);
     const db = new DatabaseSync(s.file, { readOnly: true });
     t.after(() => db.close());
     assert.equal(db.prepare('PRAGMA user_version').get().user_version, 1008);

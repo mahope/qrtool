@@ -18,13 +18,13 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const net = require('node:net');
 const { StatementSync } = require('node:sqlite');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const { loadConfig } = require('../service/config');
 const { codeHash } = require('../service/review');
 const { ID, back, fetchToken, open, resultOf, s256, settled, startWithGoogle, strangers } = require('./helpers/google');
+const { follow, freePort } = require('./helpers/process');
 const { ENV, STORE_ENV } = require('./helpers/service');
 
 const TESTER = 'tester@example.com';
@@ -297,28 +297,16 @@ test('closed test: server.js uses the Google client of the test', async t => {
     s.closeAll(); // the service must have it alone
     const mailDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qrtool-closed-mail-'));
     t.after(() => fs.rmSync(mailDir, { recursive: true, force: true }));
-    const probe = net.createServer().listen(0, '127.0.0.1');
-    await once(probe, 'listening');
-    const { port } = probe.address();
-    probe.close();
-    const child = spawn(process.execPath, ['service/server.js'], {
+    const port = await freePort();
+    const one = follow(t, spawn(process.execPath, ['service/server.js'], {
         cwd: path.join(__dirname, '..'), stdio: ['ignore', 'pipe', 'pipe'],
         env: { PATH: process.env.PATH, ...ENV, ...TEST, WEB_RISK_API_KEY: '', DATABASE_PATH: s.config.databasePath, MAIL_DIR: mailDir, PORT: String(port), BASE_URL: `http://127.0.0.1:${port}` }
-    });
-    t.after(() => child.kill('SIGKILL'));
-    let output = '';
-    const listening = new Promise((resolve, reject) => {
-        for (const stream of [child.stdout, child.stderr]) stream.on('data', data => {
-            output += data;
-            if (output.includes('listening on')) resolve();
-        });
-        child.once('exit', () => reject(new Error(`stopped: ${output}`)));
-    });
-    await listening;
+    }));
+    await one.says(/listening on/);
     const google = await fetch(`http://127.0.0.1:${port}/app/login/google?challenge=${s256(VERIFIER)}`, { redirect: 'manual' });
     assert.equal(google.status, 303);
     assert.equal(new URL(google.headers.get('location')).searchParams.get('client_id'), ID);
-    assert.match(output, /the closed login test is open for 1 account: password, Google/);
+    assert.match(one.log, /the closed login test is open for 1 account: password, Google/);
 });
 
 test('closed test: a code that connects a Google does not add a second one', async t => {
