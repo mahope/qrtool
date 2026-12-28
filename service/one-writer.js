@@ -115,7 +115,6 @@ function createWriter({ db, log, onTake = () => {}, waitMs = WAIT_MS, drainMs = 
     // Before the first /health that says ok, because Swarm tells the older one to stop at that: from then on no new one can
     // take its place. Not sooner: if this process dies while it starts, the older one goes on or comes back, and has to be able to
     // start. That is also so when this one has the database alone: until the mark is there, the lock keeps others out.
-    // Once, so that `admin.js allow-older` is not undone by the next /health.
     function mark() {
         if (marked) return;
         shutOutOlder(db, log);

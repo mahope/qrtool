@@ -603,7 +603,7 @@ test('one writer: a migration and its copy keep the mark, and the copy can be re
 
 // A database that has been marked stops every edition without the mark, and then not even the printed codes work. So no guide may
 // send anybody to one. These may run on it:
-const MAY_RUN = ['release/dynamisk-step1-guard', 'release/dynamisk-step1-guard-413', 'rollback/dynamisk-44c11656-guard'];
+const MAY_RUN = ['release/dynamisk-step1-starter', 'release/dynamisk-step1-guard', 'release/dynamisk-step1-guard-413', 'rollback/dynamisk-44c11656-guard'];
 const GUIDES = ['DEPLOYMENT.md', 'CLAUDE.md', 'README.md', ...fs.readdirSync(path.join(ROOT, 'docs')).filter(name => name.endsWith('.md')).map(name => `docs/${name}`)];
 const NOT = /(?<![\wæøå])(aldrig|må ikke|må den ikke|never|must not|ikke starte|cannot start)(?![\wæøå])/i;
 const DEPLOYS = /(?<![\wæøå])(udrul\w*|peg|byg|rul\w*|gå tilbage|skift \w+ til|start \w+ fra|deploy\w*|point|build|go back|roll\w* back|release (it|the))(?![\wæøå-])/i;
@@ -625,8 +625,6 @@ function unsafe(text, { inService = false } = {}) {
         || badNames(part).some(name => /^(release|rollback|drift)\//.test(name) || /^[0-9a-f]{7,40}$/.test(name)))
         && (badNames(part).length > 0 || VAGUE.test(part));
     return text.split(/\n|(?<=[.!?]\*{0,2})\s/).filter(sentence => {
-        // After `allow-older` the mark is gone, on purpose.
-        if (sentence.includes('service/admin.js allow-older`')) return false;
         if (!NOT.test(sentence)) return isBad(sentence, inService);
         // "Never this, but deploy that": each part has to say no for itself.
         return sentence.split(/[,;:]\s/).some(part => !NOT.test(part) && isBad(part, inService || SERVICE.test(sentence)));
@@ -649,7 +647,7 @@ test('one writer: after a change that stopped half way the guide first sets the 
     assert.equal(guide.split(heading).length, 2);
     const section = guide.split(heading)[1].split('\n### ')[0];
     const steps = section.split('\n').filter(line => /^\d\. /.test(line));
-    assert.match(steps[0], /^1\. \*\*Sæt `Order` til `stop-first` og `FailureAction` til `pause`, før du gør noget andet\.\*\*/);
+    assert.match(steps[0], /^1\. \*\*Sæt `Order` til `stop-first`, før du gør noget andet:\*\* kør `node scripts\/deploy-service\.js repair`/);
     assert.match(steps[1], /hvor mange containere der kører/);
     assert.match(steps[2], /appens gren/);
     // No deployment is asked for before the fourth step, and the order `start-first` is never the answer.
@@ -783,16 +781,13 @@ test('one writer: 44c11656 beside this edition, before, during and after the cha
         assert.match(one.log, /Database is at version 1008, newer than this code|database is locked/);
     }
     assert.ok(late.some(({ log }) => /at version 1008/.test(log)));
-    // The next of this edition can, and the mark can be taken off on purpose. It is there again at the next start.
+    // The next of this edition can, and no command takes the mark off.
     const third = await run(t, dir, ROOT, 'ny3');
     await third.writes();
-    assert.match(third.shell('node service/admin.js allow-older').stdout, /can start when this one has stopped/);
-    assert.equal((await (await run(t, dir, root, 'gammel')).ended())[0], 1);
+    assert.notEqual(third.shell('node service/admin.js allow-older').status, 0);
+    assert.equal(await third.get('/k/aaaaaaa'), 302);
     assert.equal(await third.stop(), 0);
-    const last = await run(t, dir, root, 'gammel');
-    await last.healthy();
-    assert.equal(await last.get('/k/aaaaaaa'), 302);
-    await last.stop();
+    assert.equal((await (await run(t, dir, root, 'gammel')).ended())[0], 1);
     const after = new DatabaseSync(file, { readOnly: true });
     t.after(() => after.close());
     assert.equal(after.prepare('SELECT sum(count) AS n FROM scans').get().n, 3);

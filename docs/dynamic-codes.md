@@ -38,7 +38,7 @@ they were last changed: move the date in both languages when the meaning changes
 | `store-deletions.js` | Deletes the customer at RevenueCat after the account is deleted |
 | `withdrawals.js` | The withdrawal function on `/fortryd` |
 | `safety.js` | Which targets are allowed; Web Risk and the blocklist |
-| `next-migration.js` | Only in this edition, the step before version 9: at the start it rehearses that migration on a copy and logs `PASSED` or `NOT PASSED`. `PASSED` also needs the line with `all checks passed` above it |
+| `next-migration.js` | Only in this edition, the step before version 9: at the start it rehearses that migration on a copy and logs `PASSED` or `NOT PASSED`. `PASSED` also needs the line with `all checks passed` above it. `NOT HELD` says nothing about the migration: it was night, or the service was told to stop |
 | `stopping.js` | What happens to connections and requests when the service is told to stop |
 | `one-writer.js` | At most one process writes in the database, also while one edition takes over from another, and older editions cannot start |
 | `links.js` | The app's check of scanned links; off without `LINK_CHECK=1` |
@@ -46,6 +46,7 @@ they were last changed: move the date in both languages when the meaning changes
 | `views.js`, `strings.js`, `static/` | Pages, texts in Danish and English, styles |
 | `shell.js` | Top menu and footer, the same as the site's. Change both when the site's menu changes |
 | `db.js` | Schema. Append to `MIGRATIONS`, never edit an entry |
+| `Dockerfile.guarded` | The image in production, with `starter/` and `reserve/`: see [One image, two editions](#one-image-two-editions). `Dockerfile` is this edition alone |
 | `admin.js` | Command line tool for abuse, withdrawals, deleting an account for a customer and giving one free access |
 
 ## What a scan does
@@ -118,17 +119,114 @@ after it, and not when Swarm goes back by itself. **An edition without the mark 
   does not replace the health check: without one Swarm stops the old container at once. The mark is also set before the backup is let in.
   Why this one does not take the mark off when it stops: after the first `ok` the old one may be on its way out for 10 seconds, and another old one
   could then start beside it. What is left is the moment between the `ok` and Swarm's order to stop. An edition with the
-  lock is then deployed at once; `DEPLOYMENT.md` has the steps. Nobody takes the mark off by hand; the one exception is
-  `admin.js allow-older`, below.
+  lock is then deployed at once; `DEPLOYMENT.md` has the steps. Nobody takes the mark off by hand.
 - It is one number in the head of the file, written once in a transaction of its own, while the older edition may still run. No table or row is changed.
   When it cannot be written, `/health` does not say `ok`, and the older one stays.
 - `versionOf` and `setVersion` in `database-files.js` are the only ones that know of it. Migrations, copies and the rehearsal keep it. An edition that does not use them cannot start.
-- The way back is the branch `rollback/dynamisk-44c11656-guard`: `44c11656` with this lock and the same mark. `admin.js allow-older` takes the mark off until the next
-  start of an edition that has the lock.
+- The way back is `44c11656` with this lock and the same mark (`rollback/dynamisk-44c11656-guard`). It is in the same image, see [One image, two editions](#one-image-two-editions).
 - A backup has the mark too. One from before gets it when the service starts on it.
 
 Two limits. A database older than version 8, or a new one, is migrated before the exclusive lock is taken, under the ordinary write lock. And
 **two containers of `44c11656` that were both started before the mark** can still write beside each other until one of them stops: they do not look at the version again.
+
+## One image, two editions
+
+If the new edition cannot run, somebody else has to sell and open the printed codes without waiting for a person. So the image that `Dockerfile.guarded`
+builds holds three things, and `starter/index.js` is process 1 and runs one of them at a time:
+
+| What | Where | Can do |
+|---|---|---|
+| **The new edition** | `service/` | Everything |
+| **The way back** | `reserve/service/` | Everything it could in production: `44c11656` with the lock and the mark |
+| **Only the codes** | `starter/codes-only.js` | Sends scans on. Shares no code with the others, never writes, counts and stores nothing |
+
+| File in `starter/` | Role |
+|---|---|
+| `index.js` | Keeps the port, starts and stops one child, asks it for `/health`. Never opens the database, never sees a request |
+| `turns.js` | Which edition is tried next when both have been given up, and for how long. Only decides |
+| `times.js` | Every limit, with the reason. `test/starter-times.test.js` holds them to the health check in `Dockerfile.guarded` and to the migration |
+| `choose.js`, `choice.js` | A person chooses the way back, without a deployment |
+| `probe.js` | Short questions in a process of their own: can an edition read the variables, is the database free, what is chosen |
+| `living.js` | Which processes in a group still run, for `check.js`. One that has ended without anybody waiting for it is not counted |
+| `check.js`, `check-customer.js`, `check-stripe.js` | Run while the image is built. When they fail there is no image, and what runs goes on |
+
+**The port.** The starter binds it and hands it to the child as file descriptor 3 (`LISTEN_FD`), so while one child takes over from another nobody is refused: new
+connections wait in the kernel. It uses `net._createServerHandle`, which Node does not document. If a new Node drops it, the build fails.
+
+**When an edition is given up**
+
+- It dies: it is started again. After two deaths within 10 minutes, or five in a day, the way back runs, and stays until it breaks or the container is replaced.
+- It does not answer: 30 seconds at the start, about 15 to 20 later, and the way back runs. One that has run well for over 10 minutes gets one more try, once a day.
+- Both are given up: 48 seconds after somebody last had an answer the codes are opened, and the two are tried in turn. Docker kills the container
+  after 60 seconds without a good answer, and all three have to have had their turn before that.
+- Nobody else has the database, and no edition can read the variables: the container ends once, so that Swarm can go back to the variables from
+  before. If it happens again within 15 minutes, the codes are opened instead.
+- `/health` has never said `ok`, and another container has the database: the starter ends. The deployment fails, and the other one goes on.
+
+**Whose turn it is.** Every try closes the codes and the sale while it lasts, so one that never answers must not be tried as often as one that does. For each edition by
+itself, the limit grows when it does not answer in time (8, 15, 30, 45 seconds), and it is then left alone for longer (0, 1, 2, 5, 15, 60 minutes), as long as the other one can
+run: one that ended without ever answering does not count, or what had hung would wait up to an hour after its cause was gone. Both start again from the beginning after a good run of 10 minutes. When neither has answered they share the longest limit, for then it is
+more likely the machine that is slow. One that ran well for over 10 minutes and breaks is tried once more before it is the turn of the other one.
+Played for 4 hours on a clock of its own (`test/helpers/starter-clock.js`), where one edition never answers and the other dies again and again, the sale is open:
+
+| The other one dies | One limit for both, taking turns | Now | Now, the other way round |
+|---|---|---|---|
+| every 20 seconds | 18 % | 83 % | 82 % |
+| every minute | 40 % | 91 % | 90 % |
+| every 5 minutes | 79 % | 95 % | 94 % |
+
+`test/starter-turns.test.js` plays these and puts mistakes in the code to see that they are found. `test/starter.test.js` runs a few of the same courses with real processes.
+
+**The way back** is locked to its commit: `reserve/origin.json` has the hash of every file there, and `reserve/changes.patch` every difference. `test/reserve.test.js` undoes the
+patch and compares. The commit is written in the test too, and in CI the test fails when the commit is gone, so `rollback/dynamisk-44c11656-guard` must not be deleted. [reserve/README.md](../reserve/README.md) says what differs. Lint leaves it alone: it is not to be tidied. It does not ask Stripe before a purchase in the app, so
+there the risk of paying twice is as it was in production.
+
+**Version 9 of the database.** The way back runs on 8 and 9. It never migrates. Migration 9 adds a table and a trigger which its code does not touch, so it was enough to let it
+start, delete the copy from before the migration, and have `release` forget the warning. That is a smaller change than putting another edition in as the way back, and nothing has to be
+restored: a restore would lose what customers have bought since. `check.js` refuses to build an edition that runs on a version the way back does not, and tries both on the highest one.
+So migration 9 cannot be deployed without a way back. One thing is left: when Google takes a link off its list while the way back runs, the old warning stays in `warnings`. The owner then gets one warning too many.
+
+**A migration takes its time.** It holds up its whole process for at most 25 seconds. So `db.js` says so before it begins (the message `migrates` to the starter), and gets 28 seconds, also at a
+later try, where an edition otherwise has 8 or 15. Is there not so much time left before Docker loses patience, it is stopped before it has changed anything, the codes are opened, and the next try gets it all.
+
+**The process of the rehearsal** only ever opens the trial copy, never the database. An edition that is told to stop ends it and deletes the copy before it ends itself. When the edition
+is killed, the process sees within 0.2 seconds that it has lost its parent, and ends too. The copy is then deleted by the next rehearsal, or by the clean-up before the backup at night,
+which the way back does too. The starter is process 1 and inherits the ended process, and Node does not wait for one it has not started. So it stays in the list of processes until the
+container is replaced: one entry for each time an edition is killed during its rehearsal, without memory, files or a lock.
+
+**A person chooses.** `node starter/choose.js way-back` writes `<database>.way-back` with a hash of the new edition. The starter looks for it every 5 seconds. The choice holds after a
+restart, and ends by itself when another edition is deployed. It is refused when the way back cannot read the variables. `choose.js new` writes `new` in the same file, so that the
+starter sees that somebody asked: the new edition is then tried again also when the way back had taken over by itself. When the starter cannot find out what the file says within 5 seconds it asks
+again, so a choice is not lost on a slow machine.
+
+**The alarm.** `/health/withdrawals` answers 503 with the reason from the second death in a day, and as long as something else than the new edition runs, also when it is chosen.
+
+### Deploying it
+
+`scripts/deploy-service.js` does it; [DEPLOYMENT.md](../DEPLOYMENT.md) has the steps. Read in the source of Dokploy v0.32.0 and Docker v28.5, not tried on a real Swarm:
+
+| Field in Dokploy | Value | Why |
+|---|---|---|
+| Dockerfile | `service/Dockerfile.guarded` | No edition without the lock has that file, so its build fails and nothing that runs is touched |
+| `createEnvFile` | off, **before every build, also on the way back** | While it is on, Dokploy writes every variable of the app in `service/.env` before it builds. `Dockerfile.guarded.dockerignore` keeps that out of the image too. The script turns it off, reads it again, does not build when it is still on, missing from the answer or cannot be read, and never turns it on, whatever happens. Images from before can still hold the keys |
+| `Order` | `start-first` for seconds during the first change, otherwise `stop-first` | The first time the old one has to go on until the new one is healthy. Two containers with the lock cannot replace each other like that: the new one waits for the database and never says `ok` |
+| `FailureAction` | `rollback` | `pause` would leave wrong variables. The image is `<app>:latest` also after it, but that has the way back in it |
+| `rollbackConfigSwarm` | `stop-first`, `pause` | When it is empty Dokploy uses `start-first` |
+| `command`, `healthCheckSwarm` | empty | They would go past the starter or its times |
+
+- The deployment has read its settings when it is in the list of deployments, not when the app says "running". Then the script puts `Order` back and reads it, also after an error, a request nobody
+  answered, or a signal. After `SIGKILL` nobody does: `repair` is for that. **Until then `<app>:latest` is still `44c11656`, and one press on Reload gives two writers.**
+- `test/deploy-service.test.js` cuts it off at every request, before and after it is carried out, against a Dokploy that is only a file. Never run it against the real one to try it.
+- **Every later deployment closes the codes and the sale** while the container is replaced, by estimate 8 to 12 seconds. 0.7 seconds of that is this code; the rest is Docker, and not measured.
+
+### What is left
+
+- A build that hangs is stopped after 120 seconds. The shell stays as process 1 for that, because nobody inside a container can kill process 1. Not tried in a real build yet.
+- The same mistake in both editions, a full disk or a damaged database: no sale. The codes are open as long as the database can be read.
+- An edition that answers `/health` but does its work wrongly is not seen after the build. A person chooses the way back.
+- A silence is seen after 15 to 20 seconds. While both are broken, a scan can wait up to 45 seconds during a try.
+- Docker can still kill the container during such a try. In 400 random courses of 90 minutes where both go on breaking it never happened, in 800 others 5 times.
+- When the other edition is well, a slow try may be given up too early: with one that hangs five times and is well after that, beside one that hangs every minute, the sale is open 87 % of the time and not 90 %.
 
 ## Login limits
 
@@ -939,6 +1037,7 @@ docker exec <container> node service/admin.js block-domain example.com   # toget
 | `CLIENT_IP_HEADER` | Header with the visitor's address for rate limits (default `x-forwarded-for`, last entry). Behind Cloudflare: `cf-connecting-ip`. Any other header than the default only counts when the last entry of `x-forwarded-for` is one of Cloudflare's addresses (`client-ip.js`); otherwise that entry is used |
 | `MAX_CODES` | Codes per account (default 50; also written on the pricing pages) |
 | `SITE_URL`, `PORT` | Defaults `https://qrtool.dk` and 3000 |
+| `LISTEN_FD`, `STARTER_NOTE` | Only from the starter: the port it has opened, and what `/health/withdrawals` is to say. Never set these, or anything that begins with `STARTER_` or `EDITION_`, in Dokploy |
 | `MAIL_DIR` | Development instead of `SMTP_URL`: mails are written there as files |
 
 ## Run it locally

@@ -1,0 +1,23 @@
+# Dynamic QR codes, with the lock, the mark and the way back in one image. See "One image, two editions" in docs/dynamic-codes.md.
+# The name is the point: Dokploy is told to build this file, and an edition without the lock does not have it. The build then fails, and
+# nothing that runs is touched. Build from the repo root: docker build -f service/Dockerfile.guarded .
+FROM node:24-alpine
+WORKDIR /app
+COPY service/ service/
+RUN test -f service/server.js || { echo 'service/ is missing from the build context: build with BuildKit' >&2; exit 1; }
+COPY lib/qrcode.js lib/qrcode.js
+COPY fonts/schibsted-grotesk-latin.woff2 fonts/schibsted-grotesk-latin.woff2
+COPY icon.svg icon.svg
+COPY reserve/ reserve/
+COPY starter/ starter/
+RUN mkdir /data && chown node:node /data
+USER node
+# It takes about eleven seconds. A build that never ends would keep the next one waiting in Dokploy.
+# The shell has to stay for that: without the last part node would be process 1, which the kernel lets nobody in the container kill.
+RUN timeout -s KILL 120 node starter/check.js || exit 1
+ENV NODE_ENV=production DATABASE_PATH=/data/qrtool.db PORT=3000
+VOLUME /data
+EXPOSE 3000
+# starter/times.js depends on these.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD wget -qO- http://127.0.0.1:3000/health || exit 1
+CMD ["node", "starter/index.js"]

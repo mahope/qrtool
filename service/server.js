@@ -22,6 +22,7 @@ const { createStopping } = require('./stopping');
 const { createStripe } = require('./stripe');
 
 const MAINTENANCE_MS = 10 * 60 * 1000;
+const REHEARSAL_ENDS_MS = 500; // for its process to be gone and its copy deleted; the next edition waits for this one
 
 const config = loadConfig(process.env);
 const now = Date.now;
@@ -31,9 +32,13 @@ const log = message => console.error(`${new Date().toISOString()} ${message}`);
 // stopped. See one-writer.js.
 let app = null;
 let stop = () => process.exit(0);
+// While another container has the database only the starter hears yes: this process is alive, but Docker is not to send anybody.
+const wait = (req, res) => res.writeHead(req.headers['x-starter'] ? 200 : 503, { 'Content-Type': 'text/plain', 'Retry-After': '5' }).end('starting');
+// The starter keeps the port open while one edition takes over from another. When it ends, so does everything it runs.
+if (process.env.LISTEN_FD) process.once('disconnect', () => process.exit(1));
 const server = http.createServer((req, res) => {
     stopping.track(req, res);
-    return app ? app.handle(req, res) : res.writeHead(503, { 'Content-Type': 'text/plain', 'Retry-After': '5' }).end('starting');
+    return app ? app.handle(req, res) : wait(req, res);
 });
 const stopping = createStopping(server, { log });
 const { fetch } = stopping;
@@ -41,7 +46,8 @@ for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => stop());
 
 function start(lock) {
     const claim = claimDatabase(config.databasePath, { restore: config.restoreCopy, runsOn: RUNS_ON, log });
-    const db = openDatabase(config.databasePath, { log });
+    // The starter would otherwise stop a process that answers nobody. See starter/index.js.
+    const db = openDatabase(config.databasePath, { log, onMigrate: () => { if (process.connected) process.send('migrates'); } });
     log(`database: version ${versionOf(db)}, this edition runs on ${RUNS_ON.join(' and ')}`);
     for (const line of listFiles(config.databasePath, RUNS_ON)) log(line);
     const writer = createWriter({ db, log, onTake });
@@ -78,6 +84,8 @@ function start(lock) {
     const maintain = () => writer.work(app.maintain).catch(error => log(`maintenance failed: ${error.message}`));
 
     let begun = false;
+    let rehearsal = null;
+    const enough = new AbortController();
     // Every time this process gets the database to itself: at the start, and again when the nightly backup has read it.
     function onTake() {
         if (!begun) {
@@ -85,7 +93,7 @@ function start(lock) {
             // Once the service answers, so that nothing waits for it.
             setImmediate(() => {
                 countDoubles({ db, store: Boolean(store), now, log });
-                rehearseNext({ db, log, now });
+                if (!enough.signal.aborted) rehearsal = rehearseNext({ db, log, now, signal: enough.signal });
             });
         }
         setImmediate(maintain);
@@ -97,8 +105,11 @@ function start(lock) {
         clearInterval(timer);
         writer.stop();
         admin.close();
-        stopping.stop(() => {
+        enough.abort();
+        const rehearsed = Promise.race([rehearsal, new Promise(resolve => { setTimeout(resolve, REHEARSAL_ENDS_MS); })]);
+        stopping.stop(async () => {
             writer.end();
+            await rehearsed;
             db.close();
             claim?.close();
             lock.close();
@@ -112,7 +123,7 @@ function start(lock) {
 function listen(about) {
     const said = () => log(`listening on ${config.port}, ${about}`);
     if (server.listening) said();
-    else server.listen(config.port, said);
+    else server.listen(process.env.LISTEN_FD ? { fd: Number(process.env.LISTEN_FD) } : config.port, said);
 }
 
 const LOOK_MS = 250;
