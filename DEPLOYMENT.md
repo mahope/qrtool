@@ -42,12 +42,12 @@ docker run --rm -p 127.0.0.1::80 qrtool   # find porten med `docker ps`
 
 ## Tjenesten til dynamiske koder
 
-En egen Dokploy-app ved siden af sitet: `dynamisk` i samme projekt, på samme server som sitet. Den har været i drift siden 22/12-2026 med Stripe i live-tilstand, og den udrulles manuelt. **Se [Udgaver, der må udrulles](#udgaver-der-må-udrulles) først, og udrul den aldrig bare fra `master`.** Byggekonteksten skal være `.`, så `service/Dockerfile` kan se `lib/`, `fonts/` og `icon.svg`. Begge domæner går gennem Cloudflares proxy, derfor `CLIENT_IP_HEADER=cf-connecting-ip`, og Cloudflares e-mail-omskrivning er slået fra for de to værter. Ellers vises kundens egen adresse som "[email protected]".
+En egen Dokploy-app ved siden af sitet: `dynamisk` i samme projekt, på samme server som sitet. Den har været i drift siden 22/12-2026 med Stripe i live-tilstand, og den udrulles manuelt. **Se [Udgaver, der må udrulles](#udgaver-der-må-udrulles) først, og udrul den aldrig bare fra `master`.** Byggekonteksten skal være `.`, så `service/Dockerfile.guarded` kan se `lib/`, `fonts/` og `icon.svg`. Begge domæner går gennem Cloudflares proxy, derfor `CLIENT_IP_HEADER=cf-connecting-ip`, og Cloudflares e-mail-omskrivning er slået fra for de to værter. Ellers vises kundens egen adresse som "[email protected]".
 
 **Rækkefølge.** Sitet linker til `konto.qrtool.dk`. Får tjenesten nye sider, som sitet linker til, så udrul `dynamisk` først og `web` lige efter. En merge udruller ingen af dem.
 
 1. **DNS:** `konto.qrtool.dk` (konto og betaling) og `go.qrtool.dk` (adressen i de trykte koder) peger på Dokploy-serveren. Adressen i trykte koder kan aldrig ændres bagefter.
-2. **App:** byg `service/Dockerfile` med repoets rod som kontekst, port 3000, begge domæner, sundhedstjek på `/health` og et volume på `/data`. Kør præcis én instans: SQLite og kald-grænserne hører til én proces. Se [Skift af udgave uden udfald](#skift-af-udgave-uden-udfald), før rækkefølgen ændres.
+2. **App:** byg `service/Dockerfile.guarded` med repoets rod som kontekst, `createEnvFile` slået fra, port 3000, begge domæner, tomme felter for `command` og sundhedstjek (det står i Dockerfilen) og et volume på `/data`. Kør præcis én instans: SQLite og kald-grænserne hører til én proces. Se [Skift af udgave uden udfald](#skift-af-udgave-uden-udfald), før rækkefølgen ændres.
 3. **Stripe:** ét produkt med to priser i DKK, 29 kr. pr. måned og 199 kr. pr. år, begge med `tax_behavior=inclusive`. Slå Stripe Tax til. Tjenesten sørger selv for, at en konto kun har ét abonnement: før en ny betalingsside lukker den kundens åbne sider og spørger Stripe, om der allerede er et. Det kræver ingen nye rettigheder til nøglen (Checkout Sessions: write og Subscriptions: read bruges i forvejen). Står der `STRIPE KEY LACKS A PERMISSION` i loggen, mangler nøglen en af dem: salget fortsætter, men en kunde kan komme til at købe to gange, så ret nøglen med det samme. Får en konto alligevel to, fx et i appen og et på nettet, står der `one account has 2 running subscriptions` i loggen, og så skal et menneske opsige og refundere det ene. Slå først prisen op på begge: hos Stripe for dem, der begynder med `sub_`, og i RevenueCat eller butikken for dem, der begynder med `rc:`. Er det ene et andet produkts abonnement, skal det blive. Slå ikke "Limit customers to 1 subscription" til på en Stripe-konto, der deles med andre produkter: Stripe kan genkende kunden på mailadressen og ville spærre for køb af et andet produkt. Kundeportalen skal tillade kortskift, fakturaer, opsigelse ved periodens udløb og skift mellem de to priser, men ikke pause. Deles Stripe-kontoen med andre produkter, så opret en egen portalkonfiguration (`bpc_...`) og sæt den i `STRIPE_PORTAL_CONFIGURATION`; ellers bruges kontoens standardportal. Appen skal have sin egen uden planskift, se "Portalen til appen" nedenfor. Tjenesten sender selv kvitteringer. På den delte konto er Stripes egne også slået til (22/12-2026), fordi andre produkter har brug for dem, så kunden får to.
 4. **Betalingsfejl:** sæt Stripe til at annullere abonnementet, når alle forsøg er brugt. Så kan ejeren ikke længere ændre koder eller se scanninger, og ejeren får besked. De trykte koder virker stadig. Vælg aldrig "leave the subscription past-due": så beholder ejeren adgangen for altid uden betaling.
 5. **Webhook:** `https://konto.qrtool.dk/stripe/webhook` med API-version `2026-12-16.endive` og hændelserne `customer.subscription.created`, `.updated`, `.deleted`, `.paused`, `.resumed`, `invoice.paid` og `invoice.payment_failed`.
@@ -120,82 +120,93 @@ Mellem de to kommandoer giver tjenesten plads til backuppen. Imens virker de try
 
 ### Udgaver, der må udrulles
 
-Databasen til `dynamisk` er mærket, når en udgave med `service/one-writer.js` har kørt. **En udgave uden låsen og mærket kan ikke starte på den, og så er alt nede, også de trykte koder.** Peg derfor kun appens gren i Dokploy på en af disse:
+Databasen til `dynamisk` er mærket, når en udgave med `service/one-writer.js` har kørt. **En udgave uden låsen og mærket kan ikke starte på den, og så er alt nede, også de trykte koder.** Udrul derfor kun med `scripts/deploy-service.js`, som kun kender de grene, der må bruges:
 
 | Gren | Hvad det er | Kører på databasens version |
 |---|---|---|
-| `release/dynamisk-step1-guard` | Den nye udgave | 8 og 9 |
+| `release/dynamisk-step1-starter` | Den nye udgave, vejen tilbage og en sidste reserve til de trykte koder i samme image. **Den eneste, scriptet udruller** | 8 og 9 |
+| `release/dynamisk-step1-guard` | En tidligere udgave uden reserve | 8 og 9 |
 | `release/dynamisk-step1-guard-413` | Den samme, og appen spørger også Stripe før et køb | 8 og 9 |
-| `rollback/dynamisk-44c11656-guard` | Vejen tilbage: koden i `44c11656` med låsen og mærket | Kun 8 |
+| `rollback/dynamisk-44c11656-guard` | Koden i `44c11656` med låsen og mærket. Den ligger som vejen tilbage i den første | Kun 8 alene, 8 og 9 som reserve |
 
-- **Aldrig `master`,** før låsen og mærket er flettet ind i den. Det samme gælder enhver anden gren og ethvert commit, også dem, der har kørt i drift før.
-- Se efter, før du udruller en gren, der ikke står her. Skriver kommandoen intet, må grenen aldrig udrulles på `dynamisk`: `git fetch origin && git grep -n "function shutOutOlder" origin/<gren> -- service/one-writer.js`
-- **Når appens gren skiftes, bliver den stående.** Peger den stadig på en gammel gren, tager næste udrulning den, også når du kun ville ændre en variabel. Læs grenen i Dokploy før hver udrulning.
-- Er databasen på version 9, kan `rollback/dynamisk-44c11656-guard` ikke starte. Vejen tilbage er da en af de to andre.
+- **Feltet `Dockerfile` i Dokploy skal stå på `service/Dockerfile.guarded`.** Filen findes kun i den første gren. Peger appen på en anden gren, fejler bygningen, og det, der kører, bliver ikke rørt. De tre andre kan altså ikke bygges mere, og det er meningen.
+- **Aldrig `master`,** før starteren er flettet ind i den. Det samme gælder enhver anden gren og ethvert commit, også dem, der har kørt i drift før.
+- **`createEnvFile` skal være slået fra, før noget bygges,** også når der skiftes tilbage. Er feltet slået til, skriver Dokploy alle hemmeligheder i en fil ved siden af koden. Scriptet slår det fra, læser det igen og bygger ikke, hvis det ikke er bekræftet. Slå det aldrig til igen. Images fra før kan stadig indeholde nøglerne.
+- **Tryk ikke på `Deploy` og `Rebuild` i Dokploy.** `Rebuild` bruger desuden koden, der ligger på disken, ikke den valgte gren.
 
 ### Skift af udgave uden udfald
 
-Med rækkefølgen `stop-first` svarer hverken konto, køb eller trykte koder, mens containeren skiftes. Med `start-first` kører to containere samtidig, og det er kun sikkert, når **den nye** er en udgave med `service/one-writer.js`: den læser kun, til den gamle er væk. Regler:
+Sådan skiftes der fra `44c11656` til udgaven med starteren. De trykte koder virker hele tiden, og et køb kan vente et par sekunder. Hvorfor felterne er, som de er, står i [One image, two editions](docs/dynamic-codes.md#one-image-two-editions).
 
-- **Databasen er mærket.** Lige før en udgave med `one-writer.js` første gang svarer `ok` på `/health`, skriver den versionen som 1008 i stedet for 8. Alle ældre udgaver stopper så ved start med `Database is at version 1008, newer than this code`. Det gælder, uanset hvad `Order` og `FailureAction` står på, og også når ingen anden container kører. 1008 er stadig version 8, og intet andet i databasen er ændret.
-- Mærket kommer først ved Dockers første sundhedstjek. Fra Docker 25 sker det ca. 5 sekunder efter starten, på ældre versioner først efter ca. 30 sekunder. **Versionen på serveren er ikke målt; regn med 30 sekunder.** Rør intet andet imens, for indtil da kan en ekstra `44c11656` stadig starte, hvis den gamle kører. Har den nye databasen alene, holder låsen alle andre ude, også før mærket. Spørger ingen på `/health`, sætter den selv mærket, når den har haft databasen i 3 minutter. Sundhedstjekket fra `service/Dockerfile` skal være slået til: uden det stopper Swarm den gamle, før mærket er der.
-- **Udrul derfor aldrig `44c11656`, `fef4a465` eller `master` igen,** før de har låsen. Med `stop-first` er alt nede, også de trykte koder, til en anden udgave er udrullet. Vejen tilbage er `rollback/dynamisk-44c11656-guard`: det er `44c11656` med kun låsen lagt på.
-- Kører udgaven med `one-writer.js`, kan ingen anden udgave skrive ved siden af den. Udrulningen fejler, og den kørende fortsætter, men kun så længe den lever: Swarm prøver den afviste igen og erstatter også den kørende med den, hvis den stopper. Hver udrulning efter skiftet kræver derfor `stop-first`.
-- Gør kun én ting ad gangen, og vent, til præcis én container kører, før du gør det næste. Tryk aldrig på `Reload`, mens en udrulning er i gang, og aldrig på `Start` lige efter `Stop`. Begge dele kan give to containere i op til 10 sekunder.
-- Images hedder `<app>:latest`, så en container, som Swarm genstarter, får det, der sidst blev bygget. Byg derfor heller aldrig `44c11656`, `fef4a465` eller `master` på appen.
-- Ryd aldrig `updateConfigSwarm`. Er feltet tomt, bruger Dokploy `start-first` med `rollback`.
-- `FailureAction` skal være `pause`. `rollback` er ikke en vej tilbage: Swarm beholder den gamle container, hvis den stadig kører, men starter ellers det image, der sidst blev bygget, altså den nye igen (læst i kildekoden, ikke prøvet). Et menneske vælger vejen tilbage.
-- **Stopper skiftet undervejs, så begynd altid med at sætte `Order` tilbage til `stop-first`.** Følg [Når et skift bliver afbrudt](#når-et-skift-bliver-afbrudt), før du udruller noget eller retter en variabel.
-
-Felterne er `Order` og `FailureAction` i `updateConfigSwarm` (Update Config under appens Swarm-indstillinger). Dokploy bruger dem ved næste udrulning.
-
-1. Se, at `/health` og `/health/withdrawals` svarer `ok`, og at der kører **præcis én container**. Kører der to gamle, kan intet hindre dem i at skrive ved siden af hinanden, heller ikke den nye. Se også, at `rollback/dynamisk-44c11656-guard` er pushet og grøn i CI, og peg appens gren på den nye.
-2. Sæt `updateConfigSwarm` til `{"Parallelism": 1, "Order": "start-first", "FailureAction": "pause", "Monitor": 30000000000, "MaxFailureRatio": 0}`, og læs den igen.
-3. Udrul. Loggen fra den nye skal først sige `another process has it open`, så `marked, so an edition without one-writer.js can no longer start on it` og efter nogle sekunder `this process has it alone and writes`.
-4. Se, at der igen kører præcis én container, og tjek `/health`, `/health/withdrawals`, en trykt kode og login.
-5. Sæt straks `Order` tilbage til `stop-first`, og læs den igen. Lad `FailureAction` blive på `pause`. Fejler en senere udrulning, er koderne nede, til du griber ind (se nedenfor).
+1. Se i Dokploy, at der kører **præcis én container**. Kører der to gamle, kan intet hindre dem i at skrive ved siden af hinanden, heller ikke den nye. Se også, at `/health` og `/health/withdrawals` svarer `ok`, og at grenen er grøn i CI.
+2. Sæt `DOKPLOY_URL`, `DOKPLOY_API_KEY` og `DOKPLOY_APP` (appens id) som variabler i din egen terminal, og se efter: `node scripts/deploy-service.js check`. Den ændrer intet og skriver, hvad der er i vejen.
+3. Kør `node scripts/deploy-service.js first --go`. Scriptet sætter gren, Dockerfile, `Order`, `FailureAction`, `rollbackConfigSwarm` og `createEnvFile` i ét kald, læser dem igen, starter udrulningen og sætter `Order` tilbage til `stop-first`, så snart den er begyndt. Rør intet i Dokploy imens. Luk ikke terminalen, og sluk ikke computeren.
+4. **Se, hvad det sidste, scriptet skrev, var.** Står der `Order is stop-first and createEnvFile is off. Both have been read`, er vinduet lukket. Står der `!!!`, eller blev scriptet dræbt, så kør straks `node scripts/deploy-service.js repair`, til den skriver `done`. Gør intet andet først: ét tryk på `Reload` kan ellers give to gamle, der skriver samtidig.
+5. Følg loggen fra den nye container. Den skal først sige `another process has it open`, så `marked, so an edition without one-writer.js can no longer start on it` og efter nogle sekunder `this process has it alone and writes`.
+6. Se, at der igen kører præcis én container, og tjek `/health`, `/health/withdrawals`, en trykt kode og login.
 
 **Går det galt,** så følg [Når et skift bliver afbrudt](#når-et-skift-bliver-afbrudt).
 
-**Tilbage til koden fra før låsen.** Udrul `rollback/dynamisk-44c11656-guard`, aldrig `44c11656` selv. Den kører kun på version 8. Så længe databasen er det, skal intet gendannes. Er den blevet version 9, kan den ikke starte; brug da en af de to andre grene. Brug `stop-first` og `pause`. Koderne er kun nede, mens containeren skiftes. Den venter, til en anden container med låsen er væk, så det er sikkert, uanset hvilke containere der kører. Er en gammel `44c11656` stadig i gang, læser den kun, til den er væk.
+Regler, der gælder altid:
 
-**Kun hvis `rollback/dynamisk-44c11656-guard` ikke kan bruges:** se først, at `Order` er `stop-first`, at `FailureAction` er `pause`, og at præcis én container kører. Kør så `docker exec <container> node service/admin.js allow-older`, og udrul `44c11656`. Kommandoen virker kun i den nye container, og kun når den har overtaget: loggen skal sige både `this process has it alone and writes` og `marked`. Er den gamle der stadig, svarer den efter 30 sekunder `Another process has the database, so nothing was done`, og mærket er der endnu. Kommandoen fjerner mærket, til en udgave med låsen starter igen. Derefter beskytter intet mod to `44c11656` på samme tid: gør kun én ting ad gangen.
+- **Databasen er mærket.** Lige før en udgave med `one-writer.js` første gang svarer `ok` på `/health`, skriver den versionen som 1008 i stedet for 8. Alle ældre udgaver stopper så ved start med `Database is at version 1008, newer than this code`, uanset hvad `Order` og `FailureAction` står på. 1008 er stadig version 8, og intet andet i databasen er ændret.
+- **`Order` er `stop-first` efter skiftet.** Med `start-first` ville den nye vente på databasen for altid, og udrulningen ville aldrig lykkes.
+- **`FailureAction` er `rollback`, og `rollbackConfigSwarm` er `stop-first` med `pause`.** Går en udrulning galt, henter Swarm de gamle variabler. Imaget er stadig det nye, for alle images hedder `<app>:latest`, men det indeholder også vejen tilbage (læst i kildekoden, ikke prøvet på rigtig Docker). Dokploy viser stadig de nye variabler bagefter. Ret dem, før nogen trykker på noget.
+- Lad `command` og `healthCheckSwarm` være tomme. Ellers starter containeren uden om starteren, eller tiderne passer ikke.
+- Gør kun én ting ad gangen, og vent, til præcis én container kører, før du gør det næste. Tryk aldrig på `Start` lige efter `Stop`.
 
-**Glemte du trin 2 ved det første skift,** står appen på `stop-first` og `rollback`. Alt er da nede, mens der skiftes. Dør den nye, så følg [Når et skift bliver afbrudt](#når-et-skift-bliver-afbrudt).
+### Senere udrulninger
+
+`node scripts/deploy-service.js later --go`. Det gælder også, når en variabel er ændret. **Koder og køb er nede, mens containeren skiftes,** skønnet 8-12 sekunder; det er ikke målt i drift. Vælg et stille tidspunkt, og ikke mellem kl. 2 og 4, hvor backuppen tages.
+
+### Tilbage til den tidligere udgave
+
+**Går den nye udgave i stykker, tager vejen tilbage selv over** inden for sekunder. Det er koden i `44c11656` med låsen. Kører udgaven, men gør den noget forkert, så vælg selv. Det kræver ingen udrulning:
+
+| Kommando | Hvad den gør |
+|---|---|
+| `docker exec <container> node starter/choose.js way-back` | Vejen tilbage kører inden for få sekunder. Koder og køb venter imens |
+| `docker exec <container> node starter/choose.js new` | Den nye udgave kører igen |
+| `docker exec <container> node starter/choose.js` | Siger, hvad der er valgt |
+
+- Valget gælder også efter en genstart. Det ophører af sig selv, når en anden udgave bliver udrullet.
+- Kan kommandoen ikke køres på serveren, så læg den uden `docker exec <container>` i en schedule på selve appen, og kør den i hånden.
+- Vejen tilbage kan ikke vælges, hvis den ikke kan læse variablerne. Så skriver kommandoen hvorfor, og intet er ændret.
+- **`/health/withdrawals` svarer 503,** så længe noget andet end den nye udgave kører, og fra det andet nedbrud på et døgn. Teksten siger hvorfor. Alarmen skjuler nye alarmer på samme adresse, så ret årsagen snart.
+- Vejen tilbage har ikke det ekstra tjek hos Stripe før et køb i appen. Risikoen for et dobbelt køb er dér som før.
+- Kan ingen af de to køre, åbnes kun de trykte koder. Salget prøves igen af sig selv.
 
 ### Når et skift bliver afbrudt
 
-Følg listen fra toppen, når den nye dør, når udrulningen går på pause, eller når du selv stopper undervejs. Gør det også, når alt ser ud til at virke.
+Følg listen fra toppen, når den nye dør, når udrulningen fejler, eller når scriptet eller du selv stopper undervejs. Gør det også, når alt ser ud til at virke.
 
-1. **Sæt `Order` til `stop-first` og `FailureAction` til `pause`, før du gør noget andet.** Gem, og læs begge felter igen. Skift ikke gren, ret ingen variabel, og tryk ikke på `Reload` først. Med `start-first` sætter den næste udrulning en container mere ved siden af den, der kører.
+1. **Sæt `Order` til `stop-first`, før du gør noget andet:** kør `node scripts/deploy-service.js repair`, til den skriver `done`. Kan den ikke, så sæt feltet i Dokploy, slå `createEnvFile` fra, og læs begge felter igen. Skift ikke gren, ret ingen variabel, og tryk ikke på `Reload` først.
 2. **Se, hvor mange containere der kører, og hvilken udgave de har.**
-3. **Læs appens gren i Dokploy.** Den skal være en af dem i [Udgaver, der må udrulles](#udgaver-der-må-udrulles). `44c11656` og `drift/dynamisk-44c11656` må aldrig udrulles herfra, heller ikke for at ændre en variabel. Brug `rollback/dynamisk-44c11656-guard`, som er den samme kode med låsen.
+3. **Læs appens gren i Dokploy.** Den skal være `release/dynamisk-step1-starter`, og `Dockerfile` skal være `service/Dockerfile.guarded`. Er de det ikke, så lad dem stå; `first` og `later` sætter dem. `44c11656` og `drift/dynamisk-44c11656` må aldrig udrulles igen, heller ikke for at ændre en variabel.
 4. **Gør det, der passer:**
 
 | Hvad der kører | Hvad du gør |
 |---|---|
 | Kun den gamle, og `marked` står **ikke** i loggen fra den nye | Alt virker. Lad den køre, og find årsagen. Prøv skiftet igen fra trin 1 i [Skift af udgave uden udfald](#skift-af-udgave-uden-udfald) |
-| Kun den gamle, og `marked` står i loggen fra den nye | Alt virker, men den gamle kan ikke starte igen. Udrul straks den nye eller `rollback/dynamisk-44c11656-guard`. Andre tegn er en rød linje i nattens job og `Database is at version 1008` fra `admin.js` |
-| Både den gamle og den nye | De trykte koder virker, men omkring halvdelen af alt andet får besked om at prøve igen. Udrul den nye igen |
-| To gamle | De kan skrive ved siden af hinanden. Vent et minut. Er der stadig to, så udrul `rollback/dynamisk-44c11656-guard`: den skriver først, når begge er væk |
-| Ingen, eller en, der bliver ved med at starte | Alt er nede, også de trykte koder. Vent højst to minutter på, at `/health` svarer `ok`. Udrul så `rollback/dynamisk-44c11656-guard` |
+| Kun den gamle, og `marked` står i loggen fra den nye | Alt virker, men den gamle kan ikke starte igen. Kør straks `first --go` igen. Andre tegn er en rød linje i nattens job og `Database is at version 1008` fra `admin.js` |
+| Både den gamle og den nye | De trykte koder virker, men omkring halvdelen af alt andet får besked om at prøve igen. Vent et minut. Er der stadig to, så kør `first --go` igen |
+| To gamle | De kan skrive ved siden af hinanden. Vent et minut. Er der stadig to, så kør `later --go`: den nye skriver først, når begge er væk |
+| Ingen, eller en, der bliver ved med at starte | Alt er nede, også de trykte koder. Vent højst to minutter på, at `/health` svarer `ok`, og følg så [Når en udrulning fejler](#når-en-udrulning-fejler) |
 | Kun den nye | Skiftet er sket |
 
 5. **Se til sidst, at præcis én container kører,** og at `Order` stadig er `stop-first`. Tjek `/health`, `/health/withdrawals`, en trykt kode og login.
 
-**Swarm vælger ikke den gamle for dig.** Alle images hedder `<app>:latest`, så stopper en container, starter Swarm det, der sidst blev bygget, altså den nye. Det gælder også med `rollback` (læst i kildekoden, ikke prøvet). Den gamle bliver kun ved, så længe dens container lever.
+**Fjern aldrig mærket i hånden for at få den gamle i gang.** Swarm starter den alligevel ikke igen, og uden mærket kan to gamle skrive samtidig.
 
-**Fjern aldrig mærket i hånden for at få den gamle i gang.** Swarm starter den alligevel ikke igen, og uden mærket kan to gamle skrive samtidig. Den eneste undtagelse er `node service/admin.js allow-older`, og kun efter tjekkene i [Skift af udgave uden udfald](#skift-af-udgave-uden-udfald).
+### Når en udrulning fejler
 
-### Når en udrulning med `stop-first` fejler
+- **Bygningen fejlede:** det, der kørte før, kører stadig. Bygningen har prøvet at logge ind, købe og scanne på begge udgaver, så læs den sidste linje i loggen. Var serveren meget langsom, kan en rask udgave blive afvist; kør igen.
+- **Containeren bliver ikke sund:** læs loggen. Kan ingen udgave læse variablerne, slutter den én gang, så Swarm kan hente de gamle. Sæt den variabel, du lige har ændret, tilbage i Dokploy, og kør `later --go`.
+- **`/health` svarer, men kun de trykte koder virker:** loggen siger `runs codes only`. Årsagen står lige over. Salget prøves igen af sig selv. En fuld disk er en mulighed.
+- **`/health` har ikke svaret i to minutter:** kør `later --go` igen. Vent ikke på en rettelse: imaget har vejen tilbage med.
+- Siger loggen, at databasen er nyere end udgaven, er den forkerte gren bygget. Sæt aldrig versionen ned for at komme videre.
 
-**Med `stop-first` og `pause` går intet tilbage af sig selv.** Den gamle container er stoppet, før den nye starter. Swarm prøver kun den nye igen. Så længe er alt nede, **også de trykte koder**. Vælg derfor på forhånd, hvilken gren i [Udgaver, der må udrulles](#udgaver-der-må-udrulles) du går tilbage til, og bliv ved, til `/health` svarer `ok`. Svarer den ikke inden for to minutter:
-
-1. Læs loggen fra den nye container.
-2. Er det en variabel, du lige har ændret, så sæt den tilbage, og udrul igen.
-3. Ellers peg appen på den gren, du valgte, og udrul den. Behold `stop-first` og `pause`. Vent ikke på en rettelse.
-4. Siger loggen, at databasen er nyere end udgaven, så vælg en udgave, der kender versionen. Den nye udgave kører på version 8 og 9 og `rollback/dynamisk-44c11656-guard` kun på 8. Står der 1008 eller 1009, er udgaven for gammel til at kende låsen. Peg så appen på en gren fra tabellen. Sæt aldrig versionen ned for at komme videre.
-5. Se, at præcis én container kører, og tjek `/health`, `/health/withdrawals`, en trykt kode og login. Find først årsagen bagefter.
+Se bagefter, at præcis én container kører, og tjek `/health`, `/health/withdrawals`, en trykt kode og login.
 
 **Kommandoer, der selv åbner databasen**, fejler med `database is locked`, når en udgave med `one-writer.js` kører, for den har databasen alene. `docker exec` virker heller ikke i en app, der er stoppet. Skriv dem derfor efter `compact` i samme `sh`. Så giver tjenesten plads, til `sh` er færdig, dog højst 20 sekunder:
 

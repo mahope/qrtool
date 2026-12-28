@@ -647,7 +647,7 @@ test('one writer: after a change that stopped half way the guide first sets the 
     assert.equal(guide.split(heading).length, 2);
     const section = guide.split(heading)[1].split('\n### ')[0];
     const steps = section.split('\n').filter(line => /^\d\. /.test(line));
-    assert.match(steps[0], /^1\. \*\*Sæt `Order` til `stop-first` og `FailureAction` til `pause`, før du gør noget andet\.\*\*/);
+    assert.match(steps[0], /^1\. \*\*Sæt `Order` til `stop-first`, før du gør noget andet:\*\* kør `node scripts\/deploy-service\.js repair`/);
     assert.match(steps[1], /hvor mange containere der kører/);
     assert.match(steps[2], /appens gren/);
     // No deployment is asked for before the fourth step, and the order `start-first` is never the answer.
