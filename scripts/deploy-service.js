@@ -24,7 +24,7 @@ const orderOf = Order => ({ Parallelism: 1, Order, FailureAction: 'rollback', Mo
 const WAY_BACK = { ...orderOf('stop-first'), FailureAction: 'pause' };
 
 const SCALE = Number(process.env.DEPLOY_SCALE || 1); // shorter in the tests
-const ASK_MS = 15_000 * SCALE;
+const ASK_MS = Number(process.env.DEPLOY_ASK_MS || 15_000);
 const LISTED_MS = 120_000 * SCALE; // until the deployment is in the list. Another app may be building
 const BUILT_MS = 20 * 60_000 * SCALE;
 const LOOK_MS = 1000 * SCALE;

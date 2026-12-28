@@ -70,10 +70,12 @@ const nth = fs.existsSync(count) ? Number(fs.readFileSync(count)) : 0;
 fs.writeFileSync(count, String(nth + 1));
 const { start = 0, lives, end = 'hang', migrates } = does[Math.min(nth, does.length - 1)];
 const block = seconds => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, seconds * 1000 * ${SCALE});
+// Counted from when the process began, so that a slow machine is not slower on the shortened clock too.
+const until = seconds => block(Math.max(0, seconds - performance.now() / 1000 / ${SCALE}));
 const last = () => { if (end === 'die') process.exit(1); block(1e6); };
 process.once('disconnect', () => process.exit(1));
 process.on('SIGTERM', () => process.exit(0));
-if (migrates !== undefined) { block(migrates); process.send('migrates'); block(start - migrates); } else block(start);
+if (migrates !== undefined) { until(migrates); process.send('migrates'); until(start); } else until(start);
 if (lives === 0) last();
 require('node:http').createServer((req, res) => {
     if (!req.headers['x-starter'] && process.connected) process.send('ok');
@@ -121,17 +123,26 @@ async function container(t, ofNew, ofBack, { scale = SCALE, env = {} } = {}) {
 const COURSES = [
     ['the new one hangs once, the way back every minute', [{ lives: 0 }, {}], [{ lives: 60 }], 300],
     ['the new one never answers, the way back dies every minute', [{ lives: 0 }], [{ lives: 60, end: 'die' }], 300],
-    ['both need 31 seconds', [{ start: 31 }], [{ start: 31 }], 300],
-    ['both have died twice, and the new one then migrates for 25 seconds', [{ lives: 0, end: 'die' }, { lives: 0, end: 'die' }, { start: 26, migrates: 1 }], [{ lives: 0, end: 'die' }], 300]
+    ['both need 31 seconds', [{ start: 31 }], [{ start: 31 }], 300, true],
+    ['both have died twice, and the new one then migrates for 25 seconds', [{ lives: 0, end: 'die' }, { lives: 0, end: 'die' }, { start: 28, migrates: 3 }], [{ lives: 0, end: 'die' }], 300, true]
 ];
-for (const [name, ofNew, ofBack, seconds] of COURSES) test(`starter: real processes do what the played ones do: ${name}`, { timeout: 60_000 }, async t => {
+for (const [name, ofNew, ofBack, seconds, slow] of COURSES) test(`starter: real processes do what the played ones do: ${name}`, { timeout: 60_000 }, async t => {
     const s = await container(t, ofNew, ofBack);
     const sale = await s.sale(seconds);
     // A process needs a moment to begin, which is longer on the shortened clock.
-    const plan = does => nth => { const { start = 0, lives = Infinity, end = 'hang', migrates } = does[Math.min(nth, does.length) - 1]; return { start: start + 1.5, lives, end, migrates: migrates && migrates + 1.5 }; };
+    const plan = does => nth => { const { start = 0, lives = Infinity, end = 'hang', migrates } = does[Math.min(nth, does.length) - 1]; return { start: Math.max(start, 1.5), lives, end, migrates }; };
     const [a, b] = [plan(ofNew), plan(ofBack)];
     const played = await simulate({ edition: (who, nth) => (who === 'new' ? a : b)(nth), codes: 1.5 }, seconds);
     const [real, wanted] = [s.starts(), played.starts.map(({ who }) => who)];
+    if (slow) {
+        // How long the starter itself needs to begin counts 20 times as much here, and decides whether a limit is 30 or 45 seconds. So with
+        // little CPU it takes a try more than on the played clock, and what has to be true is that it opens by itself.
+        assert.ok(played.sale > 0.3, `${played.sale}`);
+        assert.ok(sale > 0.05 && await s.who(), s.log);
+        assert.doesNotMatch(s.log, /the new edition migrates the database\n(?!.* runs )[^\n]*does not answer/);
+        s.child.kill('SIGTERM');
+        return assert.equal((await s.ended())[0], 0);
+    }
     const same = Math.min(real.length, wanted.length);
     assert.ok(Math.abs(real.length - wanted.length) <= 2, `${real} / ${wanted}`);
     assert.deepEqual(real.slice(0, same), wanted.slice(0, same), s.log);

@@ -68,7 +68,7 @@ async function dokploy(t, { change, on = () => ({}), show = one => one, build = 
     t.after(() => { server.closeAllConnections(); server.close(); });
     one.url = `http://127.0.0.1:${server.address().port}`;
     one.start = (...args) => {
-        const child = spawn(process.execPath, [SCRIPT, ...args], { env: { PATH: process.env.PATH, DOKPLOY_URL: one.url, DOKPLOY_API_KEY: KEY, DOKPLOY_APP: 'app1', DEPLOY_SCALE: '0.02', DEPLOY_NOW: '2027-01-04T10:00:00Z', ...one.env } });
+        const child = spawn(process.execPath, [SCRIPT, ...args], { env: { PATH: process.env.PATH, DOKPLOY_URL: one.url, DOKPLOY_API_KEY: KEY, DOKPLOY_APP: 'app1', DEPLOY_SCALE: '0.02', DEPLOY_ASK_MS: '10000', DEPLOY_NOW: '2027-01-04T10:00:00Z', ...one.env } });
         const run = { child, said: '' };
         for (const stream of [child.stdout, child.stderr]) stream.on('data', data => { run.said += data; });
         const limit = setTimeout(() => child.kill('SIGKILL'), 30_000);
@@ -165,13 +165,14 @@ const REQUESTS = 9;
 const WAYS = {
     'SIGTERM before it': { signal: 'SIGTERM', when: 'before' }, 'SIGINT after it': { signal: 'SIGINT', when: 'after' }, 'SIGHUP before it': { signal: 'SIGHUP', when: 'before' },
     'SIGKILL before it': { signal: 'SIGKILL', when: 'before' }, 'SIGKILL after it': { signal: 'SIGKILL', when: 'after' },
-    'error 500': { fault: { status: 500 } }, 'error 403': { fault: { status: 403 } }, 'no answer, and it is carried out later': { fault: { lateMs: 350 } }, 'no answer at all': { fault: { lateMs: NEVER } }
+    'error 500': { fault: { status: 500 } }, 'error 403': { fault: { status: 403 } }, 'no answer, and it is carried out later': { fault: { lateMs: 700 }, ask: '500' }, 'no answer at all': { fault: { lateMs: NEVER }, ask: '500' }
 };
-for (const [name, { signal, when, fault }] of Object.entries(WAYS)) test(`deploy: cut off at each request: ${name}`, { timeout: 60_000 }, async t => {
+for (const [name, { signal, when, fault, ask }] of Object.entries(WAYS)) test(`deploy: cut off at each request: ${name}`, { timeout: 60_000 }, async t => {
     await Promise.all(Array.from({ length: REQUESTS }, async (_, index) => {
         const nth = index + 1;
         let run = null;
         const one = await dokploy(t, { on: (what, n) => (n !== nth ? {} : fault ?? { [when]: async () => { run.child.kill(signal); await wait(50); } }) });
+        if (ask) one.env = { DEPLOY_ASK_MS: ask };
         run = one.start('first', '--go');
         const ended = await run.ended;
         const what = `request ${nth}`;
@@ -183,7 +184,7 @@ for (const [name, { signal, when, fault }] of Object.entries(WAYS)) test(`deploy
         } else {
             assert.ok([0, 1].includes(ended.code), `${what}: ${ended.code}\n${ended.said}`);
             // A write that comes late must not have won.
-            if (fault?.lateMs === 350) await wait(400);
+            if (fault?.lateMs === 700) await wait(400);
             one.check(what, ended);
         }
     }));
