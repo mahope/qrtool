@@ -8,6 +8,7 @@ const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const { once } = require('node:events');
 const fs = require('node:fs');
+const http = require('node:http');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
@@ -15,6 +16,7 @@ const { DatabaseSync } = require('node:sqlite');
 const { follow, freePort } = require('./helpers/process');
 const { ENV, STORE_ENV } = require('./helpers/service');
 const { openDatabase } = require('../service/db');
+const { createStopping } = require('../service/stopping');
 
 const SESSION = 'a'.repeat(43);
 const SCAN = 'GET /k/aaaaaaa HTTP/1.1\r\nHost: x\r\nUser-Agent: Mozilla/5.0 (iPhone)\r\n\r\n';
@@ -221,4 +223,28 @@ test('stopping: when the service is killed, the rehearsal ends by itself', { ski
     const at = performance.now();
     while (one.rehearsals().length && performance.now() - at < 3000) await wait(20);
     assert.deepEqual(one.rehearsals(), []);
+});
+
+test('stopping: when another container takes over, a connection that was taken a moment before is answered, and nothing holds it up', async () => {
+    let stopping = null;
+    const server = http.createServer((req, res) => { stopping.track(req, res); res.end('yes'); });
+    stopping = createStopping(server, { log: () => {} });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const connect = async () => {
+        const socket = net.connect(server.address().port, '127.0.0.1').on('error', () => {});
+        await Promise.all([once(server, 'connection'), once(socket, 'connect')]);
+        return socket;
+    };
+    const asks = await connect();
+    const silent = await connect();
+    let text = '';
+    asks.on('data', data => { text += data; });
+    const began = performance.now();
+    const over = new Promise(resolve => { stopping.stop(resolve, { gently: true }); });
+    setTimeout(() => asks.write('GET / HTTP/1.1\r\nHost: x\r\n\r\n'), 50);
+    await Promise.all([over, once(asks, 'close')]);
+    assert.match(text, /yes/);
+    assert.ok(performance.now() - began < 3000);
+    silent.destroy();
 });

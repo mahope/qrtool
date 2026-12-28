@@ -51,7 +51,7 @@ async function startDoor(t) {
     door.open = async () => { child.send({ open: true }); await door.hears('open'); };
     const request = (url, options) => ask(`http://127.0.0.1:${port}`, url, options);
     // Another container: serve() is its edition.
-    async function other(serve, state = () => 'ready') {
+    async function other(serve, { state = () => 'ready', version = 8 } = {}) {
         const address = `${file}.0123abcd.door`;
         const edition = http.createServer(serve);
         const seen = [];
@@ -61,7 +61,7 @@ async function startDoor(t) {
                 const at = data.indexOf(10);
                 const { ask: what } = JSON.parse(data.subarray(0, at));
                 seen.push(what);
-                if (what === 'who') return socket.end(`${JSON.stringify({ v: 1, id: '0123abcd', state: state(), version: 8 })}\n`);
+                if (what === 'who') return socket.end(`${JSON.stringify({ v: 1, id: '0123abcd', state: state(), version })}\n`);
                 socket.unshift(data.subarray(at + 1));
                 return edition.emit('connection', socket);
             });
@@ -162,9 +162,22 @@ test('door: with nobody to pass on to, the printed codes are opened after a seco
     assert.equal((await door.request('/k/aaaaaaa')).status, 302);
     const all = await Promise.all(long);
     assert.ok(all.every(([status]) => status === 503));
+    assert.ok(all.filter(([, ms]) => ms < 5000).length >= 10, 'more than 500 wait');
     assert.ok(all.filter(([, ms]) => ms > 9000).length >= 490, 'most of them wait for ten seconds');
     assert.ok(all.every(([, ms]) => ms < 14_000));
     await door.hears('lost');
+});
+
+test('door: it does not ask for a database that is newer than its edition, and does for an older one, which is migrated', async t => {
+    for (const [version, asks] of [[10, false], [7, true]]) {
+        const door = await startDoor(t);
+        const { seen } = await door.other(() => {}, { version });
+        door.send({ edition: { runsOn: [8, 9] } });
+        door.send({ wait: true });
+        if (asks) await door.until(() => seen.includes('give'), 'it asks for it');
+        else assert.match(await door.hears('cannot'), /at version 10, and this edition runs on 9 at most/);
+        assert.equal(seen.includes('give'), asks);
+    }
 });
 
 test('door: a body that is too large or does not come is refused before anybody else sees it', async t => {
@@ -172,6 +185,15 @@ test('door: a body that is too large or does not come is refused before anybody 
     await door.open();
     const { seen } = await door.other((req, res) => res.end('never'));
     assert.equal((await door.request('/stripe/webhook', { body: 'x'.repeat(1024 * 1024 + 1) })).status, 413);
+    // Also when it does not say so first.
+    const endless = net.connect(door.port, '127.0.0.1').on('error', () => {});
+    let answer = '';
+    endless.on('data', data => { answer += data; });
+    endless.write('POST /login HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n');
+    for (let i = 0; i < 20; i++) endless.write(`10000\r\n${'x'.repeat(65536)}\r\n`);
+    await door.until(() => answer, 'it answers before the end');
+    assert.match(answer, /^HTTP\/1\.1 413/);
+    endless.destroy();
     const half = net.connect(door.port, '127.0.0.1');
     let text = '';
     half.on('data', data => { text += data; });
@@ -237,6 +259,7 @@ async function volume(t) {
         const { page, slug } = await makeCode(s.origin, cookie, 'https://example.com/menu');
         const seen = { wrong: [], longest: 0, scans: 0 };
         let going = true;
+        t.after(() => { going = false; }); // also when the test has failed
         const again = async (what, every, call) => {
             const all = [];
             while (going) {
@@ -255,6 +278,17 @@ async function volume(t) {
         return async () => { going = false; await Promise.all(running); return { ...seen, cookie, page }; };
     };
     return s;
+}
+
+// The new edition with a line put in after a place in one of its files.
+function editionWith({ dir }, name, after, line) {
+    const copy = path.join(dir, 'edition');
+    for (const part of ['service', 'lib', 'fonts', 'icon.svg']) fs.cpSync(path.join(ROOT, part), path.join(copy, part), { recursive: true });
+    const file = path.join(copy, 'service', name);
+    const was = fs.readFileSync(file, 'utf8');
+    fs.writeFileSync(file, was.replace(after, found => `${found}    ${line}\n`));
+    assert.notEqual(fs.readFileSync(file, 'utf8'), was);
+    return { EDITION_NEW: path.join(copy, 'service') };
 }
 
 test('handover: customers do not notice that one container takes over from another, and every scan is counted', { timeout: 60_000 }, async t => {
@@ -289,11 +323,7 @@ test('handover: a new edition that breaks when it gets the database costs second
     s.port = one.port;
     const end = await s.customers();
     // It has loaded and can read the variables, so nothing is seen before it opens the database.
-    const bad = path.join(s.dir, 'bad');
-    for (const part of ['service', 'lib', 'fonts', 'icon.svg']) fs.cpSync(path.join(ROOT, part), path.join(bad, part), { recursive: true });
-    const db = path.join(bad, 'service/db.js');
-    fs.writeFileSync(db, fs.readFileSync(db, 'utf8').replace(/function openDatabase\(.*\{\n/, line => `${line}    if (process.env.LISTEN_FD) throw new Error("no");\n`));
-    const env = { EDITION_NEW: path.join(bad, 'service') };
+    const env = editionWith(s, 'db.js', /function openDatabase\(.*\{\n/, 'if (process.env.LISTEN_FD) throw new Error("no");');
     const two = await s.start({ env });
     assert.deepEqual(await two.ended(), [1, null]);
     assert.match(two.log, /ended with .*, so this container ends and the other one goes on/);
@@ -327,4 +357,29 @@ test('handover: a door that cannot run costs the handover, and never the service
     assert.deepEqual(await one.stop(), [0, null]);
     await two.until(two.healthy, 'healthy');
     assert.equal((await two.stop())[0], 0);
+});
+
+test('handover: while the new one is slow to open the database the old one stays away, and the printed codes are opened', { timeout: 60_000 }, async t => {
+    const s = await volume(t);
+    const one = await s.start();
+    await one.until(one.healthy, 'healthy');
+    s.port = one.port;
+    const end = await s.customers();
+    const two = await s.start({ env: { ...editionWith(s, 'db.js', /function openDatabase\(.*\{\n/, 'if (process.env.LISTEN_FD) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 4000);'), STARTER_POLL_MS: '5000' } });
+    await two.until(two.healthy, 'healthy');
+    await wait(300);
+    const { wrong } = await end();
+    assert.deepEqual(wrong, []);
+    assert.doesNotMatch(one.log, /goes on/);
+});
+
+test('handover: an old edition that hangs when it is to leave is not waited for', { timeout: 60_000 }, async t => {
+    const s = await volume(t);
+    const one = await s.start({ env: editionWith(s, 'leaving.js', /function tellCodes\(.*\{\n/, 'for (;;);') });
+    await one.until(one.healthy, 'healthy');
+    const two = await s.start();
+    await one.says(/another container takes over the database/);
+    const at = performance.now();
+    await two.until(two.healthy, 'healthy');
+    assert.ok(performance.now() - at < 6000);
 });
