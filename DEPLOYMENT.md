@@ -50,15 +50,28 @@ En egen Dokploy-app ved siden af sitet: `dynamisk` i samme projekt, på samme se
 
 **Hvad kører nu** (28/12-2026): `44c11656`, database version 8, uden lås og mærke. Se selv efter, for linjen her kan være forældet:
 
-1. I Dokploy under appen `dynamisk`: grenen, og det commit, der står ved den seneste vellykkede udrulning under Deployments.
-2. I appens log: står der `database: marked, so an edition without one-writer.js can no longer start on it`, er skiftet sket.
+1. I Dokploy under appen `dynamisk`: grenen, og det commit, der står ved den seneste vellykkede udrulning under Deployments. Det er kun et fingerpeg: er et skift blevet afbrudt, kan Swarm have startet en anden udgave end den, der står dér.
+2. I loggen fra den container, der kører: står der `this process has it alone and writes`, er det en udgave med låsen, og skiftet er sket. Linjen kommer ved hver overtagelse. `marked` skrives kun den ene gang, mærket sættes, så at den mangler, beviser intet.
 
-| | Grene, der må udrulles på `dynamisk` |
+**Intet må udrulles på `dynamisk` nu uden et særskilt ja fra ejeren.** Tabellen er ikke en tilladelse. Den viser kun, hvilke grene et ja kan gælde.
+
+| Hvornår | Gren, et ja kan gælde |
 |---|---|
-| **Før skiftet**, fx for at ændre en variabel | `drift/dynamisk-44c11656`, som er koden, der kører |
-| **Selve skiftet og derefter** | `release/dynamisk-step1-guard`, `release/dynamisk-step1-guard-413` eller vejen tilbage, `rollback/dynamisk-44c11656-guard`, som kun kører på version 8 |
+| **Før skiftet**, fx for at ændre en variabel. Kræver et særskilt ja | `drift/dynamisk-44c11656`, som er koden, der kører. **Kun efter de fire tjek herunder** |
+| **Selve skiftet og derefter.** Ikke frigivet. Kræver et særskilt ja | `release/dynamisk-step1-guard`, `release/dynamisk-step1-guard-413` eller vejen tilbage, `rollback/dynamisk-44c11656-guard`, som kun kører på version 8 |
 
-- **Skiftet er ikke frigivet endnu.** Det kræver ejerens ja og følger `DEPLOYMENT.md` i den gren, der udrulles, ikke denne fil.
+**Før hver udrulning af `drift/dynamisk-44c11656`,** i denne rækkefølge. Den har ingen lås, så to af dem skriver ved siden af hinanden:
+
+1. **Læs `Order` i `updateConfigSwarm`.** Den skal være `stop-first`. Står der `start-first`, eller er feltet tomt, så sæt den, gem, og læs den igen, før du gør noget andet. Et tomt felt betyder `start-first`.
+2. **Læs `FailureAction`.** Den skal være `pause`. Ret den på samme måde.
+3. **Se, at præcis én container kører.** Er der flere, så vent, og udrul intet.
+4. **Se i loggen, at skiftet ikke er sket** (se ovenfor). Er det sket, eller er et skift blevet forsøgt, må `drift/dynamisk-44c11656` ikke udrulles. Brug `rollback/dynamisk-44c11656-guard`.
+
+Udrul først derefter. Alt er nede, mens containeren skiftes, også de trykte koder. Tryk ikke på `Reload` imens.
+
+**Bliver et skift afbrudt,** så sæt `Order` tilbage til `stop-first` og `FailureAction` til `pause`, før du gør noget andet, også hvis alt virker. Se så, hvor mange containere der kører, og følg "Når et skift bliver afbrudt" i `DEPLOYMENT.md` på den gren, du var ved at udrulle.
+
+- **Skiftet og al drift efter det følger `DEPLOYMENT.md` i den gren, der er udrullet,** ikke denne fil. Kommandoer her, der selv åbner databasen, fejler da med `database is locked`. Det gælder fx backuppen i punkt 7.
 - **Efter skiftet kan ingen udgave uden mærket starte.** Det gælder `44c11656`, `rollback/dynamisk-44c11656-v9`, alle andre ældre grene og ethvert tidligere image.
 - Se efter, før du udruller en gren efter skiftet. Skriver kommandoen intet, må grenen aldrig udrulles på `dynamisk`: `git fetch origin && git grep -n "function shutOutOlder" origin/<gren> -- service/one-writer.js`
 - **Appens gren bliver stående i Dokploy.** Læs den før hver udrulning, også når du kun ændrer en variabel.
@@ -74,7 +87,7 @@ En egen Dokploy-app ved siden af sitet: `dynamisk` i samme projekt, på samme se
 4. **Betalingsfejl:** sæt Stripe til at annullere abonnementet, når alle forsøg er brugt. Så kan ejeren ikke længere ændre koder eller se scanninger, og ejeren får besked. De trykte koder virker stadig. Vælg aldrig "leave the subscription past-due": så beholder ejeren adgangen for altid uden betaling.
 5. **Webhook:** `https://konto.qrtool.dk/stripe/webhook` med API-version `2026-12-16.endive` og hændelserne `customer.subscription.created`, `.updated`, `.deleted`, `.paused`, `.resumed`, `invoice.paid` og `invoice.payment_failed`.
 6. **Variabler:** se tabellen i [docs/dynamic-codes.md](docs/dynamic-codes.md). Start med testnøgler. Live kræver både en live-nøgle og `STRIPE_LIVE_MODE=1`.
-7. **Backup:** kopiér databasen dagligt med SQLites egen backup, ikke ved at kopiere filen, mens tjenesten kører. I drift gør en Dokploy-schedule det kl. 03:20 (se "Hver nat" nedenfor), og volumet sendes til Object Storage kl. 03:35 (30 kopier). I hånden:
+7. **Backup:** kopiér databasen dagligt med SQLites egen backup, ikke ved at kopiere filen, mens tjenesten kører. I drift gør en Dokploy-schedule det kl. 03:20 (se "Hver nat" nedenfor), og volumet sendes til Object Storage kl. 03:35 (30 kopier). I hånden, **kun før skiftet**; bagefter står kommandoen i den udrullede grens `DEPLOYMENT.md`:
    `docker exec <container> node -e "const s=require('node:sqlite');s.backup(new s.DatabaseSync('/data/qrtool.db'),'/data/backup.db').then(()=>console.log('ok'))"`
 8. **Tjek:** `curl -fsS https://konto.qrtool.dk/health` giver `ok`. Lav et testkøb, opret en kode, scan den, skift destination, og scan igen.
 9. **Overvågning:** sundhedstjek på begge domæner. Er tjenesten nede, virker ingen af de trykte koder. Overvåg også `https://konto.qrtool.dk/health/withdrawals`: 503 betyder, at en fortrydelse har ventet over en time på sin mail, eller at en sag har været åben i over 10 dage. Se den med `node service/admin.js withdrawals`. Overvåg desuden `https://konto.qrtool.dk/health/app-sales` for sig: 503 betyder, at appen ikke kan sælge, fordi Stripe ikke svarer. Sæt den overvågning op, samme dag udgaven udrulles, for den alarm vises ikke andre steder. Alarmen må ikke gå via den samme mailserver. Samme adresse svarer også 503, når salget har et problem, se "Når alarmen siger payments" nedenfor. Læs altid hele svaret: er adressen allerede nede, kommer der ingen ny alarm, når der kommer en grund mere. Sælger appen abonnementer, så overvåg også `https://konto.qrtool.dk/health/store-deletions`: 503 betyder, at slettede konti stadig findes hos RevenueCat, og svaret siger hvorfor. Overvåg også `https://konto.qrtool.dk/health/limits`: 503 betyder, at tællerne for login, formularer eller appen har været fulde inden for den sidste time, og svaret siger hvilke. Kunderne kommer stadig ind, men nogen prøver sandsynligvis at omgå grænserne. Overvåg også `https://konto.qrtool.dk/health/logins`, også mens login med adgangskode, Google og Apple er slukket: 503 betyder også, at der er sendt mindst 1.000 loginmails i det seneste døgn, og svaret siger hvor mange. Så prøver nogen sandsynligvis at gætte koder til mange adresser på én gang. Intet lukker af sig selv. Ellers svarer den kun `ok`, for alle kan læse den. Tallet nulstilles, når tjenesten genstarter. Lige efter midnat skriver tjenesten også tallet i loggen, aldrig en adresse: `login mails in the last 24 hours: 12`. Er den startet inden for det seneste døgn, står der, hvor mange timer den har talt. Brug de linjer til at se, hvad der er normalt. Ligger det altid højt, fordi der er kommet flere kunder, så hæv `MANY_MAILS` i `service/logins.js`.
@@ -171,7 +184,7 @@ Slukket, til `LINK_CHECK=1` er sat på `dynamisk`. Så længe svarer `/api/v1/li
 
 Slukket, til variablerne er sat på `dynamisk`. Hver af de tre tændes for sig, og appen viser kun knapper til det, der er tændt (`GET /api/v1/logins`). Siderne på konto.qrtool.dk er uændrede. Reglerne står i [Password, Google and Apple](docs/dynamic-codes.md#password-google-and-apple).
 
-1. **Først:** udrul `dynamisk` og derefter `web` (databasen går til den nyeste version, så tag en backup), og kontrollér en trykt kode. Den dag loginnet tændes: sæt datoerne i privatlivspolitikken, cookiepolitikken og vilkårene (dansk og engelsk) på grenen `feature/app-login-policies` til dagen, kør `node scripts/update-sitemap-lastmod.js` i et eget commit, merge, og udrul `web`. Teksterne skal være ude, før det første login virker.
+1. **Først:** en udgave, der kender variablerne, skal køre på `dynamisk`. Det gør den, der kører nu. Ændringen af variablerne er selv en udrulning, så følg [Hvor `dynamisk` må udrulles fra](#hvor-dynamisk-må-udrulles-fra), og kontrollér en trykt kode bagefter. Den dag loginnet tændes: sæt datoerne i privatlivspolitikken, cookiepolitikken og vilkårene (dansk og engelsk) på grenen `feature/app-login-policies` til dagen, kør `node scripts/update-sitemap-lastmod.js` i et eget commit, merge, og udrul `web`. Teksterne skal være ude, før det første login virker.
 2. **Google:** klienten er oprettet (25/12-2026): `659363754812-fo1b90tqk0n5btmps3au969hhonuhu8v.apps.googleusercontent.com`. Hemmeligheden ligger i Bitwarden. Den skal være af typen "Web application" med svaradressen `https://konto.qrtool.dk/app/login/google/callback` og ingen JavaScript-adresser. Samtykkeskærmen skal have navn, `https://qrtool.dk`, privatlivspolitikken og vilkårene, være sat til "In production" og kun bede om `openid` og `email`.
    Google skal også have bekræftet navn og logo ("brand verification"), før kunderne ser dem: `qrtool.dk` står under "Authorized domains", domænet er bekræftet i Google Search Console af en ejer af Cloud-projektet, og forsiden ligger på domænet og linker til den samme privatlivspolitik som samtykkeskærmen. Se [kravene](https://support.google.com/cloud/answer/13464321).
 3. **Apple:** nøglen er lavet (25/12-2026): team `P7698GU4AV`, nøgle `7GMGR3TWQT`. `.p8`-filen ligger i Bitwarden og kan ikke hentes igen hos Apple. "Sign in with Apple" skal være slået til på appens App ID `dk.mahoje.qrtool`. Ingen Services ID og ingen svaradresse. Afsenderen `no-reply@qrtool.dk` er registreret under "Sign in with Apple for Email Communication". `MAIL_FROM` skal være den adresse, og SPF skal passe, ellers får kunder med skjult adresse ingen mails. Tilbyder iPhone-appen Google, skal den også tilbyde Apple.
@@ -232,7 +245,7 @@ Sundhedstjek uden om Cloudflare virker som før.
 
 ### Tilbagerulning
 
-**Ret helst fremad** med en ny udgave. Skal du tilbage, så vælg en gren i [Hvor `dynamisk` må udrulles fra](#hvor-dynamisk-må-udrulles-fra): før skiftet `drift/dynamisk-44c11656`, efter skiftet `rollback/dynamisk-44c11656-guard`. Tag en backup (punkt 7) først. Gendan den aldrig bare for at komme tilbage: så mangler de koder, køb og fortrydelser, der er kommet til siden, og en kode, der er trykt i mellemtiden, dør.
+**Ret helst fremad** med en ny udgave. Skal du tilbage, så vælg en gren i [Hvor `dynamisk` må udrulles fra](#hvor-dynamisk-må-udrulles-fra): før skiftet `drift/dynamisk-44c11656`, efter skiftet eller et afbrudt skift `rollback/dynamisk-44c11656-guard`. Begge kræver et særskilt ja og tjekkene af `Order`, `FailureAction` og antal containere dér. Tag en backup (punkt 7) først. Gendan den aldrig bare for at komme tilbage: så mangler de koder, køb og fortrydelser, der er kommet til siden, og en kode, der er trykt i mellemtiden, dør.
 
 Sæt aldrig databasens version ned med hånden for at få en ældre udgave i gang. Så forsvinder mærket også, og to udgaver kan skrive samtidig. De gamle opskrifter til version 9, 8, 7, 6, 5 og 3 gælder ikke længere og står kun i historikken (`git show a7a787bb:DEPLOYMENT.md`).
 
