@@ -31,9 +31,13 @@ const log = message => console.error(`${new Date().toISOString()} ${message}`);
 // stopped. See one-writer.js.
 let app = null;
 let stop = () => process.exit(0);
+// While another container has the database only the starter hears yes: this process is alive, but Docker is not to send anybody.
+const wait = (req, res) => res.writeHead(req.headers['x-starter'] ? 200 : 503, { 'Content-Type': 'text/plain', 'Retry-After': '5' }).end('starting');
+// The starter keeps the port open while one edition takes over from another. When it ends, so does everything it runs.
+if (process.env.LISTEN_FD) process.once('disconnect', () => process.exit(1));
 const server = http.createServer((req, res) => {
     stopping.track(req, res);
-    return app ? app.handle(req, res) : res.writeHead(503, { 'Content-Type': 'text/plain', 'Retry-After': '5' }).end('starting');
+    return app ? app.handle(req, res) : wait(req, res);
 });
 const stopping = createStopping(server, { log });
 const { fetch } = stopping;
@@ -112,7 +116,7 @@ function start(lock) {
 function listen(about) {
     const said = () => log(`listening on ${config.port}, ${about}`);
     if (server.listening) said();
-    else server.listen(config.port, said);
+    else server.listen(process.env.LISTEN_FD ? { fd: Number(process.env.LISTEN_FD) } : config.port, said);
 }
 
 const LOOK_MS = 250;

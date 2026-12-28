@@ -1,0 +1,41 @@
+'use strict';
+
+// Docker kills a container it calls unhealthy, with the way back and the last resort in it. They have to have had their turn before that.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const times = require('../starter/times');
+
+const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+const check = /^HEALTHCHECK (.*?) CMD/m.exec(read('service/Dockerfile.guarded'))[1];
+const seconds = name => Number(new RegExp(`--${name}=(\\d+)s`).exec(check)[1]) * 1000;
+const retries = Number(/--retries=(\d+)/.exec(check)[1]);
+const ROOM_MS = 10 * 1000; // for the last one to start, on a slow machine
+
+test('starter: all three have had their turn before Docker can call the container unhealthy', () => {
+    // The soonest: the first check that counts comes right when the start period is over, or right after the last good answer.
+    const between = (retries - 1) * seconds('interval');
+    assert.ok(times.BACK_MS + ROOM_MS <= seconds('start-period') + between, 'when it hangs at the start');
+    assert.ok(times.BACK_MS + ROOM_MS <= between, 'when it hangs later');
+    // A process that has answered and then hangs is seen after this long at most, and the way back needs time after it.
+    assert.ok(4 * times.POLL_MS <= times.NEW_MS);
+    assert.ok(times.BACK_MS - times.NEW_MS >= 15 * 1000);
+});
+
+test('starter: while only the codes work, Docker cannot call the container unhealthy either', () => {
+    const interval = seconds('interval');
+    assert.ok(times.QUIET_MS + ROOM_MS <= (retries - 1) * interval);
+    assert.ok(Math.max(...times.TRIES_MS) < times.QUIET_MS);
+    assert.ok(times.SEEN_MS > interval + seconds('timeout'), 'a bad check delays the next one');
+    assert.ok(45 * times.PAUSE_MS > times.SEEN_MS);
+});
+
+test('starter: the build ends by itself', () => assert.match(read('service/Dockerfile.guarded'), /^RUN timeout -s KILL \d+ node starter\/check\.js$/m));
+
+test('starter: a migration is not cut off', () => {
+    const longest = /MIGRATION_KILL_MS = (\d+) \* 1000/.exec(read('service/db.js'))[1] * 1000;
+    assert.ok(times.NEW_MS >= longest + 5000);
+});
+
+test('starter: it ends before Docker kills it', () => assert.ok(times.STOP_MS < 10 * 1000));

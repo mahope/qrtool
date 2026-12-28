@@ -1,0 +1,11 @@
+# BuildKit reads this instead of the root .dockerignore when building service/Dockerfile.guarded.
+*
+!service/
+!reserve/
+!starter/
+!lib/qrcode.js
+!fonts/schibsted-grotesk-latin.woff2
+!icon.svg
+service/Dockerfile*
+# Dokploy writes every variable of the app in service/.env before it builds. The secrets are not to be in the image.
+**/.env*

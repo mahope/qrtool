@@ -452,7 +452,11 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
 
     function health(req, res) {
         db.prepare('SELECT 1 FROM accounts LIMIT 1').get();
-        writer.mark();
+        // The starter only looks. The mark is for when Docker is told ok, and the starter has to know that it was.
+        if (!req.headers['x-starter']) {
+            writer.mark();
+            if (process.connected) process.send('ok');
+        }
         return reply(res, 200, 'ok', { 'Content-Type': 'text/plain' });
     }
 
@@ -502,7 +506,7 @@ function createApp({ db, config, billing, safety, links = null, store = null, se
         ['POST', /^\/revenuecat\/webhook$/, storeWebhook],
         ['GET', /^\/health$/, health],
         // The shop's problems are here too, because this one is watched. Only what lies with sales in the app has its own address.
-        ['GET', /^\/health\/withdrawals$/, healthOf({ problem: () => [writer.problem(), withdrawals.problem(), billing.problem()].filter(Boolean).join('; ') || null })],
+        ['GET', /^\/health\/withdrawals$/, healthOf({ problem: () => [process.env.STARTER_NOTE, writer.problem(), withdrawals.problem(), billing.problem()].filter(Boolean).join('; ') || null })],
         ['GET', /^\/health\/app-sales$/, healthOf({ problem: billing.problemInApp })],
         ['GET', /^\/health\/store-deletions$/, healthOf(storeDeletions)],
         ['GET', /^\/health\/limits$/, healthOf({ problem: () => Object.values(limits).map(limiter => limiter.problem()).find(Boolean) || null })],
