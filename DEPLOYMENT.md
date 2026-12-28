@@ -124,12 +124,13 @@ Databasen til `dynamisk` er mærket, når en udgave med `service/one-writer.js` 
 
 | Gren | Hvad det er | Kører på databasens version |
 |---|---|---|
-| `release/dynamisk-step1-starter` | Den nye udgave, vejen tilbage og en sidste reserve til de trykte koder i samme image. **Den eneste, scriptet udruller** | 8 og 9 |
+| `release/dynamisk-step1-no-gap` | Den nye udgave, vejen tilbage og en sidste reserve til de trykte koder i samme image. Kan give databasen videre til en ny container uden udfald. **Den, scriptet udruller** | 8 og 9 |
+| `release/dynamisk-step1-starter` | Den samme uden den sidste del: hver senere udrulning lukker koder og køb i nogle sekunder. Scriptet udruller den kun, når den er nævnt | 8 og 9 |
 | `release/dynamisk-step1-guard` | En tidligere udgave uden reserve | 8 og 9 |
 | `release/dynamisk-step1-guard-413` | Den samme, og appen spørger også Stripe før et køb | 8 og 9 |
 | `rollback/dynamisk-44c11656-guard` | Koden i `44c11656` med låsen og mærket. Den ligger som vejen tilbage i den første | Kun 8 alene, 8 og 9 som reserve |
 
-- **Feltet `Dockerfile` i Dokploy skal stå på `service/Dockerfile.guarded`.** Filen findes kun i den første gren. Peger appen på en anden gren, fejler bygningen, og det, der kører, bliver ikke rørt. De tre andre kan altså ikke bygges mere, og det er meningen.
+- **Feltet `Dockerfile` i Dokploy skal stå på `service/Dockerfile.guarded`.** Filen findes kun i de to første grene. Peger appen på en anden gren, fejler bygningen, og det, der kører, bliver ikke rørt. De tre andre kan altså ikke bygges mere, og det er meningen.
 - **Aldrig `master`,** før starteren er flettet ind i den. Det samme gælder enhver anden gren og ethvert commit, også dem, der har kørt i drift før.
 - **`createEnvFile` skal være slået fra, før noget bygges,** også når der skiftes tilbage. Er feltet slået til, skriver Dokploy alle hemmeligheder i en fil ved siden af koden. Scriptet slår det fra, læser det igen og bygger ikke, hvis det ikke er bekræftet. Slå det aldrig til igen. Images fra før kan stadig indeholde nøglerne.
 - **Tryk ikke på `Deploy` og `Rebuild` i Dokploy.** `Rebuild` bruger desuden koden, der ligger på disken, ikke den valgte gren.
@@ -150,14 +151,20 @@ Sådan skiftes der fra `44c11656` til udgaven med starteren. De trykte koder vir
 Regler, der gælder altid:
 
 - **Databasen er mærket.** Lige før en udgave med `one-writer.js` første gang svarer `ok` på `/health`, skriver den versionen som 1008 i stedet for 8. Alle ældre udgaver stopper så ved start med `Database is at version 1008, newer than this code`, uanset hvad `Order` og `FailureAction` står på. 1008 er stadig version 8, og intet andet i databasen er ændret.
-- **`Order` er `stop-first` efter skiftet.** Med `start-first` ville den nye vente på databasen for altid, og udrulningen ville aldrig lykkes.
+- **`Order` er `stop-first` efter skiftet.** Scriptet sætter selv `start-first`, mens `beside` begynder en udrulning. Et tryk på `Reload` lukker derfor koder og køb i nogle sekunder.
 - **`FailureAction` er `rollback`, og `rollbackConfigSwarm` er `stop-first` med `pause`.** Går en udrulning galt, henter Swarm de gamle variabler. Imaget er stadig det nye, for alle images hedder `<app>:latest`, men det indeholder også vejen tilbage (læst i kildekoden, ikke prøvet på rigtig Docker). Dokploy viser stadig de nye variabler bagefter. Ret dem, før nogen trykker på noget.
 - Lad `command` og `healthCheckSwarm` være tomme. Ellers starter containeren uden om starteren, eller tiderne passer ikke.
 - Gør kun én ting ad gangen, og vent, til præcis én container kører, før du gør det næste. Tryk aldrig på `Start` lige efter `Stop`.
 
 ### Senere udrulninger
 
-`node scripts/deploy-service.js later --go`. Det gælder også, når en variabel er ændret. **Koder og køb er nede, mens containeren skiftes,** skønnet 8-12 sekunder; det er ikke målt i drift. Vælg et stille tidspunkt, og ikke mellem kl. 2 og 4, hvor backuppen tages.
+`node scripts/deploy-service.js beside --go`. Det gælder også, når en variabel er ændret. Den nye container starter ved siden af den gamle og overtager databasen, og kunderne venter et øjeblik. Den gamle stopper først, når den nye svarer. Hvordan det går til, står i [Taking over without a gap](docs/dynamic-codes.md#taking-over-without-a-gap). Det er prøvet med rigtige processer, men ikke på rigtig Docker.
+
+1. Følg loggen fra den nye. Den siger `the other container gives the database away` og `this process has it alone and writes`. Den gamle siger `gets what comes here` og efter nogle sekunder `ended`.
+2. Siger den gamle `nobody took over the database, so this container goes on`, kunne den nye ikke køre. Den gamle sælger videre. Læs loggen fra den nye, og find årsagen. Den gamle siger nej til den næste i 1 minut, så 5, 15 og 60.
+3. **Kun hvis `beside` ikke kan bruges, så kør `later --go`.** Det er, når scriptet skriver `cannot hand over`, eller den gamle ikke svarer. Den stopper den gamle først, så **koder og køb er nede, mens containeren skiftes,** skønnet 8-12 sekunder.
+
+Kør ingen af dem mellem kl. 2 og 4, hvor backuppen tages. Skifter udgaven til en ny databaseversion, kan ingen købe, mens det står på, højst 28 sekunder. De venter først, og efter 10 sekunder får de besked om at prøve igen. Trykte koder åbnes hele tiden.
 
 ### Tilbage til den tidligere udgave
 
@@ -182,7 +189,7 @@ Følg listen fra toppen, når den nye dør, når udrulningen fejler, eller når 
 
 1. **Sæt `Order` til `stop-first`, før du gør noget andet:** kør `node scripts/deploy-service.js repair`, til den skriver `done`. Kan den ikke, så sæt feltet i Dokploy, slå `createEnvFile` fra, og læs begge felter igen. Skift ikke gren, ret ingen variabel, og tryk ikke på `Reload` først.
 2. **Se, hvor mange containere der kører, og hvilken udgave de har.**
-3. **Læs appens gren i Dokploy.** Den skal være `release/dynamisk-step1-starter`, og `Dockerfile` skal være `service/Dockerfile.guarded`. Er de det ikke, så lad dem stå; `first` og `later` sætter dem. `44c11656` og `drift/dynamisk-44c11656` må aldrig udrulles igen, heller ikke for at ændre en variabel.
+3. **Læs appens gren i Dokploy.** Den skal være en af de to øverste i tabellen ovenfor, og `Dockerfile` skal være `service/Dockerfile.guarded`. Er de det ikke, så lad dem stå; `first`, `beside` og `later` sætter dem. `44c11656` og `drift/dynamisk-44c11656` må aldrig udrulles igen, heller ikke for at ændre en variabel.
 4. **Gør det, der passer:**
 
 | Hvad der kører | Hvad du gør |

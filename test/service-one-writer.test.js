@@ -603,7 +603,7 @@ test('one writer: a migration and its copy keep the mark, and the copy can be re
 
 // A database that has been marked stops every edition without the mark, and then not even the printed codes work. So no guide may
 // send anybody to one. These may run on it:
-const MAY_RUN = ['release/dynamisk-step1-starter', 'release/dynamisk-step1-guard', 'release/dynamisk-step1-guard-413', 'rollback/dynamisk-44c11656-guard'];
+const MAY_RUN = ['release/dynamisk-step1-no-gap', 'release/dynamisk-step1-starter', 'release/dynamisk-step1-guard', 'release/dynamisk-step1-guard-413', 'rollback/dynamisk-44c11656-guard'];
 const GUIDES = ['DEPLOYMENT.md', 'CLAUDE.md', 'README.md', ...fs.readdirSync(path.join(ROOT, 'docs')).filter(name => name.endsWith('.md')).map(name => `docs/${name}`)];
 const NOT = /(?<![\wæøå])(aldrig|må ikke|må den ikke|never|must not|ikke starte|cannot start)(?![\wæøå])/i;
 const DEPLOYS = /(?<![\wæøå])(udrul\w*|peg|byg|rul\w*|gå tilbage|skift \w+ til|start \w+ fra|deploy\w*|point|build|go back|roll\w* back|release (it|the))(?![\wæøå-])/i;

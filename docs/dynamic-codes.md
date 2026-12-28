@@ -40,6 +40,7 @@ they were last changed: move the date in both languages when the meaning changes
 | `safety.js` | Which targets are allowed; Web Risk and the blocklist |
 | `next-migration.js` | Only in this edition, the step before version 9: at the start it rehearses that migration on a copy and logs `PASSED` or `NOT PASSED`. `PASSED` also needs the line with `all checks passed` above it. `NOT HELD` says nothing about the migration: it was night, or the service was told to stop |
 | `stopping.js` | What happens to connections and requests when the service is told to stop |
+| `leaving.js` | Tells the door where the printed codes go when another container takes over |
 | `one-writer.js` | At most one process writes in the database, also while one edition takes over from another, and older editions cannot start |
 | `links.js` | The app's check of scanned links; off without `LINK_CHECK=1` |
 | `mails.js`, `mailer.js` | Mail templates on one shared layout; SMTP |
@@ -145,6 +146,8 @@ builds holds three things, and `starter/index.js` is process 1 and runs one of t
 | `index.js` | Keeps the port, starts and stops one child, asks it for `/health`. Never opens the database, never sees a request |
 | `turns.js` | Which edition is tried next when both have been given up, and for how long. Only decides |
 | `times.js` | Every limit, with the reason. `test/starter-times.test.js` holds them to the health check in `Dockerfile.guarded` and to the migration |
+| `door.js` | Passes customers on while another container takes over: see [Taking over without a gap](#taking-over-without-a-gap) |
+| `doorkeeper.js` | What `index.js` knows about the door |
 | `choose.js`, `choice.js` | A person chooses the way back, without a deployment |
 | `probe.js` | Short questions in a process of their own: can an edition read the variables, is the database free, what is chosen |
 | `living.js` | Which processes in a group still run, for `check.js`. One that has ended without anybody waiting for it is not counted |
@@ -199,6 +202,42 @@ restart, and ends by itself when another edition is deployed. It is refused when
 
 **The alarm.** `/health/withdrawals` answers 503 with the reason from the second death in a day, and as long as something else than the new edition runs, also when it is chosen.
 
+### Taking over without a gap
+
+A new container starts beside the old one. The old one is the one customers are sent to until the new one **has** the database and **has** answered. Only then does the new one say `ok` to Docker, and only then does
+Swarm stop the old one. Every container has a door for this, `starter/door.js`: a process of its own that never opens the database and sees no request until it is needed. The lock alone decides who
+writes, as before. The door only asks for it to be let go of. If the door breaks, the handover is lost and nothing else.
+
+| Step | Has the database | Printed codes | Everything else |
+|---|---|---|---|
+| 1. The new edition is loaded, cannot get the lock, and its door asks the old one | old | old | old |
+| 2. The old door listens on the port. The old edition gets `leave`: it takes no more, finishes what has begun, and tells the door where the codes go | old | wait up to 1 second, then opened from that list, not counted | wait |
+| 3. The old edition has ended | nobody | as in 2 | wait |
+| 4. The new edition takes the lock, and migrates if it has to | new | as in 2 | wait up to 10 seconds, then 503 with `Retry-After` |
+| 5. The new one answers. The old door passes on what waited and all that comes | new | new | new |
+| 6. Docker hears `ok`, and Swarm stops the old one, whose door first finishes what it has passed on | new | new | new |
+
+**When something breaks**
+
+- The new one ends before Docker has heard `ok`: its starter tries nothing else, because the old container is still there. The old one starts its own edition again when there is nobody to pass on to and the lock
+  has been free for 1.5 seconds. Then it refuses the next one for 1, 5, 15 and 60 minutes, so that a container that is started again and again does not make customers wait each time.
+- The new edition hangs with the lock: its starter ends the container 19 seconds after the promise at the latest, or 28 after a migration has begun.
+- The whole new container is frozen with the lock: nobody may take it from it, for that could give two writers. Codes are opened from the list for up to two minutes, and the sale is closed until Docker kills it.
+- The old edition does not tell the door the codes within 2 seconds: it hangs, and is killed. It has 9 seconds to end after that.
+- The old door dies while it has the port: what is in it is cut off, and a new one takes its place.
+
+**What is asked for again.** The door reads a request in full first (8 seconds, 1 MB). One that has not been sent on can always wait. One that was sent and got no answer is only asked for again when it does nothing but
+show something: `/k/`, `/static/`, `/konto` and the page of a code. Everything else gets 503 and is told that it may have been done, also the answer from a login at Google, which works once. At most 500 wait.
+
+**Two images that are not the same.** The doors meet on the volume: `qrtool.db.<id>.door`, a socket for each container. The first line is JSON with `v` and `ask`. `who`, `give` and `pass` have to go on working as they do
+in version 1. Unknown fields are ignored, and an unknown `ask` is answered with `unknown`, so what is new gets a new name. `test/starter-handover.test.js` has those lines written out. The new one is told the
+version of the database first, and does not ask for it when that is newer than it knows. `pass` cannot be reached over HTTP.
+
+**Several in a row, and back again.** There is no special case. Whoever wants the database asks the door that answers `ready`. A door that has given it away looks for the one that is `ready` now, not for the one
+it gave it to, so they cannot send in a ring. Going back to an older image is one more container that asks.
+
+`test/starter-handover.test.js` runs two and three containers on one database with customers all the time. Nothing here has been tried on a real Swarm or behind Traefik.
+
 ### Deploying it
 
 `scripts/deploy-service.js` does it; [DEPLOYMENT.md](../DEPLOYMENT.md) has the steps. Read in the source of Dokploy v0.32.0 and Docker v28.5, not tried on a real Swarm:
@@ -207,7 +246,7 @@ restart, and ends by itself when another edition is deployed. It is refused when
 |---|---|---|
 | Dockerfile | `service/Dockerfile.guarded` | No edition without the lock has that file, so its build fails and nothing that runs is touched |
 | `createEnvFile` | off, **before every build, also on the way back** | While it is on, Dokploy writes every variable of the app in `service/.env` before it builds. `Dockerfile.guarded.dockerignore` keeps that out of the image too. The script turns it off, reads it again, does not build when it is still on, missing from the answer or cannot be read, and never turns it on, whatever happens. Images from before can still hold the keys |
-| `Order` | `start-first` for seconds during the first change, otherwise `stop-first` | The first time the old one has to go on until the new one is healthy. Two containers with the lock cannot replace each other like that: the new one waits for the database and never says `ok` |
+| `Order` | `start-first` for seconds during the first change, otherwise `stop-first` | The first time the old one has to go on until the new one is healthy. `beside` does the same for a later one, which takes over through the door. With an older image that has no door the new one waits for the database and never says `ok`, so the deployment fails and the old one goes on |
 | `FailureAction` | `rollback` | `pause` would leave wrong variables. The image is `<app>:latest` also after it, but that has the way back in it |
 | `rollbackConfigSwarm` | `stop-first`, `pause` | When it is empty Dokploy uses `start-first` |
 | `command`, `healthCheckSwarm` | empty | They would go past the starter or its times |
@@ -215,12 +254,14 @@ restart, and ends by itself when another edition is deployed. It is refused when
 - The deployment has read its settings when it is in the list of deployments, not when the app says "running". Then the script puts `Order` back and reads it, also after an error, a request nobody
   answered, or a signal. After `SIGKILL` nobody does: `repair` is for that. **Until then `<app>:latest` is still `44c11656`, and one press on Reload gives two writers.**
 - `test/deploy-service.test.js` cuts it off at every request, before and after it is carried out, against a Dokploy that is only a file. Never run it against the real one to try it.
-- **Every later deployment closes the codes and the sale** while the container is replaced, by estimate 8 to 12 seconds. 0.7 seconds of that is this code; the rest is Docker, and not measured.
+- `later` stops the old one first, and so does `Reload`. **That closes the codes and the sale** while the container is replaced, by estimate 8 to 12 seconds. 0.7 seconds of that is this code; the rest is Docker, and not measured.
 
 ### What is left
 
 - The same mistake in both editions, a full disk or a damaged database: no sale. The codes are open as long as the database can be read.
 - An edition that answers `/health` but does its work wrongly is not seen after the build. A person chooses the way back.
+- While the new edition migrates the database, purchases wait for 10 seconds and are then told to come back. A migration can take 25 seconds.
+- A scan that is opened from the list of the door is not counted.
 - A silence is seen after 15 to 20 seconds. While both are broken, a scan can wait up to 45 seconds during a try.
 - Docker can still kill the container during such a try. In 400 random courses of 90 minutes where both go on breaking it never happened, in 800 others 5 times.
 - When the other edition is well, a slow try may be given up too early: with one that hangs five times and is well after that, beside one that hangs every minute, the sale is open 87 % of the time and not 90 %.

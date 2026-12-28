@@ -51,3 +51,16 @@ test('starter: one that does not answer gets longer, and is left alone longer, e
 });
 
 test('starter: it ends before Docker kills it', () => assert.ok(times.STOP_MS < 10 * 1000));
+
+test('handover: a customer who waits hears before the app and Stripe give up, and a container that is promised the database has time for it', () => {
+    const door = read('starter/door.js');
+    const names = /const \[(.*)\] = \[(.*)\]\.map\(ms => ms \* SCALE\);/.exec(door);
+    const ms = Object.fromEntries(names[1].split(', ').map((name, i) => [name, Number(names[2].split(', ')[i].replace('_', ''))]));
+    assert.ok(ms.HOLD_MS <= 10_000); // the app waits 15 seconds, and Stripe 10 for a customer who has paid
+    assert.ok(ms.FINISH_MS < times.STOP_MS);
+    // The old one may use all of STOP_MS to end, and then the new edition opens the database.
+    assert.ok(times.GIVEN_MS >= times.STOP_MS + 8000);
+    // And Docker has not called the new one unhealthy by then, nor when a migration comes on top.
+    assert.ok(times.GIVEN_MS + times.MIGRATE_MS < seconds('start-period') + (retries - 1) * seconds('interval'));
+    assert.ok(ms.OLD_MS > times.GIVEN_MS + times.MIGRATE_MS);
+});
