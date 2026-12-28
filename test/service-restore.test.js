@@ -6,12 +6,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn, spawnSync } = require('node:child_process');
-const { once } = require('node:events');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 require('./helpers/clock');
+const { follow } = require('./helpers/process');
 const { claimDatabase, cleanFiles, copyDatabase, examine, isNight, listFiles } = require('../service/database-files');
 const { MIGRATIONS, RUNS_ON, openDatabase, transaction } = require('../service/db');
 
@@ -256,37 +256,31 @@ for (const way of ['kill', 'fail']) {
 
 test('restore: not while another process uses the database, and two at once restore once', { timeout: 60_000 }, async t => {
     const { file, copy } = setUp(folder(t));
-    const run = (...args) => {
-        const child = spawn(process.execPath, [CUT, 'wait', '0', file, ...args]);
-        child.text = '';
-        child.stdout.on('data', data => { child.text += data; });
-        t.after(() => child.kill('SIGKILL'));
-        return child;
-    };
-    const settled = async child => { while (!/open|stopped/.test(child.text)) await once(child.stdout, 'data'); };
+    const run = (...args) => follow(t, spawn(process.execPath, [CUT, 'wait', '0', file, ...args]));
+    const settled = one => one.says(/open|stopped/);
     const restore = until(copy);
     const running = run();
     await settled(running);
     const refused = run(restore);
     await settled(refused);
-    assert.match(refused.text, /stopped: database: not restored yet, another process uses it.*tries again until/);
+    assert.match(refused.log, /stopped: database: not restored yet, another process uses it.*tries again until/);
     assert.deepEqual([...files(file, '.aside-'), ...files(file, '.restor')], []);
     // An edition from before the lock is seen by the database itself.
     const older = new DatabaseSync(file);
     older.prepare('SELECT count(*) FROM accounts').get();
-    running.stdin.end();
-    await once(running, 'close');
+    running.child.stdin.end();
+    await running.ended();
     assert.throws(() => start(file, copy), /another process uses it/);
     assert.equal(read(file).accounts, '1,3');
     older.close();
 
     const both = [run(restore), run(restore)];
     await Promise.all(both.map(settled));
-    assert.equal(both.filter(child => /restored from/.test(child.text)).length, 1);
-    assert.ok(both.every(child => /restored from|restored once|another process uses it/.test(child.text)), both.map(child => child.text).join());
+    assert.equal(both.filter(one => /restored from/.test(one.log)).length, 1);
+    assert.ok(both.every(one => /restored from|restored once|another process uses it/.test(one.log)), both.map(one => one.log).join());
     assert.equal(files(file, '.aside-').length, 1);
-    for (const child of both) child.stdin.end();
-    await Promise.all(both.map(child => child.exitCode ?? once(child, 'close')));
+    for (const one of both) one.child.stdin.end();
+    await Promise.all(both.map(one => one.ended()));
     assert.equal(read(file).accounts, '1,2');
 });
 

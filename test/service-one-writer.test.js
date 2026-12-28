@@ -12,6 +12,7 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
+const { follow, freePort } = require('./helpers/process');
 const { ENV, STORE_ENV, startService, storeSubscription } = require('./helpers/service');
 const { claimDatabase, versionOf } = require('../service/database-files');
 const { openDatabase } = require('../service/db');
@@ -393,7 +394,7 @@ test('one writer: a real process saves its scans at the very end, when the other
     assert.equal(other.prepare('SELECT count(*) AS n FROM scans').get().n, 0);
     other.close();
     socket.destroy();
-    assert.equal((await one.closed)[0], 0);
+    assert.equal((await one.ended())[0], 0);
     const after = new DatabaseSync(path.join(dir, 'qrtool.db'), { readOnly: true });
     t.after(() => after.close());
     assert.equal(after.prepare('SELECT sum(count) AS n FROM scans').get().n, 3, one.log);
@@ -484,9 +485,8 @@ test('one writer: a process that has the database for a moment, as after a crash
     openDatabase(file).close();
     const script = `const db = new (require('node:sqlite').DatabaseSync)(process.argv[1]);
         db.exec('PRAGMA locking_mode = EXCLUSIVE; BEGIN IMMEDIATE; COMMIT'); console.log(1); setTimeout(() => {}, 700)`;
-    const other = spawn(process.execPath, ['-e', script, file], { stdio: ['ignore', 'pipe', 'ignore'] });
-    t.after(() => other.kill());
-    await once(other.stdout, 'data');
+    const other = spawn(process.execPath, ['-e', script, file], { stdio: ['ignore', 'pipe', 'pipe'] });
+    await follow(t, other).says(/1/);
     openDatabase(file).close();
 });
 
@@ -701,23 +701,13 @@ function locksOn(file) {
 }
 const hasLocks = fs.existsSync('/proc/locks');
 
-async function freePort() {
-    const probe = net.createServer().listen(0, '127.0.0.1');
-    await once(probe, 'listening');
-    const { port } = probe.address();
-    probe.close();
-    return port;
-}
-
 async function run(t, dir, root = ROOT, name = 'ny') {
     const port = await freePort();
     const tmp = path.join(dir, name); // every container has its own
     fs.mkdirSync(tmp, { recursive: true });
     const env = { PATH: process.env.PATH, ...ENV, WEB_RISK_API_KEY: '', MAIL_DIR: tmp, TMPDIR: tmp, PORT: String(port), BASE_URL: `http://127.0.0.1:${port}`, DATABASE_PATH: path.join(dir, 'qrtool.db') };
     const child = spawn(process.execPath, ['service/server.js'], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
-    t.after(() => child.kill('SIGKILL'));
-    const one = { child, env, log: '', closed: once(child, 'close') };
-    for (const stream of [child.stdout, child.stderr]) stream.on('data', data => { one.log += data; });
+    const one = Object.assign(follow(t, child), { env });
     one.get = async (url, options) => {
         try {
             const answer = await fetch(`http://127.0.0.1:${port}${url}`, { redirect: 'manual', headers: { 'User-Agent': 'Mozilla/5.0 (iPhone)' }, ...options });
@@ -725,12 +715,9 @@ async function run(t, dir, root = ROOT, name = 'ny') {
             return answer.status;
         } catch { return 0; }
     };
-    one.healthy = () => until(async () => {
-        if (child.exitCode !== null) throw new Error(`stopped: ${one.log}`);
-        return (await one.get('/health')) === 200;
-    });
-    one.writes = (times = 1) => until(() => one.log.split('has it alone and writes').length > times, one.log);
-    one.stop = async () => { child.kill('SIGTERM'); return (await one.closed)[0]; };
+    one.healthy = () => one.until(async () => (await one.get('/health')) === 200, '/health says ok');
+    one.writes = (times = 1) => one.until(() => one.log.split('has it alone and writes').length > times, 'it writes');
+    one.stop = async () => { child.kill('SIGTERM'); return (await one.ended())[0]; };
     one.shell = script => spawnSync('sh', ['-c', script], { cwd: root, env, encoding: 'utf8' });
     return one;
 }
@@ -775,13 +762,13 @@ test('one writer: 44c11656 beside this edition, before, during and after the cha
     // Back to the old one while the order is still start-first: it never becomes healthy.
     for (let i = 0; i < 2; i++) {
         const back = await run(t, dir, root, 'gammel');
-        assert.equal((await back.closed)[0], 1);
+        assert.equal((await back.ended())[0], 1);
         assert.match(back.log, /database is locked/);
     }
     // Another of this edition waits, is not healthy, and takes over when this one is killed.
     const second = await run(t, dir, ROOT, 'ny2');
-    await until(() => /not healthy until that has gone/.test(second.log));
-    await until(async () => (await second.get('/health')) !== 0, second.log); // it says so right before it listens
+    await second.says(/not healthy until that has gone/);
+    await second.until(async () => (await second.get('/health')) !== 0, 'it answers'); // it says so right before it listens
     assert.equal(await second.get('/health'), 503);
     if (hasLocks) assert.deepEqual(locksOn(file), { read: [], write: [next.child.pid] });
     next.child.kill('SIGKILL');
@@ -792,7 +779,7 @@ test('one writer: 44c11656 beside this edition, before, during and after the cha
     // Nobody has it now, and still no old one can start: not one, and not two at once.
     const late = [await run(t, dir, root, 'gammel'), await run(t, dir, root, 'gammel2')];
     for (const one of late) {
-        assert.equal((await one.closed)[0], 1);
+        assert.equal((await one.ended())[0], 1);
         // The first one to open it can hold the log for a moment, and the other one stops at that.
         assert.match(one.log, /Database is at version 1008, newer than this code|database is locked/);
     }
@@ -801,7 +788,7 @@ test('one writer: 44c11656 beside this edition, before, during and after the cha
     const third = await run(t, dir, ROOT, 'ny3');
     await third.writes();
     assert.match(third.shell('node service/admin.js allow-older').stdout, /can start when this one has stopped/);
-    assert.equal((await (await run(t, dir, root, 'gammel')).closed)[0], 1);
+    assert.equal((await (await run(t, dir, root, 'gammel')).ended())[0], 1);
     assert.equal(await third.stop(), 0);
     const last = await run(t, dir, root, 'gammel');
     await last.healthy();
@@ -824,10 +811,10 @@ test('one writer: killed before it is healthy it leaves 44c11656 as it was, and 
     await old.healthy();
     for (let i = 0; i < 3; i++) {
         const next = await run(t, dir, ROOT, `ny${i}`);
-        await until(() => /listening on/.test(next.log), next.log);
+        await next.says(/listening on/);
         await wait(200);
         next.child.kill(i ? 'SIGKILL' : 'SIGTERM');
-        await next.closed;
+        await next.ended();
         assert.equal(versionNow(), 8);
     }
     assert.equal(old.shell('node service/admin.js compact').status, 0);
@@ -838,13 +825,13 @@ test('one writer: killed before it is healthy it leaves 44c11656 as it was, and 
     const next = await run(t, dir, ROOT, 'ny3');
     await next.healthy();
     next.child.kill('SIGKILL');
-    await next.closed;
+    await next.ended();
     assert.equal(versionNow(), 1008);
     // The older one goes on, and cannot start again. What the guide says then: deploy an edition with the lock.
     assert.equal(old.shell('node service/admin.js compact').status, 1);
     await old.stop();
     const refused = await run(t, dir, root, 'gammel3');
-    assert.equal((await refused.closed)[0], 1);
+    assert.equal((await refused.ended())[0], 1);
     assert.match(refused.log, /at version 1008/);
     await (await run(t, dir, ROOT, 'ny4')).healthy();
 });
@@ -866,7 +853,7 @@ test('one writer: alone and killed before its first ok it leaves 44c11656 able t
         // No mark, and still nobody else: neither another edition nor a program that knows nothing of either.
         const others = [await run(t, dir, root, 'ved-siden-af'), await run(t, dir, root, 'ved-siden-af2')];
         for (const one of others) {
-            assert.equal((await one.closed)[0], 1);
+            assert.equal((await one.ended())[0], 1);
             assert.match(one.log, /database is locked/);
         }
         const raw = new DatabaseSync(file, { timeout: 0 });
@@ -874,7 +861,7 @@ test('one writer: alone and killed before its first ok it leaves 44c11656 able t
         raw.close();
         if (hasLocks) assert.deepEqual(locksOn(file), { read: [], write: [next.child.pid] });
         next.child.kill(signal);
-        await next.closed;
+        await next.ended();
         assert.equal(versionNow(), 8);
         old = await run(t, dir, root, `gammel-efter-${signal}-${next.child.pid}`);
         await old.healthy();
@@ -894,7 +881,8 @@ test('one writer: the schedule of the night works, and the lock is there after e
     await one.writes();
     // Opening and closing the file with fs, anywhere in the service, would let go of the lock.
     const alone = () => { if (hasLocks) assert.deepEqual(locksOn(file), { read: [], write: [one.child.pid] }); };
-    await until(() => /rehearsal of version 9: (PASSED|NOT HELD)/.test(one.log), one.log);
+    await one.says(/rehearsal of version 9: (NOT )?(PASSED|HELD)/);
+    assert.match(one.log, /all checks passed\n[^]*rehearsal of version 9: PASSED|rehearsal of version 9: NOT HELD/);
     alone();
     assert.match(one.log, /accounts with more than one running subscription: 0/);
     const command = /```sh\n(node service\/admin\.js compact;.*)\n```/.exec(fs.readFileSync(path.join(ROOT, 'DEPLOYMENT.md'), 'utf8'))[1].replaceAll('/data/', `${dir}/`);
