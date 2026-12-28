@@ -16,6 +16,7 @@ require('./helpers/clock');
 const { follow, freePort } = require('./helpers/process');
 const { ENV, startService } = require('./helpers/service');
 const { run } = require('../service/admin');
+const { cleanFiles } = require('../service/database-files');
 const { MIGRATIONS, openDatabase } = require('../service/db');
 const { NEXT: MIGRATION_9, rehearseNext } = require('../service/next-migration');
 const { createSafety } = require('../service/safety');
@@ -377,6 +378,48 @@ test('rehearsal: scans are written while it runs, and it runs while another proc
     assert.ok(slowest < 1000, `a write waited ${slowest} ms`);
     assert.equal(s.db.prepare('SELECT count FROM scans').get().count, writes);
     t.diagnostic(`${writes} writes, the slowest ${Math.round(slowest)} ms`);
+});
+
+// Customers and maintenance save on the connection that is copied, and SQLite refuses to copy in the middle of that.
+test('rehearsal: a transaction while it copies makes it try again, and one that does not end makes it refuse', async t => {
+    const s = inUse(t);
+    s.db.exec('BEGIN IMMEDIATE');
+    s.db.exec("UPDATE codes SET name = 'y' WHERE id = 1");
+    const running = s.rehearse();
+    setTimeout(() => s.db.exec('COMMIT'), 150);
+    assert.equal(await running, true, s.lines.join('\n'));
+    assert.match(s.lines.splice(0).join('\n'), /all checks passed\n.*PASSED/);
+
+    s.db.exec('BEGIN IMMEDIATE');
+    assert.equal(await s.rehearse(), false);
+    assert.match(s.lines.join('\n'), /refused: the database was being written to at all of 20 tries to copy it\n.*NOT PASSED/);
+    assert.ok(s.db.isTransaction, 'and what was being saved is left alone');
+    s.db.exec('COMMIT');
+    assert.deepEqual(s.others(), []);
+});
+
+test('rehearsal: a copy without any rows is not a rehearsal', async t => {
+    const s = inUse(t, 0);
+    s.db.exec('DELETE FROM accounts');
+    assert.equal(await s.rehearse(), false);
+    assert.match(s.lines.join('\n'), /refused: the copy was empty or gone, so nothing was checked\n.*NOT PASSED/);
+});
+
+test('rehearsal: its copy is not cleaned away while it is used, whatever the clock says, and is afterwards', async t => {
+    const s = inUse(t, 5000);
+    let done = false;
+    const running = s.rehearse().finally(() => { done = true; });
+    let rounds = 0;
+    while (!done) {
+        cleanFiles(s.db, { now: Date.now() + 2 * DAY, night: true }); // as compact does, with a clock that has jumped
+        rounds += 1;
+        await new Promise(resolve => { setTimeout(resolve, 1); });
+    }
+    assert.equal(await running, true, s.lines.join('\n'));
+    assert.ok(rounds > 5);
+    fs.writeFileSync(`${s.file}.trial`, 'x'); // left by one that was killed
+    cleanFiles(s.db, { now: Date.now() + 2 * DAY });
+    assert.deepEqual(s.others(), []);
 });
 
 test('rehearsal: none at version 9, where there is nothing more to come', async t => {

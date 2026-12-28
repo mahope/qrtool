@@ -385,15 +385,14 @@ test('one writer: a real process saves its scans at the very end, when the other
     const one = await run(t, dir);
     await one.healthy();
     for (let i = 0; i < 3; i++) assert.equal(await one.get('/k/aaaaaaa'), 302);
-    // Half a request keeps it from ending at once.
-    const { socket } = halfRequest(t, one.env.BASE_URL, '/login');
+    // Half a request keeps it from ending at once: it has half a second to come.
+    halfRequest(t, one.env.BASE_URL, '/login');
     await wait(100);
     one.child.kill('SIGTERM');
-    await wait(500);
+    await wait(200);
     assert.equal(one.child.exitCode, null);
     assert.equal(other.prepare('SELECT count(*) AS n FROM scans').get().n, 0);
     other.close();
-    socket.destroy();
     assert.equal((await one.ended())[0], 0);
     const after = new DatabaseSync(path.join(dir, 'qrtool.db'), { readOnly: true });
     t.after(() => after.close());

@@ -18,6 +18,7 @@ const { createWriter, lockOut } = require('./one-writer');
 const { createRevenueCat } = require('./revenuecat');
 const { withoutReviewMail } = require('./review');
 const { createSafety, createWebRisk } = require('./safety');
+const { createStopping } = require('./stopping');
 const { createStripe } = require('./stripe');
 
 const MAINTENANCE_MS = 10 * 60 * 1000;
@@ -30,7 +31,12 @@ const log = message => console.error(`${new Date().toISOString()} ${message}`);
 // stopped. See one-writer.js.
 let app = null;
 let stop = () => process.exit(0);
-const server = http.createServer((req, res) => (app ? app.handle(req, res) : res.writeHead(503, { 'Content-Type': 'text/plain', 'Retry-After': '5' }).end('starting')));
+const server = http.createServer((req, res) => {
+    stopping.track(req, res);
+    return app ? app.handle(req, res) : res.writeHead(503, { 'Content-Type': 'text/plain', 'Retry-After': '5' }).end('starting');
+});
+const stopping = createStopping(server, { log });
+const { fetch } = stopping;
 for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => stop());
 
 function start(lock) {
@@ -40,14 +46,14 @@ function start(lock) {
     for (const line of listFiles(config.databasePath, RUNS_ON)) log(line);
     const writer = createWriter({ db, log, onTake });
     const send = withoutReviewMail(createMailer({ smtpUrl: config.mail.smtpUrl, dir: config.mail.dir, from: config.mail.from }), config.review);
-    const store = config.revenuecat && createRevenueCat(config.revenuecat);
-    const billing = createBilling({ db, config, send, log, now, store, stripe: createStripe(config.stripe) });
-    const webRisk = createWebRisk({ key: config.webRiskKey });
+    const store = config.revenuecat && createRevenueCat({ ...config.revenuecat, fetch });
+    const billing = createBilling({ db, config, send, log, now, store, stripe: createStripe({ ...config.stripe, fetch }) });
+    const webRisk = createWebRisk({ key: config.webRiskKey, fetch });
     const safety = createSafety({ db, log, now, webRisk });
     const links = config.linkCheck && createLinks({ db, config, safety, webRisk, log, now });
     const googleClient = config.google || config.loginTest?.google;
     const identities = createIdentities({
-        db, google: googleClient && createGoogle({ ...googleClient, now }), apple: config.apple && createApple({ ...config.apple, now }), log, now
+        db, google: googleClient && createGoogle({ ...googleClient, now, fetch }), apple: config.apple && createApple({ ...config.apple, now, fetch }), log, now
     });
     app = createApp({ writer, db, config, billing, safety, links, identities, store, send, log, now });
 
@@ -91,14 +97,13 @@ function start(lock) {
         clearInterval(timer);
         writer.stop();
         admin.close();
-        server.close(() => {
+        stopping.stop(() => {
             writer.end();
             db.close();
             claim?.close();
             lock.close();
             process.exit(0);
         });
-        server.closeIdleConnections();
     };
     writer.start();
     listen(`Stripe ${config.stripe.live ? 'live' : 'test'} mode, purchases in the app ${store ? `on${config.revenuecat.sandbox ? ' with sandbox' : ''}` : 'off'}`);
