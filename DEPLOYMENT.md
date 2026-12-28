@@ -166,11 +166,13 @@ Regler, der gælder altid:
 | Kommando | Hvad den gør |
 |---|---|
 | `docker exec <container> node starter/choose.js way-back` | Vejen tilbage kører inden for få sekunder. Koder og køb venter imens |
-| `docker exec <container> node starter/choose.js new` | Den nye udgave kører igen |
-| `docker exec <container> node starter/choose.js` | Siger, hvad der er valgt |
+| `docker exec <container> node starter/choose.js new` | Den nye udgave bliver prøvet igen inden for få sekunder, også når vejen tilbage har taget over af sig selv. Går den i stykker igen, tager vejen tilbage over igen |
+| `docker exec <container> node starter/choose.js` | Siger, om vejen tilbage er valgt. Loggen siger, hvad der kører |
 
 - Valget gælder også efter en genstart. Det ophører af sig selv, når en anden udgave bliver udrullet.
 - Kan kommandoen ikke køres på serveren, så læg den uden `docker exec <container>` i en schedule på selve appen, og kør den i hånden.
+- Prøv ikke den nye igen, før du har set i loggen, hvorfor den gik i stykker. Hænger den, er koder og køb lukket i op til et halvt minut, hver gang den prøves.
+- Er disken fuld, kan `new` kun fjerne et valg, ikke bede om et nyt forsøg. Det skriver kommandoen selv.
 - Vejen tilbage kan ikke vælges, hvis den ikke kan læse variablerne. Så skriver kommandoen hvorfor, og intet er ændret.
 - **`/health/withdrawals` svarer 503,** så længe noget andet end den nye udgave kører, og fra det andet nedbrud på et døgn. Teksten siger hvorfor. Alarmen skjuler nye alarmer på samme adresse, så ret årsagen snart.
 - Vejen tilbage har ikke det ekstra tjek hos Stripe før et køb i appen. Risikoen for et dobbelt køb er dér som før.
@@ -182,6 +184,7 @@ Følg listen fra toppen, når den nye dør, når udrulningen fejler, eller når 
 
 1. **Sæt `Order` til `stop-first`, før du gør noget andet:** kør `node scripts/deploy-service.js repair`, til den skriver `done`. Kan den ikke, så sæt feltet i Dokploy, slå `createEnvFile` fra, og læs begge felter igen. Skift ikke gren, ret ingen variabel, og tryk ikke på `Reload` først.
 2. **Se, hvor mange containere der kører, og hvilken udgave de har.**
+   Skrev scriptet `THE DEPLOYMENT MAY BE UNDER WAY` eller `THE DEPLOYMENT GOES ON`, så vent, til udrulningen står som færdig eller fejlet i Dokploy, før du gør mere.
 3. **Læs appens gren i Dokploy.** Den skal være `release/dynamisk-step1-starter`, og `Dockerfile` skal være `service/Dockerfile.guarded`. Er de det ikke, så lad dem stå; `first` og `later` sætter dem. `44c11656` og `drift/dynamisk-44c11656` må aldrig udrulles igen, heller ikke for at ændre en variabel.
 4. **Gør det, der passer:**
 
@@ -190,11 +193,15 @@ Følg listen fra toppen, når den nye dør, når udrulningen fejler, eller når 
 | Kun den gamle, og `marked` står **ikke** i loggen fra den nye | Alt virker. Lad den køre, og find årsagen. Prøv skiftet igen fra trin 1 i [Skift af udgave uden udfald](#skift-af-udgave-uden-udfald) |
 | Kun den gamle, og `marked` står i loggen fra den nye | Alt virker, men den gamle kan ikke starte igen. Kør straks `first --go` igen. Andre tegn er en rød linje i nattens job og `Database is at version 1008` fra `admin.js` |
 | Både den gamle og den nye | De trykte koder virker, men omkring halvdelen af alt andet får besked om at prøve igen. Vent et minut. Er der stadig to, så kør `first --go` igen |
-| To gamle | De kan skrive ved siden af hinanden. Vent et minut. Er der stadig to, så kør `later --go`: den nye skriver først, når begge er væk |
+| To gamle | De kan skrive ved siden af hinanden. Vent et minut. Er der stadig to, så kør `later --go`: den nye skriver først, når begge er væk. Siger scriptet `use first`, er appen aldrig skiftet. Så vent med skiftet, og find ud af, hvorfor der er to |
 | Ingen, eller en, der bliver ved med at starte | Alt er nede, også de trykte koder. Vent højst to minutter på, at `/health` svarer `ok`, og følg så [Når en udrulning fejler](#når-en-udrulning-fejler) |
 | Kun den nye | Skiftet er sket |
 
 5. **Se til sidst, at præcis én container kører,** og at `Order` stadig er `stop-first`. Tjek `/health`, `/health/withdrawals`, en trykt kode og login.
+
+**`first` og `later` efter et afbrudt skift.** Scriptet kan ikke se i Dokploy, hvilken udgave der kører, kun hvad der sidst blev sat. Efter et afbrudt `first` tillader det derfor begge. Kører den gamle endnu, så brug `first`: `later` virker også, men lukker koder og køb, mens containeren skiftes. Kører den nye, så brug `later`: med `first` får den nye container aldrig databasen, og udrulningen fejler, mens den, der kører, fortsætter.
+
+**Filer efter en migration, der blev afbrudt.** Bliver containeren dræbt under en migration, kan der ligge en fil ved siden af databasen, der ender på `.partial` eller `.copy`. Databasen er hel. Filen er en kopi med kundernes data, så flyt og hent den ikke. Den udgave, der kører, sletter den selv efter kl. 2.30, før nattens backup, også når det er vejen tilbage. Ligger den der næste dag, så find årsagen.
 
 **Fjern aldrig mærket i hånden for at få den gamle i gang.** Swarm starter den alligevel ikke igen, og uden mærket kan to gamle skrive samtidig.
 

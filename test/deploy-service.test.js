@@ -17,7 +17,7 @@ const wait = ms => new Promise(resolve => { setTimeout(resolve, ms); });
 function app(change) {
     return {
         applicationId: 'app1', sourceType: 'gitea', giteaBranch: 'drift/dynamisk-44c11656', buildType: 'dockerfile', dockerfile: 'service/Dockerfile', replicas: 1, autoDeploy: false, applicationStatus: 'done',
-        command: null, args: null, healthCheckSwarm: null, modeSwarm: null, stopGracePeriodSwarm: null, createEnvFile: true, env: `STRIPE_SECRET_KEY=${SECRET}\nDATABASE_PATH=/data/qrtool.db\nPORT=3000`,
+        command: null, args: null, healthCheckSwarm: null, modeSwarm: null, stopGracePeriodSwarm: null, restartPolicySwarm: null, dockerContextPath: '.', dockerBuildStage: null, createEnvFile: true, env: `STRIPE_SECRET_KEY=${SECRET}\nDATABASE_PATH=/data/qrtool.db\nPORT=3000`,
         updateConfigSwarm: { Parallelism: 1, Order: 'stop-first', FailureAction: 'rollback', Monitor: 30_000_000_000 }, rollbackConfigSwarm: null, ...change
     };
 }
@@ -114,7 +114,8 @@ test('deploy: a later one never has start-first, and turns createEnvFile off too
 test('deploy: without --go, and when something is in the way, nothing is written', async t => {
     const cases = [[{}, ['check'], 0, /nothing is in the way/], [{}, ['first'], 0, /Add --go/], [{}, ['first', 'master', '--go'], 2, /Only these/], [{}, ['first', 'drift/dynamisk-44c11656', '--go'], 2, /Only these/],
         ...[[{ command: 'node service/server.js' }, /command/], [{ healthCheckSwarm: { Test: [] } }, /healthCheckSwarm/], [{ replicas: 2 }, /replica/], [{ autoDeploy: true }, /autoDeploy/], [{ applicationStatus: 'running' }, /under way/],
-            [{ updateConfigSwarm: null }, /Order is not/], [{ updateConfigSwarm: { Order: 'start-first' } }, /Order is not/], [{ env: 'PORT=8080' }, /PORT/], [{ env: `STARTER_SCALE=1\nA=${SECRET}` }, /STARTER_SCALE/], [{ stopGracePeriodSwarm: 5e9 }, /stopGrace/]
+            [{ updateConfigSwarm: null }, /Order is not/], [{ updateConfigSwarm: { Order: 'start-first' } }, /Order is not/], [{ env: 'PORT=8080' }, /PORT/], [{ env: 'PORT=${{environment.PORT}}' }, /PORT/], [{ env: 'PORT=30001' }, /PORT/], [{ env: 'DATABASE_PATH=/data/new.db' }, /DATABASE_PATH/],
+            [{ restartPolicySwarm: { Condition: 'none' } }, /restartPolicySwarm/], [{ dockerBuildStage: 'build' }, /dockerBuildStage/], [{ dockerContextPath: null }, /dockerContextPath/], [{ dockerContextPath: 'service' }, /dockerContextPath/], [{ env: `STARTER_SCALE=1\nA=${SECRET}` }, /STARTER_SCALE/], [{ stopGracePeriodSwarm: 5e9 }, /stopGrace/]
         ].map(([change, why]) => [change, ['first', '--go'], 1, why])];
     await Promise.all(cases.map(async ([change, args, code, why]) => {
         const one = await dokploy(t, { change });
@@ -186,8 +187,19 @@ for (const [name, { signal, when, fault, ask }] of Object.entries(WAYS)) test(`d
             // A write that comes late must not have won.
             if (fault?.lateMs === 700) await wait(400);
             one.check(what, ended);
+            // Whoever reads that nothing happened would go on, beside a build.
+            if (ended.code === 1 && one.builds.length) assert.match(ended.said, /THE DEPLOYMENT (MAY BE UNDER WAY|GOES ON)/, what);
+            if (!names(one).includes('deploy')) assert.doesNotMatch(ended.said, /THE DEPLOYMENT/, what);
         }
     }));
+});
+
+test('deploy: the first change can be made again after one that was cut off, and says when it is not what is needed', async t => {
+    const one = await dokploy(t, { change: { dockerfile: 'service/Dockerfile.guarded', env: 'PORT="3000"\nDATABASE_PATH=/data/qrtool.db', dockerContextPath: './', restartPolicySwarm: { Condition: 'any' } } });
+    const ended = await one.run('first', '--go');
+    assert.equal(ended.code, 0, ended.said);
+    assert.match(ended.said, /already set.*use later/);
+    assert.doesNotMatch((await (await dokploy(t)).run('first')).said, /use later/);
 });
 
 test('deploy: when the order cannot be put back it says so, and repair does it later', async t => {
