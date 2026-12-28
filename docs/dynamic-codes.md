@@ -3,7 +3,7 @@
 A dynamic code holds a short address (`https://go.qrtool.dk/k/<slug>`) instead of the real link.
 The service in `service/` sends the visitor on, so the owner can change the link after printing and
 see how many times the code was scanned. DKK 29 per month, or DKK 199 per year (about 17 per month).
-Setup and deployment are described in [DEPLOYMENT.md](../DEPLOYMENT.md).
+Setup and deployment are described in [DEPLOYMENT.md](../DEPLOYMENT.md). Never deploy the service from `master` before it has the lock and the mark; that guide says which branches a yes can be about, and what to check before.
 The subscription terms are in `vilkaar.html` and `en/terms.html`; the app links to them, and they hold no prices.
 The pricing pages repeat the seller, renewal, cancellation and withdrawal points, so change both. The terms say when
 they were last changed: move the date in both languages when the meaning changes.
@@ -528,7 +528,7 @@ for the Stripe customer of the account the token belongs to. Whoever has the lin
 customer, so ask for it when the customer presses the button, open it at once in the browser and never store or log it. An
 account can ask 20 times an hour, and one that has never been to Checkout on the site gets `nothing_to_manage`. The portal returns to
 `/app/faerdig` or `/app/en/done` on `SITE_URL`, which says to go back to the app. Those pages are on the site, so
-deploy `web` right after `dynamisk` the first time (`DEPLOYMENT.md`, "Udgivelsen med fortrydelse og appens sider"). The ordinary portal
+deploy `web` right after `dynamisk` the first time (done 2026-12-24). The ordinary portal
 lets the customer switch between month and year and shows both prices, which the stores do not allow an app to lead to. So
 the app has a configuration of its own, `STRIPE_PORTAL_CONFIGURATION_APP`; `DEPLOYMENT.md` says how to make it.
 
