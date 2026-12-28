@@ -189,7 +189,7 @@ async function find() {
         if (found !== target) log(found === 'home' ? 'gives back what it holds' : 'another container has the database, and gets what comes here');
         target = found;
         left = now;
-        for (const one of [...held]) release(one, () => forward(one));
+        for (const one of Array.from(held)) release(one, () => forward(one));
     } else {
         target = null;
         // It may be frozen, and would keep them for as long as it is.
@@ -203,7 +203,7 @@ async function find() {
 // Only while nobody has the database, and not for long: the owner may have changed a code at the other container before it was lost.
 const known = () => (!target && codes && performance.now() - codes.at < OLD_MS ? codes : null);
 
-const isApi = url => /^\/api\//.test(url);
+const isApi = url => url.startsWith('/api/');
 function refuse({ req, res }, uncertain) {
     if (res.headersSent) return res.destroy();
     const english = /^\s*en/i.test(req.headers['accept-language'] || '');
@@ -225,7 +225,7 @@ function release(one, then) {
 }
 function hold(one) {
     const { req, res, body, came } = one;
-    const scans = /^\/k\//.test(req.url);
+    const scans = req.url.startsWith('/k/');
     if (held.size >= MOST_HELD || bytes + body.length > MOST_BYTES) return scans && known() ? answerFrom(codes)(req, res) : refuse(one);
     held.add(one);
     bytes += body.length;
@@ -356,7 +356,7 @@ process.on('message', ({ edition, open, give, why, wait, shut, finish }) => {
         for (const socket of askers) socket.destroy();
         if (shut) {
             tell({ shut: true });
-            for (const one of [...held]) release(one, () => forward(one));
+            for (const one of Array.from(held)) release(one, () => forward(one));
         }
         if (!under) end();
     }
