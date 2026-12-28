@@ -53,6 +53,52 @@ test('WiFi: returns null without an SSID', () => {
     assert.equal(qrData(), null);
 });
 
+// ---------------------------------------------------------------- MobilePay
+
+const MOBILEPAY = 'https://mobilepay.dk/erhverv/betalingslink/betalingslink-svar?';
+
+function mobilepay(number, amount = '', comment = '') {
+    const { field, qrData } = setup('payment');
+    field('paymentType').value = 'mobilepay';
+    field('mobilepayPhone').value = number;
+    field('mobilepayAmount').value = amount;
+    field('mobilepayComment').value = comment;
+    return qrData();
+}
+
+test('MobilePay: the code is MobilePay\'s own payment link for businesses', () => {
+    assert.equal(mobilepay('12345'), `${MOBILEPAY}phone=12345`);
+    assert.equal(mobilepay(' 123 456 ', '99.5', 'Kaffe & kage'), `${MOBILEPAY}phone=123456&amount=99.5&comment=Kaffe%20%26%20kage&lock=1`);
+});
+
+test('MobilePay: a private number gives no code, because it would not work', () => {
+    for (const number of ['', '1234', '12345678', '+45 12 34 56 78', '1234567', '12a45']) assert.equal(mobilepay(number), null, number);
+});
+
+test('payment: an amount that cannot be paid gives no code', () => {
+    for (const amount of ['0', '0,00', '-5', '0.001', '99.999', '1e3', '.5', '99,', '1.000', '1,000', '1.000,50', '1 000', '1234567', 'abc']) {
+        assert.equal(mobilepay('12345', amount), null, `MobilePay ${amount}`);
+        const { field, qrData } = setup('payment');
+        field('paymentType').value = 'paypal';
+        field('paypalUsername').value = 'butik';
+        field('paypalAmount').value = amount;
+        assert.equal(qrData(), null, `PayPal ${amount}`);
+        field('paypalAmount').value = '99.50';
+        assert.equal(qrData(), 'https://paypal.me/butik/99.50');
+    }
+});
+
+test('payment: a comma means the same as a point, and zeros in front go', () => {
+    for (const [typed, amount] of [['99,50', '99.50'], ['99.50', '99.50'], ['0,5', '0.5'], ['0050', '50'], ['10', '10'], ['999999,99', '999999.99']]) {
+        assert.equal(mobilepay('12345', typed), `${MOBILEPAY}phone=12345&amount=${amount}`, typed);
+        const { field, qrData } = setup('payment');
+        field('paymentType').value = 'paypal';
+        field('paypalUsername').value = 'butik';
+        field('paypalAmount').value = typed;
+        assert.equal(qrData(), `https://paypal.me/butik/${amount}`, typed);
+    }
+});
+
 // ---------------------------------------------------------------- vCard
 
 test('vCard: builds a 3.0 card from every filled field', () => {

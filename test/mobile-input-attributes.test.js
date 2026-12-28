@@ -63,7 +63,10 @@ const RULES = {
     smsPhone: { type: 'tel', inputmode: 'tel' },
     vcardPhone: { type: 'tel', inputmode: 'tel' },
     phoneNumber: { type: 'tel', inputmode: 'tel' },
-    mobilepayPhone: { type: 'tel', inputmode: 'tel' }
+    mobilepayPhone: { type: 'tel', inputmode: 'tel' },
+    // A number field loses the comma in an English browser: 99,50 became 9950.
+    paypalAmount: { type: 'text', inputmode: 'decimal' },
+    mobilepayAmount: { type: 'text', inputmode: 'decimal' }
 };
 const UNTOUCHED = ['vcardName', 'vcardFirstName', 'vcardLastName', 'vcardTitle', 'vcardOrg', 'vcardAddress',
     'emailSubject', 'emailBody', 'smsMessage', 'smsBody', 'calTitle', 'calLocation', 'eventTitle', 'eventLocation'];

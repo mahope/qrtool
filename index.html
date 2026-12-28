@@ -368,23 +368,26 @@
                             </div>
                             <div class="form-group half">
                                 <label for="paypalAmount">Beløb (valgfrit)</label>
-                                <input id="paypalAmount" type="number" placeholder="100.00" step="0.01" min="0">
+                                <input id="paypalAmount" type="text" placeholder="99,50" inputmode="decimal" autocomplete="off" enterkeyhint="next">
+                                <span class="field-error" id="paypalAmountError"></span>
                             </div>
                         </div>
                         <div id="mobilepayFields" class="fields" hidden>
                             <div class="form-group half">
-                                <label for="mobilepayPhone">Telefonnummer</label>
-                                <input id="mobilepayPhone" type="tel" placeholder="+45 12 34 56 78" inputmode="tel" enterkeyhint="next">
+                                <label for="mobilepayPhone">Virksomhedens MobilePay-nummer</label>
+                                <input id="mobilepayPhone" type="tel" placeholder="12345" inputmode="tel" enterkeyhint="next">
                                 <span class="field-error" id="mobilepayPhoneError"></span>
                             </div>
                             <div class="form-group half">
                                 <label for="mobilepayAmount">Beløb (valgfrit)</label>
-                                <input id="mobilepayAmount" type="number" placeholder="100" step="0.01" min="0">
+                                <input id="mobilepayAmount" type="text" placeholder="99,50" inputmode="decimal" autocomplete="off" enterkeyhint="next">
+                                <span class="field-error" id="mobilepayAmountError"></span>
                             </div>
                             <div class="form-group">
                                 <label for="mobilepayComment">Kommentar (valgfrit)</label>
-                                <input id="mobilepayComment" type="text" placeholder="Kaffe og kage" enterkeyhint="done">
+                                <input id="mobilepayComment" type="text" placeholder="Kaffe og kage" maxlength="25" enterkeyhint="done">
                             </div>
+                            <p class="field-hint">Til virksomheder og foreninger med et MobilePay-nummer på 5 eller 6 cifre. Koden skal scannes med telefonens kamera, ikke i MobilePay-appen. Prøv den, før du trykker den. Er du privat, så brug din egen QR-kode i MobilePay-appen.</p>
                         </div>
                     </div>
                     <div class="tab-content fields" data-content="social">
