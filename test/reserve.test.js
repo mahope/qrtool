@@ -53,7 +53,7 @@ test('reserve: origin.json is what git has for that commit', t => {
 
 test('reserve: the patch touches only the files it has a reason for', () => {
     const touched = [...patch.matchAll(/^\+\+\+ b\/(\S+)$/gm)].map(([, name]) => name);
-    assert.deepEqual(touched.sort(), ['admin.js', 'app.js', 'database-files.js', 'db.js', 'server.js'].map(name => `service/${name}`));
+    assert.deepEqual(touched.sort(), ['admin.js', 'app.js', 'database-files.js', 'db.js', 'leaving.js', 'server.js'].map(name => `service/${name}`));
     // Never a migration: the reserve is not to bring the database anywhere.
     assert.doesNotMatch(patch, /^[-+].*\b(CREATE|ALTER|DROP) /m);
 });

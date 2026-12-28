@@ -11,6 +11,7 @@ const { claimDatabase, listFiles, versionOf } = require('./database-files');
 const { RUNS_ON, openDatabase } = require('./db');
 const { createGoogle } = require('./google');
 const { createIdentities } = require('./identities');
+const { tellCodes } = require('./leaving');
 const { createLinks } = require('./links');
 const { createMailer } = require('./mailer');
 const { rehearseNext } = require('./next-migration');
@@ -32,10 +33,15 @@ const log = message => console.error(`${new Date().toISOString()} ${message}`);
 // stopped. See one-writer.js.
 let app = null;
 let stop = () => process.exit(0);
-// While another container has the database only the starter hears yes: this process is alive, but Docker is not to send anybody.
-const wait = (req, res) => res.writeHead(req.headers['x-starter'] ? 200 : 503, { 'Content-Type': 'text/plain', 'Retry-After': '5' }).end('starting');
+let leave = () => stop();
+// While another container has the database the starter hears that this process is alive, and Docker that it is not to send anybody.
+const wait = (req, res) => res.writeHead(req.headers['x-starter'] ? 202 : 503, { 'Content-Type': 'text/plain', 'Retry-After': '5' }).end('starting');
 // The starter keeps the port open while one edition takes over from another. When it ends, so does everything it runs.
-if (process.env.LISTEN_FD) process.once('disconnect', () => process.exit(1));
+if (process.env.LISTEN_FD) {
+    process.once('disconnect', () => process.exit(1));
+    process.on('message', what => { if (what?.leave) leave(what.leave); });
+}
+const tellStarter = what => { if (process.connected) process.send(what); };
 const server = http.createServer((req, res) => {
     stopping.track(req, res);
     return app ? app.handle(req, res) : wait(req, res);
@@ -47,7 +53,8 @@ for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => stop());
 function start(lock) {
     const claim = claimDatabase(config.databasePath, { restore: config.restoreCopy, runsOn: RUNS_ON, log });
     // The starter would otherwise stop a process that answers nobody. See starter/index.js.
-    const db = openDatabase(config.databasePath, { log, onMigrate: () => { if (process.connected) process.send('migrates'); } });
+    const db = openDatabase(config.databasePath, { log, onMigrate: () => tellStarter('migrates') });
+    tellStarter({ version: versionOf(db) });
     log(`database: version ${versionOf(db)}, this edition runs on ${RUNS_ON.join(' and ')}`);
     for (const line of listFiles(config.databasePath, RUNS_ON)) log(line);
     const writer = createWriter({ db, log, onTake });
@@ -101,21 +108,27 @@ function start(lock) {
 
     const timer = setInterval(maintain, MAINTENANCE_MS);
     const admin = serve({ db, config, writer, log });
-    stop = () => {
+    // door: another container takes over, so nobody is refused: what has begun can write until the end. Without it only the printed codes are opened from now on.
+    const finish = door => {
         clearInterval(timer);
-        writer.stop();
+        if (door) tellCodes(db, door, log);
+        else writer.stop();
         admin.close();
         enough.abort();
         const rehearsed = Promise.race([rehearsal, new Promise(resolve => { setTimeout(resolve, REHEARSAL_ENDS_MS); })]);
         stopping.stop(async () => {
+            if (door) writer.stop();
             writer.end();
             await rehearsed;
+            if (door) await tellCodes(db, door, log); // with what was changed meanwhile
             db.close();
             claim?.close();
             lock.close();
             process.exit(0);
         });
     };
+    stop = () => finish();
+    leave = finish;
     writer.start();
     listen(`Stripe ${config.stripe.live ? 'live' : 'test'} mode, purchases in the app ${store ? `on${config.revenuecat.sandbox ? ' with sandbox' : ''}` : 'off'}`);
 }
@@ -126,13 +139,14 @@ function listen(about) {
     else server.listen(process.env.LISTEN_FD ? { fd: Number(process.env.LISTEN_FD) } : config.port, said);
 }
 
-const LOOK_MS = 250;
+const LOOK_MS = 50; // the customers of the one before this wait meanwhile
 function begin() {
     const lock = lockOut(config.databasePath);
     if (lock) return start(lock);
     if (!server.listening) {
         log('database: another process of this edition has it, so this one is not healthy until that has gone');
         listen('waiting for the database');
+        tellStarter({ runsOn: RUNS_ON });
     }
     setTimeout(begin, LOOK_MS);
 }

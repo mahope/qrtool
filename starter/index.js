@@ -9,19 +9,21 @@ const http = require('node:http');
 const net = require('node:net');
 const path = require('node:path');
 const { fileOf } = require('./choice');
+const { createDoorkeeper } = require('./doorkeeper');
 const usual = require('./times');
 const { createTurns } = require('./turns');
 
 // Shorter in the trials: all of them by the same factor, or one by one.
 const SCALE = Number(process.env.STARTER_SCALE || 1);
-const [NEW_MS, BACK_MS, POLL_MS, MIGRATE_MS, QUIET_MS, SEEN_MS, LIVED_MS, DAY_MS, STOP_MS, PAUSE_MS] = ['NEW_MS', 'BACK_MS', 'POLL_MS', 'MIGRATE_MS', 'QUIET_MS', 'SEEN_MS', 'LIVED_MS', 'DAY_MS', 'STOP_MS', 'PAUSE_MS']
+const [NEW_MS, BACK_MS, POLL_MS, MIGRATE_MS, QUIET_MS, SEEN_MS, LIVED_MS, DAY_MS, STOP_MS, PAUSE_MS, GIVEN_MS, TOLD_MS] = ['NEW_MS', 'BACK_MS', 'POLL_MS', 'MIGRATE_MS', 'QUIET_MS', 'SEEN_MS', 'LIVED_MS', 'DAY_MS', 'STOP_MS', 'PAUSE_MS', 'GIVEN_MS', 'TOLD_MS']
     .map(name => Number(process.env[`STARTER_${name}`] || usual[name] * SCALE));
-const [TRIES_MS, RESTS_MS] = [usual.TRIES_MS, usual.RESTS_MS].map(all => all.map(ms => ms * SCALE));
+const [TRIES_MS, RESTS_MS, REFUSE_MS] = [usual.TRIES_MS, usual.RESTS_MS, usual.REFUSE_MS].map(all => all.map(ms => ms * SCALE));
 const PAUSES = [5, 10, 20, 30];
 const LONG = 45; // longer than SEEN_MS
 const QUEUED_MS = 4000 * SCALE; // Dockers check waits 5 s for its answer, so it does not see a shorter silence
 const DAILY = 5;
 const ASK_MS = 5000;
+const DOOR_MS = 15_000 * SCALE; // a door that has been silent for so long is hanging
 
 const NEW = { name: 'the new edition', dir: process.env.EDITION_NEW || path.join(__dirname, '../service') };
 const BACK = { name: 'the way back', dir: process.env.EDITION_BACK || path.join(__dirname, '../reserve/service') };
@@ -48,6 +50,10 @@ let current = null; // the edition it is
 let chosen = false; // a person has chosen the way back, see choice.js
 let switching = false; // the child is stopped because of that
 let canBack = false;
+let ready = false; // it answers the customers
+let promised = null; // the timer of when this container has to have taken over the database that another one gives away
+let leaving = false; // the child ends because another container takes over. Customers are at the door then
+let told = () => {};
 let wasOk = false; // Docker has been told ok, so Swarm may already have stopped the one before
 let answered = 0; // when somebody last had an answer
 let since = 0; // and from when they had answers without a silence Docker could see
@@ -97,6 +103,35 @@ function lookAtChoice() {
     });
 }
 
+// Swarm still has the container that was there before, and that one goes on when this one ends. So this one does not try anything else.
+function giveUpPromise(why) {
+    log(`${why}, so this container ends and the other one goes on`);
+    child?.kill('SIGKILL');
+    end(1);
+}
+
+const door = createDoorkeeper({
+    spawn, fd: handle.fd, clock, log, refuseMs: REFUSE_MS, finishMs: STOP_MS, isFree: () => ask('free'),
+    may: () => (child && ready && !stopping && !switching ? null : 'it is not ready for that now'),
+    leave: address => {
+        if (!child || stopping) return;
+        const one = child;
+        leaving = true;
+        if (current === CODES) return tell(one);
+        one.send({ leave: address }, () => {});
+        const kill = why => () => { log(`the child is killed: ${why}`); one.kill('SIGKILL'); };
+        const limits = [setTimeout(kill('it does not end'), STOP_MS), setTimeout(kill('it does not answer'), TOLD_MS)];
+        told = () => clearTimeout(limits[1]);
+        one.once('exit', () => limits.forEach(clearTimeout));
+    },
+    told: () => told(),
+    given: () => {
+        log('the other container gives the database away');
+        promised ??= setTimeout(() => giveUpPromise('the database was not taken over in time'), GIVEN_MS);
+    },
+    cannot: why => giveUpPromise(why)
+});
+
 // Resolves when the child has ended, with how. by: it is killed if it has not answered before then. forMs: only for so long after it first answers.
 function run(edition, { by, note = '', forMs = 0 }) {
     log(`runs ${edition.name}${note && `: ${note}`}`);
@@ -106,6 +141,7 @@ function run(edition, { by, note = '', forMs = 0 }) {
     });
     child = one;
     current = edition;
+    ready = false;
     let up = false;
     let silent = 0;
     let told = false;
@@ -121,6 +157,7 @@ function run(edition, { by, note = '', forMs = 0 }) {
     let first = setTimeout(giveUp, Math.max(0, by - clock()));
     one.on('message', what => {
         if (what === 'ok') wasOk = true;
+        if (typeof what === 'object') door.edition(what);
         if (what !== 'migrates' || hung) return;
         // It gets the time a migration may take, now or, when Docker would not wait for that, at its next try. Killing it before it is
         // done leaves the database as it was.
@@ -132,6 +169,10 @@ function run(edition, { by, note = '', forMs = 0 }) {
             return giveUp();
         }
         log(`${edition.name} migrates the database`);
+        if (promised && !wasOk) {
+            clearTimeout(promised);
+            promised = setTimeout(() => giveUpPromise('the database was not taken over in time'), MIGRATE_MS);
+        }
         migratesUntil = until;
         by = Math.max(by, until);
         first = setTimeout(giveUp, by - clock());
@@ -140,8 +181,11 @@ function run(edition, { by, note = '', forMs = 0 }) {
         lookAtChoice();
         const asked = clock();
         const status = await health();
-        if (child !== one || stopping || switching || told || hung) return;
-        if (status === 200) {
+        if (child !== one || stopping || switching || leaving || told || hung) return;
+        ready = status === 200;
+        if (ready) clearTimeout(promised);
+        if (status === 202) door.wait(); // the edition is there, and another container has the database
+        if (ready || status === 202) {
             clearTimeout(first);
             if (!up && forMs) limit = setTimeout(() => { told = true; tell(one); }, forMs);
             serves(up && !silent);
@@ -163,8 +207,10 @@ function run(edition, { by, note = '', forMs = 0 }) {
             over = true;
             for (const timer of [first, next, limit]) clearTimeout(timer);
             child = null;
+            ready = false;
+            if (promised && !wasOk && !stopping) giveUpPromise(`${edition.name} ended with ${how}`);
             if (up && !silent && !hung) serves(true);
-            if (!told && !stopping && !switching) log(`${edition.name} ended with ${how} after ${Math.round(clock() - began)} ms`);
+            if (!told && !stopping && !switching && !leaving) log(`${edition.name} ended with ${how} after ${Math.round(clock() - began)} ms`);
             resolve({ hung, answered: up, livedMs: clock() - began, how: hung ? 'no answer' : how });
         };
         one.once('exit', (code, signal) => ended(signal || code));
@@ -206,7 +252,7 @@ async function runNew(notes) {
         const by = Math.max(seen + NEW_MS, clock() + QUEUED_MS);
         const given = by - clock();
         const { hung, answered, how, livedMs: lived } = await run(NEW, { by, note: notes.join('; ') });
-        if (stopping || switching) return null;
+        if (stopping || switching || leaving) return null;
         if (hung && !answered) turns.missed(NEW, given, clock());
         const now = clock();
         while (deaths.length && now - deaths[0] > DAY_MS) deaths.shift();
@@ -235,7 +281,7 @@ async function takeTurns(why) {
         for (let quick = 0; !one.hung && quick < 2 && clock() < by; quick += 1) {
             given = by - clock();
             one = await run(edition, { by, note });
-            if (stopping || switching) return;
+            if (stopping || switching || leaving) return;
             if (seen > began) by = Math.max(by, seen + NEW_MS);
         }
         failed = seen > began ? 0 : failed + 1;
@@ -247,9 +293,30 @@ async function takeTurns(why) {
         // And long enough for Docker to see it before it could be too late.
         if (clock() + pause + limit > seen + QUIET_MS) pause = Math.max(pause, LONG * PAUSE_MS);
         await run(CODES, { by: clock() + ASK_MS, note, forMs: pause });
-        if (stopping || switching) return;
+        if (stopping || switching || leaving) return;
         by = Math.min(clock() + limit, seen + QUIET_MS);
     }
+}
+
+// The door has the customers, and passes them on to the other container. Resolves when the edition here is to run again.
+async function away() {
+    let heard = clock();
+    const timer = setInterval(async () => {
+        // Docker asks the door meanwhile, so to Docker this container goes on answering.
+        if (await health() === 200) { serves(true); heard = clock(); }
+        if (clock() - heard < DOOR_MS || stopping) return;
+        log('the door does not answer and is stopped');
+        heard = clock();
+        door.restart();
+    }, POLL_MS);
+    await door.home();
+    clearInterval(timer);
+    leaving = false;
+}
+
+async function finish() {
+    await door.finish();
+    end(0);
 }
 
 async function main() {
@@ -264,24 +331,26 @@ async function main() {
         notes.push('the way back cannot read the variables');
     }
     for (;;) {
+        if (leaving) await away();
+        if (stopping) return finish();
         switching = false;
         const why = chosen ? 'a person has chosen it' : await runNew(notes);
-        if (stopping) return end(0);
-        if (switching) continue;
+        if (stopping) return finish();
+        if (switching || leaving) continue;
         // Swarm has not been told ok, and somebody else has the database: then that one goes on, and this deployment fails.
         if (!chosen && !wasOk && !await ask('free')) {
             log('another container has the database and goes on');
             return end(1);
         }
         await takeTurns(why);
-        if (stopping) return end(0);
     }
 }
 
 for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => {
     if (stopping) return;
     stopping = true;
-    if (!child) return end(0);
+    if (leaving) { if (!child) finish(); return; } // the child has been told
+    if (!child) return void finish();
     tell(child);
 });
 main();
