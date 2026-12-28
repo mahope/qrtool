@@ -130,6 +130,7 @@ const inside = net.createServer(async socket => {
     if (what === 'codes' && isOpen) {
         const [now, old] = [new Map(more.codes.map(([slug, where, state]) => [slug, { target: where, state }])), new Map(more.retired.map(([slug, blocked]) => [slug, { blocked }]))];
         codes = { code: now, retired: old, at: performance.now() };
+        left = codes.at; // until now the edition here had the database
         tell({ told: true });
         return socket.resume().end();
     }
@@ -158,8 +159,10 @@ async function want() {
     const once = text => { if (said !== text) log(text); said = text; };
     while (!ending && !isOpen && await stateHere() !== 'ready') {
         let asked = false;
+        // Without a door here the other one would give the database away and not find the way for its customers.
+        const found = fs.existsSync(own) ? await ready() : null;
         // One from before is migrated.
-        for (const { door, version: theirs } of await ready()) {
+        for (const { door, version: theirs } of found || []) {
             asked = true;
             if (Number.isInteger(theirs) && runsOn && theirs > Math.max(...runsOn)) return tell({ cannot: `the database is at version ${theirs}, and this edition runs on ${Math.max(...runsOn)} at most` });
             const answer = await ask(door, { ask: 'give' }, { keep: true });
@@ -171,7 +174,8 @@ async function want() {
                 once(`the one that has the database does not give it: ${answer?.why || 'no answer'}`);
             }
         }
-        if (!asked) once('the one that has the database has no door, or does not answer. This container waits for it to end');
+        if (!found) once('this container has no door of its own, so it does not ask for the database. It waits for the other one to end');
+        else if (!asked) once('the one that has the database has no door, or does not answer. This container waits for it to end');
         await new Promise(resolve => { setTimeout(resolve, asked ? AGAIN_MS : LOOK_MS); });
     }
     wanting = false;
@@ -204,14 +208,17 @@ async function find() {
 const known = () => (!target && codes && performance.now() - codes.at < OLD_MS ? codes : null);
 
 const isApi = url => url.startsWith('/api/');
+// uncertain: it was passed on, and no answer came, so it may have been done. `waited_too_long` and Retry-After promise that it has not: the app
+// sends such a request again by itself, and a code would be made twice.
 function refuse({ req, res }, uncertain) {
     if (res.headersSent) return res.destroy();
     const english = /^\s*en/i.test(req.headers['accept-language'] || '');
     const [da, en] = uncertain
         ? ['Forbindelsen blev afbrudt, og vi ved ikke, om det nåede at ske. Se efter, før du prøver igen. Har du lige betalt, går betalingen ikke tabt.', 'The connection was cut off, and we do not know whether it was done. Have a look before you try again. If you have just paid, the payment is not lost.']
         : ['Vi er optaget et øjeblik. Det, du bad om, er ikke sket. Har du lige betalt, går betalingen ikke tabt. Prøv igen om lidt.', 'We are busy for a moment. What you asked for has not been done. If you have just paid, the payment is not lost. Try again in a moment.'];
-    if (isApi(req.url)) return send(res, 503, 'application/json; charset=utf-8', JSON.stringify({ error: { code: 'waited_too_long', message: english ? en : da } }), { 'Retry-After': '5' });
-    return send(res, 503, 'text/html; charset=utf-8', `<!doctype html><html lang="da"><meta charset='utf-8'><meta name='viewport' content='width=device-width'><meta name='robots' content='noindex'><title>QR Tool</title><p>${da}</p><p lang='en'>${en}</p></html>`, { 'Retry-After': '5' });
+    const again = uncertain ? {} : { 'Retry-After': '5' };
+    if (isApi(req.url)) return send(res, 503, 'application/json; charset=utf-8', JSON.stringify({ error: { code: uncertain ? 'outcome_unknown' : 'waited_too_long', message: english ? en : da } }), again);
+    return send(res, 503, 'text/html; charset=utf-8', `<!doctype html><html lang="da"><meta charset='utf-8'><meta name='viewport' content='width=device-width'><meta name='robots' content='noindex'><title>QR Tool</title><p>${da}</p><p lang='en'>${en}</p></html>`, again);
 }
 function send(res, status, type, text, headers = {}) {
     if (res.destroyed) return;

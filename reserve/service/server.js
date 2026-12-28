@@ -41,6 +41,9 @@ if (process.env.LISTEN_FD) {
 }
 const tellStarter = what => { if (process.connected) process.send(what); };
 const server = http.createServer((req, res) => (app ? app.handle(req, res) : wait(req, res)));
+const unused = new Set(); // connections that have not asked for anything yet
+server.on('connection', socket => { unused.add(socket); socket.once('close', () => unused.delete(socket)); });
+server.prependListener('request', req => unused.delete(req.socket));
 for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => stop());
 
 function start(lock) {
@@ -115,6 +118,8 @@ function start(lock) {
             // Node cuts off every connection that is between two requests at once. The next one may be on its way.
             net.Server.prototype.close.call(server, ended);
             setInterval(() => server.closeIdleConnections(), 100);
+            // Node does not count one that has never asked as idle, and would wait for it.
+            setTimeout(() => { for (const socket of unused) socket.destroy(); }, 500);
         } else {
             server.close(ended);
             server.closeIdleConnections();

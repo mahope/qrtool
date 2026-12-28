@@ -61,6 +61,12 @@ test('reserve: origin.json is what git has for that commit', t => {
     assert.deepEqual(Object.keys(files).filter(name => name.startsWith('service/')).sort(), all.sort());
 });
 
+// They say the same thing to the same door. Mended in one of them only, the way back would hand over in another way than the new edition.
+test('reserve: both editions leave in the same way', () => {
+    const [ours, theirs] = ['service', 'reserve/service'].map(dir => fs.readFileSync(path.join(ROOT, dir, 'leaving.js'), 'utf8'));
+    assert.equal(theirs, ours);
+});
+
 test('reserve: the patch touches only the files it has a reason for', () => {
     const touched = [...patch.matchAll(/^\+\+\+ b\/(\S+)$/gm)].map(([, name]) => name);
     assert.deepEqual(touched.sort(), ['admin.js', 'app.js', 'database-files.js', 'db.js', 'leaving.js', 'server.js'].map(name => `service/${name}`));

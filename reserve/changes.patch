@@ -553,7 +553,7 @@ index 0000000..95ad9da
 +
 +module.exports = { tellCodes };
 diff --git a/service/server.js b/service/server.js
-index e1f0a02..65b1e7e 100644
+index e1f0a02..9d75813 100644
 --- a/service/server.js
 +++ b/service/server.js
 @@ -1,15 +1,18 @@
@@ -576,7 +576,7 @@ index e1f0a02..65b1e7e 100644
  const { createLinks } = require('./links');
  const { createMailer } = require('./mailer');
  const { createWriter, lockOut } = require('./one-writer');
-@@ -28,11 +31,22 @@ const log = message => console.error(`${new Date().toISOString()} ${message}`);
+@@ -28,11 +31,25 @@ const log = message => console.error(`${new Date().toISOString()} ${message}`);
  // stopped. See one-writer.js.
  let app = null;
  let stop = () => process.exit(0);
@@ -591,6 +591,9 @@ index e1f0a02..65b1e7e 100644
 +}
 +const tellStarter = what => { if (process.connected) process.send(what); };
 +const server = http.createServer((req, res) => (app ? app.handle(req, res) : wait(req, res)));
++const unused = new Set(); // connections that have not asked for anything yet
++server.on('connection', socket => { unused.add(socket); socket.once('close', () => unused.delete(socket)); });
++server.prependListener('request', req => unused.delete(req.socket));
  for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => stop());
  
  function start(lock) {
@@ -600,7 +603,7 @@ index e1f0a02..65b1e7e 100644
      log(`database: version ${versionOf(db)}, this is 44c11656 with one-writer.js`);
      const writer = createWriter({ db, log, onTake });
      const send = withoutReviewMail(createMailer({ smtpUrl: config.mail.smtpUrl, dir: config.mail.dir, from: config.mail.from }), config.review);
-@@ -82,18 +96,32 @@ function start(lock) {
+@@ -82,18 +99,34 @@ function start(lock) {
  
      const timer = setInterval(maintain, MAINTENANCE_MS);
      const admin = serve({ db, config, writer, log });
@@ -628,6 +631,8 @@ index e1f0a02..65b1e7e 100644
 +            // Node cuts off every connection that is between two requests at once. The next one may be on its way.
 +            net.Server.prototype.close.call(server, ended);
 +            setInterval(() => server.closeIdleConnections(), 100);
++            // Node does not count one that has never asked as idle, and would wait for it.
++            setTimeout(() => { for (const socket of unused) socket.destroy(); }, 500);
 +        } else {
 +            server.close(ended);
 +            server.closeIdleConnections();
@@ -638,7 +643,7 @@ index e1f0a02..65b1e7e 100644
      writer.start();
      listen(`Stripe ${config.stripe.live ? 'live' : 'test'} mode, purchases in the app ${store ? `on${config.revenuecat.sandbox ? ' with sandbox' : ''}` : 'off'}`);
  }
-@@ -101,16 +129,17 @@ function start(lock) {
+@@ -101,16 +134,17 @@ function start(lock) {
  function listen(about) {
      const said = () => log(`listening on ${config.port}, ${about}`);
      if (server.listening) said();

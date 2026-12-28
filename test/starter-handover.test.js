@@ -137,9 +137,15 @@ test('door: an answer that is cut off is an error for the customer at once, and 
         assert.deepEqual([got.status, times[url]], [503, 1], url);
         assert.match(got.text, /vi ved ikke, om det nåede at ske/);
     }
-    const app = await door.request('/api/v1/codes', { body: '{}', headers: { 'Accept-Language': 'en' } });
-    assert.equal(JSON.parse(app.text).error.code, 'waited_too_long');
-    assert.match(app.text, /do not know whether it was done/);
+    // The app sends a request again when it is told `waited_too_long`, and one that made a code would then make two.
+    for (const url of ['/api/v1/codes', '/api/v1/login']) {
+        const app = await fetch(`http://127.0.0.1:${door.port}${url}`, { method: 'POST', body: '{}', headers: { 'Accept-Language': 'en' } });
+        const { error } = await app.json();
+        assert.deepEqual([app.status, error.code, app.headers.get('retry-after'), times[url]], [503, 'outcome_unknown', null, 1]);
+        assert.match(error.message, /do not know whether it was done/);
+    }
+    const page = await fetch(`http://127.0.0.1:${door.port}/konto/koder`, { method: 'POST', body: '' });
+    assert.deepEqual([page.status, page.headers.get('retry-after')], [503, null]);
 });
 
 test('door: with nobody to pass on to, the printed codes are opened after a second, and the rest is told to come back', async t => {
@@ -157,6 +163,7 @@ test('door: with nobody to pass on to, the printed codes are opened after a seco
     const long = [];
     const began = performance.now();
     // Not more than 500 wait at a time, and codes are opened also then.
+    const app = fetch(`http://127.0.0.1:${door.port}/api/v1/codes`, { method: 'POST', body: '{}' }).then(async answer => [answer.status, (await answer.json()).error.code, answer.headers.get('retry-after')]);
     for (let i = 0; i < 510; i++) long.push(fetch(`http://127.0.0.1:${door.port}/konto`).then(({ status }) => [status, performance.now() - began]));
     await door.until(async () => (await Promise.race([long.at(-1), wait(1).then(() => null)])) !== null, 'the last one is refused');
     assert.equal((await door.request('/k/aaaaaaa')).status, 302);
@@ -166,6 +173,28 @@ test('door: with nobody to pass on to, the printed codes are opened after a seco
     assert.ok(all.filter(([, ms]) => ms > 9000).length >= 490, 'most of them wait for ten seconds');
     assert.ok(all.every(([, ms]) => ms < 14_000));
     await door.hears('lost');
+    assert.deepEqual(await app, [503, 'waited_too_long', '5']); // it was never sent on, so it can be sent again
+});
+
+test('door: how long nobody has had the database is counted from when the edition has said the last it had to say', async t => {
+    const door = await startDoor(t);
+    await door.open();
+    await wait(1300); // the edition finishes a purchase
+    net.connect(door.own).end(`${JSON.stringify({ v: 1, ask: 'codes', codes: [], retired: [] })}\n`);
+    const at = performance.now();
+    await door.hears('lost');
+    assert.ok(performance.now() - at > 1300, `${performance.now() - at}`);
+});
+
+test('door: it does not ask for the database while nobody could find the customers a way here', async t => {
+    const door = await startDoor(t);
+    const { seen } = await door.other(() => {});
+    fs.rmSync(door.own);
+    door.send({ edition: { runsOn: [8, 9] } });
+    door.send({ wait: true });
+    await door.says(/no door of its own/);
+    await wait(300);
+    assert.ok(!seen.includes('give'));
 });
 
 test('door: it does not ask for a database that is newer than its edition, and does for an older one, which is migrated', async t => {
@@ -242,11 +271,10 @@ async function volume(t) {
     s.start = async ({ starter = path.join(ROOT, 'starter/index.js'), env = {} } = {}) => {
         const port = await freePort();
         const tmp = fs.mkdtempSync(path.join(dir, 'tmp-'));
-        const one = follow(t, spawn(process.execPath, ['-r', path.join(ROOT, 'starter/check-stripe.js'), starter], {
-            env: { PATH: process.env.PATH, TMPDIR: tmp, PORT: String(port), DATABASE_PATH: s.file, MAIL_DIR: s.mails, BASE_URL: s.origin, MAIL_FROM: 'QR Tool <no-reply@example.com>', ABUSE_EMAIL: 'abuse@example.com',
-                STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_WEBHOOK_SECRET: 'whsec_test', STRIPE_PRICE_MONTH: 'price_month', STRIPE_PRICE_YEAR: 'price_year', STARTER_POLL_MS: '1000', ...env },
-            stdio: ['ignore', 'pipe', 'pipe']
-        }));
+        const all = { PATH: process.env.PATH, TMPDIR: tmp, PORT: String(port), DATABASE_PATH: s.file, MAIL_DIR: s.mails, BASE_URL: s.origin, MAIL_FROM: 'QR Tool <no-reply@example.com>', ABUSE_EMAIL: 'abuse@example.com',
+                STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_WEBHOOK_SECRET: 'whsec_test', STRIPE_PRICE_MONTH: 'price_month', STRIPE_PRICE_YEAR: 'price_year', STARTER_POLL_MS: '1000', ...env };
+        const one = follow(t, spawn(process.execPath, ['-r', path.join(ROOT, 'starter/check-stripe.js'), starter], { env: all, stdio: ['ignore', 'pipe', 'pipe'] }));
+        one.env = all;
         one.port = port;
         one.healthy = () => ask(`http://127.0.0.1:${port}`, '/health').then(({ status }) => status === 200, () => false);
         one.stop = () => { one.child.kill('SIGTERM'); return one.ended(); };
@@ -314,6 +342,26 @@ test('handover: customers do not notice that one container takes over from anoth
     assert.ok(text.includes(String(scans)), `${scans} scans are not on the page`);
     assert.deepEqual(await three.stop(), [0, null]);
     assert.deepEqual(fs.readdirSync(s.dir).filter(name => name.endsWith('.door')), []);
+});
+
+test('handover: the way back does not wait for a connection that nobody has used', { timeout: 60_000 }, async t => {
+    const s = await volume(t);
+    const one = await s.start();
+    await one.until(one.healthy, 'healthy');
+    const chosen = spawnSync(process.execPath, [path.join(ROOT, 'starter/choose.js'), 'way-back'], { env: one.env, encoding: 'utf8' });
+    assert.equal(chosen.status, 0, chosen.stderr);
+    await one.says(/runs the way back[^]*alone and writes/);
+    await one.until(one.healthy, 'healthy again');
+    s.port = one.port;
+    const end = await s.customers();
+    const idle = net.connect(one.port, '127.0.0.1').on('error', () => {});
+    await once(idle, 'connect');
+    const two = await s.start();
+    await two.until(two.healthy, 'healthy');
+    const { wrong, longest } = await end();
+    assert.deepEqual(wrong, []);
+    assert.ok(longest < 5000, `${longest}`);
+    assert.doesNotMatch(one.log, /is killed/);
 });
 
 test('handover: a new edition that breaks when it gets the database costs seconds of waiting and no customer, and is not let in again at once', { timeout: 60_000 }, async t => {

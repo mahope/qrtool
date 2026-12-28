@@ -222,14 +222,16 @@ writes, as before. The door only asks for it to be let go of. If the door breaks
 **When something breaks**
 
 - The new one ends before Docker has heard `ok`: its starter tries nothing else, because the old container is still there. The old one starts its own edition again when there is nobody to pass on to and the lock
-  has been free for 1.5 seconds. Then it refuses the next one for 1, 5, 15 and 60 minutes, so that a container that is started again and again does not make customers wait each time.
+  has been free for 1.5 seconds, counted from when the old edition had told its door the codes. Then it refuses the next one for 1, 5, 15 and 60 minutes, so that a container that is started again and again does not make customers wait each time.
 - The new edition hangs with the lock: its starter ends the container 19 seconds after the promise at the latest, or 28 after a migration has begun.
-- The whole new container is frozen with the lock: nobody may take it from it, for that could give two writers. Codes are opened from the list for up to two minutes, and the sale is closed until Docker kills it.
+- The whole new container is frozen with the lock: nobody may take it from it, for that could give two writers. Codes are opened from the list for up to two minutes, and the sale is closed until Docker kills it. That is about 2 minutes, worked out from the times of the check and not measured, so the codes can be closed too in the last seconds.
 - The old edition does not tell the door the codes within 2 seconds: it hangs, and is killed. It has 9 seconds to end after that.
+- The new container has no door of its own, because its socket cannot be made: it does not ask, and waits for the old one to end. The deployment fails, and the old one goes on.
+- The old edition ends by itself while the new one waits: the new one takes the lock, but customers are still sent to the old one, which answers 503 until it has asked for the database and has it again. Measured to 1 to 2 seconds, and up to 6 is likely.
 - The old door dies while it has the port: what is in it is cut off, and a new one takes its place.
 
 **What is asked for again.** The door reads a request in full first (8 seconds, 1 MB). One that has not been sent on can always wait. One that was sent and got no answer is only asked for again when it does nothing but
-show something: `/k/`, `/static/`, `/konto` and the page of a code. Everything else gets 503 and is told that it may have been done, also the answer from a login at Google, which works once. At most 500 wait.
+show something: `/k/`, `/static/`, `/konto` and the page of a code. Everything else gets 503 without `Retry-After` and is told that it may have been done (`outcome_unknown` for the app), also the answer from a login at Google, which works once. `waited_too_long` is only said about what was never sent on. At most 500 wait.
 
 **Two images that are not the same.** The doors meet on the volume: `qrtool.db.<id>.door`, a socket for each container. The first line is JSON with `v` and `ask`. `who`, `give` and `pass` have to go on working as they do
 in version 1. Unknown fields are ignored, and an unknown `ask` is answered with `unknown`, so what is new gets a new name. `test/starter-handover.test.js` has those lines written out. The new one is told the
@@ -723,7 +725,7 @@ before login. The codes:
 | 413, 500 | `error` |
 | 429 | `too_many`, `too_many_codes`, `too_many_passwords`, `already_sent`, `still_sending` |
 | 502 | `portal_down`: Stripe did not answer, or refused. `login_down`: Google or Apple did not |
-| 503 | `busy`: too many passwords are being checked at once. `waited_too_long`: another process has the database, or RevenueCat did not answer `/account/refresh` in time, [nothing has happened](#one-process-writes), nothing may be sold on it, and the same request can be sent again after `Retry-After` seconds |
+| 503 | `busy`: too many passwords are being checked at once. `waited_too_long`: another process has the database, or RevenueCat did not answer `/account/refresh` in time, [nothing has happened](#one-process-writes), nothing may be sold on it, and the same request can be sent again after `Retry-After` seconds. `outcome_unknown`: the connection was cut off while [another container took over](#taking-over-without-a-gap), and **it may have been done**. There is no `Retry-After`. Never send it again by itself: get the account or the codes anew, show what is there, and let the customer decide. A `GET` can always be sent again |
 
 **No sales outside the stores.** The App Store and Google Play do not let an app lead to a purchase elsewhere, so no text
 from the API asks for one (`flaggedEndedApi` in `strings.js` is the app's edition of a text on the pages), and
