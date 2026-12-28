@@ -174,3 +174,51 @@ test('stopping: a visitor who does not read the answer is not waited for', async
     await wait(300);
     assert.ok(await one.stop() < MARGIN_MS);
 });
+
+// The rehearsal of the next migration has a process of its own. It only has a copy, but nobody would hold it to its limit any more, and in a
+// container nobody waits for it either: it would stay in the list of processes.
+const inProc = fs.existsSync('/proc/self/stat');
+async function whileRehearsing(t) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qrtool-rehearsing-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const file = path.join(dir, 'db');
+    const db = openDatabase(file);
+    // The integrity check looks at every CHECK, so this one makes the rehearsal take many seconds.
+    db.exec('CREATE TABLE slow (n INTEGER CHECK (length(hex(zeroblob(n))) > 0)) STRICT; PRAGMA ignore_check_constraints = ON');
+    db.exec('WITH RECURSIVE r(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM r WHERE i < 400) INSERT INTO slow SELECT 20000000 + i FROM r');
+    db.close();
+    const one = follow(t, spawn(process.execPath, ['service/server.js'], {
+        cwd: path.join(__dirname, '..'),
+        env: { PATH: process.env.PATH, ...ENV, WEB_RISK_API_KEY: '', MAIL_DIR: dir, TMPDIR: dir, DATABASE_PATH: file, PORT: String(await freePort()) }
+    }));
+    one.rehearsals = () => fs.readdirSync('/proc').filter(name => {
+        try { return /^\d+$/.test(name) && fs.readFileSync(`/proc/${name}/cmdline`, 'utf8').includes(`${file}.trial`); } catch { return false; }
+    });
+    one.left = () => fs.readdirSync(dir).filter(name => name.includes('.trial'));
+    t.after(() => { for (const pid of one.rehearsals()) process.kill(Number(pid), 'SIGKILL'); });
+    await one.until(() => one.rehearsals().length, 'a rehearsal');
+    await wait(500); // until it is in the middle of it
+    assert.equal(one.rehearsals().length, 1, one.log);
+    return one;
+}
+
+test('stopping: the rehearsal of the next migration ends first, and its copy is deleted', { skip: !inProc }, async t => {
+    const one = await whileRehearsing(t);
+    const at = performance.now();
+    one.child.kill('SIGTERM');
+    assert.deepEqual(await one.ended(), [0, null], one.log);
+    assert.deepEqual(one.rehearsals(), []);
+    assert.ok(performance.now() - at < 3000);
+    assert.deepEqual(one.left(), []);
+    assert.match(one.log, /rehearsal of version 9: NOT HELD to the end, because the service was told to stop/);
+    assert.doesNotMatch(one.log, /PASSED/);
+});
+
+test('stopping: when the service is killed, the rehearsal ends by itself', { skip: !inProc }, async t => {
+    const one = await whileRehearsing(t);
+    one.child.kill('SIGKILL');
+    await one.ended();
+    const at = performance.now();
+    while (one.rehearsals().length && performance.now() - at < 3000) await wait(20);
+    assert.deepEqual(one.rehearsals(), []);
+});

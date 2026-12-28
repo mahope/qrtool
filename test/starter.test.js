@@ -13,6 +13,7 @@ const { DatabaseSync } = require('node:sqlite');
 const { follow, freePort } = require('./helpers/process');
 const { ENV } = require('./helpers/service');
 const { simulate } = require('./helpers/starter-clock');
+const { living } = require('../starter/living');
 const { MIGRATIONS } = require('../service/db');
 
 const ROOT = path.join(__dirname, '..');
@@ -57,6 +58,29 @@ for (const [name, file, from, to, why] of [
     const { code, said } = await build(t, change => change(file, from, to));
     assert.equal(code, 1, said);
     assert.match(said, why);
+});
+
+test('starter: the check refuses an image that leaves a process running', { timeout: 60_000 }, async t => {
+    const { code, said } = await build(t, change => change('service/server.js', "'use strict';", "'use strict'; require('node:child_process').spawn('sleep', ['120'], { stdio: 'ignore' }).unref();"));
+    assert.equal(code, 1, said);
+    assert.match(said, /the new edition: it left a process/);
+});
+
+// Process 1 in the container of a build does not wait for the processes it inherits, so they stay in the list when they have ended.
+test('starter: a process that has ended is not one that was left, though nobody has waited for it', { skip: !fs.existsSync('/proc/self/stat') }, async t => {
+    // The shell becomes a sleep, which never waits for the other one.
+    const child = spawn('sh', ['-c', 'sleep 0.1 & exec sleep 120'], { stdio: 'ignore', detached: true });
+    t.after(() => child.kill('SIGKILL'));
+    const states = () => fs.readdirSync('/proc').filter(name => /^\d+$/.test(name)).map(name => {
+        try { return fs.readFileSync(`/proc/${name}/stat`, 'utf8').split(') ').at(-1).split(' '); } catch { return []; }
+    });
+    const zombies = () => states().filter(([state, , group]) => state === 'Z' && Number(group) === child.pid).length;
+    for (let i = 0; !zombies() && i < 200; i++) await wait(50);
+    assert.equal(zombies(), 1);
+    assert.deepEqual(living(child.pid), [child.pid]);
+    child.kill('SIGKILL');
+    await new Promise(resolve => { child.once('exit', resolve); });
+    assert.deepEqual(living(child.pid), []);
 });
 
 // ---------------------------------------------------------------- small editions that do what they are told

@@ -398,6 +398,21 @@ test('rehearsal: a transaction while it copies makes it try again, and one that 
     assert.deepEqual(s.others(), []);
 });
 
+test('rehearsal: told to stop, also while it copies, it ends without a verdict and leaves nothing', async t => {
+    const s = inUse(t, 20_000);
+    for (const ms of [0, 1, 3, 10, 50, 150]) {
+        const enough = new AbortController();
+        const running = s.rehearse({ signal: enough.signal });
+        if (ms) await new Promise(resolve => { setTimeout(resolve, ms); });
+        enough.abort();
+        const at = performance.now();
+        await running;
+        assert.ok(performance.now() - at < 1000);
+        assert.match(s.lines.splice(0).at(-1), /rehearsal of version 9: NOT HELD to the end/, `after ${ms} ms`);
+        assert.deepEqual(s.others(), []);
+    }
+});
+
 test('rehearsal: a copy without any rows is not a rehearsal', async t => {
     const s = inUse(t, 0);
     s.db.exec('DELETE FROM accounts');

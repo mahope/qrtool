@@ -14,6 +14,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { ask: request, buy, change, logIn, makeCode, scan } = require('./check-customer');
+const { living } = require('./living');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qrtool-check-'));
 const port = 20000 + Math.floor(Math.random() * 10000);
@@ -49,7 +50,7 @@ const ask = url => request(origin, url).catch(() => ({ status: 0, text: '' }));
 async function container(what, editions, mark, look, never = /^$/) {
     const child = spawn(process.execPath, ['-r', path.join(__dirname, 'check-stripe.js'), path.join(__dirname, 'index.js')], { env: { ...env, ...editions }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     // With everything it has started: a child that hangs would go on, and the build with it.
-    const all = signal => { try { return process.kill(-child.pid, signal); } catch { return false; } };
+    const all = signal => { try { process.kill(-child.pid, signal); } catch { /* all of it has ended */ } };
     let said = '';
     for (const stream of [child.stdout, child.stderr]) stream.on('data', data => { said += data; });
     let code = null;
@@ -66,8 +67,8 @@ async function container(what, editions, mark, look, never = /^$/) {
         // Nothing is under way. Later than this it was not told on, and ended because the starter kills it after 9 seconds.
         await Promise.race([gone, wait(STOPPED_MS)]);
         if (code !== 0) throw new Error(`told to stop it ended with ${code}`);
-        for (let i = 0; all(0) && i < 60; i++) await wait(50); // the rehearsal has a process of its own, which ends right after
-        if (all(0)) throw new Error('it left a process');
+        for (let i = 0; living(child.pid).length && i < 60; i++) await wait(50); // one that was killed takes a moment to end
+        if (living(child.pid).length) throw new Error('it left a process');
         console.log(`${what}: good`);
     } catch (error) {
         all('SIGKILL');

@@ -11,6 +11,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { DatabaseSync, backup } = require('node:sqlite');
+const { Worker } = require('node:worker_threads');
 const { NIGHT, examine, isNight, needRoomToMigrate, reasonOf, rehearsed, versionOf } = require('./database-files');
 const { MIGRATIONS, openDatabase } = require('./db');
 
@@ -56,8 +57,17 @@ function rehearse(trial, print) {
     openDatabase(trial, { log: line => line.includes(' copy ') || print(line.replace(/^database: /, '')) }).close();
 }
 
+// The service ends this process when it stops itself. When the service is killed nobody does, nor holds this to its limit, so it looks for itself.
+// In a thread, because the other one is busy in SQLite. It is orphaned when it has another parent than the one that started it.
+function endWith(parent) {
+    new Worker(`
+        const parent = require('node:worker_threads').workerData;
+        setInterval(() => { if (process.ppid !== parent) process.kill(process.pid, 'SIGKILL'); }, 200);`, { eval: true, workerData: parent }).unref();
+}
+
 if (require.main === module) {
     os.setPriority(10);
+    endWith(Number(process.argv[3]));
     try {
         rehearse(process.argv[2], console.log);
     } catch (error) {
@@ -69,12 +79,13 @@ if (require.main === module) {
 // SQLite refuses to copy while this same connection is in a transaction, as when a customer or maintenance saves something,
 // and Node then gives the error the number 0. That says nothing about the copy, so it is made again. Any other error is
 // a refusal at once, and so is this one when it goes on: NOT PASSED is never held back, only given a little later.
-async function copyTo(db, trial) {
+async function copyTo(db, trial, signal) {
     for (let tries = 1; ; tries++) {
+        signal?.throwIfAborted();
         try {
-            return await backup(db, trial);
+            return await backup(db, trial, { progress: () => signal?.throwIfAborted() });
         } catch (error) {
-            if (error.errcode !== 0) throw error;
+            if (signal?.aborted || error.errcode !== 0) throw error;
             if (tries === TRIES) throw new Error(`the database was being written to at all of ${TRIES} tries to copy it`, { cause: error });
         }
         clear(db.location());
@@ -82,8 +93,9 @@ async function copyTo(db, trial) {
     }
 }
 
-// Logs one line that ends the matter: PASSED or NOT PASSED. Returns a promise for the tests; the service does not wait.
-async function rehearseNext({ db, log, now = Date.now, limitMs = REHEARSAL_MS }) {
+// Logs one line that ends the matter: PASSED or NOT PASSED, or NOT HELD. The promise is for the tests, and for a service that stops: when signal
+// says so, it is over once the process has ended and the copy is deleted.
+async function rehearseNext({ db, log, now = Date.now, limitMs = REHEARSAL_MS, signal }) {
     const file = db.location();
     if (!file || versionOf(db) > MIGRATIONS.length) return undefined;
     const say = text => log(`database: rehearsal of version ${MIGRATIONS.length + 1}: ${text}`);
@@ -99,9 +111,14 @@ async function rehearseNext({ db, log, now = Date.now, limitMs = REHEARSAL_MS })
         say(`the database is ${size} bytes and the disk has ${bavail * bsize} free`);
         needRoomToMigrate(file, size); // what the migration asks for, and the trial copy beside it
         db.exec('PRAGMA shrink_memory'); // or a page this process has in memory would hide one that is damaged on the disk
-        await copyTo(db, trial);
+        await copyTo(db, trial, signal);
+        signal?.throwIfAborted();
         passed = await new Promise(resolve => {
-            execFile(process.execPath, [__filename, trial], { env: {}, timeout: limitMs, killSignal: 'SIGKILL' }, (error, stdout) => {
+            // Not the signal option of execFile: that does not wait until the process has ended.
+            const end = () => child.kill('SIGKILL');
+            const child = execFile(process.execPath, [__filename, trial, String(process.pid)], { env: {}, timeout: limitMs, killSignal: 'SIGKILL' }, (error, stdout) => {
+                signal?.removeEventListener('abort', end);
+                if (signal?.aborted) return resolve(false);
                 for (const line of stdout.trim().split('\n').filter(Boolean)) say(line);
                 if (error?.killed) say(`it did not finish in ${limitMs / 1000} seconds`);
                 // A copy that is gone or empty is migrated too, as a new database, and without that line.
@@ -109,9 +126,10 @@ async function rehearseNext({ db, log, now = Date.now, limitMs = REHEARSAL_MS })
                 if (!error && !checked) say('refused: the copy was empty or gone, so nothing was checked');
                 resolve(!error && checked);
             });
+            signal?.addEventListener('abort', end);
         });
     } catch (error) {
-        say(`refused: ${reasonOf(error)}`);
+        if (!signal?.aborted) say(`refused: ${reasonOf(error)}`);
     }
     try {
         clear(file);
@@ -119,6 +137,7 @@ async function rehearseNext({ db, log, now = Date.now, limitMs = REHEARSAL_MS })
         say(`the trial copy could not be deleted (${reasonOf(problem)})`);
     }
     rehearsed.delete(file);
+    if (signal?.aborted && !passed) return say('NOT HELD to the end, because the service was told to stop');
     say(`${passed ? 'PASSED' : 'NOT PASSED. Do not deploy the next edition'} (${Math.round(performance.now() - started)} ms)`);
     return passed;
 }

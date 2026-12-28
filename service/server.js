@@ -22,6 +22,7 @@ const { createStopping } = require('./stopping');
 const { createStripe } = require('./stripe');
 
 const MAINTENANCE_MS = 10 * 60 * 1000;
+const REHEARSAL_ENDS_MS = 500; // for its process to be gone and its copy deleted; the next edition waits for this one
 
 const config = loadConfig(process.env);
 const now = Date.now;
@@ -83,6 +84,8 @@ function start(lock) {
     const maintain = () => writer.work(app.maintain).catch(error => log(`maintenance failed: ${error.message}`));
 
     let begun = false;
+    let rehearsal = null;
+    const enough = new AbortController();
     // Every time this process gets the database to itself: at the start, and again when the nightly backup has read it.
     function onTake() {
         if (!begun) {
@@ -90,7 +93,7 @@ function start(lock) {
             // Once the service answers, so that nothing waits for it.
             setImmediate(() => {
                 countDoubles({ db, store: Boolean(store), now, log });
-                rehearseNext({ db, log, now });
+                if (!enough.signal.aborted) rehearsal = rehearseNext({ db, log, now, signal: enough.signal });
             });
         }
         setImmediate(maintain);
@@ -102,8 +105,11 @@ function start(lock) {
         clearInterval(timer);
         writer.stop();
         admin.close();
-        stopping.stop(() => {
+        enough.abort();
+        const rehearsed = Promise.race([rehearsal, new Promise(resolve => { setTimeout(resolve, REHEARSAL_ENDS_MS); })]);
+        stopping.stop(async () => {
             writer.end();
+            await rehearsed;
             db.close();
             claim?.close();
             lock.close();

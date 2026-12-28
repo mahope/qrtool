@@ -38,7 +38,7 @@ they were last changed: move the date in both languages when the meaning changes
 | `store-deletions.js` | Deletes the customer at RevenueCat after the account is deleted |
 | `withdrawals.js` | The withdrawal function on `/fortryd` |
 | `safety.js` | Which targets are allowed; Web Risk and the blocklist |
-| `next-migration.js` | Only in this edition, the step before version 9: at the start it rehearses that migration on a copy and logs `PASSED` or `NOT PASSED`. `PASSED` also needs the line with `all checks passed` above it |
+| `next-migration.js` | Only in this edition, the step before version 9: at the start it rehearses that migration on a copy and logs `PASSED` or `NOT PASSED`. `PASSED` also needs the line with `all checks passed` above it. `NOT HELD` says nothing about the migration: it was night, or the service was told to stop |
 | `stopping.js` | What happens to connections and requests when the service is told to stop |
 | `one-writer.js` | At most one process writes in the database, also while one edition takes over from another, and older editions cannot start |
 | `links.js` | The app's check of scanned links; off without `LINK_CHECK=1` |
@@ -147,6 +147,7 @@ builds holds three things, and `starter/index.js` is process 1 and runs one of t
 | `times.js` | Every limit, with the reason. `test/starter-times.test.js` holds them to the health check in `Dockerfile.guarded` and to the migration |
 | `choose.js`, `choice.js` | A person chooses the way back, without a deployment |
 | `probe.js` | Short questions in a process of their own: can an edition read the variables, is the database free, what is chosen |
+| `living.js` | Which processes in a group still run, for `check.js`. One that has ended without anybody waiting for it is not counted |
 | `check.js`, `check-customer.js`, `check-stripe.js` | Run while the image is built. When they fail there is no image, and what runs goes on |
 
 **The port.** The starter binds it and hands it to the child as file descriptor 3 (`LISTEN_FD`), so while one child takes over from another nobody is refused: new
@@ -187,6 +188,11 @@ So migration 9 cannot be deployed without a way back. One thing is left: when Go
 
 **A migration takes its time.** It holds up its whole process for at most 25 seconds. So `db.js` says so before it begins (the message `migrates` to the starter), and gets 28 seconds, also at a
 later try, where an edition otherwise has 8 or 15. Is there not so much time left before Docker loses patience, it is stopped before it has changed anything, the codes are opened, and the next try gets it all.
+
+**The process of the rehearsal** only ever opens the trial copy, never the database. An edition that is told to stop ends it and deletes the copy before it ends itself. When the edition
+is killed, the process sees within 0.2 seconds that it has lost its parent, and ends too. The copy is then deleted by the next rehearsal, or by the clean-up before the backup at night,
+which the way back does too. The starter is process 1 and inherits the ended process, and Node does not wait for one it has not started. So it stays in the list of processes until the
+container is replaced: one entry for each time an edition is killed during its rehearsal, without memory, files or a lock.
 
 **A person chooses.** `node starter/choose.js way-back` writes `<database>.way-back` with a hash of the new edition. The starter looks for it every 5 seconds. The choice holds after a
 restart, and ends by itself when another edition is deployed. It is refused when the way back cannot read the variables.
