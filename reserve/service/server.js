@@ -1,6 +1,7 @@
 'use strict';
 
 const http = require('node:http');
+const net = require('node:net');
 
 const { serve } = require('./admin');
 const { createApp } = require('./app');
@@ -101,7 +102,7 @@ function start(lock) {
         if (door) tellCodes(db, door, log);
         else writer.stop();
         admin.close();
-        server.close(async () => {
+        const ended = async () => {
             if (door) writer.stop();
             writer.end();
             if (door) await tellCodes(db, door, log); // with what was changed meanwhile
@@ -109,8 +110,15 @@ function start(lock) {
             claim?.close();
             lock.close();
             process.exit(0);
-        });
-        server.closeIdleConnections();
+        };
+        if (door) {
+            // Node would cut off a customer whose connection was taken a moment ago.
+            net.Server.prototype.close.call(server, ended);
+            setInterval(() => server.closeIdleConnections(), 100);
+        } else {
+            server.close(ended);
+            server.closeIdleConnections();
+        }
     };
     stop = () => finish();
     leave = finish;

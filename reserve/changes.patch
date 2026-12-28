@@ -553,10 +553,17 @@ index 0000000..95ad9da
 +
 +module.exports = { tellCodes };
 diff --git a/service/server.js b/service/server.js
-index e1f0a02..737c80c 100644
+index e1f0a02..65b1e7e 100644
 --- a/service/server.js
 +++ b/service/server.js
-@@ -7,9 +7,11 @@ const { createApp } = require('./app');
+@@ -1,15 +1,18 @@
+ 'use strict';
+ 
+ const http = require('node:http');
++const net = require('node:net');
+ 
+ const { serve } = require('./admin');
+ const { createApp } = require('./app');
  const { createApple } = require('./apple');
  const { countDoubles, createBilling } = require('./billing');
  const { loadConfig } = require('./config');
@@ -569,7 +576,7 @@ index e1f0a02..737c80c 100644
  const { createLinks } = require('./links');
  const { createMailer } = require('./mailer');
  const { createWriter, lockOut } = require('./one-writer');
-@@ -28,11 +30,22 @@ const log = message => console.error(`${new Date().toISOString()} ${message}`);
+@@ -28,11 +31,22 @@ const log = message => console.error(`${new Date().toISOString()} ${message}`);
  // stopped. See one-writer.js.
  let app = null;
  let stop = () => process.exit(0);
@@ -593,7 +600,7 @@ index e1f0a02..737c80c 100644
      log(`database: version ${versionOf(db)}, this is 44c11656 with one-writer.js`);
      const writer = createWriter({ db, log, onTake });
      const send = withoutReviewMail(createMailer({ smtpUrl: config.mail.smtpUrl, dir: config.mail.dir, from: config.mail.from }), config.review);
-@@ -82,18 +95,25 @@ function start(lock) {
+@@ -82,18 +96,32 @@ function start(lock) {
  
      const timer = setInterval(maintain, MAINTENANCE_MS);
      const admin = serve({ db, config, writer, log });
@@ -606,7 +613,7 @@ index e1f0a02..737c80c 100644
 +        else writer.stop();
          admin.close();
 -        server.close(() => {
-+        server.close(async () => {
++        const ended = async () => {
 +            if (door) writer.stop();
              writer.end();
 +            if (door) await tellCodes(db, door, log); // with what was changed meanwhile
@@ -614,15 +621,24 @@ index e1f0a02..737c80c 100644
 +            claim?.close();
              lock.close();
              process.exit(0);
-         });
-         server.closeIdleConnections();
+-        });
+-        server.closeIdleConnections();
++        };
++        if (door) {
++            // Node would cut off a customer whose connection was taken a moment ago.
++            net.Server.prototype.close.call(server, ended);
++            setInterval(() => server.closeIdleConnections(), 100);
++        } else {
++            server.close(ended);
++            server.closeIdleConnections();
++        }
      };
 +    stop = () => finish();
 +    leave = finish;
      writer.start();
      listen(`Stripe ${config.stripe.live ? 'live' : 'test'} mode, purchases in the app ${store ? `on${config.revenuecat.sandbox ? ' with sandbox' : ''}` : 'off'}`);
  }
-@@ -101,16 +121,17 @@ function start(lock) {
+@@ -101,16 +129,17 @@ function start(lock) {
  function listen(about) {
      const said = () => log(`listening on ${config.port}, ${about}`);
      if (server.listening) said();

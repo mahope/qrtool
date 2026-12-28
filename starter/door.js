@@ -16,6 +16,7 @@ const V = 1;
 const SCALE = Number(process.env.STARTER_SCALE || 1);
 const [LOOK_MS, WATCH_MS, SCAN_MS, HOLD_MS, LOST_MS, AGAIN_MS, FINISH_MS, OLD_MS] = [50, 500, 1000, 10_000, 1500, 1000, 8000, 120_000].map(ms => ms * SCALE);
 const ASK_MS = 1000;
+const LINGER_MS = 500;
 const ANSWER_MS = 30_000; // a purchase takes 15 seconds when Stripe is silent
 const BODY_MS = 8000; // as in service/http.js
 const BODY = 1024 * 1024; // the most any page of the service takes
@@ -342,9 +343,16 @@ process.on('message', ({ edition, open, give, why, wait, shut, finish }) => {
         if (shut) { isShut = true; isOpen = false; target = 'home'; }
         if (finish) ending = true;
         setTimeout(end, shut ? HOLD_MS + FINISH_MS : FINISH_MS);
-        server.close();
         inside.close();
-        server.closeIdleConnections();
+        if (shut) {
+            // Customers are still sent here. One whose connection was taken a moment ago is not cut off, as Node does it.
+            net.Server.prototype.close.call(server);
+            under += 1;
+            setTimeout(() => { server.closeIdleConnections(); finished(); }, LINGER_MS);
+        } else {
+            server.close();
+            server.closeIdleConnections();
+        }
         for (const socket of askers) socket.destroy();
         if (shut) {
             tell({ shut: true });

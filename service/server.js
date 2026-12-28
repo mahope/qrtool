@@ -125,7 +125,7 @@ function start(lock) {
             claim?.close();
             lock.close();
             process.exit(0);
-        });
+        }, { gently: Boolean(door) });
     };
     stop = () => finish();
     leave = finish;
