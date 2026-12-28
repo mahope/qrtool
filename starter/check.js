@@ -10,6 +10,7 @@
 // Which edition has the turn when both go on breaking is not seen here: test/starter-turns.test.js plays that.
 const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
+const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
@@ -17,7 +18,16 @@ const { ask: request, buy, change, logIn, makeCode, scan } = require('./check-cu
 const { living } = require('./living');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qrtool-check-'));
-const port = 20000 + Math.floor(Math.random() * 10000);
+// One that is free, below those Linux gives to connections going out.
+const port = (() => {
+    for (;;) {
+        const one = 20000 + Math.floor(Math.random() * 10000);
+        const handle = net._createServerHandle('127.0.0.1', one, 4, -1, 0);
+        if (typeof handle === 'number') continue;
+        handle.close();
+        return one;
+    }
+})();
 const file = path.join(dir, 'qrtool.db');
 const origin = `http://127.0.0.1:${port}`;
 const secret = 'whsec_test';

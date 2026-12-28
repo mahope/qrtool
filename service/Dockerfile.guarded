@@ -13,7 +13,8 @@ COPY starter/ starter/
 RUN mkdir /data && chown node:node /data
 USER node
 # It takes about eleven seconds. A build that never ends would keep the next one waiting in Dokploy.
-RUN timeout -s KILL 120 node starter/check.js
+# The shell has to stay for that: without the last part node would be process 1, which the kernel lets nobody in the container kill.
+RUN timeout -s KILL 120 node starter/check.js || exit 1
 ENV NODE_ENV=production DATABASE_PATH=/data/qrtool.db PORT=3000
 VOLUME /data
 EXPOSE 3000
