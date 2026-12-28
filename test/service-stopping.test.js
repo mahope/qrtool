@@ -13,27 +13,30 @@ const os = require('node:os');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { follow, freePort } = require('./helpers/process');
-const { ENV } = require('./helpers/service');
+const { ENV, STORE_ENV } = require('./helpers/service');
 const { openDatabase } = require('../service/db');
 
 const SESSION = 'a'.repeat(43);
 const SCAN = 'GET /k/aaaaaaa HTTP/1.1\r\nHost: x\r\nUser-Agent: Mozilla/5.0 (iPhone)\r\n\r\n';
 const MARGIN_MS = 8800; // of the 10 seconds, on a busy machine
 
-async function start(t, { slowMs = 0, customer = null } = {}) {
+async function start(t, { slowMs = 0, customer = null, asked = false, slowStore = false } = {}) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qrtool-stopping-'));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
     const file = path.join(dir, 'db');
     const db = openDatabase(file);
     db.prepare("INSERT INTO accounts (id, email, lang, created_at, app_user_id, stripe_customer_id) VALUES (1, 'a@example.com', 'da', 1, 'x', ?)").run(customer);
     db.prepare('INSERT INTO sessions (hash, account_id, expires_at) VALUES (?, 1, ?)').run(crypto.createHash('sha256').update(SESSION).digest('hex'), Date.now() + 86400e3);
+    if (asked) db.prepare('UPDATE accounts SET start_requested_at = ?').run(Date.now() - 60e3); // has opened a payment page
+    if (slowStore) db.exec('UPDATE accounts SET app_used = 1');
+    db.exec("INSERT INTO api_tokens (hash, account_id, expires_at) SELECT hash, account_id, expires_at FROM sessions");
     db.exec("INSERT INTO codes (slug, account_id, name, target, created_at, updated_at) VALUES ('aaaaaaa', 1, 'x', 'https://example.com/a', 1, 1)");
     db.close();
     const port = await freePort();
     const origin = 'http://127.0.0.1:' + port;
     const one = follow(t, spawn(process.execPath, ['-r', './test/helpers/slow-world.js', 'service/server.js'], {
         cwd: path.join(__dirname, '..'),
-        env: { PATH: process.env.PATH, ...ENV, WEB_RISK_API_KEY: '', MAIL_DIR: dir, TMPDIR: dir, BASE_URL: origin, DATABASE_PATH: file, PORT: String(port), SLOW_MS: String(slowMs) }
+        env: { PATH: process.env.PATH, ...ENV, ...STORE_ENV, WEB_RISK_API_KEY: '', MAIL_DIR: dir, TMPDIR: dir, BASE_URL: origin, DATABASE_PATH: file, PORT: String(port), SLOW_MS: String(slowMs), ...(slowStore && { SLOW_STORE: '1' }) }
     }));
     await one.says(/listening on/);
     one.connect = async (text = '') => {
@@ -141,6 +144,26 @@ test('stopping: when Stripe is slow it gives up in time, says what is known to t
     const ms = await took;
     assert.ok(ms > 4000 && ms < MARGIN_MS, ms + ' ms');
     assert.deepEqual(one.read('SELECT (SELECT count(*) FROM stripe_events) AS events, (SELECT count(*) FROM subscriptions) AS subs, start_plan FROM accounts'), { events: 0, subs: 0, start_plan: null });
+});
+
+test('stopping: the app is not told that it may sell, when Stripe has not answered about a payment on the site', async t => {
+    const one = await start(t, { slowMs: 60_000, customer: 'cus_1', asked: true });
+    const asked = one.post('/api/v1/account/refresh', '', { Authorization: 'Bearer ' + SESSION });
+    await one.says(/stripe asked/);
+    const took = one.stop();
+    const answer = await asked;
+    const body = await answer.json();
+    assert.deepEqual([answer.status, body.subscription, body.canSubscribe], [200, null, false], JSON.stringify(body));
+    assert.ok(await took < MARGIN_MS);
+
+    // Nor when RevenueCat has not. Nothing has been done, and the answer says so.
+    const two = await start(t, { slowMs: 60_000, slowStore: true });
+    const again = two.post('/api/v1/account/refresh', '', { Authorization: 'Bearer ' + SESSION });
+    await two.says(/revenuecat asked/);
+    const took2 = two.stop();
+    const refused = await again;
+    assert.deepEqual([refused.status, (await refused.json()).error.code], [503, 'waited_too_long']);
+    assert.ok(await took2 < MARGIN_MS);
 });
 
 test('stopping: a visitor who does not read the answer is not waited for', async t => {
