@@ -180,10 +180,10 @@ test('starter: a person chooses the way back while it runs, a restart keeps it, 
     const choose = (...what) => spawnSync(process.execPath, [path.join(ROOT, 'starter/choose.js'), ...what], { env: s.env, encoding: 'utf8' });
     const runs = who => s.until(async () => (await s.who()) === who, `${who} answers`);
     await runs('new');
-    assert.match(choose().stdout, /the new edition is chosen/);
+    assert.match(choose().stdout, /Nobody has chosen the way back/);
     assert.match(choose('way-back').stdout, /takes over within seconds/);
     await runs('back');
-    assert.match(choose().stdout, /the way back is chosen/);
+    assert.match(choose().stdout, /The way back is chosen/);
     assert.match(s.log, /runs the way back: this container runs something else because a person has chosen it/);
     assert.doesNotMatch(s.log, /codes only/);
 
@@ -202,6 +202,21 @@ test('starter: a person chooses the way back while it runs, a restart keeps it, 
     assert.equal(choose('somebody').status, 1);
     fs.writeFileSync(path.join(s.env.EDITION_BACK, 'config.js'), 'exports.loadConfig = () => { throw new Error("STRIPE_SECRET_KEY is missing"); };');
     assert.match(choose('way-back').stderr, /Nothing is changed: .*STRIPE_SECRET_KEY is missing/);
+});
+
+test('starter: when the way back has taken over by itself, a person can have the new edition tried again', { timeout: 60_000 }, async t => {
+    const s = await container(t, [{ lives: 0, end: 'die' }, { lives: 0, end: 'die' }, {}], [{}], { scale: 1, env: { STARTER_POLL_MS: '200' } });
+    const runs = who => s.until(async () => (await s.who()) === who, `${who} answers`);
+    const choose = () => spawnSync(process.execPath, [path.join(ROOT, 'starter/choose.js'), 'new'], { env: s.env, encoding: 'utf8' });
+    await runs('back');
+    assert.match(choose().stdout, /is tried within seconds/);
+    await runs('new');
+    assert.match(s.log, /a person has chosen the new edition/);
+    // Where nothing can be written it says what it could not do.
+    fs.mkdirSync(`${s.env.DATABASE_PATH}.way-back.new`);
+    const refused = choose();
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /no longer chosen.*could not be written/);
 });
 
 test('starter: the service says that it migrates before it does, also when it answers nobody after that', async t => {

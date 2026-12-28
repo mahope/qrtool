@@ -84,8 +84,12 @@ function lookAtChoice() {
     fs.stat(CHOICE, async (error, found) => {
         const at = found ? found.mtimeMs : error.code === 'ENOENT' ? 0 : choiceAt;
         if (at !== choiceAt) {
-            const wanted = at > 0 && canBack && await ask('chosen', NEW.dir);
-            if (choiceAt !== null && !stopping && !switching && child && (wanted ? current !== BACK : chosen)) {
+            const said = at > 0 ? await answerTo('chosen', NEW.dir) : NO;
+            // It could not say, on a slow machine for instance. Then it is asked again, or the choice would be lost.
+            if (said !== YES && said !== NO) { looking = false; return; }
+            const wanted = said === YES && canBack;
+            const [asked, first] = [at > 0, choiceAt === null]; // the first time it is only what was there when this container began
+            if (!stopping && !switching && child && (wanted ? current !== BACK && !(first && chosen) : chosen || (asked && !first && current !== NEW))) {
                 log(`a person has chosen ${wanted ? BACK.name : NEW.name}`);
                 switching = true;
                 tell(child);
@@ -172,11 +176,13 @@ function run(edition, { by, note = '', forMs = 0 }) {
     });
 }
 
-const ask = (...what) => new Promise(resolve => {
+const [YES, NO] = [0, 3];
+const answerTo = (...what) => new Promise(resolve => {
     const one = spawn(process.execPath, [path.join(__dirname, 'probe.js'), ...what], { stdio: ['ignore', 'inherit', 'inherit'], timeout: ASK_MS, killSignal: 'SIGKILL' });
-    one.once('exit', code => resolve(code === 0));
-    one.once('error', () => resolve(false));
+    one.once('exit', resolve); // null when it was killed
+    one.once('error', () => resolve(null));
 });
+const ask = async (...what) => await answerTo(...what) === YES;
 
 function end(code) {
     log('ended');

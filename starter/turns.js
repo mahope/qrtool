@@ -34,9 +34,10 @@ function createTurns({ editions, triesMs, restsMs, livedMs }) {
         // Nobody is moved while the one that runs is well.
         kept = well && !kept;
         if (kept) return edition;
+        // The other one is only left alone while this one can run. One that dies without ever answering would keep it out for up to an hour.
         const other = otherOf(edition);
-        const rests = one => about.get(one).misses > 0 && about.get(one).restsUntil > now;
-        return rests(other) && !rests(edition) ? edition : other;
+        const rests = about.get(other).misses > 0 && about.get(other).restsUntil > now;
+        return rests && own.sound ? edition : other;
     }
 
     // Whether it answered the last time it ran.
