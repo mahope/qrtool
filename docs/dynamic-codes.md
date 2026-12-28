@@ -105,13 +105,15 @@ right before this edition says `ok` on `/health` for the first time, it adds 100
 again. Swarm tells the old container to stop only when the new one is healthy, so by then no other old one can start, neither beside it nor
 after it, and not when Swarm goes back by itself. **An edition without the mark must never be deployed on `dynamisk` again**; `DEPLOYMENT.md` has the list.
 
-- **Why not at the start, or when it gets the database alone:** if this edition dies before it is healthy, Swarm keeps the old one, or with
-  `stop-first` and `rollback` starts it again, and it has to be able to. Until the mark is there the lock keeps everybody else out.
+- **Why not at the start, or when it gets the database alone:** if this edition dies before it is healthy, an old one that still runs is left
+  as it was, and nothing is in the way of an older edition. Swarm does not start the old one by itself: both images have the name
+  `<app>:latest`, so it starts the one that was built last (read in its source, not tried). Until the mark is there the lock keeps everybody else out.
 - **When nobody asks for `/health`** it marks by itself after 3 minutes with the database (`MARK_MS`). That has to be longer than Docker can take to
-  call a container unhealthy, at most 115 seconds with the checks in `Dockerfile`, or Swarm would go back to an edition that cannot start. It
+  call a container unhealthy, at most 115 seconds with the checks in `Dockerfile`, or the database would be marked before it is known that this edition works. It
   does not replace the health check: without one Swarm stops the old container at once. The mark is also set before the backup is let in.
   Why this one does not take the mark off when it stops: after the first `ok` the old one may be on its way out for 10 seconds, and another old one
-  could then start beside it. What is left is the moment between the `ok` and Swarm's order to stop; `DEPLOYMENT.md` has the command for that.
+  could then start beside it. What is left is the moment between the `ok` and Swarm's order to stop. An edition with the
+  lock is then deployed at once; `DEPLOYMENT.md` has the steps. Nobody takes the mark off by hand.
 - It is one number in the head of the file, written once in a transaction of its own, while the older edition may still run. No table or row is changed.
   When it cannot be written, `/health` does not say `ok`, and the older one stays.
 - `versionOf` and `setVersion` in `database-files.js` are the only ones that know of it. Migrations, copies and the rehearsal keep it. An edition that does not use them cannot start.

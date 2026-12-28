@@ -141,7 +141,8 @@ Med rækkefølgen `stop-first` svarer hverken konto, køb eller trykte koder, me
 - Gør kun én ting ad gangen, og vent, til præcis én container kører, før du gør det næste. Tryk aldrig på `Reload`, mens en udrulning er i gang, og aldrig på `Start` lige efter `Stop`. Begge dele kan give to containere i op til 10 sekunder.
 - Images hedder `<app>:latest`, så en container, som Swarm genstarter, får det, der sidst blev bygget. Byg derfor heller aldrig `44c11656`, `fef4a465` eller `master` på appen.
 - Ryd aldrig `updateConfigSwarm`. Er feltet tomt, bruger Dokploy `start-first` med `rollback`.
-- `FailureAction` skal være `pause`, mens rækkefølgen er `start-first`. Med `rollback` kan Swarm forsøge at starte den gamle igen, efter at den nye er blevet sund. Den gamle kan ikke starte på den mærkede database, så der bliver aldrig to skrivere, men dør den nye også, er alt nede.
+- `FailureAction` skal være `pause`. `rollback` er ikke en vej tilbage: Swarm beholder den gamle container, hvis den stadig kører, men starter ellers det image, der sidst blev bygget, altså den nye igen (læst i kildekoden, ikke prøvet). Et menneske vælger vejen tilbage.
+- **Stopper skiftet undervejs, så begynd altid med at sætte `Order` tilbage til `stop-first`.** Følg [Når et skift bliver afbrudt](#når-et-skift-bliver-afbrudt), før du udruller noget eller retter en variabel.
 
 Felterne er `Order` og `FailureAction` i `updateConfigSwarm` (Update Config under appens Swarm-indstillinger). Dokploy bruger dem ved næste udrulning.
 
@@ -149,30 +150,48 @@ Felterne er `Order` og `FailureAction` i `updateConfigSwarm` (Update Config unde
 2. Sæt `updateConfigSwarm` til `{"Parallelism": 1, "Order": "start-first", "FailureAction": "pause", "Monitor": 30000000000, "MaxFailureRatio": 0}`, og læs den igen.
 3. Udrul. Loggen fra den nye skal først sige `another process has it open`, så `marked, so an edition without one-writer.js can no longer start on it` og efter nogle sekunder `this process has it alone and writes`.
 4. Se, at der igen kører præcis én container, og tjek `/health`, `/health/withdrawals`, en trykt kode og login.
-5. Sæt straks `Order` tilbage til `stop-first`. Lad `FailureAction` blive på `pause`, til næste udrulning er overstået. Fejler den, er koderne nede, til du griber ind (se nedenfor).
+5. Sæt straks `Order` tilbage til `stop-first`, og læs den igen. Lad `FailureAction` blive på `pause`. Fejler en senere udrulning, er koderne nede, til du griber ind (se nedenfor).
 
-**Går det galt:** står udrulningen på pause, så se, hvilke containere der kører. Kører både den gamle og den nye, virker de trykte koder, men omkring halvdelen af alt andet får besked om at prøve igen. Udrul da den nye igen med `stop-first`.
+**Går det galt,** så følg [Når et skift bliver afbrudt](#når-et-skift-bliver-afbrudt).
 
 **Tilbage til koden fra før låsen.** Udrul `rollback/dynamisk-44c11656-guard`, aldrig `44c11656` selv. Den kører kun på version 8. Så længe databasen er det, skal intet gendannes. Er den blevet version 9, kan den ikke starte; brug da en af de to andre grene. Brug `stop-first` og `pause`. Koderne er kun nede, mens containeren skiftes. Den venter, til en anden container med låsen er væk, så det er sikkert, uanset hvilke containere der kører. Er en gammel `44c11656` stadig i gang, læser den kun, til den er væk.
 
-**Kun hvis `rollback/dynamisk-44c11656-guard` ikke kan bruges:** kør `docker exec <container> node service/admin.js allow-older`, og udrul så `44c11656` med `stop-first`. Kommandoen virker kun i den nye container, og kun når den har overtaget: loggen skal sige både `this process has it alone and writes` og `marked`. Er den gamle der stadig, svarer den efter 30 sekunder `Another process has the database, so nothing was done`, og mærket er der endnu. Kommandoen fjerner mærket, til en udgave med låsen starter igen. Derefter beskytter intet mod to `44c11656` på samme tid: gør kun én ting ad gangen.
+**Kun hvis `rollback/dynamisk-44c11656-guard` ikke kan bruges:** se først, at `Order` er `stop-first`, at `FailureAction` er `pause`, og at præcis én container kører. Kør så `docker exec <container> node service/admin.js allow-older`, og udrul `44c11656`. Kommandoen virker kun i den nye container, og kun når den har overtaget: loggen skal sige både `this process has it alone and writes` og `marked`. Er den gamle der stadig, svarer den efter 30 sekunder `Another process has the database, so nothing was done`, og mærket er der endnu. Kommandoen fjerner mærket, til en udgave med låsen starter igen. Derefter beskytter intet mod to `44c11656` på samme tid: gør kun én ting ad gangen.
 
-**Den nye døde, og den gamle kører alene videre.** Døde den, før den svarede `ok` på `/health`, er der intet mærke. Lad den gamle køre. Stopper den, starter Swarm det, der sidst blev bygget, altså den nye igen og ikke den gamle (læst i kildekoden, ikke prøvet). Kommer den ikke op, så udrul `rollback/dynamisk-44c11656-guard`. Døde den lige efter, er databasen mærket. Alt virker, men **den gamle kan ikke starte igen, hvis den stopper, og så er alt nede.** Tegnene er `marked` i loggen fra den nye, en rød linje i nattens job og `Database is at version 1008` fra `admin.js` i den gamle. Vent ikke på dem, men gør ét af dette med det samme:
+**Glemte du trin 2 ved det første skift,** står appen på `stop-first` og `rollback`. Alt er da nede, mens der skiftes. Dør den nye, så følg [Når et skift bliver afbrudt](#når-et-skift-bliver-afbrudt).
 
-- Udrul den nye igen, eller udrul `rollback/dynamisk-44c11656-guard`.
-- Eller fjern mærket fra den gamle container. Se først, at den nye er helt væk og ikke bliver startet igen, og at der kører præcis én gammel. Kør så, og kun da:
-  `docker exec <den gamle container> node -e "new (require('node:sqlite').DatabaseSync)('/data/qrtool.db').exec('PRAGMA user_version = 8')"`
+### Når et skift bliver afbrudt
 
-**Er begge væk,** er alt nede. Udrul den nye eller `rollback/dynamisk-44c11656-guard`. Den gamle kan ikke starte.
+Følg listen fra toppen, når den nye dør, når udrulningen går på pause, eller når du selv stopper undervejs. Gør det også, når alt ser ud til at virke.
 
-**Glemte du trin 2 ved det første skift,** så står appen på `stop-first` og `rollback`. Dør den nye så, før den svarede `ok`, er databasen ikke mærket. Swarm går tilbage af sig selv, men begge images hedder `<app>:latest`, så efter kildekoden starter den den nye igen og ikke den gamle. Det er ikke prøvet. Alt er nede imens. Svarer `/health` ikke `ok` inden for to minutter, så udrul `rollback/dynamisk-44c11656-guard`. Dør den efter sit første `ok`, kan `44c11656` ikke starte, og alt er nede, til du udruller den nye eller `rollback/dynamisk-44c11656-guard`.
+1. **Sæt `Order` til `stop-first` og `FailureAction` til `pause`, før du gør noget andet.** Gem, og læs begge felter igen. Skift ikke gren, ret ingen variabel, og tryk ikke på `Reload` først. Med `start-first` sætter den næste udrulning en container mere ved siden af den, der kører.
+2. **Se, hvor mange containere der kører, og hvilken udgave de har.**
+3. **Læs appens gren i Dokploy.** Den skal være en af dem i [Udgaver, der må udrulles](#udgaver-der-må-udrulles). `44c11656` og `drift/dynamisk-44c11656` må aldrig udrulles herfra, heller ikke for at ændre en variabel. Brug `rollback/dynamisk-44c11656-guard`, som er den samme kode med låsen.
+4. **Gør det, der passer:**
 
-**Fejler en udrulning med `stop-first` og `pause`, går intet tilbage af sig selv.** Den gamle container er stoppet, før den nye starter. Swarm prøver kun den nye igen. Så længe er alt nede, **også de trykte koder**. Vælg derfor på forhånd, hvilken gren i [Udgaver, der må udrulles](#udgaver-der-må-udrulles) du går tilbage til, og bliv ved, til `/health` svarer `ok`. Svarer den ikke inden for to minutter:
+| Hvad der kører | Hvad du gør |
+|---|---|
+| Kun den gamle, og `marked` står **ikke** i loggen fra den nye | Alt virker. Lad den køre, og find årsagen. Prøv skiftet igen fra trin 1 i [Skift af udgave uden udfald](#skift-af-udgave-uden-udfald) |
+| Kun den gamle, og `marked` står i loggen fra den nye | Alt virker, men den gamle kan ikke starte igen. Udrul straks den nye eller `rollback/dynamisk-44c11656-guard`. Andre tegn er en rød linje i nattens job og `Database is at version 1008` fra `admin.js` |
+| Både den gamle og den nye | De trykte koder virker, men omkring halvdelen af alt andet får besked om at prøve igen. Udrul den nye igen |
+| To gamle | De kan skrive ved siden af hinanden. Vent et minut. Er der stadig to, så udrul `rollback/dynamisk-44c11656-guard`: den skriver først, når begge er væk |
+| Ingen, eller en, der bliver ved med at starte | Alt er nede, også de trykte koder. Vent højst to minutter på, at `/health` svarer `ok`. Udrul så `rollback/dynamisk-44c11656-guard` |
+| Kun den nye | Skiftet er sket |
+
+5. **Se til sidst, at præcis én container kører,** og at `Order` stadig er `stop-first`. Tjek `/health`, `/health/withdrawals`, en trykt kode og login.
+
+**Swarm vælger ikke den gamle for dig.** Alle images hedder `<app>:latest`, så stopper en container, starter Swarm det, der sidst blev bygget, altså den nye. Det gælder også med `rollback` (læst i kildekoden, ikke prøvet). Den gamle bliver kun ved, så længe dens container lever.
+
+**Fjern aldrig mærket i hånden for at få den gamle i gang.** Swarm starter den alligevel ikke igen, og uden mærket kan to gamle skrive samtidig.
+
+### Når en udrulning med `stop-first` fejler
+
+**Med `stop-first` og `pause` går intet tilbage af sig selv.** Den gamle container er stoppet, før den nye starter. Swarm prøver kun den nye igen. Så længe er alt nede, **også de trykte koder**. Vælg derfor på forhånd, hvilken gren i [Udgaver, der må udrulles](#udgaver-der-må-udrulles) du går tilbage til, og bliv ved, til `/health` svarer `ok`. Svarer den ikke inden for to minutter:
 
 1. Læs loggen fra den nye container.
 2. Er det en variabel, du lige har ændret, så sæt den tilbage, og udrul igen.
 3. Ellers peg appen på den gren, du valgte, og udrul den. Behold `stop-first` og `pause`. Vent ikke på en rettelse.
-4. Siger loggen, at databasen er nyere end udgaven, så vælg en udgave, der kender versionen. Den nye udgave kører på version 8 og 9 og `rollback/dynamisk-44c11656-guard` kun på 8. Står der 1008 eller 1009, er udgaven for gammel til at kende låsen. Peg så appen på en gren fra tabellen. Sæt aldrig versionen ned for at komme videre, undtagen som beskrevet ovenfor.
+4. Siger loggen, at databasen er nyere end udgaven, så vælg en udgave, der kender versionen. Den nye udgave kører på version 8 og 9 og `rollback/dynamisk-44c11656-guard` kun på 8. Står der 1008 eller 1009, er udgaven for gammel til at kende låsen. Peg så appen på en gren fra tabellen. Sæt aldrig versionen ned for at komme videre.
 5. Se, at præcis én container kører, og tjek `/health`, `/health/withdrawals`, en trykt kode og login. Find først årsagen bagefter.
 
 **Kommandoer, der selv åbner databasen**, fejler med `database is locked`, når en udgave med `one-writer.js` kører, for den har databasen alene. `docker exec` virker heller ikke i en app, der er stoppet. Skriv dem derfor efter `compact` i samme `sh`. Så giver tjenesten plads, til `sh` er færdig, dog højst 20 sekunder:
