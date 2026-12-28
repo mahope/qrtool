@@ -625,7 +625,7 @@ index e1f0a02..65b1e7e 100644
 -        server.closeIdleConnections();
 +        };
 +        if (door) {
-+            // Node would cut off a customer whose connection was taken a moment ago.
++            // Node cuts off every connection that is between two requests at once. The next one may be on its way.
 +            net.Server.prototype.close.call(server, ended);
 +            setInterval(() => server.closeIdleConnections(), 100);
 +        } else {

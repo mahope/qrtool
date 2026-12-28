@@ -112,7 +112,7 @@ function start(lock) {
             process.exit(0);
         };
         if (door) {
-            // Node would cut off a customer whose connection was taken a moment ago.
+            // Node cuts off every connection that is between two requests at once. The next one may be on its way.
             net.Server.prototype.close.call(server, ended);
             setInterval(() => server.closeIdleConnections(), 100);
         } else {
