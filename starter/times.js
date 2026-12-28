@@ -1,22 +1,27 @@
 'use strict';
 
-// How long the starter waits. Docker calls the container unhealthy, and Swarm then kills it with everything in it, so all three have to
-// have had their turn before that. test/starter-times.test.js holds these against HEALTHCHECK in service/Dockerfile.guarded.
+// How long the starter waits, in one place, because the numbers depend on each other, on the health check in service/Dockerfile.guarded and
+// on how long a migration may take. test/starter-times.test.js holds them together.
+//
+// Docker calls the container unhealthy after three failed checks in a row, 30 seconds apart, and Swarm then kills all of it. So when an
+// edition hangs, the others have to have had their turn before that.
+const S = 1000;
+const MIN = 60 * S;
+
 module.exports = {
-    // From when the customers last had an answer: until then the new edition may try, then the way back, and then only the codes are left.
-    // The first is longer than a migration may take (MIGRATION_KILL_MS in service/db.js).
-    NEW_MS: 30 * 1000,
-    BACK_MS: 48 * 1000,
-    POLL_MS: 5 * 1000, // three silent answers in a row, of at most this long, is a process that hangs
-    // For an edition that is tried again after both were given up: one that only starts slowly is to get through in the end. Nobody is
-    // answered meanwhile, so a scan can wait this long.
-    TRIES_MS: [8 * 1000, 15 * 1000, 30 * 1000, 45 * 1000],
-    // Docker kills after three bad checks in a row, 60 seconds apart at the least. Nobody may be without an answer for this long, counted
-    // from when a check must have gone well: every stretch of SEEN_MS with answers has one in it.
-    QUIET_MS: 50 * 1000,
-    SEEN_MS: 36 * 1000,
-    LIVED_MS: 10 * 60 * 1000, // two deaths within this, and the way back runs instead
-    DAY_MS: 24 * 60 * 60 * 1000, // or five within this
-    STOP_MS: 9 * 1000, // Docker kills everything after 10
-    PAUSE_MS: 1000 // times 5, 10, 20, 30 or 45, between the tries
+    NEW_MS: 30 * S, // since somebody last answered: then the new edition is given up. A migration may take 25 seconds
+    BACK_MS: 48 * S, // and then the way back too, so that the last resort can open the printed codes
+    POLL_MS: 5 * S, // between two looks at the one that runs, and how long an answer may take. Three silent ones in a row and it is stopped
+    // When both have been given up they are tried again, longer each time one hangs until its time is over. The printed codes are closed
+    // while an edition is tried, so not longer than this.
+    TRIES_MS: [8 * S, 15 * S, 30 * S, 45 * S],
+    // One that has not answered in its last tries is left alone for this long, while the other one can run: none after the first, and so on.
+    RESTS_MS: [0, MIN, 2 * MIN, 5 * MIN, 15 * MIN, 60 * MIN],
+    MIGRATE_MS: 28 * S, // from when an edition says that it migrates the database. It ends itself after 25 seconds
+    QUIET_MS: 50 * S, // the longest nobody may answer, from when Docker must last have had an answer
+    SEEN_MS: 36 * S, // answering for so long means that Docker has asked and been told ok
+    LIVED_MS: 10 * MIN, // one that ran for so long was well
+    DAY_MS: 24 * 60 * MIN,
+    STOP_MS: 9 * S, // Docker kills everything after 10
+    PAUSE_MS: S // the printed codes are open for 5 of these before the editions are tried again, and for longer when that fails
 };

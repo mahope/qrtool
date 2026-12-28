@@ -1,9 +1,10 @@
 'use strict';
 
-// node probe.js config <folder of an edition>, or node probe.js free. Ends with 0 for yes and 3 for no. A process of its own, because the
+// node probe.js config <folder of an edition>, node probe.js chosen <folder of the new edition>, or node probe.js free. Ends with 0 for yes and 3 for no. A process of its own, because the
 // lock would be gone if the starter itself opened and closed the database.
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
+const { isChosen } = require('./choice');
 
 const [, , what, edition] = process.argv;
 const file = process.env.DATABASE_PATH;
@@ -20,6 +21,8 @@ if (what === 'config') {
     try { require(path.join(edition, 'config')).loadConfig(process.env); } catch (error) { console.error(error.message); process.exit(3); }
     process.exit(0);
 }
+// Whether a person has chosen the way back instead of this one.
+if (what === 'chosen') process.exit(isChosen(file, edition) ? 0 : 3);
 try {
     isFree();
 } catch (error) {

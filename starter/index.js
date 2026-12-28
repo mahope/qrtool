@@ -2,19 +2,21 @@
 
 // Process 1 of the container. Runs the new edition, then the way back when the new one cannot run, and only the printed codes when
 // neither can. It never opens the database and never sees a request: it only keeps the port, so that nobody is refused while one child
-// takes over from another. Prototype.
+// takes over from another. docs/dynamic-codes.md, "One image, two editions", has the whole story.
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const http = require('node:http');
 const net = require('node:net');
 const path = require('node:path');
+const { fileOf } = require('./choice');
 const usual = require('./times');
+const { createTurns } = require('./turns');
 
 // Shorter in the trials: all of them by the same factor, or one by one.
 const SCALE = Number(process.env.STARTER_SCALE || 1);
-const [NEW_MS, BACK_MS, POLL_MS, QUIET_MS, SEEN_MS, LIVED_MS, DAY_MS, STOP_MS, PAUSE_MS] = ['NEW_MS', 'BACK_MS', 'POLL_MS', 'QUIET_MS', 'SEEN_MS', 'LIVED_MS', 'DAY_MS', 'STOP_MS', 'PAUSE_MS']
+const [NEW_MS, BACK_MS, POLL_MS, MIGRATE_MS, QUIET_MS, SEEN_MS, LIVED_MS, DAY_MS, STOP_MS, PAUSE_MS] = ['NEW_MS', 'BACK_MS', 'POLL_MS', 'MIGRATE_MS', 'QUIET_MS', 'SEEN_MS', 'LIVED_MS', 'DAY_MS', 'STOP_MS', 'PAUSE_MS']
     .map(name => Number(process.env[`STARTER_${name}`] || usual[name] * SCALE));
-const TRIES_MS = usual.TRIES_MS.map(ms => ms * SCALE);
+const [TRIES_MS, RESTS_MS] = [usual.TRIES_MS, usual.RESTS_MS].map(all => all.map(ms => ms * SCALE));
 const PAUSES = [5, 10, 20, 30];
 const LONG = 45; // longer than SEEN_MS
 const QUEUED_MS = 4000 * SCALE; // Dockers check waits 5 s for its answer, so it does not see a shorter silence
@@ -38,8 +40,14 @@ function bind() {
 }
 const handle = bind();
 
+const turns = createTurns({ editions: [NEW, BACK], triesMs: TRIES_MS, restsMs: RESTS_MS, livedMs: LIVED_MS });
+
 let child = null;
 let stopping = false;
+let current = null; // the edition it is
+let chosen = false; // a person has chosen the way back, see choice.js
+let switching = false; // the child is stopped because of that
+let canBack = false;
 let wasOk = false; // Docker has been told ok, so Swarm may already have stopped the one before
 let answered = 0; // when somebody last had an answer
 let since = 0; // and from when they had answers without a silence Docker could see
@@ -59,6 +67,36 @@ const health = () => new Promise(resolve => {
     asking.on('error', () => done(0));
 });
 
+// Tells the child to stop, and does not wait for ever.
+function tell(one) {
+    one.kill('SIGTERM');
+    const limit = setTimeout(() => { log('the child is killed'); one.kill('SIGKILL'); }, STOP_MS);
+    one.once('exit', () => clearTimeout(limit));
+}
+
+// Without waiting for the disk: this process has to answer Docker's order to stop whatever the disk does.
+const CHOICE = fileOf(process.env.DATABASE_PATH || '');
+let choiceAt = null; // when the file was written, 0 without one
+let looking = false;
+function lookAtChoice() {
+    if (looking) return;
+    looking = true;
+    fs.stat(CHOICE, async (error, found) => {
+        const at = found ? found.mtimeMs : error.code === 'ENOENT' ? 0 : choiceAt;
+        if (at !== choiceAt) {
+            const wanted = at > 0 && canBack && await ask('chosen', NEW.dir);
+            if (choiceAt !== null && !stopping && !switching && child && (wanted ? current !== BACK : chosen)) {
+                log(`a person has chosen ${wanted ? BACK.name : NEW.name}`);
+                switching = true;
+                tell(child);
+            }
+            chosen = wanted;
+            choiceAt = at;
+        }
+        looking = false;
+    });
+}
+
 // Resolves when the child has ended, with how. by: it is killed if it has not answered before then. forMs: only for so long after it first answers.
 function run(edition, { by, note = '', forMs = 0 }) {
     log(`runs ${edition.name}${note && `: ${note}`}`);
@@ -67,11 +105,12 @@ function run(edition, { by, note = '', forMs = 0 }) {
         stdio: ['ignore', 'inherit', 'inherit', handle.fd, 'ipc'], env: { ...process.env, LISTEN_FD: '3', STARTER_NOTE: note }
     });
     child = one;
-    one.on('message', what => { if (what === 'ok') wasOk = true; });
+    current = edition;
     let up = false;
     let silent = 0;
     let told = false;
     let hung = false;
+    let migratesUntil = 0; // it cannot answer meanwhile
     let next = null;
     let limit = null;
     const giveUp = () => {
@@ -79,18 +118,36 @@ function run(edition, { by, note = '', forMs = 0 }) {
         log(`${edition.name} does not answer and is stopped`);
         one.kill('SIGKILL');
     };
-    const first = setTimeout(giveUp, Math.max(0, by - clock()));
+    let first = setTimeout(giveUp, Math.max(0, by - clock()));
+    one.on('message', what => {
+        if (what === 'ok') wasOk = true;
+        if (what !== 'migrates' || hung) return;
+        // It gets the time a migration may take, now or, when Docker would not wait for that, at its next try. Killing it before it is
+        // done leaves the database as it was.
+        turns.needs(edition, MIGRATE_MS);
+        const until = clock() + MIGRATE_MS;
+        clearTimeout(first);
+        if (until > seen + QUIET_MS) {
+            log(`${edition.name} has too little time left to migrate the database`);
+            return giveUp();
+        }
+        log(`${edition.name} migrates the database`);
+        migratesUntil = until;
+        by = Math.max(by, until);
+        first = setTimeout(giveUp, by - clock());
+    });
     const look = async () => {
+        lookAtChoice();
         const asked = clock();
         const status = await health();
-        if (child !== one || stopping || told || hung) return;
+        if (child !== one || stopping || switching || told || hung) return;
         if (status === 200) {
             clearTimeout(first);
-            if (!up && forMs) limit = setTimeout(() => { told = true; one.kill('SIGTERM'); }, forMs);
+            if (!up && forMs) limit = setTimeout(() => { told = true; tell(one); }, forMs);
             serves(up && !silent);
             up = true;
             silent = 0;
-        } else {
+        } else if (clock() > migratesUntil) {
             silent += 1;
             // One is enough when Docker may not have had a good answer for so long that it is about to kill them all.
             if (up && (silent >= 3 || clock() > seen + QUIET_MS)) return giveUp();
@@ -107,8 +164,8 @@ function run(edition, { by, note = '', forMs = 0 }) {
             for (const timer of [first, next, limit]) clearTimeout(timer);
             child = null;
             if (up && !silent && !hung) serves(true);
-            if (!told && !stopping) log(`${edition.name} ended with ${how} after ${Math.round(clock() - began)} ms`);
-            resolve({ hung, up, lived: clock() - began, how: hung ? 'no answer' : how });
+            if (!told && !stopping && !switching) log(`${edition.name} ended with ${how} after ${Math.round(clock() - began)} ms`);
+            resolve({ hung, answered: up, livedMs: clock() - began, how: hung ? 'no answer' : how });
         };
         one.once('exit', (code, signal) => ended(signal || code));
         one.once('error', error => ended(error.code)); // it could not be started
@@ -141,13 +198,16 @@ function endOnce() {
     end(1);
 }
 
-// Returns why the new edition is given up.
+// Returns why the new edition is given up, or null when it is told to stop.
 async function runNew(notes) {
     const deaths = [];
     let hungAt = null;
     for (;;) {
-        const { hung, how, lived } = await run(NEW, { by: seen + NEW_MS, note: notes.join('; ') });
-        if (stopping) return '';
+        const by = Math.max(seen + NEW_MS, clock() + QUEUED_MS);
+        const given = by - clock();
+        const { hung, answered, how, livedMs: lived } = await run(NEW, { by, note: notes.join('; ') });
+        if (stopping || switching) return null;
+        if (hung && !answered) turns.missed(NEW, given, clock());
         const now = clock();
         while (deaths.length && now - deaths[0] > DAY_MS) deaths.shift();
         deaths.push(now);
@@ -162,8 +222,40 @@ async function runNew(notes) {
     }
 }
 
+// Both have had their first chance, or a person has chosen: the way back, then the printed codes, and then whoever has the turn.
+async function takeTurns(why) {
+    const note = `this container runs something else because ${why}`;
+    let edition = BACK;
+    let failed = 0;
+    let by = Math.max(seen + BACK_MS, clock() + QUEUED_MS); // Docker does not see a start as quick as that, whatever came before
+    for (;;) {
+        const began = clock();
+        let one = {};
+        let given = 0;
+        for (let quick = 0; !one.hung && quick < 2 && clock() < by; quick += 1) {
+            given = by - clock();
+            one = await run(edition, { by, note });
+            if (stopping || switching) return;
+            if (seen > began) by = Math.max(by, seen + NEW_MS);
+        }
+        failed = seen > began ? 0 : failed + 1;
+        edition = turns.after(edition, one, given, clock());
+        const limit = turns.limitMs(edition);
+        // The codes are open three times as long as a try closed them for nothing, unless the next one is known to answer.
+        const closed = one.hung && !one.answered && !turns.isSound(edition) ? 3 * (clock() - began) : 0;
+        let pause = Math.max(PAUSES[Math.min(Math.max(failed - 1, 0), PAUSES.length - 1)] * PAUSE_MS, closed);
+        // And long enough for Docker to see it before it could be too late.
+        if (clock() + pause + limit > seen + QUIET_MS) pause = Math.max(pause, LONG * PAUSE_MS);
+        await run(CODES, { by: clock() + ASK_MS, note, forMs: pause });
+        if (stopping || switching) return;
+        by = Math.min(clock() + limit, seen + QUIET_MS);
+    }
+}
+
 async function main() {
-    const [canNew, canBack] = await Promise.all([ask('config', NEW.dir), ask('config', BACK.dir)]);
+    const [canNew, back, choice] = await Promise.all([ask('config', NEW.dir), ask('config', BACK.dir), ask('chosen', NEW.dir)]);
+    canBack = back;
+    chosen = choice && canBack;
     const notes = [];
     if (!canBack) {
         log('the way back cannot read the variables');
@@ -171,45 +263,18 @@ async function main() {
         if (!canNew) endOnce();
         notes.push('the way back cannot read the variables');
     }
-    const why = await runNew(notes);
-    if (stopping) return end(0);
-    // Swarm has not been told ok, and somebody else has the database: then that one goes on, and this deployment fails.
-    if (!wasOk && !await ask('free')) {
-        log('another container has the database and goes on');
-        return end(1);
-    }
-    const note = `this container runs something else because ${why}`;
-    let edition = BACK;
-    let kept = false; // it was tried once more after it broke
-    let failed = 0;
-    let step = -1;
-    let by = Math.max(seen + BACK_MS, clock() + QUEUED_MS); // Docker does not see a start as quick as that, whatever came before
     for (;;) {
-        const began = clock();
-        const given = by - began;
-        let one = {};
-        for (let quick = 0; !one.hung && quick < 2 && clock() < by; quick += 1) {
-            one = await run(edition, { by, note });
-            if (stopping) return end(0);
-            if (seen > began) by = Math.max(by, seen + NEW_MS);
-        }
-        const last = TRIES_MS.length - 1;
-        const late = one.hung && !one.up; // it did not get through in the time it had
-        const well = one.lived > LIVED_MS;
-        // More time only for that. One that dies does not need it, and the codes would be closed longer.
-        if (late) do step = Math.min(step + 1, last); while (TRIES_MS[step] <= given && step < last);
-        else step = well ? 0 : Math.max(step, 0);
-        failed = seen > began ? 0 : failed + 1;
-        // One that ran well for long is tried once more. Otherwise, and if it breaks again, it is the other ones turn: what stopped that
-        // one may have gone. Nobody is moved while the one that runs is well.
-        kept = well && !kept;
-        if (!kept) edition = edition === BACK ? NEW : BACK;
-        // The codes are open three times as long as such a try closed them, and long enough for Docker to see it before it could be too late.
-        let pause = Math.max(PAUSES[Math.min(Math.max(failed - 1, 0), PAUSES.length - 1)] * PAUSE_MS, late ? 3 * (clock() - began) : 0);
-        if (clock() + pause + TRIES_MS[step] > seen + QUIET_MS) pause = Math.max(pause, LONG * PAUSE_MS);
-        await run(CODES, { by: clock() + ASK_MS, note, forMs: pause });
+        switching = false;
+        const why = chosen ? 'a person has chosen it' : await runNew(notes);
         if (stopping) return end(0);
-        by = Math.min(clock() + TRIES_MS[step], seen + QUIET_MS);
+        if (switching) continue;
+        // Swarm has not been told ok, and somebody else has the database: then that one goes on, and this deployment fails.
+        if (!chosen && !wasOk && !await ask('free')) {
+            log('another container has the database and goes on');
+            return end(1);
+        }
+        await takeTurns(why);
+        if (stopping) return end(0);
     }
 }
 
@@ -217,7 +282,6 @@ for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => {
     if (stopping) return;
     stopping = true;
     if (!child) return end(0);
-    child.kill('SIGTERM');
-    setTimeout(() => { log('the child is killed'); child?.kill('SIGKILL'); }, STOP_MS);
+    tell(child);
 });
 main();
