@@ -11,10 +11,12 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { DatabaseSync, backup } = require('node:sqlite');
-const { NIGHT, examine, isNight, needRoomToMigrate, reasonOf, versionOf } = require('./database-files');
+const { NIGHT, examine, isNight, needRoomToMigrate, reasonOf, rehearsed, versionOf } = require('./database-files');
 const { MIGRATIONS, openDatabase } = require('./db');
 
 const REHEARSAL_MS = 60 * 1000;
+const TRIES = 20;
+const PAUSE_MS = 100;
 
 // Migration 9 as it is in the next edition (service/db.js there). test/service-step.test.js holds it to that with a hash.
 const NEXT = `
@@ -64,6 +66,22 @@ if (require.main === module) {
     }
 }
 
+// SQLite refuses to copy while this same connection is in a transaction, as when a customer or maintenance saves something,
+// and Node then gives the error the number 0. That says nothing about the copy, so it is made again. Any other error is
+// a refusal at once, and so is this one when it goes on: NOT PASSED is never held back, only given a little later.
+async function copyTo(db, trial) {
+    for (let tries = 1; ; tries++) {
+        try {
+            return await backup(db, trial);
+        } catch (error) {
+            if (error.errcode !== 0) throw error;
+            if (tries === TRIES) throw new Error(`the database was being written to at all of ${TRIES} tries to copy it`, { cause: error });
+        }
+        clear(db.location());
+        await new Promise(resolve => { setTimeout(resolve, PAUSE_MS); });
+    }
+}
+
 // Logs one line that ends the matter: PASSED or NOT PASSED. Returns a promise for the tests; the service does not wait.
 async function rehearseNext({ db, log, now = Date.now, limitMs = REHEARSAL_MS }) {
     const file = db.location();
@@ -73,6 +91,7 @@ async function rehearseNext({ db, log, now = Date.now, limitMs = REHEARSAL_MS })
     const started = performance.now();
     const trial = `${file}.trial`;
     let passed = false;
+    rehearsed.add(file);
     try {
         clear(file);
         const { size } = fs.statSync(file);
@@ -80,12 +99,15 @@ async function rehearseNext({ db, log, now = Date.now, limitMs = REHEARSAL_MS })
         say(`the database is ${size} bytes and the disk has ${bavail * bsize} free`);
         needRoomToMigrate(file, size); // what the migration asks for, and the trial copy beside it
         db.exec('PRAGMA shrink_memory'); // or a page this process has in memory would hide one that is damaged on the disk
-        await backup(db, trial);
+        await copyTo(db, trial);
         passed = await new Promise(resolve => {
             execFile(process.execPath, [__filename, trial], { env: {}, timeout: limitMs, killSignal: 'SIGKILL' }, (error, stdout) => {
                 for (const line of stdout.trim().split('\n').filter(Boolean)) say(line);
                 if (error?.killed) say(`it did not finish in ${limitMs / 1000} seconds`);
-                resolve(!error);
+                // A copy that is gone or empty is migrated too, as a new database, and without that line.
+                const checked = /^version 8 to 9 .* [1-9]\d* rows before .* all checks passed$/m.test(stdout);
+                if (!error && !checked) say('refused: the copy was empty or gone, so nothing was checked');
+                resolve(!error && checked);
             });
         });
     } catch (error) {
@@ -96,6 +118,7 @@ async function rehearseNext({ db, log, now = Date.now, limitMs = REHEARSAL_MS })
     } catch (problem) {
         say(`the trial copy could not be deleted (${reasonOf(problem)})`);
     }
+    rehearsed.delete(file);
     say(`${passed ? 'PASSED' : 'NOT PASSED. Do not deploy the next edition'} (${Math.round(performance.now() - started)} ms)`);
     return passed;
 }

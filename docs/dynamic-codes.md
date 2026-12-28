@@ -38,7 +38,8 @@ they were last changed: move the date in both languages when the meaning changes
 | `store-deletions.js` | Deletes the customer at RevenueCat after the account is deleted |
 | `withdrawals.js` | The withdrawal function on `/fortryd` |
 | `safety.js` | Which targets are allowed; Web Risk and the blocklist |
-| `next-migration.js` | Only in this edition, the step before version 9: at the start it rehearses that migration on a copy and logs `PASSED` or `NOT PASSED` |
+| `next-migration.js` | Only in this edition, the step before version 9: at the start it rehearses that migration on a copy and logs `PASSED` or `NOT PASSED`. `PASSED` also needs the line with `all checks passed` above it |
+| `stopping.js` | What happens to connections and requests when the service is told to stop |
 | `one-writer.js` | At most one process writes in the database, also while one edition takes over from another, and older editions cannot start |
 | `links.js` | The app's check of scanned links; off without `LINK_CHECK=1` |
 | `mails.js`, `mailer.js` | Mail templates on one shared layout; SMTP |
@@ -97,6 +98,10 @@ not know that. So the database itself keeps others out:
 - The rehearsal of the next migration gets a copy that the service has made itself.
 - A process that has been told to stop keeps the lock and saves scans until its last request has ended. If it never got the database, it tries once more
   at the end. The scans in memory are lost if it is still not free, which the log says, or if the process is killed.
+- Docker kills a process 10 seconds after telling it to stop, so `stopping.js` has it end within 8. Idle connections are closed at once, and those whose request
+  has not come in full after half a second. Requests under way are finished. After 6 seconds the calls to Stripe, RevenueCat and the others are
+  given up: the customer then sees the same as when those do not answer, and a webhook is not confirmed, so it is sent again. A request that is still
+  not answered after 8 seconds is cut off without an answer, for example one that waits for a slow mail server, and the log says how many.
 - A code that Google warns about shows the warning also in the state **reads**, although the new answer cannot be saved yet.
 
 **The mark.** The lock only keeps others out while this process lives, and two containers of `44c11656` know nothing of each other. So

@@ -358,6 +358,9 @@ function listFiles(file, runsOn) {
     ...besides(file, ASIDE).map(({ name }) => `database: ${name} is deleted at 02:30 tonight`)];
 }
 
+// The copy a rehearsal is using now. The clock of the server can jump, and the copy then looks old.
+const rehearsed = new Set();
+
 // Every 10 minutes, and with night = true from `compact`. The site promises that what is deleted is out of the backups
 // after 30 days, and they are kept for 30 days, so neither a copy nor a database set aside may be there when the volume
 // is backed up at night. Either way is enough: this does not depend on `compact`, nor `compact` on the service.
@@ -369,10 +372,11 @@ function cleanFiles(db, { now, night = false }) {
     // What a killed process left, but not what is being made.
     const base = path.basename(file);
     for (const name of fs.readdirSync(path.dirname(file)).filter(one => ['.partial', '.restoring', '.trial'].some(part => one.startsWith(base + part)))) {
+        if (rehearsed.has(file) && name.startsWith(`${base}.trial`)) continue;
         const left = path.join(path.dirname(file), name);
         const { mtimeMs } = fs.statSync(left, { throwIfNoEntry: false }) ?? {};
         if (mtimeMs && old(mtimeMs) && now - mtimeMs > MAKING_MS) fs.rmSync(left, { force: true });
     }
 }
 
-module.exports = { NIGHT, claimDatabase, cleanFiles, copyDatabase, examine, isNight, isMarked, listFiles, needRoomToMigrate, reasonOf, remove, setVersion, versionOf };
+module.exports = { NIGHT, claimDatabase, cleanFiles, copyDatabase, examine, isNight, isMarked, listFiles, needRoomToMigrate, reasonOf, rehearsed, remove, setVersion, versionOf };
