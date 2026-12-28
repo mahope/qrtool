@@ -42,7 +42,7 @@ docker run --rm -p 127.0.0.1::80 qrtool   # find porten med `docker ps`
 
 ## Tjenesten til dynamiske koder
 
-**Denne gren er vejen tilbage** fra udgaven med `service/one-writer.js`: `44c11656` med kun låsen og mærket (version 1008 i stedet for 8) lagt på, så højst én proces skriver. `44c11656` selv kan ikke starte på den mærkede database. Udrul den med `stop-first`. Flet den aldrig til `master`. Kommandoer med `node service/admin.js` virker som før. Kommandoer, der selv åbner databasen, skal stå efter `node service/admin.js compact &&` i samme `sh -c`.
+**Denne gren er vejen tilbage** fra udgaven med `service/one-writer.js`: `44c11656` med kun låsen og mærket (version 1008 i stedet for 8) lagt på, så højst én proces skriver. `44c11656` selv kan ikke starte på den mærkede database. Udrul den med `stop-first` og `pause`, og læs begge felter først. Flet den aldrig til `master`. Kommandoer med `node service/admin.js` virker som før. Kommandoer, der selv åbner databasen, skal stå efter `node service/admin.js compact &&` i samme `sh -c`.
 
 En egen Dokploy-app ved siden af sitet: `dynamisk` i samme projekt, på samme server som sitet. Den har været i drift siden 22/12-2026 med Stripe i live-tilstand, og den udrulles manuelt. **Se [Udgaver, der må udrulles](#udgaver-der-må-udrulles) først, og udrul den aldrig bare fra `master`.** Byggekonteksten skal være `.`, så `service/Dockerfile` kan se `lib/`, `fonts/` og `icon.svg`. Begge domæner går gennem Cloudflares proxy, derfor `CLIENT_IP_HEADER=cf-connecting-ip`, og Cloudflares e-mail-omskrivning er slået fra for de to værter. Ellers vises kundens egen adresse som "[email protected]".
 
@@ -132,8 +132,31 @@ Databasen til `dynamisk` er mærket, når en udgave med `service/one-writer.js` 
 
 Mærket kommer først ved Dockers første sundhedstjek. Fra Docker 25 sker det ca. 5 sekunder efter starten, på ældre versioner først efter ca. 30 sekunder. **Versionen på serveren er ikke målt; regn med 30 sekunder.** Rør intet andet imens, for indtil da kan en ekstra `44c11656` stadig starte, hvis den gamle kører. Har den nye databasen alene, holder låsen alle andre ude, også før mærket. Spørger ingen på `/health`, sætter den selv mærket, når den har haft databasen i 3 minutter. Sundhedstjekket fra `service/Dockerfile` skal være slået til: uden det stopper Swarm den gamle, før mærket er der.
 
-**Dør denne udgave lige efter sit første `ok`, mens en gammel `44c11656` kører alene videre,** er databasen mærket, og den gamle kan ikke starte igen, hvis den stopper. Udrul denne gren igen med det samme. Kan det ikke lade sig gøre, så se, at denne udgave er helt væk, og at der kører præcis én gammel, og fjern mærket derfra:
-`docker exec <den gamle container> node -e "new (require('node:sqlite').DatabaseSync)('/data/qrtool.db').exec('PRAGMA user_version = 8')"`
+**Dør denne udgave, eller stopper et skift undervejs,** så følg listen herunder ([Når et skift bliver afbrudt](#når-et-skift-bliver-afbrudt)). "Den nye" er den udgave med låsen, der blev udrullet.
+
+### Når et skift bliver afbrudt
+
+Følg listen fra toppen, når den nye dør, når udrulningen går på pause, eller når du selv stopper undervejs. Gør det også, når alt ser ud til at virke.
+
+1. **Sæt `Order` til `stop-first` og `FailureAction` til `pause`, før du gør noget andet.** Gem, og læs begge felter igen. Skift ikke gren, ret ingen variabel, og tryk ikke på `Reload` først. Med `start-first` sætter den næste udrulning en container mere ved siden af den, der kører.
+2. **Se, hvor mange containere der kører, og hvilken udgave de har.**
+3. **Læs appens gren i Dokploy.** Den skal være en af dem i [Udgaver, der må udrulles](#udgaver-der-må-udrulles). `44c11656` og `drift/dynamisk-44c11656` må aldrig udrulles herfra, heller ikke for at ændre en variabel. Brug `rollback/dynamisk-44c11656-guard`, som er den samme kode med låsen.
+4. **Gør det, der passer:**
+
+| Hvad der kører | Hvad du gør |
+|---|---|
+| Kun den gamle, og `marked` står **ikke** i loggen fra den nye | Alt virker. Lad den køre, og find årsagen. Prøv skiftet igen efter vejledningen i den grens `DEPLOYMENT.md` |
+| Kun den gamle, og `marked` står i loggen fra den nye | Alt virker, men den gamle kan ikke starte igen. Udrul straks den nye eller `rollback/dynamisk-44c11656-guard`. Andre tegn er en rød linje i nattens job og `Database is at version 1008` fra `admin.js` |
+| Både den gamle og den nye | De trykte koder virker, men omkring halvdelen af alt andet får besked om at prøve igen. Udrul den nye igen |
+| To gamle | De kan skrive ved siden af hinanden. Vent et minut. Er der stadig to, så udrul `rollback/dynamisk-44c11656-guard`: den skriver først, når begge er væk |
+| Ingen, eller en, der bliver ved med at starte | Alt er nede, også de trykte koder. Vent højst to minutter på, at `/health` svarer `ok`. Udrul så `rollback/dynamisk-44c11656-guard` |
+| Kun den nye | Skiftet er sket |
+
+5. **Se til sidst, at præcis én container kører,** og at `Order` stadig er `stop-first`. Tjek `/health`, `/health/withdrawals`, en trykt kode og login.
+
+**Swarm vælger ikke den gamle for dig.** Alle images hedder `<app>:latest`, så stopper en container, starter Swarm det, der sidst blev bygget, altså den nye. Det gælder også med `rollback` (læst i kildekoden, ikke prøvet). Den gamle bliver kun ved, så længe dens container lever.
+
+**Fjern aldrig mærket i hånden for at få den gamle i gang.** Swarm starter den alligevel ikke igen, og uden mærket kan to gamle skrive samtidig.
 
 ### Køb i appen (RevenueCat)
 

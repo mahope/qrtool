@@ -631,6 +631,26 @@ test('one writer: no guide sends anybody to an edition that cannot start on a ma
     assert.deepEqual(unsafe(section, { inService: true }), []);
 });
 
+// A change that stopped half way leaves the app on `start-first`. The next deployment would then put a container beside the one that runs.
+test('one writer: after a change that stopped half way the guide first sets the order back, then counts, and only then deploys', () => {
+    const guide = fs.readFileSync(path.join(ROOT, 'DEPLOYMENT.md'), 'utf8');
+    const heading = '### Når et skift bliver afbrudt\n';
+    assert.equal(guide.split(heading).length, 2);
+    const section = guide.split(heading)[1].split('\n### ')[0];
+    const steps = section.split('\n').filter(line => /^\d\. /.test(line));
+    assert.match(steps[0], /^1\. \*\*Sæt `Order` til `stop-first` og `FailureAction` til `pause`, før du gør noget andet\.\*\*/);
+    assert.match(steps[1], /hvor mange containere der kører/);
+    assert.match(steps[2], /appens gren/);
+    // No deployment is asked for before the fourth step, and the order `start-first` is never the answer.
+    assert.doesNotMatch(section.slice(0, section.indexOf('\n4. ')), /(^|[.:] )Udrul /m);
+    assert.doesNotMatch(section, /til `start-first`/);
+    // Whoever reads about a new one that died, somewhere else in the guide, is sent to the list.
+    const outside = guide.replace(section, '').split('\n').filter(line => /(den nye|denne udgave) (døde|dør)|dør (den nye|denne udgave)|går det galt|er begge væk|glemte du/i.test(line));
+    for (const line of outside) assert.match(line, /\(#når-et-skift-bliver-afbrudt\)/);
+    // The mark is never taken off by hand.
+    for (const name of GUIDES) assert.doesNotMatch(fs.readFileSync(path.join(ROOT, name), 'utf8'), /exec\([^)]*user_version = /, name);
+});
+
 test('one writer: the test of the guides finds what was there before, and other ways to say it', () => {
     for (const text of ['Den har været i drift siden 22/12-2026 med Stripe i live-tilstand, og den udrulles manuelt fra `master`.', 'Skal koden også tilbage, så peg appens gren på `rollback/dynamisk-77099fd8`, og udrul.',
         'Er der ingen ny migration i udgaven, så udrul det forrige image.', 'Ellers peg appen på den sidste udgave, der virkede, og udrul den.', 'Udrul `44c11656` med `stop-first`.',
@@ -782,7 +802,7 @@ test('one writer: 44c11656 beside this edition, before, during and after the cha
 });
 
 // The new container dies while it starts: nothing has told the older one to stop, so that has to be able to start again.
-test('one writer: killed before it is healthy it leaves 44c11656 as it was, and the guide has the way out when it is killed right after', { timeout: 90_000 }, async t => {
+test('one writer: killed before it is healthy it leaves 44c11656 as it was, and killed right after it the next edition with the lock takes over', { timeout: 90_000 }, async t => {
     const dir = folder(t);
     const root = oldEdition(t, dir);
     if (!root) return;
@@ -808,12 +828,13 @@ test('one writer: killed before it is healthy it leaves 44c11656 as it was, and 
     next.child.kill('SIGKILL');
     await next.closed;
     assert.equal(versionNow(), 1008);
-    const [, back] = /`docker exec <den gamle container> (node -e [^`]*PRAGMA user_version = 8[^`]*)`/.exec(fs.readFileSync(path.join(ROOT, 'DEPLOYMENT.md'), 'utf8'));
-    const done = old.shell(back.replace('/data/', `${dir}/`));
-    assert.equal(done.status, 0, done.stderr);
-    assert.equal(versionNow(), 8);
+    // The older one goes on, and cannot start again. What the guide says then: deploy an edition with the lock.
+    assert.equal(old.shell('node service/admin.js compact').status, 1);
     await old.stop();
-    await (await run(t, dir, root, 'gammel3')).healthy();
+    const refused = await run(t, dir, root, 'gammel3');
+    assert.equal((await refused.closed)[0], 1);
+    assert.match(refused.log, /at version 1008/);
+    await (await run(t, dir, ROOT, 'ny4')).healthy();
 });
 
 // stop-first with rollback, as Dokploy is set: the older one is gone, and the new one dies before Swarm has seen it well.
