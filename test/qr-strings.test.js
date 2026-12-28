@@ -76,7 +76,7 @@ test('MobilePay: a private number gives no code, because it would not work', () 
 });
 
 test('payment: an amount that cannot be paid gives no code', () => {
-    for (const amount of ['0', '-5', '0.001', '99.999', '1e3', '.5']) {
+    for (const amount of ['0', '0,00', '-5', '0.001', '99.999', '1e3', '.5', '99,', '1.000', '1,000', '1.000,50', '1 000', '1234567', 'abc']) {
         assert.equal(mobilepay('12345', amount), null, `MobilePay ${amount}`);
         const { field, qrData } = setup('payment');
         field('paymentType').value = 'paypal';
@@ -85,6 +85,17 @@ test('payment: an amount that cannot be paid gives no code', () => {
         assert.equal(qrData(), null, `PayPal ${amount}`);
         field('paypalAmount').value = '99.50';
         assert.equal(qrData(), 'https://paypal.me/butik/99.50');
+    }
+});
+
+test('payment: a comma means the same as a point, and zeros in front go', () => {
+    for (const [typed, amount] of [['99,50', '99.50'], ['99.50', '99.50'], ['0,5', '0.5'], ['0050', '50'], ['10', '10'], ['999999,99', '999999.99']]) {
+        assert.equal(mobilepay('12345', typed), `${MOBILEPAY}phone=12345&amount=${amount}`, typed);
+        const { field, qrData } = setup('payment');
+        field('paymentType').value = 'paypal';
+        field('paypalUsername').value = 'butik';
+        field('paypalAmount').value = typed;
+        assert.equal(qrData(), `https://paypal.me/butik/${amount}`, typed);
     }
 });
 
