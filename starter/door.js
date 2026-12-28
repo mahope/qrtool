@@ -345,7 +345,7 @@ process.on('message', ({ edition, open, give, why, wait, shut, finish }) => {
         setTimeout(end, shut ? HOLD_MS + FINISH_MS : FINISH_MS);
         inside.close();
         if (shut) {
-            // Customers are still sent here. One whose connection was taken a moment ago is not cut off, as Node does it.
+            // Customers are still sent here. Node cuts off every connection that is between two requests at once. The next one may be on its way.
             net.Server.prototype.close.call(server);
             under += 1;
             setTimeout(() => { server.closeIdleConnections(); finished(); }, LINGER_MS);

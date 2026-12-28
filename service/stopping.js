@@ -42,8 +42,8 @@ function createStopping(server, { log }) {
     });
 
     // end is called once, when all is answered or the time is up. What is cut off then gets no answer, rather than a wrong one.
-    // gently: customers are still sent here, and the door takes those that come from now on. One whose connection was taken a moment ago is
-    // not cut off, as Node does it: what it asks for is on its way.
+    // gently: customers are still sent here, and the door takes those that come from now on. Node cuts off every
+    // connection that is between two requests at once. The next one may be on its way, so here they get a moment.
     function stop(end, { gently = false } = {}) {
         stopping = true;
         lingers = gently;

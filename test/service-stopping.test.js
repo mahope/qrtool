@@ -225,7 +225,7 @@ test('stopping: when the service is killed, the rehearsal ends by itself', { ski
     assert.deepEqual(one.rehearsals(), []);
 });
 
-test('stopping: when another container takes over, a connection that was taken a moment before is answered, and nothing holds it up', async () => {
+test('stopping: when another container takes over, what comes a moment later on an open connection is answered, and nothing holds it up', async () => {
     let stopping = null;
     const server = http.createServer((req, res) => { stopping.track(req, res); res.end('yes'); });
     stopping = createStopping(server, { log: () => {} });
@@ -238,11 +238,14 @@ test('stopping: when another container takes over, a connection that was taken a
     };
     const asks = await connect();
     const silent = await connect();
+    const ASK = 'GET / HTTP/1.1\r\nHost: x\r\n\r\n';
+    asks.write(ASK);
+    await once(asks, 'data');
     let text = '';
     asks.on('data', data => { text += data; });
     const began = performance.now();
     const over = new Promise(resolve => { stopping.stop(resolve, { gently: true }); });
-    setTimeout(() => asks.write('GET / HTTP/1.1\r\nHost: x\r\n\r\n'), 50);
+    setTimeout(() => asks.write(ASK), 50);
     await Promise.all([over, once(asks, 'close')]);
     assert.match(text, /yes/);
     assert.ok(performance.now() - began < 3000);
