@@ -7,9 +7,6 @@ const http = require('node:http');
 const { DatabaseSync } = require('node:sqlite');
 
 const log = message => console.error(`${new Date().toISOString()} codes only: ${message}`);
-// Whatever goes wrong with one request, the next one is answered. What it said is not logged: it can hold what somebody sent.
-process.on('uncaughtException', error => log(`went on after ${error.code || error.name}`));
-process.once('disconnect', () => process.exit(1));
 
 let read = null; // { code, retired }
 let lock = null;
@@ -46,7 +43,8 @@ const SAFE = {
     'Content-Security-Policy': "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 };
 
-function answer(req, res) {
+// read: { code, retired }, each with get(slug). Also used by door.js, which has them from the edition that has just left.
+function answer(req, res, read) {
     const send = (status, text, headers) => res.writeHead(status, { ...SAFE, ...headers }).end(req.method === 'HEAD' ? '' : text);
     const plain = (status, text) => send(status, text, { 'Content-Type': 'text/plain' });
     const say = (status, text, headers = {}) => send(status, page(text), { 'Content-Type': 'text/html; charset=utf-8', ...headers });
@@ -76,15 +74,23 @@ function answer(req, res) {
     return send(302, '', { Location: code.target });
 }
 
-const server = http.createServer((req, res) => {
-    try {
-        answer(req, res);
-    } catch (error) {
-        log(`went on after ${error.code || error.name}`);
-        if (!res.headersSent) res.writeHead(503);
-        res.end();
-    }
-});
-process.once('SIGTERM', () => { server.close(() => process.exit(0)); server.closeIdleConnections(); setTimeout(() => process.exit(0), 1000); });
-open();
-server.listen(process.env.LISTEN_FD ? { fd: Number(process.env.LISTEN_FD) } : Number(process.env.PORT), () => log(`listening on ${process.env.PORT}`));
+module.exports = { answerFrom: read => (req, res) => answer(req, res, read) };
+
+function main() {
+    // Whatever goes wrong with one request, the next one is answered. What it said is not logged: it can hold what somebody sent.
+    process.on('uncaughtException', error => log(`went on after ${error.code || error.name}`));
+    process.once('disconnect', () => process.exit(1));
+    const server = http.createServer((req, res) => {
+        try {
+            answer(req, res, read);
+        } catch (error) {
+            log(`went on after ${error.code || error.name}`);
+            if (!res.headersSent) res.writeHead(503);
+            res.end();
+        }
+    });
+    process.once('SIGTERM', () => { server.close(() => process.exit(0)); server.closeIdleConnections(); setTimeout(() => process.exit(0), 1000); });
+    open();
+    server.listen(process.env.LISTEN_FD ? { fd: Number(process.env.LISTEN_FD) } : Number(process.env.PORT), () => log(`listening on ${process.env.PORT}`));
+}
+if (require.main === module) main();

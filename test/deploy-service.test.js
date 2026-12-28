@@ -93,7 +93,7 @@ test('deploy: the first change is one request, and the order is back as soon as 
     const ended = await one.run('first', '--go');
     assert.equal(ended.code, 0, ended.said);
     one.check('first', ended);
-    assert.deepEqual(one.builds, [{ order: 'start-first', branch: 'release/dynamisk-step1-starter', dockerfile: 'service/Dockerfile.guarded', envFile: false }]);
+    assert.deepEqual(one.builds, [{ order: 'start-first', branch: 'release/dynamisk-step1-no-gap', dockerfile: 'service/Dockerfile.guarded', envFile: false }]);
     assert.deepEqual(names(one).slice(0, 5), ['one', 'all', 'update', 'one', 'deploy']);
     assert.equal(one.app.createEnvFile, false);
     assert.equal(one.app.updateConfigSwarm.FailureAction, 'rollback');
@@ -109,6 +109,22 @@ test('deploy: a later one never has start-first, and turns createEnvFile off too
     const never = await dokploy(t);
     assert.match((await never.run('later', '--go')).said, /use first/);
     assert.deepEqual(names(never), ['one', 'all']);
+});
+
+test('deploy: a new one is only started beside one that can hand over to it, and the order is put back', async t => {
+    const with_ = giteaBranch => ({ change: { dockerfile: 'service/Dockerfile.guarded', giteaBranch } });
+    const one = await dokploy(t, with_('release/dynamisk-step1-no-gap'));
+    const ended = await one.run('beside', '--go');
+    assert.equal(ended.code, 0, ended.said);
+    one.check('beside', ended);
+    assert.deepEqual(one.builds.map(({ order }) => order), ['start-first']);
+    for (const [branch, ...to] of [['release/dynamisk-step1-starter'], ['drift/dynamisk-44c11656'], ['release/dynamisk-step1-no-gap', 'release/dynamisk-step1-starter']]) {
+        const cannot = await dokploy(t, with_(branch));
+        const refused = await cannot.run('beside', ...to, '--go');
+        assert.equal(refused.code, 1);
+        assert.match(refused.said, /cannot hand over: use later/);
+        assert.deepEqual(names(cannot), ['one', 'all']);
+    }
 });
 
 test('deploy: without --go, and when something is in the way, nothing is written', async t => {
@@ -131,14 +147,14 @@ test('deploy: without --go, and when something is in the way, nothing is written
 });
 
 // The requirement: createEnvFile is off and read again before any build, on the way out and on the way back.
-for (const command of ['first', 'later']) for (const [name, options, code] of [
+for (const command of ['first', 'beside', 'later']) for (const [name, options, code] of [
     ['is still on', { show: one => ({ ...one, createEnvFile: true }) }, 3],
     ['is missing from the answer', { show: ({ createEnvFile, ...one }, nth) => (nth > 1 ? one : { ...one, createEnvFile }) }, 3],
     ['is missing from the first answer too', { show: ({ createEnvFile, ...one }) => one }, 1],
     ['cannot be read', { on: (what, nth) => (what === 'application.one' && nth > 1 ? { status: 500 } : {}) }, 3],
     ['could not be read once', { on: (what, nth) => (what === 'application.one' && nth === 4 ? { status: 500 } : {}) }, 1]
 ]) test(`deploy: ${command} does not build when createEnvFile ${name}`, async t => {
-    const one = await dokploy(t, { change: { dockerfile: 'service/Dockerfile.guarded' }, ...options });
+    const one = await dokploy(t, { change: { dockerfile: 'service/Dockerfile.guarded', giteaBranch: 'release/dynamisk-step1-no-gap' }, ...options });
     const ended = await one.run(command, '--go');
     assert.equal(ended.code, code, ended.said);
     assert.ok(!names(one).includes('deploy'), ended.said);
@@ -198,8 +214,8 @@ test('deploy: the first change can be made again after one that was cut off, and
     const one = await dokploy(t, { change: { dockerfile: 'service/Dockerfile.guarded', env: 'PORT="3000"\nDATABASE_PATH=/data/qrtool.db', dockerContextPath: './', restartPolicySwarm: { Condition: 'any' } } });
     const ended = await one.run('first', '--go');
     assert.equal(ended.code, 0, ended.said);
-    assert.match(ended.said, /already set.*use later/);
-    assert.doesNotMatch((await (await dokploy(t)).run('first')).said, /use later/);
+    assert.match(ended.said, /already set.*use beside or later/);
+    assert.doesNotMatch((await (await dokploy(t)).run('first')).said, /already set/);
 });
 
 test('deploy: when the order cannot be put back it says so, and repair does it later', async t => {

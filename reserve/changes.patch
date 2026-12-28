@@ -518,44 +518,132 @@ index 3da93d6..4c75b97 100644
  
 -module.exports = { MIGRATIONS, compact, emptyLog, isMarked, openDatabase, setVersion, transaction, versionOf, withoutSync };
 +module.exports = { MIGRATIONS, RUNS_ON, compact, emptyLog, isMarked, openDatabase, setVersion, transaction, versionOf, withoutSync };
+diff --git b/service/leaving.js b/service/leaving.js
+new file mode 100644
+index 0000000..95ad9da
+--- /dev/null
++++ b/service/leaving.js
+@@ -0,0 +1,28 @@
++'use strict';
++
++// Another container takes over, and the door of this one (starter/door.js) holds the customers meanwhile. It cannot read the database, so
++// it is told where the printed codes go. Whatever goes wrong here, the service still ends.
++const net = require('node:net');
++
++const GIVE_UP_MS = 1000;
++
++function tellCodes(db, door, log) {
++    return new Promise(resolve => {
++        const limit = setTimeout(resolve, GIVE_UP_MS);
++        const done = error => {
++            if (error) log(`the door has not been told the codes: ${error.code || error.name}`);
++            clearTimeout(limit);
++            resolve();
++        };
++        try {
++            const codes = db.prepare('SELECT slug, target, state FROM codes').all().map(({ slug, target, state }) => [slug, target, state]);
++            const retired = db.prepare('SELECT slug, blocked FROM retired_slugs').all().map(({ slug, blocked }) => [slug, blocked]);
++            // It answers when it has them.
++            net.connect(door).on('error', done).on('close', () => done()).on('data', () => {}).end(`${JSON.stringify({ v: 1, ask: 'codes', codes, retired })}\n`);
++        } catch (error) {
++            done(error);
++        }
++    });
++}
++
++module.exports = { tellCodes };
 diff --git a/service/server.js b/service/server.js
-index e1f0a02..76f112a 100644
+index e1f0a02..9d75813 100644
 --- a/service/server.js
 +++ b/service/server.js
-@@ -7,6 +7,7 @@ const { createApp } = require('./app');
+@@ -1,15 +1,18 @@
+ 'use strict';
+ 
+ const http = require('node:http');
++const net = require('node:net');
+ 
+ const { serve } = require('./admin');
+ const { createApp } = require('./app');
  const { createApple } = require('./apple');
  const { countDoubles, createBilling } = require('./billing');
  const { loadConfig } = require('./config');
+-const { openDatabase, versionOf } = require('./db');
 +const { claimDatabase } = require('./database-files');
- const { openDatabase, versionOf } = require('./db');
++const { RUNS_ON, openDatabase, versionOf } = require('./db');
  const { createGoogle } = require('./google');
  const { createIdentities } = require('./identities');
-@@ -28,10 +29,15 @@ const log = message => console.error(`${new Date().toISOString()} ${message}`);
++const { tellCodes } = require('./leaving');
+ const { createLinks } = require('./links');
+ const { createMailer } = require('./mailer');
+ const { createWriter, lockOut } = require('./one-writer');
+@@ -28,11 +31,25 @@ const log = message => console.error(`${new Date().toISOString()} ${message}`);
  // stopped. See one-writer.js.
  let app = null;
  let stop = () => process.exit(0);
 -const server = http.createServer((req, res) => (app ? app.handle(req, res) : res.writeHead(503, { 'Content-Type': 'text/plain', 'Retry-After': '5' }).end('starting')));
-+// While another container has the database only the starter hears yes: this process is alive, but Docker is not to send anybody.
-+const wait = (req, res) => res.writeHead(req.headers['x-starter'] ? 200 : 503, { 'Content-Type': 'text/plain', 'Retry-After': '5' }).end('starting');
++let leave = () => stop();
++// While another container has the database the starter hears that this process is alive, and Docker that it is not to send anybody.
++const wait = (req, res) => res.writeHead(req.headers['x-starter'] ? 202 : 503, { 'Content-Type': 'text/plain', 'Retry-After': '5' }).end('starting');
 +// The starter keeps the port open while one edition takes over from another. When it ends, so does everything it runs.
-+if (process.env.LISTEN_FD) process.once('disconnect', () => process.exit(1));
++if (process.env.LISTEN_FD) {
++    process.once('disconnect', () => process.exit(1));
++    process.on('message', what => { if (what?.leave) leave(what.leave); });
++}
++const tellStarter = what => { if (process.connected) process.send(what); };
 +const server = http.createServer((req, res) => (app ? app.handle(req, res) : wait(req, res)));
++const unused = new Set(); // connections that have not asked for anything yet
++server.on('connection', socket => { unused.add(socket); socket.once('close', () => unused.delete(socket)); });
++server.prependListener('request', req => unused.delete(req.socket));
  for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => stop());
  
  function start(lock) {
 +    const claim = claimDatabase(config.databasePath, { log }); // a restore that was cut off is finished first
      const db = openDatabase(config.databasePath);
++    tellStarter({ version: versionOf(db) });
      log(`database: version ${versionOf(db)}, this is 44c11656 with one-writer.js`);
      const writer = createWriter({ db, log, onTake });
-@@ -89,6 +95,7 @@ function start(lock) {
-         server.close(() => {
+     const send = withoutReviewMail(createMailer({ smtpUrl: config.mail.smtpUrl, dir: config.mail.dir, from: config.mail.from }), config.review);
+@@ -82,18 +99,34 @@ function start(lock) {
+ 
+     const timer = setInterval(maintain, MAINTENANCE_MS);
+     const admin = serve({ db, config, writer, log });
+-    stop = () => {
++    // door: another container takes over, so nobody is refused: what has begun can write until the end.
++    const finish = door => {
+         clearInterval(timer);
+-        writer.stop();
++        if (door) tellCodes(db, door, log);
++        else writer.stop();
+         admin.close();
+-        server.close(() => {
++        const ended = async () => {
++            if (door) writer.stop();
              writer.end();
++            if (door) await tellCodes(db, door, log); // with what was changed meanwhile
              db.close();
 +            claim?.close();
              lock.close();
              process.exit(0);
-         });
-@@ -101,7 +108,7 @@ function start(lock) {
+-        });
+-        server.closeIdleConnections();
++        };
++        if (door) {
++            // Node cuts off every connection that is between two requests at once. The next one may be on its way.
++            net.Server.prototype.close.call(server, ended);
++            setInterval(() => server.closeIdleConnections(), 100);
++            // Node does not count one that has never asked as idle, and would wait for it.
++            setTimeout(() => { for (const socket of unused) socket.destroy(); }, 500);
++        } else {
++            server.close(ended);
++            server.closeIdleConnections();
++        }
+     };
++    stop = () => finish();
++    leave = finish;
+     writer.start();
+     listen(`Stripe ${config.stripe.live ? 'live' : 'test'} mode, purchases in the app ${store ? `on${config.revenuecat.sandbox ? ' with sandbox' : ''}` : 'off'}`);
+ }
+@@ -101,16 +134,17 @@ function start(lock) {
  function listen(about) {
      const said = () => log(`listening on ${config.port}, ${about}`);
      if (server.listening) said();
@@ -563,4 +651,15 @@ index e1f0a02..76f112a 100644
 +    else server.listen(process.env.LISTEN_FD ? { fd: Number(process.env.LISTEN_FD) } : config.port, said);
  }
  
- const LOOK_MS = 250;
+-const LOOK_MS = 250;
++const LOOK_MS = 50; // the customers of the one before this wait meanwhile
+ function begin() {
+     const lock = lockOut(config.databasePath);
+     if (lock) return start(lock);
+     if (!server.listening) {
+         log('database: another process of this edition has it, so this one is not healthy until that has gone');
+         listen('waiting for the database');
++        tellStarter({ runsOn: RUNS_ON });
+     }
+     setTimeout(begin, LOOK_MS);
+ }

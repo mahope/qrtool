@@ -22,6 +22,11 @@ module.exports = {
     SEEN_MS: 36 * S, // answering for so long means that Docker has asked and been told ok
     LIVED_MS: 10 * MIN, // one that ran for so long was well
     DAY_MS: 24 * 60 * MIN,
+    // Giving the database to another container: how long that one has from the promise until it answers, which is what the edition here may use
+    // to end, and then its start. After one that did not take it, nobody is asked to wait again for this long.
+    GIVEN_MS: 19 * S,
+    TOLD_MS: 2 * S, // for the edition that is to end to say where the codes go. It does that first, so one that does not is hanging
+    REFUSE_MS: [MIN, 5 * MIN, 15 * MIN, 60 * MIN],
     STOP_MS: 9 * S, // Docker kills everything after 10
     PAUSE_MS: S // the printed codes are open for 5 of these before the editions are tried again, and for longer when that fails
 };

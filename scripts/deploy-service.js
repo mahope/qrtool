@@ -6,10 +6,11 @@
 //
 //   node scripts/deploy-service.js check    reads, and says what is in the way of the first change
 //   node scripts/deploy-service.js first    the change from the edition without the starter: the old one goes on until the new one is healthy
-//   node scripts/deploy-service.js later    every deployment after that, forwards and back
+//   node scripts/deploy-service.js beside   every deployment after that, forwards and back: the new one takes over from the old one, without a gap
+//   node scripts/deploy-service.js later    the same, but the old one is stopped first: when beside refuses or fails, or the old one is not well
 //   node scripts/deploy-service.js repair   puts the order back after a change that was cut off. Builds nothing
 //
-// first and later only read unless --go is there too. DOKPLOY_URL, DOKPLOY_API_KEY and DOKPLOY_APP (the id) come from the environment.
+// first, beside and later only read unless --go is there too. DOKPLOY_URL, DOKPLOY_API_KEY and DOKPLOY_APP (the id) come from the environment.
 //
 // It ends with 0 when it is done, 1 when it refused or the deployment failed and the order is as it should be, 2 when it was asked wrongly,
 // and 3 when the order or createEnvFile may be wrong: then nobody may touch anything in Dokploy before that is mended.
@@ -17,7 +18,9 @@
 // Two things hold in every way out, also when a request fails, takes too long, or the process is told to stop:
 //   - Order is stop-first again, and has been read. With start-first and the old image one press on Reload gives two writers
 //   - createEnvFile is off and is never turned on. While it is on, Dokploy writes every secret in a file beside the code before it builds
-const BRANCHES = ['release/dynamisk-step1-starter'];
+const BRANCHES = ['release/dynamisk-step1-no-gap', 'release/dynamisk-step1-starter'];
+// These have the door (starter/door.js), without which a container cannot give the database to another one.
+const WITH_DOOR = ['release/dynamisk-step1-no-gap'];
 const DOCKERFILE = 'service/Dockerfile.guarded';
 const BRANCH_FIELD = { git: 'customGitBranch', gitea: 'giteaBranch', github: 'branch', gitlab: 'gitlabBranch' };
 const orderOf = Order => ({ Parallelism: 1, Order, FailureAction: 'rollback', Monitor: 30_000_000_000, MaxFailureRatio: 0 });
@@ -133,15 +136,17 @@ async function putBack(dokploy, unknown) {
     return false;
 }
 
-async function deploy(dokploy, { first, branch, go, now }) {
+async function deploy(dokploy, { first, beside, branch, go, now }) {
     let app = await dokploy.app();
     const before = await dokploy.deployments();
     const found = obstacles(app, before, now);
     const field = BRANCH_FIELD[app.sourceType];
     say(`now: branch ${app[field]}, ${app.dockerfile}, Order ${app.updateConfigSwarm?.Order}, FailureAction ${app.updateConfigSwarm?.FailureAction}, createEnvFile ${app.createEnvFile}`);
     if (go && !first && app.dockerfile !== DOCKERFILE) found.push('this app has never been changed to the edition with the starter: use first');
+    // It would do no harm, but the new one would wait in vain, and the deployment fail.
+    if (beside) for (const [which, one] of [['the one that runs', app[field]], ['the new one', branch]]) if (!WITH_DOOR.includes(one)) found.push(`${which} is from ${one}, which cannot hand over: use later`);
     // Not refused: a first change that was cut off has set the field too, and then this is what mends it.
-    if (first && app.dockerfile === DOCKERFILE) say(`NOTE: ${DOCKERFILE} is already set. If the edition with the starter runs, use later: with first the new container never gets the database, and the deployment fails`);
+    if (first && app.dockerfile === DOCKERFILE) say(`NOTE: ${DOCKERFILE} is already set. If the edition with the starter runs, use beside or later: first does not look whether the one that runs can hand over, and if it cannot the deployment fails`);
     if (found.length) throw new Refused(`nothing is changed:\n  - ${found.join('\n  - ')}`);
     if (!go) return say('nothing is in the way, and nothing is changed. Add --go to do it');
     goOn();
@@ -149,7 +154,7 @@ async function deploy(dokploy, { first, branch, go, now }) {
     // All of it in one request, so that no build can come between two of them.
     const wanted = {
         [field]: branch, dockerfile: DOCKERFILE, createEnvFile: false,
-        updateConfigSwarm: orderOf(first ? 'start-first' : 'stop-first'), rollbackConfigSwarm: WAY_BACK
+        updateConfigSwarm: orderOf(first || beside ? 'start-first' : 'stop-first'), rollbackConfigSwarm: WAY_BACK
     };
     let unknown = false; // a write that may still be carried out
     const write = async what => { try { return await what(); } catch (error) { unknown ||= Boolean(error.unknown); throw error; } };
@@ -208,8 +213,8 @@ async function deploy(dokploy, { first, branch, go, now }) {
 async function main([command, ...options]) {
     const { DOKPLOY_URL: url, DOKPLOY_API_KEY: key, DOKPLOY_APP: id, DEPLOY_NOW: at } = process.env;
     const branch = options.find(one => one !== '--go') ?? BRANCHES[0];
-    if (!['check', 'first', 'later', 'repair'].includes(command) || options.filter(one => one !== '--go').length > 1) {
-        console.error('Use: deploy-service.js check | first [branch] [--go] | later [branch] [--go] | repair');
+    if (!['check', 'first', 'beside', 'later', 'repair'].includes(command) || options.filter(one => one !== '--go').length > 1) {
+        console.error('Use: deploy-service.js check | first [branch] [--go] | beside [branch] [--go] | later [branch] [--go] | repair');
         return 2;
     }
     if (!url || !key || !id) return console.error('DOKPLOY_URL, DOKPLOY_API_KEY and DOKPLOY_APP must be set'), 2;
@@ -222,7 +227,7 @@ async function main([command, ...options]) {
         return 3;
     }
     try {
-        return await deploy(dokploy, { first: command !== 'later', branch, go: command !== 'check' && options.includes('--go'), now: at ? new Date(at) : new Date() }) ?? 0;
+        return await deploy(dokploy, { first: ['first', 'check'].includes(command), beside: command === 'beside', branch, go: command !== 'check' && options.includes('--go'), now: at ? new Date(at) : new Date() }) ?? 0;
     } catch (error) {
         console.error(`${error instanceof Refused ? 'REFUSED' : 'FAILED'}: ${error.message}`);
         return 1;

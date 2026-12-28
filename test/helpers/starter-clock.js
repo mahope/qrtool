@@ -40,6 +40,7 @@ async function simulate(world, seconds, { seed = 1, dir = STARTER, change = {} }
     function spawn(cmd, args) {
         const child = new EventEmitter();
         const what = args.join(' ');
+        if (/door\.js/.test(what)) return child; // it only matters when there is another container
         if (/ chosen /.test(what) && chosen && unsure-- > 0) { setT(() => child.emit('exit', null, 'SIGKILL'), 5000); return child; }
         if (/probe\.js/.test(what)) { setT(() => child.emit('exit', / chosen /.test(what) && !chosen?.wanted ? 3 : 0), 60); return child; }
         const who = /codes-only/.test(what) ? 'codes' : /reserve/.test(what) ? 'back' : 'new';
@@ -96,7 +97,7 @@ async function simulate(world, seconds, { seed = 1, dir = STARTER, change = {} }
         const changed = change[name] ? change[name](source) : source;
         if (change[name] && changed === source) throw new Error(`the fault was not put in ${name}`);
         const module = { exports: {} };
-        const need = asked => (asked === './turns' ? load('turns.js') : own[asked] || (asked.startsWith('./') ? require(path.join(dir, asked)) : require(asked)));
+        const need = asked => (['./turns', './doorkeeper'].includes(asked) ? load(`${asked.slice(2)}.js`) : own[asked] || (asked.startsWith('./') ? require(path.join(dir, asked)) : require(asked)));
         vm.runInContext(`(function (require, module, exports, __dirname) {${changed}\n})`, context, { filename: file })(need, module, module.exports, '/app/starter');
         return module.exports;
     }
