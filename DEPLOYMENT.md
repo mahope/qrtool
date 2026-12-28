@@ -156,7 +156,7 @@ Følg listen fra toppen, når den nye dør, når udrulningen går på pause, ell
 
 **Swarm vælger ikke den gamle for dig.** Alle images hedder `<app>:latest`, så stopper en container, starter Swarm det, der sidst blev bygget, altså den nye. Det gælder også med `rollback` (læst i kildekoden, ikke prøvet). Den gamle bliver kun ved, så længe dens container lever.
 
-**Fjern aldrig mærket i hånden for at få den gamle i gang.** Swarm starter den alligevel ikke igen, og uden mærket kan to gamle skrive samtidig.
+**Fjern aldrig mærket i hånden for at få den gamle i gang.** Swarm starter den alligevel ikke igen, og uden mærket kan to gamle skrive samtidig. Den eneste undtagelse er `node service/admin.js allow-older`, og kun efter tjekkene i den nyes `DEPLOYMENT.md`.
 
 ### Køb i appen (RevenueCat)
 

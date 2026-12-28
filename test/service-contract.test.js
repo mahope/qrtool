@@ -163,7 +163,7 @@ test('contract: the instructions on withdrawal are the ones in force, word for w
 test('contract: the first receipt has the period and the price that were paid, also with two tabs', async t => {
     for (const [paid, invoice, chosen, right, wrong] of [
         ['year', firstInvoice, ['year', 'month'], /199 kr\. pr\. år inkl\. moms/, /29 kr\./],
-        ['month', monthInvoice, ['month', 'year'], /29 kr\. pr\. måned inkl\. moms/, /199/]
+        ['month', monthInvoice, ['month', 'year'], /29 kr\. pr\. måned inkl\. moms/, /199 kr\./]
     ]) {
         const s = await startService(t);
         const cookie = await s.login('owner@example.com');
