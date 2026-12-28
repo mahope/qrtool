@@ -264,9 +264,10 @@ ${indent([
 </div>`,
             `<div id="mobilepayFields" class="fields" hidden>
 ${indent([
-        field('mobilepayPhone', x('Telefonnummer', 'Phone number'), `type="tel" placeholder="${phone}" inputmode="tel" enterkeyhint="next"`, { half: true, error: true }),
+        field('mobilepayPhone', x('Virksomhedens MobilePay-nummer', 'MobilePay number of the business'), 'type="tel" placeholder="12345" inputmode="tel" enterkeyhint="next"', { half: true, error: true }),
         field('mobilepayAmount', x('Beløb', 'Amount') + optional, 'type="number" placeholder="100" step="0.01" min="0"', { half: true }),
-        field('mobilepayComment', x('Kommentar', 'Comment') + optional, `type="text" placeholder="${x('Kaffe og kage', 'Coffee and cake')}" enterkeyhint="done"`)
+        field('mobilepayComment', x('Kommentar', 'Comment') + optional, `type="text" placeholder="${x('Kaffe og kage', 'Coffee and cake')}" maxlength="25" enterkeyhint="done"`),
+        `<p class="field-hint">${x('Til virksomheder og foreninger med et MobilePay-nummer på 5 eller 6 cifre. Koden skal scannes med telefonens kamera, ikke i MobilePay-appen. Prøv den, før du trykker den. Er du privat, så brug din egen QR-kode i MobilePay-appen.', 'For businesses and associations with a MobilePay number of 5 or 6 digits. The code has to be scanned with the phone’s camera, not in the MobilePay app. Try it before you print it. For private payments, use your own QR code in the MobilePay app.')}</p>`
     ].join('\n'), 4)}
 </div>`
         ];

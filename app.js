@@ -74,7 +74,8 @@ const T = {
         'err.lngRange': 'Længdegrad skal være mellem -180 og 180.',
         'err.usernameRequired': 'Skriv et brugernavn.',
         'err.paypalRequired': 'Skriv dit brugernavn på PayPal.me.',
-        'err.mobilepayRequired': 'Skriv et telefonnummer.',
+        'err.mobilepayRequired': 'Skriv virksomhedens MobilePay-nummer.',
+        'err.mobilepayInvalid': 'Skriv et MobilePay-nummer på 5 eller 6 cifre. Private mobilnumre virker ikke her.',
         'err.appRequired': 'Skriv et app-ID eller et link.',
         'err.appInvalid': 'Skriv et app-ID (fx id123456789) eller et link, der starter med https://',
         'err.phoneRequired': 'Skriv et telefonnummer.',
@@ -267,7 +268,8 @@ const T = {
         'err.lngRange': 'Longitude must be between -180 and 180.',
         'err.usernameRequired': 'Enter a username.',
         'err.paypalRequired': 'Enter your PayPal.me username.',
-        'err.mobilepayRequired': 'Enter a phone number.',
+        'err.mobilepayRequired': 'Enter the MobilePay number of the business.',
+        'err.mobilepayInvalid': 'Enter a MobilePay number of 5 or 6 digits. Private mobile numbers do not work here.',
         'err.appRequired': 'Enter an app ID or a link.',
         'err.appInvalid': 'Enter an app ID (e.g. id123456789) or a link starting with https://',
         'err.phoneRequired': 'Enter a phone number.',
@@ -934,6 +936,10 @@ function fieldValue(id) {
     return field ? field.value.trim() : '';
 }
 
+// MobilePay's own payment link only takes the number of a business or an association. Private numbers have eight digits.
+const MOBILEPAY_NUMBER = /^\d{5,6}$/;
+const mobilePayNumber = () => fieldValue('mobilepayPhone').replace(/\s/g, '');
+
 // Get QR data based on current tab
 function getQRData() {
     switch (currentTab) {
@@ -1036,14 +1042,14 @@ function getQRData() {
                 if (amount && parseFloat(amount) > 0) url += `/${amount}`;
                 return url;
             } else {
-                const phone = document.getElementById('mobilepayPhone').value.trim();
-                if (!phone) return null;
+                const number = mobilePayNumber();
+                if (!MOBILEPAY_NUMBER.test(number)) return null;
                 const amount = document.getElementById('mobilepayAmount').value.trim();
                 const comment = document.getElementById('mobilepayComment').value.trim();
-                let params = `phone=${encodeURIComponent(phone)}`;
+                let params = `phone=${number}`;
                 if (amount && parseFloat(amount) > 0) params += `&amount=${amount}`;
-                if (comment) params += `&comment=${encodeURIComponent(comment)}`;
-                return `mobilepay://send?${params}`;
+                if (comment) params += `&comment=${encodeURIComponent(comment)}&lock=1`; // the customer cannot change the comment
+                return `https://mobilepay.dk/erhverv/betalingslink/betalingslink-svar?${params}`;
             }
 
         case 'social':
@@ -1180,7 +1186,7 @@ function formProblems() {
         }
         case 'payment':
             if (fieldValue('paymentType') === 'paypal') need('paypalUsername', 'err.paypalRequired');
-            else need('mobilepayPhone', 'err.mobilepayRequired');
+            else if (need('mobilepayPhone', 'err.mobilepayRequired') && !MOBILEPAY_NUMBER.test(mobilePayNumber())) invalid('mobilepayPhone', 'err.mobilepayInvalid');
             break;
         case 'app': {
             const app = need('appId', 'err.appRequired');

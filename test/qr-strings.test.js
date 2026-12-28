@@ -53,6 +53,28 @@ test('WiFi: returns null without an SSID', () => {
     assert.equal(qrData(), null);
 });
 
+// ---------------------------------------------------------------- MobilePay
+
+const MOBILEPAY = 'https://mobilepay.dk/erhverv/betalingslink/betalingslink-svar?';
+
+function mobilepay(number, amount = '', comment = '') {
+    const { field, qrData } = setup('payment');
+    field('paymentType').value = 'mobilepay';
+    field('mobilepayPhone').value = number;
+    field('mobilepayAmount').value = amount;
+    field('mobilepayComment').value = comment;
+    return qrData();
+}
+
+test('MobilePay: the code is MobilePay\'s own payment link for businesses', () => {
+    assert.equal(mobilepay('12345'), `${MOBILEPAY}phone=12345`);
+    assert.equal(mobilepay(' 123 456 ', '99.5', 'Kaffe & kage'), `${MOBILEPAY}phone=123456&amount=99.5&comment=Kaffe%20%26%20kage&lock=1`);
+});
+
+test('MobilePay: a private number gives no code, because it would not work', () => {
+    for (const number of ['', '1234', '12345678', '+45 12 34 56 78', '1234567', '12a45']) assert.equal(mobilepay(number), null, number);
+});
+
 // ---------------------------------------------------------------- vCard
 
 test('vCard: builds a 3.0 card from every filled field', () => {

@@ -373,8 +373,8 @@
                         </div>
                         <div id="mobilepayFields" class="fields" hidden>
                             <div class="form-group half">
-                                <label for="mobilepayPhone">Phone number</label>
-                                <input id="mobilepayPhone" type="tel" placeholder="+1 555 123 4567" inputmode="tel" enterkeyhint="next">
+                                <label for="mobilepayPhone">MobilePay number of the business</label>
+                                <input id="mobilepayPhone" type="tel" placeholder="12345" inputmode="tel" enterkeyhint="next">
                                 <span class="field-error" id="mobilepayPhoneError"></span>
                             </div>
                             <div class="form-group half">
@@ -383,8 +383,9 @@
                             </div>
                             <div class="form-group">
                                 <label for="mobilepayComment">Comment (optional)</label>
-                                <input id="mobilepayComment" type="text" placeholder="Coffee and cake" enterkeyhint="done">
+                                <input id="mobilepayComment" type="text" placeholder="Coffee and cake" maxlength="25" enterkeyhint="done">
                             </div>
+                            <p class="field-hint">For businesses and associations with a MobilePay number of 5 or 6 digits. The code has to be scanned with the phone’s camera, not in the MobilePay app. Try it before you print it. For private payments, use your own QR code in the MobilePay app.</p>
                         </div>
                     </div>
                     <div class="tab-content fields" data-content="social">
