@@ -83,8 +83,9 @@ const differences = (wanted, app) => Object.keys(wanted).filter(name => !same(wa
 function obstacles(app, deployments, now) {
     const found = [];
     const names = [...String(app.env ?? '').matchAll(/^\s*(?:export\s+)?([A-Za-z_]\w*)\s*=/gm)].map(([, name]) => name);
-    const port = /^\s*PORT\s*=\s*["\x27]?(\d+)/m.exec(app.env ?? '')?.[1];
-    const must = (is, why) => { if (!is) found.push(why); };
+    // The value of a variable that may only be one thing. Never shown.
+    const is = (name, wanted) => [...String(app.env ?? '').matchAll(new RegExp(`^\\s*(?:export\\s+)?${name}\\s*=(.*)$`, 'gm'))].every(([, value]) => value.trim().replace(/^(["'])(.*)\1$/, '$2') === wanted);
+    const must = (good, why) => { if (!good) found.push(why); };
     must(!app.command && !app.args?.length, 'command and args must be empty: they would go past the starter');
     must(!app.healthCheckSwarm, 'healthCheckSwarm must be empty: the check in the Dockerfile must count');
     must(app.buildType === 'dockerfile', 'buildType must be dockerfile');
@@ -95,7 +96,11 @@ function obstacles(app, deployments, now) {
     must(app.stopGracePeriodSwarm == null || Number(app.stopGracePeriodSwarm) >= 10_000_000_000, 'stopGracePeriodSwarm must be empty or at least 10 seconds');
     must(app.updateConfigSwarm?.Order === 'stop-first', 'Order is not stop-first: run repair first');
     must(typeof app.createEnvFile === 'boolean', 'createEnvFile is not in the answer');
-    must(!port || port === '3000', 'PORT must be 3000: the health check asks there');
+    must(is('PORT', '3000'), 'PORT must be 3000 or not there: the health check asks there');
+    must(is('DATABASE_PATH', '/data/qrtool.db'), 'DATABASE_PATH must be /data/qrtool.db or not there: with another one the customers and their codes would seem to be gone');
+    must(!app.dockerBuildStage, 'dockerBuildStage must be empty');
+    must(/^[./]*$/.test(app.dockerContextPath || 'service') && !app.dockerContextPath.includes('..'), 'dockerContextPath must be . (the root of the repository): without it Dokploy builds in service/');
+    must((app.restartPolicySwarm?.Condition ?? 'any') === 'any', 'restartPolicySwarm must be empty or any: Swarm has to start the container again when it ends');
     for (const name of names) must(!/^(STARTER_|EDITION_|LISTEN_FD$|NODE_OPTIONS$)/.test(name), `the variable ${name} must not be there`);
     must(app.applicationStatus !== 'running' && !deployments.some(({ status }) => status === 'running'), 'a deployment is under way');
     // The night job at 03:20 would find two containers.
@@ -140,6 +145,8 @@ async function deploy(dokploy, { first, beside, branch, go, now }) {
     if (go && !first && app.dockerfile !== DOCKERFILE) found.push('this app has never been changed to the edition with the starter: use first');
     // It would do no harm, but the new one would wait in vain, and the deployment fail.
     if (beside) for (const [which, one] of [['the one that runs', app[field]], ['the new one', branch]]) if (!WITH_DOOR.includes(one)) found.push(`${which} is from ${one}, which cannot hand over: use later`);
+    // Not refused: a first change that was cut off has set the field too, and then this is what mends it.
+    if (first && app.dockerfile === DOCKERFILE) say(`NOTE: ${DOCKERFILE} is already set. If the edition with the starter runs, use beside or later: first does not look whether the one that runs can hand over, and if it cannot the deployment fails`);
     if (found.length) throw new Refused(`nothing is changed:\n  - ${found.join('\n  - ')}`);
     if (!go) return say('nothing is in the way, and nothing is changed. Add --go to do it');
     goOn();
@@ -152,6 +159,7 @@ async function deploy(dokploy, { first, beside, branch, go, now }) {
     let unknown = false; // a write that may still be carried out
     const write = async what => { try { return await what(); } catch (error) { unknown ||= Boolean(error.unknown); throw error; } };
     let made = null;
+    let asking = false; // Dokploy may have been asked to deploy
     let problem = null;
     say(`if this process is killed, run "repair" at once, before anything else is done in Dokploy`);
     try {
@@ -164,8 +172,12 @@ async function deploy(dokploy, { first, beside, branch, go, now }) {
         if (wrong.length) throw new Refused(`no build: not saved: ${wrong.join(', ')}`);
         goOn();
         let asked = null;
+        asking = true;
         await write(dokploy.deploy).catch(error => { asked = error; });
-        if (asked && !asked.unknown) throw asked;
+        if (asked && !asked.unknown) {
+            asking = false;
+            throw asked;
+        }
         // The status of the app says "running" before the settings are read. A deployment in the list has read them.
         for (const end = performance.now() + LISTED_MS; !made;) {
             goOn();
@@ -184,6 +196,7 @@ async function deploy(dokploy, { first, beside, branch, go, now }) {
         return 3;
     }
     say('Order is stop-first and createEnvFile is off. Both have been read');
+    if (problem && asking) throw new Error(`${problem.message}. THE DEPLOYMENT MAY BE UNDER WAY ALL THE SAME: look in Dokploy, and wait for it before anything else is done`);
     if (problem) throw problem;
 
     let status = made.status;
@@ -191,6 +204,7 @@ async function deploy(dokploy, { first, beside, branch, go, now }) {
         await wait(LOOK_MS);
         status = (await dokploy.deployments().catch(() => [])).find(({ id }) => id === made.id)?.status ?? status;
     }
+    if (told && status === 'running') throw new Error(`stopped by ${told}, but THE DEPLOYMENT GOES ON: look in Dokploy, and wait for it before anything else is done`);
     if (status !== 'done') throw new Error(`the deployment is ${status}. If the build failed, what ran before still runs. See its log in Dokploy`);
     say('the image is built and given to Swarm. That does not mean that it runs: follow the list in DEPLOYMENT.md now');
     return 0;

@@ -168,7 +168,7 @@ connections wait in the kernel. It uses `net._createServerHandle`, which Node do
 
 **Whose turn it is.** Every try closes the codes and the sale while it lasts, so one that never answers must not be tried as often as one that does. For each edition by
 itself, the limit grows when it does not answer in time (8, 15, 30, 45 seconds), and it is then left alone for longer (0, 1, 2, 5, 15, 60 minutes), as long as the other one can
-run. Both start again from the beginning after a good run of 10 minutes. When neither has answered they share the longest limit, for then it is
+run: one that ended without ever answering does not count, or what had hung would wait up to an hour after its cause was gone. Both start again from the beginning after a good run of 10 minutes. When neither has answered they share the longest limit, for then it is
 more likely the machine that is slow. One that ran well for over 10 minutes and breaks is tried once more before it is the turn of the other one.
 Played for 4 hours on a clock of its own (`test/helpers/starter-clock.js`), where one edition never answers and the other dies again and again, the sale is open:
 
@@ -181,7 +181,7 @@ Played for 4 hours on a clock of its own (`test/helpers/starter-clock.js`), wher
 `test/starter-turns.test.js` plays these and puts mistakes in the code to see that they are found. `test/starter.test.js` runs a few of the same courses with real processes.
 
 **The way back** is locked to its commit: `reserve/origin.json` has the hash of every file there, and `reserve/changes.patch` every difference. `test/reserve.test.js` undoes the
-patch and compares. [reserve/README.md](../reserve/README.md) says what differs. Lint leaves it alone: it is not to be tidied. It does not ask Stripe before a purchase in the app, so
+patch and compares. The commit is written in the test too, and in CI the test fails when the commit is gone, so `rollback/dynamisk-44c11656-guard` must not be deleted. [reserve/README.md](../reserve/README.md) says what differs. Lint leaves it alone: it is not to be tidied. It does not ask Stripe before a purchase in the app, so
 there the risk of paying twice is as it was in production.
 
 **Version 9 of the database.** The way back runs on 8 and 9. It never migrates. Migration 9 adds a table and a trigger which its code does not touch, so it was enough to let it
@@ -198,7 +198,9 @@ which the way back does too. The starter is process 1 and inherits the ended pro
 container is replaced: one entry for each time an edition is killed during its rehearsal, without memory, files or a lock.
 
 **A person chooses.** `node starter/choose.js way-back` writes `<database>.way-back` with a hash of the new edition. The starter looks for it every 5 seconds. The choice holds after a
-restart, and ends by itself when another edition is deployed. It is refused when the way back cannot read the variables.
+restart, and ends by itself when another edition is deployed. It is refused when the way back cannot read the variables. `choose.js new` writes `new` in the same file, so that the
+starter sees that somebody asked: the new edition is then tried again also when the way back had taken over by itself. When the starter cannot find out what the file says within 5 seconds it asks
+again, so a choice is not lost on a slow machine.
 
 **The alarm.** `/health/withdrawals` answers 503 with the reason from the second death in a day, and as long as something else than the new edition runs, also when it is chosen.
 
@@ -258,6 +260,7 @@ it gave it to, so they cannot send in a ring. Going back to an older image is on
 
 ### What is left
 
+- A build that hangs is stopped after 120 seconds. The shell stays as process 1 for that, because nobody inside a container can kill process 1. Not tried in a real build yet.
 - The same mistake in both editions, a full disk or a damaged database: no sale. The codes are open as long as the database can be read.
 - An edition that answers `/health` but does its work wrongly is not seen after the build. A person chooses the way back.
 - While the new edition migrates the database, purchases wait for 10 seconds and are then told to come back. A migration can take 25 seconds.

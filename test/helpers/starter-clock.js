@@ -11,7 +11,9 @@ const STARTER = path.join(__dirname, '../../starter');
 
 // world.edition(name, nth, now, random) -> { start, lives, end, migrates } in seconds, for the nth start of 'new' or 'back': silent for `start`, answers for
 //   `lives`, and then 'die' or 'hang'. With lives 0 it never answers. migrates: when it says so.
+//   With pauses [at, takes] it says nothing for so long, that many seconds after its first answer, and then goes on.
 // world.codes: seconds before the last resort answers. world.choices: [[second, true or false]], a person chooses the way back or not.
+// world.unsure: so many times in a row the question what is chosen gets no answer.
 // world.lag: how late each of Dockers checks can be. change: { file: source => source }, a fault that is put in.
 async function simulate(world, seconds, { seed = 1, dir = STARTER, change = {} } = {}) {
     let k = seed;
@@ -30,7 +32,8 @@ async function simulate(world, seconds, { seed = 1, dir = STARTER, change = {} }
     let two = 0;
     let exited = null;
     let chosen = null;
-    for (const [second, wanted] of world.choices || []) setT(() => { chosen = wanted ? now + 1 : null; }, second * 1000);
+    let unsure = world.unsure ?? 0;
+    for (const [second, wanted] of world.choices || []) setT(() => { chosen = { at: now + 1, wanted }; }, second * 1000);
 
     const serve = c => { c.answering = true; c.span = { from: now, to: Infinity, who: c.who }; answers.push(c.span); for (const w of [...waiting]) { waiting.delete(w); w.ok(); } };
     const silence = c => { if (c.answering) c.span.to = now; c.answering = false; };
@@ -38,7 +41,8 @@ async function simulate(world, seconds, { seed = 1, dir = STARTER, change = {} }
         const child = new EventEmitter();
         const what = args.join(' ');
         if (/door\.js/.test(what)) return child; // it only matters when there is another container
-        if (/probe\.js/.test(what)) { setT(() => child.emit('exit', / chosen /.test(what) && !chosen ? 3 : 0), 60); return child; }
+        if (/ chosen /.test(what) && chosen && unsure-- > 0) { setT(() => child.emit('exit', null, 'SIGKILL'), 5000); return child; }
+        if (/probe\.js/.test(what)) { setT(() => child.emit('exit', / chosen /.test(what) && !chosen?.wanted ? 3 : 0), 60); return child; }
         const who = /codes-only/.test(what) ? 'codes' : /reserve/.test(what) ? 'back' : 'new';
         if (current) two += 1;
         counts[who] += 1;
@@ -52,6 +56,11 @@ async function simulate(world, seconds, { seed = 1, dir = STARTER, change = {} }
         if (plan.start !== Infinity) c.timers.push(setT(() => {
             if (plan.lives === 0) return last();
             serve(c);
+            if (plan.pauses) {
+                const [at, takes] = plan.pauses;
+                c.timers.push(setT(() => { silence(c); c.hanging = true; }, at * 1000));
+                c.timers.push(setT(() => { c.hanging = false; for (const w of c.held) { c.held.delete(w); w.ok(); } serve(c); }, (at + takes) * 1000));
+            }
             if (plan.lives !== Infinity) c.timers.push(setT(last, plan.lives * 1000));
             return undefined;
         }, plan.start * 1000));
@@ -73,7 +82,7 @@ async function simulate(world, seconds, { seed = 1, dir = STARTER, change = {} }
     } };
     const missing = Object.assign(new Error('none'), { code: 'ENOENT' });
     const files = {
-        stat: (name, done) => { setT(() => (chosen ? done(null, { mtimeMs: chosen }) : done(missing)), 1); },
+        stat: (name, done) => { setT(() => (chosen ? done(null, { mtimeMs: chosen.at }) : done(missing)), 1); },
         statSync() { throw missing; }, writeFileSync() {}, utimesSync() {}
     };
     const own = { 'node:child_process': { spawn }, 'node:http': http, 'node:net': { _createServerHandle: () => ({ fd: 9 }) }, 'node:fs': files, 'node:path': path };

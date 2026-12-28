@@ -31,7 +31,7 @@ test('starter: while only the codes work, Docker cannot call the container unhea
     assert.ok(45 * times.PAUSE_MS > times.SEEN_MS);
 });
 
-test('starter: the build ends by itself', () => assert.match(read('service/Dockerfile.guarded'), /^RUN timeout -s KILL \d+ node starter\/check\.js$/m));
+test('starter: the build ends by itself', () => assert.match(read('service/Dockerfile.guarded'), /^RUN timeout -s KILL \d+ node starter\/check\.js \|\| exit 1$/m));
 
 test('starter: a migration is not cut off, also not at a new try', () => {
     const longest = /MIGRATION_KILL_MS = (\d+) \* 1000/.exec(read('service/db.js'))[1] * 1000;
