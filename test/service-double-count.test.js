@@ -5,11 +5,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
-const { once } = require('node:events');
 const fs = require('node:fs');
-const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
+const { follow, freePort } = require('./helpers/process');
 const { ENV, STORE_ENV } = require('./helpers/service');
 const { countDoubles } = require('../service/billing');
 const { openDatabase } = require('../service/db');
@@ -87,32 +86,21 @@ test('doubles: the count changes nothing', t => {
 async function startServer(t, env) {
     const mailDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qrtool-doubles-mail-'));
     t.after(() => fs.rmSync(mailDir, { recursive: true, force: true }));
-    const probe = net.createServer().listen(0, '127.0.0.1');
-    await once(probe, 'listening');
-    const { port } = probe.address();
-    probe.close();
+    const port = await freePort();
     const origin = `http://127.0.0.1:${port}`;
-    const child = spawn(process.execPath, ['service/server.js'], {
+    const one = follow(t, spawn(process.execPath, ['service/server.js'], {
         cwd: path.join(__dirname, '..'), stdio: ['ignore', 'pipe', 'pipe'],
         env: { PATH: process.env.PATH, ...ENV, WEB_RISK_API_KEY: '', MAIL_DIR: mailDir, PORT: String(port), BASE_URL: origin, ...env }
-    });
-    t.after(() => child.kill('SIGKILL'));
-    let output = '';
-    await new Promise((resolve, reject) => {
-        for (const stream of [child.stdout, child.stderr]) stream.on('data', data => {
-            output += data;
-            if (/more than one running subscription: .*\n/.test(output)) resolve();
-        });
-        child.once('exit', () => reject(new Error(`stopped: ${output}`)));
-    });
+    }));
+    await one.says(/more than one running subscription: .*\n/);
     const answers = [];
     for (const address of ['/health', '/health/withdrawals']) {
         const answer = await fetch(origin + address);
         answers.push([answer.status, (await answer.text()).trim()]);
     }
-    child.kill('SIGKILL'); // the next one must have the database alone
-    await once(child, 'close');
-    return { output, answers };
+    one.child.kill('SIGKILL'); // the next one must have the database alone
+    await one.ended();
+    return { output: one.log, answers };
 }
 
 test('doubles: server.js counts once, after it has begun to answer, and tells it in the log only', { timeout: 60000 }, async t => {
