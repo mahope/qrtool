@@ -10,7 +10,6 @@
 // Which edition has the turn when both go on breaking is not seen here: test/starter-turns.test.js plays that.
 const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
-const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
