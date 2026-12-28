@@ -1,4 +1,4 @@
-# Dynamic QR codes, with the lock, the mark and the way back in one image. Prototype: never built.
+# Dynamic QR codes, with the lock, the mark and the way back in one image. See "One image, two editions" in docs/dynamic-codes.md.
 # The name is the point: Dokploy is told to build this file, and an edition without the lock does not have it. The build then fails, and
 # nothing that runs is touched. Build from the repo root: docker build -f service/Dockerfile.guarded .
 FROM node:24-alpine
@@ -12,7 +12,7 @@ COPY reserve/ reserve/
 COPY starter/ starter/
 RUN mkdir /data && chown node:node /data
 USER node
-# It takes about seven seconds. A build that never ends would keep the next one waiting in Dokploy.
+# It takes about eleven seconds. A build that never ends would keep the next one waiting in Dokploy.
 RUN timeout -s KILL 120 node starter/check.js
 ENV NODE_ENV=production DATABASE_PATH=/data/qrtool.db PORT=3000
 VOLUME /data

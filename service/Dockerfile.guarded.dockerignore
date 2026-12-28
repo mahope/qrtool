@@ -7,5 +7,8 @@
 !fonts/schibsted-grotesk-latin.woff2
 !icon.svg
 service/Dockerfile*
+reserve/README.md
+reserve/changes.patch
+reserve/origin.json
 # Dokploy writes every variable of the app in service/.env before it builds. The secrets are not to be in the image.
 **/.env*

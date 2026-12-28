@@ -33,9 +33,21 @@ test('starter: while only the codes work, Docker cannot call the container unhea
 
 test('starter: the build ends by itself', () => assert.match(read('service/Dockerfile.guarded'), /^RUN timeout -s KILL \d+ node starter\/check\.js$/m));
 
-test('starter: a migration is not cut off', () => {
+test('starter: a migration is not cut off, also not at a new try', () => {
     const longest = /MIGRATION_KILL_MS = (\d+) \* 1000/.exec(read('service/db.js'))[1] * 1000;
-    assert.ok(times.NEW_MS >= longest + 5000);
+    // It ends itself first, so that the reason is in the log.
+    assert.ok(times.MIGRATE_MS >= longest + 2000);
+    // At the first start there is time left for what comes before the migration.
+    assert.ok(times.NEW_MS >= times.MIGRATE_MS + 2000);
+    // And Docker waits for it after the codes have been open.
+    assert.ok(times.QUIET_MS >= times.MIGRATE_MS + 4 * times.POLL_MS);
+});
+
+test('starter: one that does not answer gets longer, and is left alone longer, each time', () => {
+    for (const all of [times.TRIES_MS, times.RESTS_MS]) assert.deepEqual(all, [...new Set(all)].sort((a, b) => a - b));
+    assert.equal(times.RESTS_MS[0], 0);
+    // The sale is closed while it is tried, at most this part of the time in the end.
+    assert.ok(Math.max(...times.TRIES_MS) / Math.max(...times.RESTS_MS) < 0.02);
 });
 
 test('starter: it ends before Docker kills it', () => assert.ok(times.STOP_MS < 10 * 1000));
