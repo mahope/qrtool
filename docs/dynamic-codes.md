@@ -113,7 +113,8 @@ after it, and not when Swarm goes back by itself. **An edition without the mark 
   does not replace the health check: without one Swarm stops the old container at once. The mark is also set before the backup is let in.
   Why this one does not take the mark off when it stops: after the first `ok` the old one may be on its way out for 10 seconds, and another old one
   could then start beside it. What is left is the moment between the `ok` and Swarm's order to stop. An edition with the
-  lock is then deployed at once; `DEPLOYMENT.md` has the steps. Nobody takes the mark off by hand.
+  lock is then deployed at once; `DEPLOYMENT.md` has the steps. Nobody takes the mark off by hand; the one exception is
+  `admin.js allow-older`, below.
 - It is one number in the head of the file, written once in a transaction of its own, while the older edition may still run. No table or row is changed.
   When it cannot be written, `/health` does not say `ok`, and the older one stays.
 - `versionOf` and `setVersion` in `database-files.js` are the only ones that know of it. Migrations, copies and the rehearsal keep it. An edition that does not use them cannot start.

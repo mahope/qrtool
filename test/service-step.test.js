@@ -6,7 +6,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const crypto = require('node:crypto');
 const { once } = require('node:events');
 const fs = require('node:fs');
@@ -386,11 +386,21 @@ test('rehearsal: none at version 9, where there is nothing more to come', async 
     assert.deepEqual(s.lines, []);
 });
 
+// With only Date.now moved, every new file was hours old, and the service deleted the copy it was rehearsing on.
+test('clock: the times of files move along with it', t => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'qr-clock-')), 'new');
+    t.after(() => fs.rmSync(path.dirname(file), { recursive: true }));
+    const look = "const fs = require('node:fs'), [file] = process.argv.slice(1); const age = () => Math.round(Math.abs(Date.now() - fs.statSync(file).mtimeMs) / 60000);"
+        + "fs.writeFileSync(file, 'x'); const made = age(); const then = Date.now() / 1000 - 600; fs.utimesSync(file, then, then); console.log(new Date(Date.now()).getUTCFullYear(), made, age(), fs.statSync(file + 2, { throwIfNoEntry: false }));";
+    const run = spawnSync(process.execPath, ['-r', path.join(__dirname, 'helpers/clock.js'), '-e', look, file], { encoding: 'utf8', env: { ...process.env, TEST_START: '2031-03-01T12:00:00Z' } });
+    assert.equal(run.stdout, '2031 0 10 undefined\n', run.stderr);
+});
+
 test('the service itself: it answers, rehearses and is still at version 8', { timeout: 60_000 }, async t => {
     const s = inUse(t);
     s.db.exec("INSERT INTO codes (slug, account_id, name, target, created_at, updated_at) VALUES ('aaaaaaa', 1, 'x', 'https://example.com/a', 1, 1)");
     s.db.close(); // the service must have it alone
-    const child = spawn(process.execPath, ['-r', './test/helpers/clock.js', 'service/server.js'], { cwd: path.join(__dirname, '..'), env: { PATH: process.env.PATH, ...ENV, WEB_RISK_API_KEY: '', DATABASE_PATH: s.file, PORT: '39418' } });
+    const child = spawn(process.execPath, ['-r', './test/helpers/clock.js', 'service/server.js'], { cwd: path.join(__dirname, '..'), env: { PATH: process.env.PATH, ...ENV, WEB_RISK_API_KEY: '', DATABASE_PATH: s.file, PORT: '39418', TEST_START: process.env.TEST_START } });
     t.after(() => child.kill('SIGKILL'));
     let text = '';
     child.stderr.on('data', data => { text += data; });
