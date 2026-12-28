@@ -6,3 +6,5 @@
 !fonts/schibsted-grotesk-latin.woff2
 !icon.svg
 service/Dockerfile*
+# Dokploy writes all variables of the app in service/.env before it builds. Keep them out of the image; this has to be the last rule.
+**/.env*

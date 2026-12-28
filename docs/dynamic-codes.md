@@ -890,6 +890,9 @@ docker exec <container> node service/admin.js block-domain example.com   # toget
 | `SITE_URL`, `PORT` | Defaults `https://qrtool.dk` and 3000 |
 | `MAIL_DIR` | Development instead of `SMTP_URL`: mails are written there as files |
 
+Dokploy writes these values to `service/.env` before it builds. `service/Dockerfile.dockerignore` keeps that file out of the
+image. Images built before that rule can still hold the values that were set at the time, also after a secret is replaced.
+
 ## Run it locally
 
 ```bash
