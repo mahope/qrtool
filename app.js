@@ -76,6 +76,7 @@ const T = {
         'err.paypalRequired': 'Skriv dit brugernavn på PayPal.me.',
         'err.mobilepayRequired': 'Skriv virksomhedens MobilePay-nummer.',
         'err.mobilepayInvalid': 'Skriv et MobilePay-nummer på 5 eller 6 cifre. Private mobilnumre virker ikke her.',
+        'err.amountInvalid': 'Skriv et beløb over 0 med højst to decimaler, eller lad feltet stå tomt.',
         'err.appRequired': 'Skriv et app-ID eller et link.',
         'err.appInvalid': 'Skriv et app-ID (fx id123456789) eller et link, der starter med https://',
         'err.phoneRequired': 'Skriv et telefonnummer.',
@@ -270,6 +271,7 @@ const T = {
         'err.paypalRequired': 'Enter your PayPal.me username.',
         'err.mobilepayRequired': 'Enter the MobilePay number of the business.',
         'err.mobilepayInvalid': 'Enter a MobilePay number of 5 or 6 digits. Private mobile numbers do not work here.',
+        'err.amountInvalid': 'Enter an amount above 0 with at most two decimals, or leave it empty.',
         'err.appRequired': 'Enter an app ID or a link.',
         'err.appInvalid': 'Enter an app ID (e.g. id123456789) or a link starting with https://',
         'err.phoneRequired': 'Enter a phone number.',
@@ -939,6 +941,11 @@ function fieldValue(id) {
 // MobilePay's own payment link only takes the number of a business or an association. Private numbers have eight digits.
 const MOBILEPAY_NUMBER = /^\d{5,6}$/;
 const mobilePayNumber = () => fieldValue('mobilepayPhone').replace(/\s/g, '');
+// The browser gives '' for something that is no number, and says so in badInput.
+const amountIsWrong = id => {
+    const amount = fieldValue(id);
+    return Boolean(document.getElementById(id)?.validity?.badInput) || (amount !== '' && !(/^\d+(\.\d{1,2})?$/.test(amount) && Number(amount) > 0));
+};
 
 // Get QR data based on current tab
 function getQRData() {
@@ -1036,18 +1043,18 @@ function getQRData() {
             const paymentType = document.getElementById('paymentType').value;
             if (paymentType === 'paypal') {
                 const username = document.getElementById('paypalUsername').value.trim();
-                if (!username) return null;
+                if (!username || amountIsWrong('paypalAmount')) return null;
                 const amount = document.getElementById('paypalAmount').value.trim();
                 let url = `https://paypal.me/${username}`;
-                if (amount && parseFloat(amount) > 0) url += `/${amount}`;
+                if (amount) url += `/${amount}`;
                 return url;
             } else {
                 const number = mobilePayNumber();
-                if (!MOBILEPAY_NUMBER.test(number)) return null;
+                if (!MOBILEPAY_NUMBER.test(number) || amountIsWrong('mobilepayAmount')) return null;
                 const amount = document.getElementById('mobilepayAmount').value.trim();
                 const comment = document.getElementById('mobilepayComment').value.trim();
                 let params = `phone=${number}`;
-                if (amount && parseFloat(amount) > 0) params += `&amount=${amount}`;
+                if (amount) params += `&amount=${amount}`;
                 if (comment) params += `&comment=${encodeURIComponent(comment)}&lock=1`; // the customer cannot change the comment
                 return `https://mobilepay.dk/erhverv/betalingslink/betalingslink-svar?${params}`;
             }
@@ -1184,10 +1191,13 @@ function formProblems() {
             if (user && fieldValue('socialPlatform') === 'whatsapp' && !/\d/.test(user)) invalid('socialUsername', 'err.whatsappInvalid');
             break;
         }
-        case 'payment':
+        case 'payment': {
             if (fieldValue('paymentType') === 'paypal') need('paypalUsername', 'err.paypalRequired');
             else if (need('mobilepayPhone', 'err.mobilepayRequired') && !MOBILEPAY_NUMBER.test(mobilePayNumber())) invalid('mobilepayPhone', 'err.mobilepayInvalid');
+            const amountId = fieldValue('paymentType') === 'paypal' ? 'paypalAmount' : 'mobilepayAmount';
+            if (amountIsWrong(amountId)) invalid(amountId, 'err.amountInvalid');
             break;
+        }
         case 'app': {
             const app = need('appId', 'err.appRequired');
             const pattern = fieldValue('appPlatform') === 'android' ? /^[A-Za-z][\w]*(\.[\w]+)+$/ : /\d/;

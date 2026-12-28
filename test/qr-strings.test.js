@@ -75,6 +75,19 @@ test('MobilePay: a private number gives no code, because it would not work', () 
     for (const number of ['', '1234', '12345678', '+45 12 34 56 78', '1234567', '12a45']) assert.equal(mobilepay(number), null, number);
 });
 
+test('payment: an amount that cannot be paid gives no code', () => {
+    for (const amount of ['0', '-5', '0.001', '99.999', '1e3', '.5']) {
+        assert.equal(mobilepay('12345', amount), null, `MobilePay ${amount}`);
+        const { field, qrData } = setup('payment');
+        field('paymentType').value = 'paypal';
+        field('paypalUsername').value = 'butik';
+        field('paypalAmount').value = amount;
+        assert.equal(qrData(), null, `PayPal ${amount}`);
+        field('paypalAmount').value = '99.50';
+        assert.equal(qrData(), 'https://paypal.me/butik/99.50');
+    }
+});
+
 // ---------------------------------------------------------------- vCard
 
 test('vCard: builds a 3.0 card from every filled field', () => {
