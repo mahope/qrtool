@@ -40,4 +40,8 @@ jobs:
           test -x "$p"
           echo "CHROME_BIN=$p" >> "$GITHUB_ENV"
           echo "QUALITY_CHROME=$p" >> "$GITHUB_ENV"
+      - name: Write down what the tests run on
+        # Last, so the packages installed above are part of it. Compared by hand
+        # for now: no run is skipped because of it.
+        run: node scripts/ci-fingerprint.mjs
       - run: npm test
