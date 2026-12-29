@@ -224,7 +224,11 @@ test('a subscription we know counts, also when its price is no longer one of our
     const held = Promise.withResolvers();
     s.beforeStripe = path => path === `subscriptions/${paid.id}` && held.promise;
     const event = announce(s, paid);
-    while (!s.stripeCalls.some(call => call.path === `subscriptions/${paid.id}`)) await new Promise(setImmediate);
+    const asked = () => s.stripeCalls.some(call => call.path === `subscriptions/${paid.id}`);
+    for (const until = Date.now() + 10000; !asked();) {
+        assert.ok(Date.now() < until, 'the event never asked Stripe');
+        await new Promise(setImmediate);
+    }
     const { checkout } = s.billing;
     s.billing.checkout = (...args) => {
         const answer = checkout(...args);
