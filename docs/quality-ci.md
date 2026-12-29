@@ -51,7 +51,7 @@ Runner-imaget har ingen Chrome. Workflowen installerer derfor Chromium med `npx 
 
 ## Hvad prøverne kørte på
 
-Lige før `npm test` skriver `ci.yml` én linje i loggen med `scripts/ci-fingerprint.mjs`: git-træet, workflow-filerne, `package-lock.json`, styresystemet, de installerede systempakker, Node, npm og Chromium, som versioner og sha256-summer. To kørsler med ens linjer har prøvet de samme filer på det samme. Runner-imagets digest kan ikke læses inde fra jobbet, så summen af pakkerne bruges i stedet. Kan noget ikke læses, står der `null`, og så er intet bevist.
+Lige før `npm test` skriver `ci.yml` én linje i loggen med `scripts/ci-fingerprint.mjs`: git-træet, workflow-filerne, `package-lock.json`, styresystemet, de installerede systempakker, Node, npm og Chromium, som versioner og sha256-summer. Er to linjer forskellige, var noget forskelligt. Er de ens, var netop de ting ens; uret, belastningen, nettet, miljøvariabler, indholdet af `node_modules` og programmer uden for pakkesystemet står der ikke noget om. Runner-imagets digest kan ikke læses inde fra jobbet, så summen af pakkerne bruges i stedet. Kan noget ikke læses, står der `null`, og så kan linjen ikke bruges.
 
 Linjen bruges til at undersøge, om en kørsel på `master` kunne nøjes med svaret fra den pull request, der lige er flettet. Intet springes over i dag. `test/sitemap-lastmod.test.js` skal altid køre på `master`, for den læser git-historikken, og fletningen er en ny commit.
 

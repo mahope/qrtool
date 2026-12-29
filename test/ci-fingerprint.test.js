@@ -26,8 +26,16 @@ function project(t) {
     write('.forgejo/workflows/ci.yml', 'on: push\n');
     write('page.html', 'one');
     write('chrome', 'a browser');
+    write('.gitignore', 'machine\n');
+    // The two programs that say what the machine has. dpkg-query fills in the format it is given.
+    const program = (name, text) => { write(`machine/${name}`, `#!/bin/bash\n${text}\n`); fs.chmodSync(path.join(root, 'machine', name), 0o755); };
+    const machine = ({ version = '1.0', status = 'installed', npm = '12.0.1' } = {}) => {
+        program('dpkg-query', `sed 's/\${Version}/${version}/; s/\${Status}/${status}/' <<< "$3"`);
+        program('npm', `echo ${npm}`);
+    };
+    machine();
     commit();
-    return { root, write, commit, env: { CHROME_BIN: path.join(root, 'chrome') } };
+    return { root, write, commit, program, machine, env: { PATH: `${path.join(root, 'machine')}:${process.env.PATH}`, CHROME_BIN: path.join(root, 'chrome') } };
 }
 
 test('ci-fingerprint: the same files give the same answer, and each change shows where it is', async t => {
@@ -51,13 +59,23 @@ test('ci-fingerprint: the same files give the same answer, and each change shows
         assert.deepEqual(changed(last), expected, name);
         last = fingerprint(p.root, p.env);
     }
+    for (const [other, expected] of [[{ version: '1.1' }, 'packages'], [{ status: 'removed' }, 'packages'], [{ npm: '12.0.2' }, 'npm']]) {
+        p.machine(other);
+        assert.deepEqual(changed(last), [expected], JSON.stringify(other));
+        p.machine();
+        assert.deepEqual(changed(last), []);
+    }
+    assert.ok(Object.values(last).every(Boolean), JSON.stringify(last));
+    assert.match(last.node, /^v[\d.]+ [0-9a-f]{64}$/);
 });
 
 test('ci-fingerprint: what cannot be read is null, and so is the tree when a file is changed or new', async t => {
     const { fingerprint } = await load();
     const p = project(t);
     assert.match(fingerprint(p.root, p.env).tree, /^[0-9a-f]{40}$/);
-    assert.equal(fingerprint(p.root, {}).chrome, null);
+    assert.equal(fingerprint(p.root, { PATH: p.env.PATH }).chrome, null);
+    p.program('dpkg-query', 'echo half; exit 1');
+    assert.equal(fingerprint(p.root, p.env).packages, null);
     p.write('new.html', 'not in the commit');
     assert.equal(fingerprint(p.root, p.env).tree, null);
     fs.rmSync(path.join(p.root, 'new.html'));
@@ -72,6 +90,8 @@ test('ci-fingerprint: writes one line with versions and hashes only', () => {
     const parts = JSON.parse(json);
     assert.deepEqual(Object.keys(parts), ['tree', 'workflows', 'lockfile', 'arch', 'os', 'packages', 'node', 'npm', 'chrome']);
     for (const [name, value] of Object.entries(parts)) {
+        // On the runner everything can be read, but not the tree while other tests have files here.
+        if (process.env.GITHUB_ACTIONS && name !== 'tree') assert.ok(value, `${name} could not be read`);
         if (value !== null) assert.match(value, /^(v[\d.]+ )?([0-9a-f]{40}|[0-9a-f]{64})$|^[\d.]+$|^[a-z\d]+-[a-z\d]+$/, name);
     }
 });
