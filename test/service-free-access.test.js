@@ -262,12 +262,13 @@ test('admin free-access: refuses an unproven address, the reviewers\' account an
     assert.equal(count(s, 'free_access'), 0);
 });
 
-test('admin free-access: the real command reads the address from stdin and never shows it', async t => {
+test('admin free-access: the real command reads the address from stdin and never shows it', { timeout: 60000 }, async t => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qrtool-free-'));
     t.after(() => fs.rmSync(dir, { recursive: true }));
     const env = { ...process.env, ...ENV, BASE_URL: 'https://konto.example.com', DATABASE_PATH: path.join(dir, 'db'), OWNER_ADDRESS: OWNER };
     // The way a schedule in Dokploy runs it: printf is part of the shell, so the address is in no process list.
-    const child = spawn('sh', ['-c', 'printf \'%s\\n\' "$OWNER_ADDRESS" | node service/admin.js free-access --create'], { cwd: path.join(__dirname, '..'), env });
+    const child = spawn('sh', ['-c', 'printf \'%s\\n\' "$OWNER_ADDRESS" | node service/admin.js free-access --create'], { cwd: path.join(__dirname, '..'), env, detached: true });
+    t.after(() => { if (child.exitCode === null) process.kill(-child.pid, 'SIGKILL'); }); // the shell and the command
     let out = '';
     for (const stream of [child.stdout, child.stderr]) stream.on('data', data => { out += data; });
     const [status] = await once(child, 'close');

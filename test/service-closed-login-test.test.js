@@ -290,7 +290,7 @@ test('closed test: a new password ends the owner\'s other codes, and whoever ask
     assert.deepEqual(outcome(await verify(open, stranger, open.mails[0])), [410, 'code_expired']);
 });
 
-test('closed test: server.js uses the Google client of the test', async t => {
+test('closed test: server.js uses the Google client of the test', { timeout: 60000 }, async t => {
     const s = await start(t);
     s.db.exec('PRAGMA wal_checkpoint');
     const mailDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qrtool-closed-mail-'));
@@ -656,7 +656,7 @@ test('closed test: the command in DEPLOYMENT.md makes the hash of the address as
     const guide = fs.readFileSync(path.join(__dirname, '../DEPLOYMENT.md'), 'utf8');
     const [, script] = /^ *node -e '([^']*sha256[^']*)'$/m.exec(guide);
     for (const [typed, expected] of [[' Tester@Example.com\n', `${hashOf(TESTER)}\n`], ['no address\n', 'not an email address\n']]) {
-        const child = spawn(process.execPath, ['-e', script], { cwd: path.join(__dirname, '..'), stdio: ['pipe', 'pipe', 'pipe'] });
+        const child = spawn(process.execPath, ['-e', script], { cwd: path.join(__dirname, '..'), stdio: ['pipe', 'pipe', 'pipe'], timeout: 20000 });
         let output = '';
         for (const stream of [child.stdout, child.stderr]) stream.on('data', data => { output += data; });
         child.stdin.end(typed);

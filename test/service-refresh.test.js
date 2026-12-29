@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { STORE_ENV, startService, storeSubscription } = require('./helpers/service');
+const { STORE_ENV, startService, storeSubscription, until } = require('./helpers/service');
 
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
@@ -267,7 +267,7 @@ test('an account that is deleted while the refresh waits is not told that it may
     let go;
     s.beforeStripe = () => new Promise(resolve => { go = resolve; });
     const deleted = s.api('DELETE', '/account?confirm=1', { token });
-    while (!go) await new Promise(resolve => { setTimeout(resolve, 5); });
+    await until(() => go, 'the deletion never asked Stripe');
     const answer = s.api('POST', '/account/refresh', { token });
     await new Promise(resolve => { setTimeout(resolve, 50); });
     s.beforeStripe = null;
@@ -526,7 +526,7 @@ test('many at once from one account share a question, but only one that has not 
     const held = new Promise(resolve => { go = resolve; });
     s.beforeStripe = () => held;
     const first = refresh();
-    while (!s.stripeCalls.length) await new Promise(resolve => { setTimeout(resolve, 5); });
+    await until(() => s.stripeCalls.length, 'the refresh never asked Stripe');
     // Paid after the first has begun: those that come now must hear of it.
     const others = Array.from({ length: 12 }, () => refresh());
     await new Promise(resolve => { setTimeout(resolve, 100); });
@@ -545,7 +545,7 @@ test('many at once from one account share a question, but only one that has not 
     let release;
     late.s.beforeStripe = path => (SUBSCRIPTIONS(path) ? new Promise(resolve => { release = resolve; }) : undefined);
     const before = late.refresh();
-    while (!release) await new Promise(resolve => { setTimeout(resolve, 5); });
+    await until(() => release, 'the refresh never asked for the subscriptions');
     late.s.beforeStripe = null;
     late.s.checkouts.push({ ...late.s.checkouts[0], id: 'cs_late', status: 'complete' });
     const after = late.refresh();
@@ -628,7 +628,7 @@ test('a question before a purchase is not answered with one for somebody else, o
     let go;
     s.beforeStripe = () => new Promise(resolve => { go = resolve; });
     const first = refresh('?watching=1');
-    while (!go) await new Promise(resolve => { setTimeout(resolve, 5); });
+    await until(() => go, 'the refresh never asked Stripe');
     const waiting = [refresh('?watching=1'), refresh(), s.api('POST', '/account/refresh', { token: other })];
     await new Promise(resolve => { setTimeout(resolve, 100); });
     s.beforeStripe = null;
@@ -644,7 +644,7 @@ test('a question before a purchase is not answered with one for somebody else, o
     go = null;
     s.beforeStripe = () => new Promise(resolve => { go = resolve; });
     const again = refresh();
-    while (!go) await new Promise(resolve => { setTimeout(resolve, 5); });
+    await until(() => go, 'the refresh never asked Stripe');
     const both = [refresh(), s.api('POST', '/account/refresh', { token: other })];
     await new Promise(resolve => { setTimeout(resolve, 100); });
     s.beforeStripe = null;

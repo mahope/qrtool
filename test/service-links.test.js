@@ -6,7 +6,7 @@ const http = require('node:http');
 const net = require('node:net');
 const { loadConfig } = require('../service/config');
 const { isPublicAddress, readRedirect } = require('../service/links');
-const { ENV, startService } = require('./helpers/service');
+const { ENV, startService, until } = require('./helpers/service');
 
 // Google's own test address, never a real scam.
 const BAD = 'http://testsafebrowsing.appspot.com/s/malware.html';
@@ -396,7 +396,7 @@ test('limits: only some at once, so a slow Google does not hold up the rest of t
     const held = new Promise(resolve => { release = resolve; });
     s.beforeWebRisk = () => held;
     const slow = [1, 2, 3].map(n => answer(s, `https://example.com/${n}`));
-    while (s.webRiskCalls.length < 3) await new Promise(resolve => setImmediate(resolve));
+    await until(() => s.webRiskCalls.length >= 3, 'the three slow ones never asked Google');
     assert.equal((await answer(s, 'https://example.com/4')).result, 'unknown');
     assert.equal(s.webRiskCalls.length, 3);
     assert.equal((await s.request('/health')).status, 200);

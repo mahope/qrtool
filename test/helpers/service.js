@@ -3,6 +3,7 @@
 // Runs the dynamic-code service on a random port with an in-memory database (unless
 // DATABASE_PATH says otherwise), a clock the test controls, and stand-ins for Stripe,
 // Web Risk, the short links' servers and the mail server.
+const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const http = require('node:http');
 const { createApp } = require('../../service/app');
@@ -295,4 +296,14 @@ async function startService(t, env = {}, { linkDeadlineMs = 30000, checkMs, answ
     return s;
 }
 
-module.exports = { ENV, STORE_ENV, startService, storeSubscription };
+// Waits for something the service does on its own. Without an end, a change that stops it from
+// happening would keep the whole run going until its time limit, without a word about why.
+async function until(ready, never) {
+    const deadline = Date.now() + 10000;
+    while (!ready()) {
+        assert.ok(Date.now() < deadline, never);
+        await new Promise(resolve => { setTimeout(resolve, 5); });
+    }
+}
+
+module.exports = { ENV, STORE_ENV, startService, storeSubscription, until };
