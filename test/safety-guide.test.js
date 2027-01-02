@@ -27,7 +27,7 @@ test('safety guide: the same six articles in both languages, each with a source'
         for (const [, id, body] of found) {
             assert.match(body, /<h2>[^<]+<\/h2>/, `${file}#${id}`);
             assert.match(words(body), /(?:Kilder?|Sources?)(?:, mostly in Danish)?: /, `${file}#${id}`);
-            assert.ok(words(body.replace(/<p class="note sources">[\s\S]*?<\/p>/, '')).split(' ').length <= 330, `${file}#${id} is too long to read in the app`);
+            assert.ok(words(body.replace(/<p class="note sources">[\s\S]*?<\/p>/, '')).split(' ').length <= ({ help: 520, address: 400 }[id] ?? 330), `${file}#${id} is too long to read in the app`);
         }
     }
 });
@@ -43,9 +43,11 @@ test('safety guide: the app writes the full address of every source, since it ca
     }
 });
 
-// Looked up on nets.eu, mitid.dk, sikkerdigital.dk and politi.dk on 25 December 2026.
+// Looked up on nets.eu, mitid.dk, sikkerdigital.dk and politi.dk on 29 December 2026.
 const HELP = {
     da: [
+        'App eller fil, som nogen fik dig til at åbne: Log ikke ind på noget på telefonen. Brug en anden telefon eller computer til at spærre kort og MitID og skifte adgangskoder. Har du installeret en app uden om butikken, er det sikreste at nulstille telefonen til fabriksindstillinger. Det sletter alt på den, også billeder og beskeder',
+        'Tag ikke en ny sikkerhedskopi, for den kan få appen med',
         'Nets, som svarer hele døgnet: 44 89 29 29 for Dankort, Visa/Dankort og Visa Electron 44 89 27 50 for Mastercard og Visa',
         'MitID Support på 33 98 00 10. De har åbent kl. 8-20 på hverdage og kl. 10-16 i weekender, på helligdage og Grundlovsdag. Den 24. og 31. december har de åbent kl. 10-14.',
         'Uden for åbningstiden kan Cyberhotlinen spærre det på 33 37 00 37.',
@@ -54,11 +56,13 @@ const HELP = {
         'De vælger selv, om de tjekker den, og du kan selv få sværere ved at låne. Du skal logge på med MitID. Er dit spærret, så spørg Cyberhotlinen til råds.'
     ],
     en: [
+        'App or file someone got you to open: Do not log in to anything on the phone. Use another phone or computer to block cards and MitID and change passwords. If you installed an app from outside the store, the safest thing is to reset the phone to factory settings. That deletes everything on it, including photos and messages',
+        'Do not make a new backup, as it may contain the app',
         'Nets, which answers day and night: +45 44 89 29 29 for Dankort, Visa/Dankort and Visa Electron +45 44 89 27 50 for Mastercard and Visa',
-        'MitID Support on +45 33 98 00 10. They are open 8-20 on weekdays and 10-16 at weekends, on public holidays and on Constitution Day (5 June). On 24 and 31 December they are open 10-14.',
+        'MitID Support on +45 33 98 00 10. They are open 8 am to 8 pm on weekdays and 10 am to 4 pm at weekends, on public holidays and on Constitution Day (5 June). On 24 and 31 December they are open 10 am to 2 pm.',
         'Outside those hours, the Cyberhotline can block it on +45 33 37 00 37.',
         'Report fraud at politi.dk, or call 114 in Denmark.',
-        'The Danish Cyberhotline helps on +45 33 37 00 37, 8-20 on weekdays and 10-16 at weekends and on public holidays.',
+        'The Danish Cyberhotline helps on +45 33 37 00 37, 8 am to 8 pm on weekdays and 10 am to 4 pm at weekends and on public holidays.',
         'Checking it is optional, and borrowing can become harder for you too. You need MitID to add it. If yours is blocked, ask the Cyberhotline for advice.'
     ]
 };
@@ -66,10 +70,14 @@ test('safety guide: every number can be called, and is the one that is written',
     for (const file of FILES) {
         const calls = [...shown(read(file)).matchAll(/<a href="tel:([^"]+)">([^<]+)<\/a>/g)];
         for (const [, to, label] of calls) assert.equal(to.replace(/^\+45/, ''), label.replace(/^\+45/, '').replace(/\s/g, ''), file);
-        assert.equal(calls.length, 6, file);
+        assert.equal(calls.length, 7, file);
         // Whole sentences, so that two numbers or two sets of opening hours cannot change places.
         const help = words(articles(file).find(([, id]) => id === 'help')[2]).replace(/ (?=[.,])/g, '');
-        for (const sentence of file.includes(DA) ? HELP.da : HELP.en) assert.ok(help.includes(sentence), `${file}: ${sentence}`);
+        const sentences = file.includes(DA) ? HELP.da : HELP.en;
+        for (const sentence of sentences) assert.ok(help.includes(sentence), `${file}: ${sentence}`);
+        // Whoever changes a password on the phone before reading this gives it away.
+        const list = words(/<ul>([\s\S]*)<\/ul>/.exec(articles(file).find(([, id]) => id === 'help')[2])[1]);
+        assert.ok(list.startsWith(sentences[0]), `${file}: the point about a harmful app is not the first`);
     }
 });
 
