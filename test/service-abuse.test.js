@@ -328,7 +328,7 @@ for (const action of ['create', 'save', 'save released', 'daily check', 'daily c
         s.duringLookup = async () => {
             s.duringLookup = null;
             const child = spawn(process.execPath, ['-e', SLOW_BLOCK_DOMAIN, s.config.databasePath],
-                { cwd: path.join(__dirname, '..'), stdio: ['ignore', 'pipe', 'inherit'] });
+                { cwd: path.join(__dirname, '..'), stdio: ['ignore', 'pipe', 'inherit'], timeout: 20000 });
             exit = once(child, 'exit');
             held = await Promise.race([once(child.stdout, 'data').then(() => true), exit.then(() => false)]);
         };

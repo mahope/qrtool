@@ -383,7 +383,7 @@ test('admin compact: removes what an older version left behind, while the servic
     await backup(s.db, path.join(dir, 'backup.db'));
     assert.deepEqual(holds(OWNER), ['backup.db', 'service.db']);
 
-    const child = spawn(process.execPath, ['service/admin.js', 'compact'], { cwd: path.join(__dirname, '..'), env: { PATH: process.env.PATH, ...ENV, DATABASE_PATH: s.config.databasePath } });
+    const child = spawn(process.execPath, ['service/admin.js', 'compact'], { cwd: path.join(__dirname, '..'), env: { PATH: process.env.PATH, ...ENV, DATABASE_PATH: s.config.databasePath }, timeout: 20000 });
     let out = '';
     child.stdout.on('data', data => { out += data; });
     assert.deepEqual(await once(child, 'close'), [0, null]);

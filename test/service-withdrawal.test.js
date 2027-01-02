@@ -11,7 +11,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
-const { ENV, startService } = require('./helpers/service');
+const { ENV, startService, until } = require('./helpers/service');
 const { run: admin } = require('../service/admin');
 const { loadConfig } = require('../service/config');
 const { MIGRATIONS, openDatabase } = require('../service/db');
@@ -330,7 +330,7 @@ test('withdrawal: each mail is sent once, also when maintenance runs meanwhile o
     s.mailHang = new Promise(resolve => { release = resolve; });
     const page = await check(s);
     const answer = s.request('/fortryd', { data: { ...hidden(page.text), step: 'confirm' } });
-    while (!rows(s).length) await new Promise(resolve => setTimeout(resolve, 5));
+    await until(() => rows(s).length, 'the withdrawal was never written');
     const maintenance = s.app.maintain();
     release();
     await Promise.all([answer, maintenance]);
