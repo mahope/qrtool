@@ -27,17 +27,19 @@ const run = async (t, googleStub, page = '/privatlivspolitik') => {
 };
 
 let ran = false;
-for (const page of ['/privatlivspolitik', '/en/privacy-policy']) {
-    test(`verify-cmp passes every step against a working CMP on ${page}`, { timeout: 120000 }, async (t) => {
-        const result = await run(t, stub, page);
-        if (!result) return;
-        ran = true;
-        const failed = result.steps.filter((s) => !s.ok);
-        assert.deepEqual(failed, [], JSON.stringify(result.steps, null, 2));
-        assert.equal(result.steps.length, 8);
-        assert.deepEqual(result.violations.filter((v) => v.disposition === 'enforce'), []);
-    });
-}
+describe('verify-cmp against a working CMP', { concurrency: 2 }, () => {
+    for (const page of ['/privatlivspolitik', '/en/privacy-policy']) {
+        test(`verify-cmp passes every step against a working CMP on ${page}`, { timeout: 120000 }, async (t) => {
+            const result = await run(t, stub, page);
+            if (!result) return;
+            ran = true;
+            const failed = result.steps.filter((s) => !s.ok);
+            assert.deepEqual(failed, [], JSON.stringify(result.steps, null, 2));
+            assert.equal(result.steps.length, 8);
+            assert.deepEqual(result.violations.filter((v) => v.disposition === 'enforce'), []);
+        });
+    }
+});
 
 const withMode = (mode) => `localStorage.setItem('fake-cmp-mode', '${mode}');\n${stub}`;
 const stepOk = (result, prefix) => result.steps.find((s) => s.name.startsWith(prefix))?.ok;
@@ -49,8 +51,9 @@ const OFFERS_REFUSAL = 'Dialog offers "Do not consent"';
 const CHANGED_SAVED = 'Changed choice ("Do not consent") is saved';
 const CHANGED_KEPT = 'Changed choice is kept after reload';
 
-// Each run has its own browser and profile, so a few can run at the same time.
-describe('verify-cmp against other CMPs', { concurrency: 3 }, () => {
+// Each run has its own browser and profile, and spends most of its time waiting to see
+// that a dialog stays away, so several can run at the same time.
+describe('verify-cmp against other CMPs', { concurrency: 5 }, () => {
     test('verify-cmp waits for the saved choice when the CMP saves it late', { timeout: 120000 }, async (t) => {
         if (!ran) return t.skip('browser run did not happen');
         const result = await run(t, withMode('slow-save'));

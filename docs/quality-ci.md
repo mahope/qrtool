@@ -49,6 +49,12 @@ Opfølgning (spores i issue #151, som skal blive åbent, til den er udført): af
 
 Runner-imaget har ingen Chrome. Workflowen installerer derfor Chromium med `npx playwright install --with-deps --no-shell chromium` (trinnet "Install Chromium"), og trinnet "Locate Chrome" henter stien fra `chromium.executablePath()` i Playwright, tjekker at filen er kørbar, skriver sti og version i loggen og sætter `QUALITY_CHROME`. Findes filen ikke, fejler jobbet. `--no-shell` springer Playwrights separate headless shell over (132 MB), fordi alle målinger bruger den fulde Chromium via `QUALITY_CHROME`. Installationen er en del af kørselstiden ovenfor. Som root starter Lighthouse Chrome med `--no-sandbox`; på agent-worker, hvor scriptet ikke kører som root, bruges sandbox.
 
+## Hvad prøverne kørte på
+
+Lige før `npm test` skriver `ci.yml` én linje i loggen med `scripts/ci-fingerprint.mjs`: git-træet, workflow-filerne, `package-lock.json`, styresystemet, de installerede systempakker, Node, npm og Chromium, som versioner og sha256-summer. Er to linjer forskellige, var noget forskelligt. Er de ens, var netop de ting ens; uret, belastningen, nettet, miljøvariabler, indholdet af `node_modules` og programmer uden for pakkesystemet står der ikke noget om. Runner-imagets digest kan ikke læses inde fra jobbet, så summen af pakkerne bruges i stedet. Kan noget ikke læses, står der `null`, og så kan linjen ikke bruges.
+
+Linjen bruges til at undersøge, om en kørsel på `master` kunne nøjes med svaret fra den pull request, der lige er flettet. Intet springes over i dag. `test/sitemap-lastmod.test.js` skal altid køre på `master`, for den læser git-historikken, og fletningen er en ny commit.
+
 ## Kendte bivirkninger
 
 - **`engines.node`:** `package.json` siger `>=14.0.0`, men `lighthouse` kræver Node 22.19 eller nyere. Kvalitetsjobbet kører på Node 24 i workflowen.
