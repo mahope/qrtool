@@ -107,7 +107,7 @@ Guider, om-siden, politikker og vilkår bygges også til `/app/...` uden menu, b
 
 ## 🚢 Deploy og drift
 
-Automatisk udrulning er slået fra. Efter en merge til `master` udrulles appen `web` manuelt i Dokploy, som bygger `Dockerfile` (Node bygger `dist/`, nginx serverer den på port 80). Der er intet health-endepunkt; følg build-loggen til ende, tjek roden med `curl -fsI https://qrtool.dk/`, og se ændringen på den berørte side. Den gamle version svarer også 200, så et 200 alene viser ikke, at ændringen er ude. Se [DEPLOYMENT.md](DEPLOYMENT.md) for CI, headers, CSP og manuelle trin.
+Automatisk udrulning er slået fra. Efter en merge til `master` udrulles appen `web` manuelt i Dokploy, som bygger `Dockerfile` (Node bygger `dist/`, nginx serverer den på port 80). Der er intet særskilt health-endepunkt; containerens `HEALTHCHECK` henter forsiden. Følg build-loggen til ende, tjek roden med `curl -fsI https://qrtool.dk/`, og se ændringen på den berørte side. Den gamle version svarer også 200, så et 200 alene viser ikke, at ændringen er ude. Se [DEPLOYMENT.md](DEPLOYMENT.md) for CI, headers, CSP og manuelle trin.
 
 ## 📚 Dokumentation
 

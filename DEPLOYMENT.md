@@ -272,7 +272,10 @@ Ingen af dem udruller.
 - Adresser uden `.html` (`/wifi-qr-kode`) løses af `try_files`.
 - Cache: billeder 30 dage, CSS/JS 7 dage, fonte 1 år, `.html`-adresser 1 time, `sw.js` ingen cache. `build.js` stempler `?v=<hash>` på CSS og JS, så en ny udgave får en ny URL.
 - Sikkerhedsheaders: CSP (håndhævet plus en strengere report-only), HSTS, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` m.fl. HTTPS-terminering sker i proxyen foran containeren.
-- CSP-rapporter skrives til `/var/log/nginx/csp-report.log` i containeren. Se [docs/csp.md](docs/csp.md).
+- `/version.json` gemmes aldrig i cache. Filen laves ikke af repoet; mangler den, er svaret 404.
+- Adgangsloggen er slået fra, og fejlloggen skriver kun fra niveau `crit`, så almindelige kald, 404 og afviste adresser ikke skriver besøgendes adresser. En alvorlig fejl under et kald (fx fuld disk) kan stadig skrive adressen.
+- `HEALTHCHECK` i `Dockerfile` henter forsiden på `127.0.0.1` i containeren.
+- CSP-rapporter besvares med 204 og gemmes ikke. Se [docs/csp.md](docs/csp.md).
 
 Ændringer i `nginx.conf`, `Dockerfile`, domæner eller DNS rammer produktion direkte og kræver ejerens ja (se [CLAUDE.md](CLAUDE.md)).
 

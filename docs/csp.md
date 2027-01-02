@@ -2,7 +2,7 @@
 
 `nginx.conf` sends two policies. The old `Content-Security-Policy` is enforced. The stricter
 `Content-Security-Policy-Report-Only` (issue #50) blocks nothing; the browser POSTs each violation
-to `/csp-report`, and nginx appends it as one JSON line to `/var/log/nginx/csp-report.log`.
+to `/csp-report`, where nginx drops it (see Reports).
 
 What the policy allows (collected by `scripts/csp-audit.mjs` across every sitemap page, QR
 generation, all download formats, logo upload, batch ZIP, scanning from an image and from the
@@ -22,22 +22,15 @@ Deliberate differences from the enforced policy (so switching to enforce is no s
 report-only policy has `default-src 'none'` instead of `'self'`, and
 `font-src 'self'` without `data:`. The audit saw no data: fonts and no default-src fallbacks in use.
 
-The log only holds accepted reports (POST, 204, non-empty body). `/csp-report` is limited to about
-30 requests a minute per client address (burst 10, then 429) and 4k per body, so the log grows by
-at most roughly 1 GB a week even under abuse; normal traffic is a few lines a day. The container
-has no log rotation, so remove the file with `truncate -s 0` if it ever gets large.
+## Reports
 
-## Check the log
-
-```
-docker exec <qrtool-container> sh -c 'wc -l < /var/log/nginx/csp-report.log; tail -n 50 /var/log/nginx/csp-report.log'
-```
-
-Count by violated directive (empty output means no violations):
-
-```
-docker exec <qrtool-container> cat /var/log/nginx/csp-report.log | jq -r '.report | fromjson? | if type=="array" then .[].body.effectiveDirective else ."csp-report"["effective-directive"] end' | sort | uniq -c
-```
+`/csp-report` answers a POST with 204 and drops the report. A declared length over 4k gets 413, other
+methods 405. A chunked body has no declared length; it gets 204 and is read into a small buffer and
+thrown away, never written to disk.
+Nothing is stored: a report holds the full address of the page and of what was blocked, and the
+container has no log rotation. There is no rate limit, because that would keep visitor addresses in
+memory, and the answer costs less than any page. So reports from visitors cannot be counted. To look
+for violations, run the audit below or read the browser console, which shows each one.
 
 ## Run the audit locally
 
