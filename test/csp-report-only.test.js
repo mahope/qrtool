@@ -45,15 +45,12 @@ test('the enforced CSP allows every host the report-only CSP allows', () => {
     }
 });
 
-test('/csp-report logs the POST body to its own log and answers 204 without a third party', () => {
-    const block = (conf.match(/location = \/csp-report \{[^]*?proxy_pass[^;]*;/) || [])[0] || '';
-    assert.match(block, /limit_except POST/);
-    assert.match(block, /access_log \/var\/log\/nginx\/csp-report\.log csp_report if=\$csp_report_post/);
-    assert.match(block, /client_max_body_size 4k/);
-    assert.match(block, /limit_req zone=csp_report/);
-    assert.match(conf, /limit_req_zone [^;]*zone=csp_report:/);
-    assert.match(conf, /log_format csp_report .*\$request_body/);
-    assert.match(conf, /listen 127\.0\.0\.1:8081;[^]*return 204;/);
+test('/csp-report answers 204 on the site port, caps the body and keeps nothing', () => {
+    const block = (conf.match(/location = \/csp-report \{[^]*?\n {4}\}/) || [])[0] || '';
+    assert.match(block, /client_max_body_size 4k;/);
+    assert.match(block, /if \(\$request_method != POST\) \{\s*return 405;/);
+    assert.match(block, /\n {8}return 204;/);
+    assert.doesNotMatch(conf, /\$request_body|\$http_referer|log_format|proxy_pass|limit_req/);
 });
 
 // Every executable inline <script> in dist/ must be allowed by every policy that is served:
